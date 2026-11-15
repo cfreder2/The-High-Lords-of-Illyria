@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <set>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -57,6 +58,9 @@ struct Diag {
     // Broken men cut down, by side: [after his host had quit][the killer horse, foot, other][secs since he broke: <5, 5-15, 15+]
     // and how far from where he broke; the killer on an order of his commander's or of his own.
     std::map<sim::EntityId, uint32_t> brokeTick;
+    // Each man of foot at his first blow given or taken in a melee: in his formation (World::formed), out of it, or out of order.
+    std::set<sim::EntityId> met;
+    int meetFormed[2] = {}, meetLoose[2] = {}, meetDisordered[2] = {};
     int cut[2][2][3][3] = {}, cutOrdered[2] = {}, cutFar[2][3] = {}, cutLordNear[2] = {};
 
     void observe(const Battle& b) {
@@ -78,6 +82,12 @@ struct Diag {
         for (const sim::TacticEvent& e : w.tactics())
             if (e.kind == sim::TacticEvent::Kind::Flanked || e.kind == sim::TacticEvent::Kind::Rear || e.kind == sim::TacticEvent::Kind::Broken) ++flankWords[e.owner == Battle::kPlayer ? 0 : 1];
         for (const sim::Unit& u : w.units()) {
+            if (u.alive() && u.engaged && !u.stats.mounted && u.stats.melee.damage > 0 && !sim::missileTroop(u.stats) && met.insert(u.id).second) {
+                const int side = u.owner == Battle::kPlayer ? 0 : 1;
+                if (u.disorder > 0) ++meetDisordered[side];
+                else if (w.formed(u)) ++meetFormed[side];
+                else ++meetLoose[side];
+            }
             if (u.alive() && u.routed && !brokeTick.count(u.id)) brokeTick[u.id] = w.tick();
             else if (u.alive() && !u.routed) brokeTick.erase(u.id);
         }
@@ -163,6 +173,7 @@ struct Diag {
                 if (q == 1) std::printf("; after the host quit");
                 for (int kk = 0; kk < 3; ++kk) std::printf(" %d/%d/%d", cut[side][q][kk][0], cut[side][q][kk][1], cut[side][q][kk][2]);
             }
+            std::printf("; foot at their first melee: formed %d, out of formation %d, out of order %d", meetFormed[side], meetLoose[side], meetDisordered[side]);
             std::printf("; the killer on an order %d; from where he broke <15/15-40/40+ m %d/%d/%d; within 40 m of his lord %d\n", cutOrdered[side], cutFar[side][0], cutFar[side][1], cutFar[side][2], cutLordNear[side]);
         }
         for (size_t i = 0; i < b.squads().size(); ++i) {
