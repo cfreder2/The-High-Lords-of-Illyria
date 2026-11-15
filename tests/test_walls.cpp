@@ -327,7 +327,7 @@ TEST(bodies_thrown_by_stones_on_the_walls_never_rest_in_the_stone) {
     World w(cfg);
     const Wall wall = longestWall();
     for (int i = 0; i < 6; ++i) w.spawnUnit(1, wall.at(wall.len / 2 + m(i * 2 - 5), Fixed::zero()), wall.out, unitStats(UnitType::Archers));
-    w.spawnUnit(0, wall.at(wall.len / 2, m(120)), -wall.out, unitStats(UnitType::Catapult));
+    w.spawnUnit(0, wall.at(wall.len / 2, m(100)), -wall.out, unitStats(UnitType::Catapult));  // (120 m off when it threw 150 m and came up from 160)
     int dead = 0, bad = 0;
     for (int t = 0; t < 150 * kTicksPerSecond; ++t) w.step({});
     for (const Unit& u : w.units()) {
@@ -426,7 +426,8 @@ TEST(engines_batter_a_gate_from_their_reach_and_open_it_in_a_few_stones) {
         std::vector<Command> orders;
         std::vector<EntityId> cats;
         for (int i = 0; i < 2; ++i) {
-            const Vec3 at = centre + g.out * m(mode == 2 ? 120 : 136) + (g.b - g.a).flat() * r(i * 3 - 2, 8);
+            // (120 m and 136 m out, and never within 90 m of the doors, when an engine threw 150 m.)
+            const Vec3 at = centre + g.out * m(mode == 2 ? 80 : 100) + (g.b - g.a).flat() * r(i * 3 - 2, 8);
             cats.push_back(w.spawnUnit(0, at, -g.out, unitStats(UnitType::Catapult)));
             if (mode == 0) orders.push_back({0, cats.back(), Command::Type::AttackGate, centre});
             if (mode == 1) orders.push_back({0, cats.back(), Command::Type::Move, centre + g.out * m(4)});
@@ -441,6 +442,6 @@ TEST(engines_batter_a_gate_from_their_reach_and_open_it_in_a_few_stones) {
         for (EntityId id : cats) nearest = std::min(nearest, static_cast<float>((w.findUnit(id)->pos - centre).flat().length().toDouble()));
         std::printf("  mode %d: gate open at %d s, hp %d, nearest engine %.0f m from the doors\n", mode, opened, w.gates()[gi].hp, nearest);
         CHECK(opened >= 0 && opened <= 90);
-        CHECK(nearest > 90.0f);  // the archers' reach is 70
+        CHECK(nearest > 70.0f);  // from its own reach, which the walks' and the towers' bows now reach too
     }
 }

@@ -238,7 +238,7 @@ A wheeled mangonel with its crew, the only engine of war in Illyria. Slow on the
 
 **Conquest.** 2 catapults (a realm keeps three trains at most). 1.4 m/s on open ground, a quarter of that in a marsh: they want roads. Trained at Kingshold, Deepforge and Dreadspire: 6 days, 40 gold, 10 a day. In the dice, strength 3 in the field, 5 against a city, and each one takes a point off the walls' bonus; in the fight itself what counts is its stones on the gate.
 
-**On the field.** Throws a stone 30 to 150 m that smashes everything within 3 m, and does five times its damage to a gate: four stones square on the doors break a town gate (chapter [](#gates)). A train of two engines has **8 stones** in all (four an engine) and no more are made in battle: about four open a town gate. Left to itself it throws at a gate, at a column coming end-on (four or more men in the stone's lane), or at a knot of men on a wall; never at one man or a thin line across its throw. Its card shows the stones left. Keep it well back, guarded; it cannot fight anything that reaches it.
+**On the field.** Throws a stone 30 to 90 m that smashes everything within 3 m, and does five times its damage to a gate: four stones square on the doors break a town gate (chapter [](#gates)). A train of two engines has **8 stones** in all (four an engine) and no more are made in battle: about four open a town gate. Left to itself it throws at a gate, at a column coming end-on (four or more men in the stone's lane), or at a knot of men on a wall; never at one man or a thin line across its throw. Its card shows the stones left. Keep it well back, guarded; it cannot fight anything that reaches it.
 :::
 
 ::: unit Hyena-folk

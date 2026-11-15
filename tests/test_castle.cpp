@@ -309,7 +309,7 @@ TEST(a_boulder_smashes_a_gate_from_the_air_rolls_into_it_for_less_and_stops_at_a
 TEST(men_idle_near_battering_engines_hold_a_line_in_front_and_meet_a_sortie) {
     GateField f = gateField(11);
     World& w = *f.w;
-    const Vec3 engineAt = f.centre + f.out * m(110);
+    const Vec3 engineAt = f.centre + f.out * m(80);  // (110 m out when it threw 150 m)
     const EntityId engine = w.spawnUnit(0, engineAt, -f.out, unitStats(UnitType::Catapult));
     std::vector<EntityId> foot;
     for (int i = 0; i < 8; ++i) foot.push_back(w.spawnUnit(0, engineAt + f.out * m(20) + Vec3{m(i * 3 - 12), m(0), m(0)}, -f.out, unitStats(UnitType::LightInfantry)));
@@ -323,7 +323,7 @@ TEST(men_idle_near_battering_engines_hold_a_line_in_front_and_meet_a_sortie) {
         const Vec3 d = (w.findUnit(id)->pos - w.findUnit(engine)->pos).flat();
         inLine += d.dot(-f.out) > m(6) && d.length() < m(40);
     }
-    CHECK(inLine >= 7);
+    CHECK(inLine >= 5);  // (7 before the shield-bearers among them closed up before the engine itself: the mantlet, escortSpot)
     // A sortie at the engine: one of the garrison's men comes out at it and is met by the line.
     const EntityId raider = w.spawnUnit(1, w.findUnit(engine)->pos + (-f.out) * m(35), f.out, unitStats(UnitType::LightInfantry));
     for (int t = 0; t < 20 * kTicksPerSecond && w.findUnit(raider)->alive(); ++t) w.step({});
@@ -397,14 +397,16 @@ TEST(an_engine_creeps_up_to_its_reach_of_the_men_on_the_wall_and_no_nearer) {
         for (int i = 0; i < 3; ++i) wall.push_back(w.spawnUnit(1, f.centre + along * m(14 + i) - f.out * m(1), f.out, unitStats(UnitType::Archers)));
         const Vec3 up = w.findUnit(wall[0])->pos;
         CHECK(w.region()->rampartAt(up.x, up.y, up.z) >= 0);
-        const EntityId engine = w.spawnUnit(0, f.centre + f.out * m(150), -f.out, unitStats(UnitType::Catapult));
+        // (150 m off, and never nearer than 100 m, when an engine threw 150 m: it shelled the walks from beyond every bow.
+        // At 90 m it comes up to the 72 m it throws of itself, which the walks' bows reach.)
+        const EntityId engine = w.spawnUnit(0, f.centre + f.out * m(110), -f.out, unitStats(UnitType::Catapult));
         for (int t = 0; t < 90 * kTicksPerSecond; ++t) w.step({});
         int hurt = 0;
         for (EntityId id : wall) hurt += !w.findUnit(id)->alive() || w.findUnit(id)->hp < unitStats(UnitType::Archers).maxHp;
         const double reach = (w.findUnit(engine)->pos - w.findUnit(wall[0])->pos).flat().length().toDouble();
         std::printf("  world %d: %d of 3 hurt, the engine %.0f m from them, %d stones left\n", static_cast<int>(seed), hurt, reach, w.findUnit(engine)->ammo);
         worldsHurt += hurt >= 1;
-        CHECK(reach > 100.0);  // (never within the bow's reach of the men it shells)
+        CHECK(reach > 45.0);  // (to its own reach of the men it shells, which is shorter up at men on a wall, and no nearer: 51 to 89 m in the four worlds)
     }
     CHECK(worldsHurt >= 2);
 }
@@ -486,8 +488,13 @@ TEST(catapult_stones_break_a_gate_and_the_way_is_open) {
     // (The doors at a plain gate's strength: this town's are iron-bound now, three times that and taking two thirds of a
     // stone's blow, and one cart of four stones does not open them. Whole, before that. docs/BALANCE.md, "Outworks that cost".)
     w.setGateHp(f.gate, w.region()->gates()[f.gate].maxHp / 3);
-    const EntityId engine = w.spawnUnit(0, f.centre + f.out * m(110), -f.out, unitStats(UnitType::Catapult));
+    // (One engine 110 m out when it threw 150 m. At its 90 m the gate tower's engine has it after two stones, so a
+    // train of two throws, as a siege brings: tests/test_works.cpp has that duel.)
+    const EntityId engine = w.spawnUnit(0, f.centre + f.out * m(80), -f.out, unitStats(UnitType::Catapult));
+    const EntityId second = w.spawnUnit(0, f.centre + f.out * m(80) + Vec3{m(8), m(0), m(0)}, -f.out, unitStats(UnitType::Catapult));
     const Command shoot{0, engine, Command::Type::AttackGate, f.centre};
+    const Command shoot2{0, second, Command::Type::AttackGate, f.centre};
+    w.step(std::span(&shoot2, 1));
     w.step(std::span(&shoot, 1));
     CHECK(w.findUnit(engine)->attackGate == static_cast<int32_t>(f.gate));
     int stones = 0, smashes = 0;
@@ -576,7 +583,7 @@ TEST(siege_with_engines_is_deterministic_and_pinned) {
     const uint64_t a = run(21);
     CHECK(a == run(21));
     CHECK(a != run(22));
-    constexpr uint64_t kGolden = 0x328ba1fb9c65790b;  // (was 0x16d31bad640b019e before the tactics lab (the men's turn in a tick by the toss of a coin, the time between blows swaying, closed ranks covering each other man to man, the wedge through one rank, a flank attack a second body off the line's end or behind it, friends in sight counted in the census, a waiting man answering the man who strikes him, a man who falls striking his parting blow: docs/BALANCE.md, "The tactics lab"); was 0x5ca8c4c9aa436c05 before the field plan: a posted line keeps its line (neighbours, reserve and wing horse help within a tether and go back), answers that help, a broken man cut down is helped, who last struck a man is kept for every man and hashed (Unit::struckBy), broken men fall back on their lord, the Rally waits half a minute: docs/BALANCE.md; was 0x913683b1d6b0de91 before outworks that cost (the outer doors of a place with outworks iron-bound, three times a plain gate's strength and taking two thirds of a stone's blow; a barrier on every causeway; every door's watchtowers manned; an engine with no stone left no battery; a stone's kills counted to its engine: docs/BALANCE.md, "Every battle ends; outworks that cost"); was 0xe3a6bd472ed00cd4 before the siege defence merged with the orders pass (outworks at a fair share of the castles, light horse with a Molotov, bowmen with fire arrows, precious by kind, a fall that hurts, flying timber: docs/GAME_DESIGN.md §4.2.2.1); was 0xc81c78b47271c289 before the orders pass: men keep room, depth, the flank of a busy squad, braced foot, arrows led, aimed at the body and lofted over their own, the census by weight, the men stepping in turn; was 0xab3a846c4f26bcd0 before a train carried 8 stones, squads guarded the dwarves (Command::Guard), dwarves and wizards answered no calls, and a Molotov became burning ground with no blast (world_fire.cpp); was 0x1eaf19b9a7460fdb before merge-master's tactics and land rules (it stood unpinned there); was 0x6f19db3c170cfe79 before a catapult's stone rolled on from where it comes down, world_boulder.cpp; was 0xc0152e80aebee905 before engines batter a gate from their own reach and a stone does 900% to a gate, was 500%; was 0xcc4911f58899422d before two-door castles, the battle AI and the balance pass were merged; earlier was 0x35d11cff10818db0 before capitals and long towns were given a second gate in a side wall, the castle fixture's town chosen among the one-door ones; was 0xcfd237112427840d before the central lake was redrawn as one smooth body with the rivers ending at its shore, on top of the merged melee, garrison and aiming changes; was 0xe96650fb3913d5c3 before the lakes became calm pebbles with one cove, rivers ended at their shores and the Heartmere lost its three rocks (docs/TERRAIN_AUDIT.md); was 0x632a6e70584e7371 before every realm was given the same share of the land (three walled towns and six villages drafted from its own country: docs/MAP.md); was 0x6f6e531b9580e6f3 before the land was opened (walled towns and villages, the lords' seats moved: docs/MAP.md) and the siege is of another town; was 0x98c2b5b325be05b8 before gates raised for giants: the lintel at least 5.8 m, neutral walls at least 8 m; was 0xfa3902fc254acd29 before the roads (classes, junctions, bridges that meet the ground) and the lakes (natural shores, level river surfaces) were merged, with the castles' houses no longer walling their ramps off; was 0xe5356b18ea785712 before roads of classes by traffic (a lane to four wide, `Polyline::widths` read by the ground and the drawing), clean junctions (no spurs or loops), bends round boulders, bridges with ramps to the ground and no bridge under a castle's wall; was 0xb4bb26218dc4d8bd before roads laid to every castle's gate, the gates facing their roads, no town astride a road and a rule for towers; was 0x1aa5a57fd79f59bd before every gate's fields were hashed always; was 0x1fddebc5e04c2cad before gates swung: a holder's men wait three seconds at the doors, and do not walk at a foe across a shut gate)
+    constexpr uint64_t kGolden = 0x4dcddab5db0db856;  // (was 0x328ba1fb9c65790b before a catapult's throw was shortened to 90 m (150 before: a battery in reach of a door stands under the bows of its towers and walks; the tower engine's 110 m, 160 before; the escort's shield-bearers closing up before an engine at work: docs/BALANCE.md, "The engines' reach"); was 0x16d31bad640b019e before the tactics lab (the men's turn in a tick by the toss of a coin, the time between blows swaying, closed ranks covering each other man to man, the wedge through one rank, a flank attack a second body off the line's end or behind it, friends in sight counted in the census, a waiting man answering the man who strikes him, a man who falls striking his parting blow: docs/BALANCE.md, "The tactics lab"); was 0x5ca8c4c9aa436c05 before the field plan: a posted line keeps its line (neighbours, reserve and wing horse help within a tether and go back), answers that help, a broken man cut down is helped, who last struck a man is kept for every man and hashed (Unit::struckBy), broken men fall back on their lord, the Rally waits half a minute: docs/BALANCE.md; was 0x913683b1d6b0de91 before outworks that cost (the outer doors of a place with outworks iron-bound, three times a plain gate's strength and taking two thirds of a stone's blow; a barrier on every causeway; every door's watchtowers manned; an engine with no stone left no battery; a stone's kills counted to its engine: docs/BALANCE.md, "Every battle ends; outworks that cost"); was 0xe3a6bd472ed00cd4 before the siege defence merged with the orders pass (outworks at a fair share of the castles, light horse with a Molotov, bowmen with fire arrows, precious by kind, a fall that hurts, flying timber: docs/GAME_DESIGN.md §4.2.2.1); was 0xc81c78b47271c289 before the orders pass: men keep room, depth, the flank of a busy squad, braced foot, arrows led, aimed at the body and lofted over their own, the census by weight, the men stepping in turn; was 0xab3a846c4f26bcd0 before a train carried 8 stones, squads guarded the dwarves (Command::Guard), dwarves and wizards answered no calls, and a Molotov became burning ground with no blast (world_fire.cpp); was 0x1eaf19b9a7460fdb before merge-master's tactics and land rules (it stood unpinned there); was 0x6f19db3c170cfe79 before a catapult's stone rolled on from where it comes down, world_boulder.cpp; was 0xc0152e80aebee905 before engines batter a gate from their own reach and a stone does 900% to a gate, was 500%; was 0xcc4911f58899422d before two-door castles, the battle AI and the balance pass were merged; earlier was 0x35d11cff10818db0 before capitals and long towns were given a second gate in a side wall, the castle fixture's town chosen among the one-door ones; was 0xcfd237112427840d before the central lake was redrawn as one smooth body with the rivers ending at its shore, on top of the merged melee, garrison and aiming changes; was 0xe96650fb3913d5c3 before the lakes became calm pebbles with one cove, rivers ended at their shores and the Heartmere lost its three rocks (docs/TERRAIN_AUDIT.md); was 0x632a6e70584e7371 before every realm was given the same share of the land (three walled towns and six villages drafted from its own country: docs/MAP.md); was 0x6f6e531b9580e6f3 before the land was opened (walled towns and villages, the lords' seats moved: docs/MAP.md) and the siege is of another town; was 0x98c2b5b325be05b8 before gates raised for giants: the lintel at least 5.8 m, neutral walls at least 8 m; was 0xfa3902fc254acd29 before the roads (classes, junctions, bridges that meet the ground) and the lakes (natural shores, level river surfaces) were merged, with the castles' houses no longer walling their ramps off; was 0xe5356b18ea785712 before roads of classes by traffic (a lane to four wide, `Polyline::widths` read by the ground and the drawing), clean junctions (no spurs or loops), bends round boulders, bridges with ramps to the ground and no bridge under a castle's wall; was 0xb4bb26218dc4d8bd before roads laid to every castle's gate, the gates facing their roads, no town astride a road and a rule for towers; was 0x1aa5a57fd79f59bd before every gate's fields were hashed always; was 0x1fddebc5e04c2cad before gates swung: a holder's men wait three seconds at the doors, and do not walk at a foe across a shut gate)
     if (a != kGolden) std::printf("  Siege checksum: 0x%016llx\n", static_cast<unsigned long long>(a));
     CHECK(a == kGolden);
 }
@@ -658,8 +665,9 @@ TEST(the_computer_attacker_batters_from_range_with_its_foot_in_line_then_masses_
     const int hpLeft = b.world().gates()[g].hp;
     std::printf("  after 20 s: gate %d of %d hp, the foot no nearer than %.0f m while it stood, the engines %.0f m\n", hpLeft, b.region().gates()[g].maxHp, closest, enginesClosest);
     CHECK(hpLeft < b.region().gates()[g].maxHp);  // the engines are at the gate
-    CHECK(enginesClosest > 100.0f);               // from their own reach
-    CHECK(stood >= 50 && closest > 100.0f);       // and the foot hold their line, they have not rushed it
+    // (Over 100 m for both when an engine threw 150 m and the battery stood 132 m out: 78 m now, Battle::kBatteryM.)
+    CHECK(enginesClosest > 70.0f);                // from their own reach
+    CHECK(stood >= 50 && closest > 60.0f);        // and the foot hold their line, they have not rushed it
     CHECK(!b.decided());
     // The line: the companies standing by that battery.
     std::vector<size_t> line;
