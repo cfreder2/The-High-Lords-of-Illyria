@@ -1,0 +1,305 @@
+// What burns, seen. Presentation only: nothing here is read by the simulation.
+//
+// The simulation keeps the fire (world_fire.cpp): every square metre alight and how fiercely (World::fireCells), the
+// ground burnt out (burntGround), every tree, shrub and log that has caught and what has become of it (sceneryFires),
+// and what the fire did this tick (fireEvents). Here that is given its flames: tongues standing on every square alight,
+// tall where it has just caught and low where it gutters, so a pool shows a high ragged edge running outward and a low
+// middle dying; embers and soot going up; a tree burning up its trunk and into its crown, coming down in sparks and
+// lying alight; a shrub burning away. The burning ground itself, the black it leaves, the plants gone from it and the
+// light on the men are the renderer's, from the same lists (Renderer::uploadFire).
+//
+// Also here: the same flames on a man standing in fire and on timber alight (an engine, a palisade), which blacken as
+// they burn; an oil bottle's shatter (burning liquid thrown out low, no flash and no blast); a powder blast (a short
+// hard flash, a ball of fire that turns to smoke, earth and stones thrown up, the shock's ring on the ground, a column
+// of smoke that stands a while) and a fireball's burst (fire arriving: flame thrown outward, sparks, no earth).
+//
+// The cost is bounded: with many particles alive a fire is drawn thinner (a wood alight is thousands of squares), and
+// the simulation itself bounds the squares.
+#include <algorithm>
+#include <cmath>
+
+#include "illyria/game/battle.h"
+
+namespace illyria::game {
+
+namespace {
+
+uint32_t hashMix(uint32_t a, uint32_t b) {
+    uint32_t h = a * 0x9E3779B1u ^ (b + 0x7F4A7C15u + (a << 6) + (a >> 2));
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12;
+    return h;
+}
+float unitOf(uint32_t h) { return static_cast<float>(h & 0xFFFF) / 65535.0f; }
+
+// Flames, embers and soot a tick over a square metre alight, at its fiercest.
+constexpr float kFlameRate = 0.04f, kEmberRate = 0.012f, kSootRate = 0.007f;
+// With this many particles alive a fire is drawn thinner, down to a fifth.
+constexpr float kThinFrom = 2600.0f, kThinTo = 5200.0f;
+constexpr uint32_t kSmoulderTicks = 10 * sim::kTicksPerSecond;  // burnt ground smokes on this long, here and there
+constexpr uint32_t kAlightTicks = 40;                           // a man out of the fire is still alight this long
+constexpr size_t kMaxSmokers = 96;
+
+}  // namespace
+
+// Tongues of flame on something standing (a man, an engine): `count` a tick on average, about its foot and up its
+// height, moving as it moves.
+void Battle::flamesOn(const V3& foot, float radius, float height, float fierce, const V3& vel, uint32_t seed) {
+    const float want = (0.45f + radius * radius * 0.9f) * fierce;
+    const int n = static_cast<int>(want + unitOf(seed >> 3));
+    for (int k = 0; k < n; ++k) {
+        const uint32_t h = hashMix(seed, static_cast<uint32_t>(k) + 11u);
+        const float a = unitOf(h) * 6.2832f, d = radius * std::sqrt(unitOf(h >> 8));
+        const V3 at = foot + V3{std::cos(a) * d, std::sin(a) * d, height * (0.03f + 0.62f * unitOf(h >> 16))};
+        emit(Particle::Kind::Flame, at, vel, 0.4f + 0.35f * unitOf(h >> 4), (0.2f + 0.2f * unitOf(h >> 20) + radius * 0.16f) * (0.6f + 0.4f * fierce));
+    }
+    if (unitOf(seed >> 11) < 0.12f + 0.1f * radius) {
+        const uint32_t h = hashMix(seed, 71u);
+        emit(Particle::Kind::Soot, foot + V3{0, 0, height * 0.9f + 0.3f}, {0.3f, 0.2f, 1.4f + unitOf(h)}, 1.8f + unitOf(h >> 8), 0.3f + 0.25f * unitOf(h >> 16) + radius * 0.15f);
+    }
+    if (unitOf(seed >> 17) < 0.2f) {
+        const uint32_t h = hashMix(seed, 97u);
+        emit(Particle::Kind::Ember, foot + V3{0, 0, height * (0.4f + 0.5f * unitOf(h))}, {unitOf(h >> 4) - 0.5f, unitOf(h >> 12) - 0.5f, 1.2f + 1.8f * unitOf(h >> 20)},
+             0.8f + unitOf(h >> 8), 0.03f + 0.025f * unitOf(h >> 24));
+    }
+}
+
+void Battle::presentFire() {
+    const uint32_t tick = world_->tick();
+    const int32_t now = static_cast<int32_t>(tick);
+    const auto rnd = [&] { return unitOf(fxSeed_ = hashMix(fxSeed_, tick)); };
+    const auto srnd = [&] { return rnd() * 2.0f - 1.0f; };
+    const float thin = std::clamp((kThinTo - static_cast<float>(particles_.size())) / (kThinTo - kThinFrom), 0.2f, 1.0f);
+
+    // Over each square alight: flames by its heat, embers, soot.
+    for (const sim::FireCell& c : world_->fireCells()) {
+        const float heat = static_cast<float>(c.heat(now)) * 0.01f;
+        if (heat <= 0) continue;
+        const float x = static_cast<float>(c.x), y = static_cast<float>(c.y);
+        for (int k = static_cast<int>(kFlameRate * (0.3f + 0.7f * heat) * thin + rnd()); k > 0; --k) {
+            V3 at{x + rnd(), y + rnd(), 0};
+            at.z = heightAt(at.x, at.y) + 0.02f;
+            emit(Particle::Kind::Flame, at, {}, 0.55f + 0.6f * rnd(), (0.42f + 0.34f * rnd()) * (0.38f + 0.8f * heat));
+        }
+        if (rnd() < kEmberRate * heat * thin)
+            emit(Particle::Kind::Ember, {x + rnd(), y + rnd(), heightAt(x + 0.5f, y + 0.5f) + 0.3f + rnd() * 0.9f}, {srnd() * 0.6f, srnd() * 0.6f, 1.4f + rnd() * 2.2f}, 0.9f + rnd() * 1.3f, 0.035f + 0.03f * rnd());
+        if (rnd() < kSootRate * (0.3f + 0.7f * heat) * thin)
+            emit(Particle::Kind::Soot, {x + rnd(), y + rnd(), heightAt(x + 0.5f, y + 0.5f) + 1.0f + rnd() * 0.8f}, {0.35f + srnd() * 0.3f, 0.2f + srnd() * 0.3f, 1.3f + rnd()}, 2.4f + 1.4f * rnd(), 0.42f + 0.35f * rnd());
+    }
+
+    // Ground just burnt out smokes on, here and there (one square in eight).
+    {
+        const auto& burnt = world_->burntGround();
+        if (burntEpochSeen_ != world_->burntEpoch() || burntSeen_ > burnt.size()) burntEpochSeen_ = world_->burntEpoch(), burntSeen_ = burnt.size();
+        for (; burntSeen_ < burnt.size(); ++burntSeen_) {
+            const sim::BurntCell& b = burnt[burntSeen_];
+            if (hashMix(static_cast<uint32_t>(b.x) * 7919u, static_cast<uint32_t>(b.y)) % 8 != 0 || smokers_.size() >= kMaxSmokers) continue;
+            const float x = static_cast<float>(b.x) + 0.5f, y = static_cast<float>(b.y) + 0.5f;
+            smokers_.push_back({{x, y, heightAt(x, y)}, tick, tick + kSmoulderTicks, 0.8f, 0.26f, 8});
+        }
+    }
+    // What smokes on: burnt ground (thin wisps), a blast's hole (a column).
+    std::erase_if(smokers_, [&](const Smoker& s) { return tick >= s.until || tick < s.from; });
+    for (const Smoker& s : smokers_) {
+        if ((tick + static_cast<uint32_t>(s.pos.x * 3.0f)) % s.every != 0) continue;
+        const float fade = 1.0f - static_cast<float>(tick - s.from) / static_cast<float>(s.until - s.from);
+        if (rnd() > 0.35f + 0.65f * fade) continue;
+        emit(Particle::Kind::Soot, s.pos + V3{srnd() * s.spread, srnd() * s.spread, 0.2f + rnd() * 0.4f}, {0.3f + srnd() * 0.3f, 0.2f + srnd() * 0.3f, 0.9f + rnd() * 1.2f + s.puff}, 2.2f + 1.6f * rnd(),
+             s.puff * (0.8f + 0.5f * rnd()));
+    }
+
+    presentSceneryFire(thin);
+
+    // Timber works alight (sim world_works.cpp): flames along them, climbing as they catch.
+    for (size_t i = 0; i < world_->works().size(); ++i) {
+        const sim::WorkState& w = world_->works()[i];
+        if (w.fire <= 0 || !w.standing()) continue;
+        const V3 a = toV3(w.def.a), b = toV3(w.def.b);
+        const float h = static_cast<float>(w.def.height.toDouble()) * (w.def.kind == sim::Work::Kind::Watchtower ? 1.15f : 1.0f);
+        const float len = std::max(1.5f, (b - a).length()), rise = std::min(1.0f, 0.25f + static_cast<float>(w.fire) / 90.0f);
+        for (int k = static_cast<int>(len * 0.22f * thin + rnd()); k > 0; --k) {
+            const V3 at = a + (b - a) * rnd() + V3{srnd() * 0.3f, srnd() * 0.3f, h * rnd() * rise * 0.8f};
+            emit(Particle::Kind::Flame, at, {}, 0.5f + 0.5f * rnd(), 0.34f + 0.34f * rnd());
+        }
+        if (rnd() < 0.05f * len * thin) emit(Particle::Kind::Soot, a + (b - a) * rnd() + V3{0, 0, h + 0.4f}, {0.35f, 0.2f, 1.5f + rnd()}, 2.6f + 1.4f * rnd(), 0.45f + 0.35f * rnd());
+        if (rnd() < 0.06f * len * thin) emit(Particle::Kind::Ember, a + (b - a) * rnd() + V3{0, 0, h * rnd()}, {srnd() * 0.6f, srnd() * 0.6f, 1.5f + rnd() * 2.0f}, 1.0f + rnd(), 0.035f + 0.03f * rnd());
+    }
+
+    // Men and engines. Timber alight (an engine: World's `burning`) flames over its frame and blackens as it burns;
+    // a man standing in fire is alight, and for a moment after he is out of it, and comes out of it sooty.
+    const auto& units = world_->units();
+    if (unitChar_.size() < units.size()) unitChar_.resize(units.size(), 0);
+    if (aflameUntil_.size() < units.size()) aflameUntil_.resize(units.size(), 0);
+    const bool fires = !world_->fireCells().empty();
+    for (size_t i = 0; i < units.size(); ++i) {
+        const sim::Unit& u = units[i];
+        if (!u.alive()) continue;
+        if (u.burning <= 0 && !fires && aflameUntil_[i] <= tick) continue;
+        const V3 pos = toV3(u.pos);
+        const V3 vel = i < prevUnitPos_.size() ? (pos - prevUnitPos_[i]) * static_cast<float>(sim::kTicksPerSecond) : V3{};
+        const uint32_t seed = hashMix(u.id, tick);
+        if (u.burning > 0) {
+            unitChar_[i] = static_cast<uint8_t>(std::min(215, unitChar_[i] + 1));
+            flamesOn(pos, static_cast<float>(u.stats.radius.toDouble()) * 0.8f, static_cast<float>(u.stats.height.toDouble()), thin, vel, seed);
+            continue;
+        }
+        if (fires && !u.inAir() && world_->inFire(u.pos)) aflameUntil_[i] = tick + kAlightTicks;
+        if (aflameUntil_[i] <= tick || aflameUntil_[i] > tick + kAlightTicks) continue;
+        unitChar_[i] = static_cast<uint8_t>(std::min(150, unitChar_[i] + 2));
+        flamesOn(pos, 0.24f, static_cast<float>(u.stats.height.toDouble()), std::min(1.0f, static_cast<float>(aflameUntil_[i] - tick) / 20.0f) * thin, vel, seed);
+    }
+}
+
+// The trees, shrubs and logs alight, and what the fire did to them this tick. A tree burns up its trunk and into its
+// crown as it is consumed, throws sparks, and makes the heavy smoke a burning wood is seen by from far off; fallen, it
+// burns along its length until it is out.
+void Battle::presentSceneryFire(float thin) {
+    const uint32_t tick = world_->tick();
+    const int32_t now = static_cast<int32_t>(tick);
+    const auto rnd = [&] { return unitOf(fxSeed_ = hashMix(fxSeed_, tick + 77u)); };
+    const auto srnd = [&] { return rnd() * 2.0f - 1.0f; };
+    const auto& obstacles = worldRegion().obstacles();
+    for (const sim::SceneryFire& s : world_->sceneryFires()) {
+        using State = sim::SceneryFire::State;
+        if (s.state == State::Out || s.state == State::Gone || s.obstacle >= obstacles.size()) continue;
+        const sim::Obstacle& o = obstacles[s.obstacle];
+        const V3 foot = toV3(o.pos), dir = toV3(s.dir);
+        const float h = static_cast<float>(o.height.toDouble()), r = static_cast<float>(o.radius.toDouble());
+        const bool tree = o.kind == sim::Obstacle::Kind::Pine || o.kind == sim::Obstacle::Kind::Oak;
+        if (tree && s.state == State::Burning) {
+            // Up the trunk in its first third, then the crown: big flames, few (a wood is many trees).
+            const float burnt = static_cast<float>(s.burntPct(now)) * 0.01f;
+            const float climbed = std::min(1.0f, 0.12f + burnt * 3.0f), crown = (o.kind == sim::Obstacle::Kind::Pine ? 0.16f : 0.28f) * h;
+            const float fierce = std::min(1.0f, 0.35f + burnt * 2.5f) * (1.0f - 0.35f * std::max(0.0f, burnt - 0.7f) / 0.3f);
+            for (int k = static_cast<int>(0.55f * fierce * thin + rnd()); k > 0; --k) {
+                const float up = rnd() * climbed, wide = up < 0.3f ? 0.3f : crown * (1.0f - 0.7f * (up - 0.3f) / 0.7f);
+                emit(Particle::Kind::Flame, foot + V3{srnd() * wide, srnd() * wide, h * up * 0.85f}, {}, 0.6f + 0.6f * rnd(), (0.55f + 0.6f * rnd()) * (0.6f + 0.4f * fierce) * (up < 0.3f ? 0.7f : 1.0f));
+            }
+            if (rnd() < 0.3f * fierce * thin) emit(Particle::Kind::Ember, foot + V3{srnd() * crown, srnd() * crown, h * rnd() * climbed}, {srnd() * 1.2f, srnd() * 1.2f, 1.8f + rnd() * 3.0f}, 1.2f + rnd() * 1.6f, 0.04f + 0.035f * rnd());
+            if (rnd() < 0.16f * fierce * thin)
+                emit(Particle::Kind::Soot, foot + V3{srnd() * crown * 0.6f, srnd() * crown * 0.6f, h * (0.5f + 0.5f * climbed)}, {0.5f + srnd() * 0.3f, 0.3f + srnd() * 0.3f, 2.0f + rnd() * 1.5f}, 3.5f + 2.0f * rnd(), 0.8f + 0.7f * rnd());
+        } else if (tree) {
+            // Down and alight along its length, less and less until it is out.
+            const float left = s.out > s.falls ? std::clamp(static_cast<float>(s.out - now) / static_cast<float>(s.out - s.falls), 0.0f, 1.0f) : 0.0f;
+            for (int k = static_cast<int>(0.4f * (0.25f + 0.75f * left) * thin + rnd()); k > 0; --k) {
+                V3 at = foot + dir * (h * rnd()) + V3{srnd() * 0.3f, srnd() * 0.3f, 0};
+                at.z = heightAt(at.x, at.y) + 0.2f;
+                emit(Particle::Kind::Flame, at, {}, 0.5f + 0.5f * rnd(), (0.36f + 0.4f * rnd()) * (0.5f + 0.5f * left));
+            }
+            if (rnd() < 0.08f * thin) {
+                V3 at = foot + dir * (h * rnd());
+                at.z = heightAt(at.x, at.y) + 0.8f;
+                emit(Particle::Kind::Soot, at, {0.4f, 0.25f, 1.4f + rnd()}, 2.8f + 1.5f * rnd(), 0.5f + 0.4f * rnd());
+            }
+        } else {
+            // A shrub or a lying log: flames over it.
+            const float wide = o.kind == sim::Obstacle::Kind::Log ? r * 0.6f : r * 0.7f;
+            for (int k = static_cast<int>(0.3f * thin + rnd()); k > 0; --k)
+                emit(Particle::Kind::Flame, foot + V3{srnd() * wide, srnd() * wide, h * 0.4f * rnd()}, {}, 0.5f + 0.5f * rnd(), 0.36f + 0.36f * rnd());
+            if (rnd() < 0.06f * thin) emit(Particle::Kind::Soot, foot + V3{0, 0, h + 0.3f}, {0.35f, 0.2f, 1.3f + rnd()}, 2.2f + rnd(), 0.4f + 0.3f * rnd());
+            if (rnd() < 0.1f * thin) emit(Particle::Kind::Ember, foot + V3{srnd() * wide, srnd() * wide, h * 0.5f}, {srnd() * 0.6f, srnd() * 0.6f, 1.4f + rnd() * 2.0f}, 0.9f + rnd(), 0.035f + 0.03f * rnd());
+        }
+    }
+    for (const sim::FireEvent& e : world_->fireEvents()) {
+        using K = sim::FireEvent::Kind;
+        const V3 pos = toV3(e.pos), dir = toV3(e.dir);
+        const float len = static_cast<float>(e.radius.toDouble());
+        switch (e.kind) {
+            case K::Catch:
+                // It takes: a rush of flame at its foot and a burst of sparks.
+                for (int i = 0; i < 5; ++i) emit(Particle::Kind::Flame, pos + V3{srnd() * 0.5f, srnd() * 0.5f, rnd() * 0.6f}, {}, 0.5f + 0.4f * rnd(), 0.4f + 0.3f * rnd());
+                for (int i = 0; i < 8; ++i) emit(Particle::Kind::Ember, pos + V3{srnd() * 0.5f, srnd() * 0.5f, 0.5f + rnd()}, {srnd() * 1.5f, srnd() * 1.5f, 2.0f + rnd() * 3.0f}, 0.8f + rnd(), 0.04f + 0.03f * rnd());
+                break;
+            case K::Fall:
+                // It comes down: sparks and smoke thrown up all along it, dust where the trunk strikes; heard as a heavy
+                // blow on the ground (the boulder's: there is no sound of timber falling yet).
+                sfx_.hook(Sound::BoulderImpact, pos + dir * (len * 0.5f), 1.0f);
+                for (int i = 0; i < 26; ++i) {
+                    const V3 at = pos + dir * (len * rnd());
+                    emit(Particle::Kind::Ember, {at.x + srnd() * 0.8f, at.y + srnd() * 0.8f, heightAt(at.x, at.y) + 0.3f + rnd()}, {srnd() * 2.5f, srnd() * 2.5f, 2.0f + rnd() * 4.0f}, 0.9f + rnd() * 1.4f, 0.04f + 0.04f * rnd());
+                }
+                for (int i = 0; i < 7; ++i) {
+                    const V3 at = pos + dir * (len * (0.15f + 0.85f * rnd()));
+                    emit(Particle::Kind::Earth, {at.x, at.y, heightAt(at.x, at.y) + 0.2f}, {srnd() * 1.5f, srnd() * 1.5f, 1.5f + rnd() * 2.0f}, 0.9f + 0.6f * rnd(), 0.5f + 0.5f * rnd());
+                    emit(Particle::Kind::Soot, {at.x, at.y, heightAt(at.x, at.y) + 0.8f}, {srnd(), srnd(), 1.5f + rnd() * 1.5f}, 2.5f + 1.5f * rnd(), 0.7f + 0.6f * rnd());
+                }
+                break;
+            case K::Rekindle:
+                for (int i = 0; i < 10; ++i) {
+                    const float a = rnd() * 6.2832f;
+                    emit(Particle::Kind::Flame, pos + V3{0, 0, 0.05f}, V3{std::cos(a), std::sin(a), 0} * (len * (0.8f + rnd())), 0.35f + 0.25f * rnd(), 0.3f + 0.3f * rnd());
+                }
+                break;
+            case K::Gone:
+                for (int i = 0; i < 6; ++i) emit(Particle::Kind::Ember, pos + V3{srnd() * 0.4f, srnd() * 0.4f, 0.3f}, {srnd() * 1.2f, srnd() * 1.2f, 1.5f + rnd() * 2.0f}, 0.8f + rnd(), 0.035f + 0.03f * rnd());
+                emit(Particle::Kind::Soot, pos + V3{0, 0, 0.5f}, {0.3f, 0.2f, 1.2f}, 2.0f + rnd(), 0.5f);
+                break;
+            case K::Crush:
+                for (int i = 0; i < 4; ++i) emit(Particle::Kind::Earth, pos + V3{srnd() * 0.4f, srnd() * 0.4f, 0.2f}, {srnd() * 1.5f, srnd() * 1.5f, 1.5f + rnd()}, 0.8f, 0.4f + 0.3f * rnd());
+                break;
+            case K::Shatter:  // (the bottle's own event: ImpactEvent::Burst, Battle::applyImpacts)
+            case K::Flash:    // (the fireball's: ImpactEvent::Explosion)
+                break;
+        }
+    }
+}
+
+// An oil bottle breaks: burning liquid thrown out low over the ground, a few burning drops. No flash, no blast, no
+// earth thrown: the fire that follows is the patch's (presentFire).
+void Battle::presentShatter(const V3& pos, float reach) {
+    const uint32_t tick = world_->tick();
+    const auto rnd = [&] { return unitOf(fxSeed_ = hashMix(fxSeed_, tick)); };
+    const auto srnd = [&] { return rnd() * 2.0f - 1.0f; };
+    for (int i = 0; i < 14; ++i) {
+        const float a = rnd() * 6.2832f, speed = reach * (0.9f + 0.9f * rnd());
+        const V3 dir{std::cos(a), std::sin(a), 0};
+        emit(Particle::Kind::Flame, pos + dir * (reach * 0.08f) + V3{0, 0, 0.03f}, dir * speed, 0.32f + 0.26f * rnd(), 0.26f + 0.24f * rnd());
+    }
+    for (int i = 0; i < 8; ++i) emit(Particle::Kind::Spark, pos + V3{0, 0, 0.2f}, {srnd() * 3.0f, srnd() * 3.0f, 1.5f + rnd() * 2.5f}, 0.45f, 0.045f);
+    for (int i = 0; i < 2; ++i) emit(Particle::Kind::Soot, pos + V3{srnd() * 0.4f, srnd() * 0.4f, 0.6f}, {srnd() * 0.5f, srnd() * 0.5f, 1.4f + rnd()}, 1.6f + rnd(), 0.35f + 0.2f * rnd());
+}
+
+// A blast on the ground, `reach` metres. Powder (a satchel): a hard white flash gone in two frames, the shock's ring
+// run out over the ground, a ball of fire that rises and turns to dark smoke, earth thrown up in a plume and clods and
+// stones that fall back, and smoke standing over the hole for some seconds. Fire (a wizard's fireball, a dragon's
+// breath): no earth and no ring; a warm flash, fire thrown outward along the ground, sparks; what it leaves burning is
+// the simulation's pool (presentFire).
+void Battle::presentBlast(const V3& pos, float reach, uint32_t seed, bool powder) {
+    const uint32_t tick = world_->tick();
+    const auto rnd = [&] { return unitOf(fxSeed_ = hashMix(fxSeed_, tick ^ seed)); };
+    const auto srnd = [&] { return rnd() * 2.0f - 1.0f; };
+    const float r = reach;
+    emit(Particle::Kind::Flash, pos + V3{0, 0, 0.6f}, {}, powder ? 0.075f : 0.1f, r * (powder ? 0.6f : 0.5f));
+    if (!powder && !particles_.empty() && particles_.back().kind == Particle::Kind::Flash) particles_.back().seed = -0.5f;  // warm
+    if (powder) {
+        // (In the order they are drawn: the earth under the fire, the fire under what it throws.)
+        emit(Particle::Kind::Ring, pos, {}, 0.45f, r * 1.5f);
+        for (int i = 0; i < 14; ++i) {  // the dust the shock kicks up, running out low with the ring
+            const float a = (static_cast<float>(i) + rnd()) * 6.2832f / 14.0f;
+            const V3 dir{std::cos(a), std::sin(a), 0};
+            emit(Particle::Kind::Earth, pos + dir * (r * 0.25f) + V3{0, 0, 0.25f}, dir * (r * 2.4f) + V3{0, 0, 1.6f}, 0.5f + 0.2f * rnd(), 0.28f + 0.2f * rnd());
+        }
+        for (int i = 0; i < 14; ++i) emit(Particle::Kind::Earth, pos + V3{srnd() * 0.5f, srnd() * 0.5f, 0.1f}, {srnd() * r * 0.5f, srnd() * r * 0.5f, r * (1.3f + rnd() * 1.1f)}, 0.9f + 0.7f * rnd(), 0.3f + 0.35f * rnd());
+        for (int i = 0; i < 9; ++i)
+            emit(Particle::Kind::Blast, pos + V3{srnd() * r * 0.25f, srnd() * r * 0.25f, 0.3f + rnd() * 0.5f}, {srnd() * r * 0.5f, srnd() * r * 0.5f, (0.6f + rnd()) * r * 0.7f}, 1.1f + rnd() * 1.1f,
+                 r * (0.16f + 0.12f * rnd()));
+        for (int i = 0; i < 34; ++i) emit(Particle::Kind::Dirt, pos, V3{srnd() * 6, srnd() * 6, 5 + rnd() * 10}, 1.8f, 0.05f + rnd() * rnd() * 0.14f);
+        if (smokers_.size() < kMaxSmokers) smokers_.push_back({pos, tick, tick + 7 * sim::kTicksPerSecond, r * 0.2f, 0.6f, 3});
+    } else {
+        // The ball of fire itself: it bursts outward low and burns longer than powder's before it is smoke.
+        for (int i = 0; i < 11; ++i) {
+            emit(Particle::Kind::Blast, pos + V3{srnd() * r * 0.25f, srnd() * r * 0.25f, 0.3f + rnd() * 0.5f}, {srnd() * r * 0.9f, srnd() * r * 0.9f, r * 0.3f * (0.5f + rnd())}, 1.3f + rnd() * 0.9f,
+                 r * (0.17f + 0.1f * rnd()));
+            if (!particles_.empty() && particles_.back().kind == Particle::Kind::Blast) particles_.back().seed = -particles_.back().seed - 0.01f;  // (fire's: the shader burns it longer)
+        }
+        for (int i = 0; i < 22; ++i) {
+            const float a = rnd() * 6.2832f;
+            const V3 dir{std::cos(a), std::sin(a), 0};
+            emit(Particle::Kind::Flame, pos + dir * (r * 0.15f), dir * (r * (0.8f + rnd())), 0.5f + 0.5f * rnd(), 0.45f + 0.4f * rnd());
+        }
+        for (int i = 0; i < 16; ++i) emit(Particle::Kind::Ember, pos + V3{srnd() * r * 0.5f, srnd() * r * 0.5f, 0.4f}, {srnd() * 2.0f, srnd() * 2.0f, 2.0f + rnd() * 3.5f}, 0.8f + rnd() * 1.2f, 0.035f + 0.035f * rnd());
+    }
+}
+
+}  // namespace illyria::game

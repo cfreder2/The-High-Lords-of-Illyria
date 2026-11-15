@@ -891,6 +891,8 @@ void Battle::beforeWorldStep() {
         if (i < slots_.size()) slots_[i] = {};
         if (i < foreign_.size()) foreign_[i] = 0;
         std::erase_if(smouldering_, [&](const Smoulder& s) { return s.unit == units[i].id; });
+        if (i < unitChar_.size()) unitChar_[i] = 0;
+        if (i < aflameUntil_.size()) aflameUntil_[i] = 0;
     }
     for (size_t i = 0; i < units.size(); ++i) prevUnitPos_[i] = toV3(units[i].pos);
     prevProjectilePos_.clear();
@@ -928,6 +930,10 @@ void Battle::forgetMen() {
     for (size_t i = 0; i < n; ++i) prevUnitPos_[i] = toV3(world_->units()[i].pos), seenGen_[i] = world_->generation(world_->units()[i].id);
     readied_.clear();
     smouldering_.clear();
+    smokers_.clear();
+    burntSeen_ = 0;
+    unitChar_.clear();
+    aflameUntil_.clear();
     bleeders_.clear();
     rings_.clear();
     dye_.clear();
@@ -981,7 +987,8 @@ void Battle::emit(Particle::Kind kind, V3 pos, V3 vel, float life, float size) {
     if (particles_.size() >= kMaxParticles) return;
     // Spray lives as long as it is in the air: up and back down to the water it left.
     if (kind == Particle::Kind::Spray) life = std::max(0.15f, std::min(life * 3.0f, 2.0f * vel.z / kGravity));
-    particles_.push_back({kind, pos, vel, 0.0f, life, size});
+    particleSeed_ = particleSeed_ * 1664525u + 1013904223u;
+    particles_.push_back({kind, pos, vel, 0.0f, life, size, static_cast<float>(particleSeed_ >> 8 & 0xFFFF) / 65536.0f});
 }
 
 void Battle::stepEffects(float seconds) {
@@ -1099,28 +1106,23 @@ void Battle::applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim
             }
             case K::Explosion: {
                 const float r = static_cast<float>(e.radius.toDouble());
-                emit(Particle::Kind::Flash, pos + V3{0, 0, 0.5f}, {}, 0.18f, r * 1.3f);
-                // On water: the flash, and steam (battle_water.cpp); no crater, no fire left burning, no dirt thrown.
-                if (presentInWater(e, pos, nullptr, {})) break;
-                addMark(GroundMark::Kind::Crater, pos, rnd() * 6.28f, r * 0.95f, seed);
-                for (int i = 0; i < 18; ++i) emit(Particle::Kind::Fire, pos + V3{0, 0, 0.3f}, V3{srnd(), srnd(), rnd() * 0.8f} * (r * 2.5f), 0.45f + rnd() * 0.3f, 0.5f + rnd() * 0.6f);
-                for (int i = 0; i < 14; ++i) emit(Particle::Kind::Smoke, pos + V3{srnd(), srnd(), 0.5f}, {srnd() * 1.5f, srnd() * 1.5f, 1.5f + rnd() * 2}, 2.5f + rnd() * 2, 1.0f + rnd());
-                for (int i = 0; i < 24; ++i) emit(Particle::Kind::Dirt, pos, V3{srnd() * 6, srnd() * 6, 5 + rnd() * 9}, 1.6f, 0.08f + rnd() * 0.1f);
+                // On water: a flash, and steam (battle_water.cpp); no crater, no fire left burning, no dirt thrown.
+                if (presentInWater(e, pos, nullptr, {})) {
+                    emit(Particle::Kind::Flash, pos + V3{0, 0, 0.5f}, {}, 0.1f, r * 0.8f);
+                    break;
+                }
+                // Powder under earth (a satchel: a hole and its scorch stay), or fire arriving (a wizard's fireball, a
+                // dragon's breath: the ground it lights is the simulation's fire, and the black that leaves): battle_fire.cpp.
+                const bool powder = e.cause != sim::DamageType::Fire;
+                if (powder) addMark(GroundMark::Kind::Crater, pos, rnd() * 6.28f, r * 0.95f, seed);
+                presentBlast(pos, r, seed, powder);
                 break;
             }
             case K::Burst: {
-                // A Molotov shatters: a sheet of flame rolling out low over the
-                // ground and burning a while, a black scorch, smoke; no blast of dirt.
-                const float r = static_cast<float>(e.radius.toDouble());
-                emit(Particle::Kind::Flash, pos + V3{0, 0, 0.3f}, {}, 0.12f, r * 0.8f);
+                // A Molotov shatters: oil, not powder. No flash and no blast: burning liquid thrown out low over the
+                // ground, which then burns (battle_fire.cpp draws the fire from the simulation's patch).
                 if (presentInWater(e, pos, nullptr, {})) break;  // the oil goes out in a hiss of steam
-                addMark(GroundMark::Kind::Crater, pos, rnd() * 6.28f, r * 0.8f, seed);
-                for (int i = 0; i < 30; ++i) {
-                    const float a = rnd() * 6.2832f, d = r * (0.2f + rnd() * 0.8f);
-                    emit(Particle::Kind::Fire, pos + V3{std::cos(a) * d * 0.4f, std::sin(a) * d * 0.4f, 0.15f},
-                         V3{std::cos(a) * d * 1.6f, std::sin(a) * d * 1.6f, 0.4f + rnd() * 1.2f}, 0.9f + rnd() * 1.1f, 0.35f + rnd() * 0.45f);
-                }
-                for (int i = 0; i < 10; ++i) emit(Particle::Kind::Smoke, pos + V3{srnd() * r * 0.6f, srnd() * r * 0.6f, 0.6f}, {srnd(), srnd(), 1.2f + rnd() * 1.5f}, 3.0f + rnd() * 2, 0.8f + rnd());
+                presentShatter(pos, static_cast<float>(e.radius.toDouble()));
                 break;
             }
             case K::Smash: {
@@ -1235,6 +1237,31 @@ void Battle::updateParticles(float seconds) {
                 p.vel = p.vel * std::exp(-4.0f * seconds);
                 p.vel.z += 3.0f * seconds;
                 p.pos += p.vel * seconds;
+                break;
+            case Particle::Kind::Flame:
+                // A tongue stands where it was lit, or goes with what carries it (splashed oil, a man running).
+                p.pos += p.vel * seconds;
+                break;
+            case Particle::Kind::Ember:
+                p.vel = p.vel * std::exp(-0.6f * seconds);
+                p.vel.x += std::sin(p.age * 7.0f + p.seed * 40.0f) * 2.5f * seconds;
+                p.vel.y += std::cos(p.age * 6.0f + p.seed * 70.0f) * 2.5f * seconds;
+                p.pos += p.vel * seconds;
+                break;
+            case Particle::Kind::Soot:
+            case Particle::Kind::Blast:
+                p.vel = p.vel * std::exp(-1.6f * seconds);
+                p.vel.z += (p.kind == Particle::Kind::Soot ? 0.5f : 1.6f) * seconds;  // hot: it goes on rising
+                p.pos += p.vel * seconds;
+                p.size += seconds * (p.kind == Particle::Kind::Soot ? 0.3f : 1.1f);
+                break;
+            case Particle::Kind::Earth:
+                p.vel = p.vel * std::exp(-1.2f * seconds);
+                p.vel.z -= kGravity * 0.45f * seconds;
+                p.pos += p.vel * seconds;
+                p.size += seconds * 0.9f;
+                break;
+            case Particle::Kind::Ring:
                 break;
             case Particle::Kind::Smoke:
             case Particle::Kind::Steam:

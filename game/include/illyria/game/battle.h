@@ -228,15 +228,19 @@ struct WaterDye {
     static float life();     // seconds until it is gone
 };
 
-// Purely cosmetic, per client: fire, smoke, sparks, dirt, healing light, the water's spray, steam.
+// Purely cosmetic, per client: fire, smoke, sparks, dirt, healing light, the water's spray, steam; and what burns
+// (battle_fire.cpp): a tongue of flame standing where it was lit (`size` its width, it is 2.6 as tall), an ember going up,
+// soot, a blast's ball of fire that turns to smoke, earth thrown up, and the ring a blast's shock runs out over the
+// ground (`size` its reach; drawn on the ground, not in the air). The numbers are the particle shader's (shaders.h).
 struct Particle {
-    enum class Kind : uint8_t { Fire, Smoke, Spark, Dirt, Heal, Flash, Spray, Steam };
+    enum class Kind : uint8_t { Fire, Smoke, Spark, Dirt, Heal, Flash, Spray, Steam, Flame, Ember, Soot, Blast, Earth, Ring };
     Kind kind;
     V3 pos;
     V3 vel;
     float age;
     float life;
     float size;
+    float seed;  // 0..1, its own shape (a flash below zero: a fire's, warm)
 };
 
 // A grid of continent samples in battle-local coordinates, for drawing beyond
@@ -291,7 +295,7 @@ public:
     static constexpr float kStormStageM = 110.0f;  // a computer's squad going in by a door it did not camp before forms up this far out from it first (aiStorm)
     static constexpr float kSiegeScope = 250.0f;  // the engines of a computer side take the gates this near them (aimEngines): one siege at a time
     static constexpr float kGatherMetres = 60.0f;  // an attack on a foe farther than this is a march together first
-    static constexpr size_t kMaxParticles = 4000;
+    static constexpr size_t kMaxParticles = 6000;
     static constexpr size_t kMaxWaterRings = 256, kMaxWaterDye = 40;
 
     explicit Battle(uint64_t seed, Scenario scenario = Scenario::Ford, const SkirmishSetup& setup = {});
@@ -1054,6 +1058,8 @@ public:
     // Remain slots changed since the renderer last asked (then cleared).
     std::vector<uint32_t> takeDirtyRemains();
     const std::vector<Particle>& particles() const { return particles_; }
+    // How burnt a soldier or an engine is, 0 fresh .. 1 black (battle_fire.cpp).
+    float charOf(size_t index) const { return index < unitChar_.size() ? unitChar_[index] / 255.0f : 0.0f; }
     // The water's rings (a ring buffer: old ones are overwritten; the reader keeps those still spreading) and its blood.
     const std::vector<WaterRing>& waterRings() const { return rings_; }
     const std::vector<WaterDye>& waterDye() const { return dye_; }
@@ -1131,6 +1137,13 @@ private:
     void applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim::World& source, V3 shift, bool own);
     // Each tick's deaths, seen and heard (battle_deaths.cpp): blood rain, smoke, sound effects.
     void presentDeaths();
+    // What burns, seen (battle_fire.cpp): flames, embers and smoke over every square alight and on every tree, shrub
+    // and log, men and timber alight, what smoulders after; an oil bottle's shatter, a powder blast, a fireball's burst.
+    void presentFire();
+    void presentSceneryFire(float thin);
+    void presentShatter(const V3& pos, float reach);
+    void presentBlast(const V3& pos, float reach, uint32_t seed, bool powder);
+    void flamesOn(const V3& foot, float radius, float height, float fierce, const V3& vel, uint32_t seed);
     void addMark(GroundMark::Kind kind, V3 pos, float yaw, float size, uint32_t seed);
     void emit(Particle::Kind kind, V3 pos, V3 vel, float life, float size);
     // The water (battle_water.cpp). An event that fell in or on it is shown by the water and not by the ground (true):
@@ -1424,6 +1437,20 @@ private:
         uint32_t since;
     };
     std::vector<Smoulder> smouldering_;  // the burned, still smoking
+    // The fires as they are drawn (battle_fire.cpp): places that smoke on after a fire or a blast, how much of the
+    // burnt ground has been seen to go out, how burnt each man or engine is and until when he is alight.
+    struct Smoker {
+        V3 pos;
+        uint32_t from, until;
+        float spread, puff;  // metres about the place it rises from, and the size of a puff
+        uint32_t every;      // ticks between puffs
+    };
+    std::vector<Smoker> smokers_;
+    size_t burntSeen_ = 0;
+    uint32_t burntEpochSeen_ = 0;
+    std::vector<uint8_t> unitChar_;
+    std::vector<uint32_t> aflameUntil_;
+    uint32_t particleSeed_ = 1;
     std::vector<WaterRing> rings_;
     uint64_t ringsAdded_ = 0;
     std::vector<WaterDye> dye_;
