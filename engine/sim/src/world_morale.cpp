@@ -220,7 +220,18 @@ void World::flee(Unit& u) {
         return;
     }
     const Vec3 from = u.pos;
-    walk(u, u.pos + away / len * Fixed::fromInt(10));
+    // ... and toward his lord, when that is not back into them (world_tactics.cpp: broken men fall back on their lord).
+    Vec3 way = away / len;
+    if (const Unit* lord = lordToFallBackOn(u)) {
+        const Vec3 to = (lord->pos - u.pos).flat();
+        const Fixed far = to.length();
+        if (far > kFallBackNear && (to / far).dot(way) > -Fixed::fromRatio(1, 4)) {
+            way = way + to / far;
+            const Fixed n = way.length();
+            way = n > Fixed::zero() ? way / n : away / len;
+        }
+    }
+    walk(u, u.pos + way * Fixed::fromInt(10));
     u.cornered = (u.pos - from).flat().lengthSq() == Fixed::zero();
 }
 

@@ -867,15 +867,18 @@ public:
     // A lord: whether he may call the Rally now, the ticks until he may, and how many broken men of his are in earshot.
     bool canRally(const Unit& lord) const;
     int32_t rallyHeard(const Unit& lord) const;
-    static constexpr int32_t kRallyCooldownTicks = 60 * kTicksPerSecond;
+    // (A minute at first. Broken men now come back to him in waves: half a minute lets him call to the next one.)
+    static constexpr int32_t kRallyCooldownTicks = 30 * kTicksPerSecond;
     // How far the lord's Rally carries.
     static constexpr Fixed kRallyEarshot = Fixed::fromInt(40);
     // A broken man with no foe near to run from falls back on his lord, if one of his side stands unbroken within
     // kFallBackReach: he walks to within kFallBackNear of him and stops there, where the Rally reaches him and he comes
     // back sooner (true: he walks). Without it a lord's call found nobody: his broken men stopped wherever the last foe
     // was out of sight (world_tactics.cpp).
+    // Running from a foe he runs for his lord too, when that way is not back into the foe.
     static constexpr Fixed kFallBackReach = Fixed::fromInt(150), kFallBackNear = Fixed::fromInt(15);
     bool fallBackOnLord(Unit& u);
+    const Unit* lordToFallBackOn(const Unit& u) const;
     static constexpr Fixed kRallyLordReach = Fixed::fromInt(20);
     // What soldiers whose targets fell chose during the last step.
     const std::vector<OrderDecision>& orderDecisions() const { return decisions_; }
@@ -1704,11 +1707,8 @@ private:
     // Calls for help and their answers (world_help.cpp).
     void callForHelp();
     // Sets a man on his way to a friend who has called (the sim's own answer, and Command::Answer). `flank`: a rider goes
-    // round to the flank of the foe pressing him (a commander's ride); `atFoe`: a rider goes straight at that foe (the
-    // bowmen shooting at the caller, when nobody guards them).
-    void answerCall(Unit& u, const Unit& caller, bool flank = false, bool atFoe = false);
-    // The bowman who shot stands bare: fewer than three blades of his side within a charge of him (world_help.cpp).
-    bool shooterBare(const Unit& shooter) const;
+    // round to the flank of the foe pressing him, the bowmen shooting at him included (a commander's ride).
+    void answerCall(Unit& u, const Unit& caller, bool flank = false);
     static constexpr Fixed kPostLeash = Fixed::fromInt(20);
     bool withinPost(const Unit& u, const Unit& foe) const { return (foe.pos - u.postAt).flat().lengthSq() <= kPostLeash * kPostLeash; }
     // A post is ground in a line, and the line is his too: he helps a friend against a foe within kPostHelp of his post

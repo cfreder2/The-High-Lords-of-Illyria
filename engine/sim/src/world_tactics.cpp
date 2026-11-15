@@ -318,8 +318,8 @@ int32_t World::rallyTicks(const Unit& u) const {
     return std::max(0, kCalmTicks - u.calmTicks) + (need + gain - 1) / gain * kCensusTicks + 1;
 }
 
-bool World::fallBackOnLord(Unit& u) {
-    if (sideBroken(u.owner)) return false;
+const Unit* World::lordToFallBackOn(const Unit& u) const {
+    if (sideBroken(u.owner)) return nullptr;
     const Unit* lord = nullptr;
     Fixed best = kFallBackReach * kFallBackReach;
     for (const Unit& o : units_) {
@@ -327,7 +327,12 @@ bool World::fallBackOnLord(Unit& u) {
         const Fixed d = (o.pos - u.pos).flat().lengthSq();
         if (d < best) best = d, lord = &o;
     }
-    if (lord == nullptr || best <= kFallBackNear * kFallBackNear) return false;
+    return lord;
+}
+
+bool World::fallBackOnLord(Unit& u) {
+    const Unit* lord = lordToFallBackOn(u);
+    if (lord == nullptr || (lord->pos - u.pos).flat().lengthSq() <= kFallBackNear * kFallBackNear) return false;
     const Vec3 from = u.pos;
     walk(u, lord->pos);
     return (u.pos - from).flat().lengthSq() != Fixed::zero();

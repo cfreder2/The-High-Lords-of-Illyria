@@ -218,7 +218,7 @@ TEST(the_lords_rally_brings_back_every_broken_man_in_earshot_and_then_waits) {
     for (EntityId id : near) CHECK(!w.findUnit(id)->routed);
     CHECK(w.findUnit(far[0])->routed);  // out of earshot (40 m)
     CHECK(!w.canRally(*w.findUnit(lord)));
-    CHECK(w.findUnit(lord)->rallyCooldown > 50 * kTicksPerSecond);
+    CHECK(w.findUnit(lord)->rallyCooldown > 25 * kTicksPerSecond);  // (half a minute; a minute before the field plan)
     // Called again at once: nothing.
     shake(w, near[0], 2000);
     w.step({});
@@ -771,16 +771,17 @@ TEST(a_posted_reserve_answers_its_line_when_no_free_squad_can_and_keeps_its_post
     CHECK(answered == 0);  // a foe before its own post: it stays
 }
 
-TEST(under_arrows_horse_ride_at_bowmen_nobody_guards_and_at_no_others) {
-    // Twelve foot shot at by six bowmen 45 m off, with no bow of their own; eight light horse of theirs stand free 40 m
-    // behind. The bowmen bare: the foot call, the horse answer and ride at the bowmen. Four foot of the bowmen's side
-    // standing beside them: the call goes unanswered, and no rider leaves his place.
-    const auto run = [](bool guarded, int& answered, Fixed& nearest) {
+TEST(under_arrows_horse_do_not_answer_of_themselves_and_ride_at_the_bowmen_when_sent) {
+    // Twelve foot shot at by six bowmen 45 m off, with no bow of their own; eight horse of theirs stand free 40 m behind.
+    // The foot call; no rider leaves his place for it (before, they rode up to stand beside the foot, under the same
+    // arrows). Sent by command (Command::Answer), they ride for the bowmen who shot and are among them.
+    const auto run = [](bool sent, int& calls, int& answered, Fixed& nearest) {
         World w(WorldConfig{});
         UnitStats shield = unitStats(UnitType::HeavyInfantry);
         shield.maxHp = 4000;
         squadAt(w, 0, 1, FormationKind::DoubleLine, shield, 12, m(0), -m(9), kEast);
         UnitStats rider = unitStats(UnitType::HeavyCavalry);
+        rider.maxHp = 4000;
         const auto horse = squadAt(w, 0, 2, FormationKind::Wedge, rider, 8, -m(40), -m(6), kEast);
         UnitStats bow = unitStats(UnitType::Archers);
         bow.maxHp = 4000;
@@ -789,30 +790,80 @@ TEST(under_arrows_horse_ride_at_bowmen_nobody_guards_and_at_no_others) {
             bows.push_back(w.spawnUnit(1, {m(45), Fixed::fromInt(2 * i) - m(5), m(0)}, kWest, bow));
             w.setSquad(bows.back(), 1, FormationKind::Loose);
         }
-        if (guarded) {
-            UnitStats guard = dummy();
-            for (int i = 0; i < 4; ++i) w.setSquad(w.spawnUnit(1, {m(42), Fixed::fromInt(3 * i) - m(4), m(0)}, kWest, guard), 2, FormationKind::DoubleLine);
-        }
-        answered = 0;
+        calls = answered = 0;
         nearest = m(1000);
         for (int i = 0; i < 40 * kTicksPerSecond; ++i) {
             w.step({});
-            for (const HelpCall& c : w.helpCalls())
-                if (c.owner == 0 && c.squad == 1 && c.why == HelpCall::Why::Shot && c.answer == 2) ++answered;
+            std::vector<Command> send;
+            for (const HelpCall& c : w.helpCalls()) {
+                if (c.owner != 0 || c.squad != 1 || c.why != HelpCall::Why::Shot) continue;
+                ++calls;
+                answered += c.answer != 0;
+                if (sent)
+                    for (EntityId id : horse) {
+                        Command a{0, id, Command::Type::Answer, {}};
+                        a.targetUnit = c.caller;
+                        send.push_back(a);
+                    }
+            }
+            if (!send.empty()) w.step(send);
             for (EntityId id : horse)
                 if (w.findUnit(id)->alive()) nearest = min(nearest, (w.findUnit(id)->pos - w.findUnit(bows[2])->pos).flat().length());
         }
     };
-    int answered;
+    int calls, answered;
     Fixed nearest;
-    run(false, answered, nearest);
-    std::printf("  under arrows from bare bowmen: %d answers by the horse, who came within %.0f m of them\n", answered, nearest.toDouble());
-    CHECK(answered >= 1);
-    CHECK(nearest < m(6));
-    run(true, answered, nearest);
-    std::printf("  ... from guarded bowmen: %d answers, the horse no nearer than %.0f m\n", answered, nearest.toDouble());
+    run(false, calls, answered, nearest);
+    std::printf("  under arrows, horse free 40 m behind: %d calls, %d answered, the horse no nearer the bowmen than %.0f m\n", calls, answered, nearest.toDouble());
+    CHECK(calls >= 1);
     CHECK(answered == 0);
-    CHECK(nearest > m(70));
+    CHECK(nearest > m(80));
+    run(true, calls, answered, nearest);
+    std::printf("  ... sent by command: within %.0f m of them\n", nearest.toDouble());
+    CHECK(nearest < m(6));
+}
+
+TEST(a_rider_posted_near_the_foe_waits_for_his_order_and_helps_the_line_beside_him) {
+    // A rider posted, a foe standing 30 m from his post who troubles nobody: the rider stays where he was put (a posted
+    // rider who rode at whatever stood within 45 m of his post was tried: horse taken round the foe's end to wait there
+    // went in alone at once). A friend of his fighting that foe 30 m from his post: he rides to his help (a rider's
+    // tether is 70 m), and goes back when the foe is dead.
+    const auto run = [](bool friendFights, bool& struck, Fixed& out, Fixed& back) {
+        World w(WorldConfig{});
+        const EntityId posted = w.spawnUnit(0, {m(0), m(6), m(0)}, kEast, unitStats(UnitType::HeavyCavalry));
+        w.step(std::vector<Command>{{0, posted, Command::Type::Move, {m(0), m(0), m(0)}}});
+        for (int i = 0; i < 6 * kTicksPerSecond; ++i) w.step({});
+        UnitStats still = unitStats(UnitType::LightInfantry);
+        still.maxHp = 300;
+        still.melee.damage = 1;
+        still.aggroRange = m(3);
+        still.moraleShockPct = 0;
+        const EntityId foe = w.spawnUnit(1, {m(30), m(0), m(0)}, kWest, still);
+        if (friendFights) {
+            UnitStats tough = unitStats(UnitType::HeavyInfantry);
+            tough.maxHp = 5000;
+            tough.melee.damage = 1;
+            w.spawnUnit(0, {m(28), m(0), m(0)}, kEast, tough);
+        }
+        struck = false;
+        out = Fixed::zero();
+        for (int i = 0; i < 30 * kTicksPerSecond; ++i) {
+            w.step({});
+            struck = struck || !w.findUnit(foe)->alive();
+            out = max(out, w.findUnit(posted)->pos.flat().length());
+        }
+        back = w.findUnit(posted)->pos.flat().length();
+    };
+    bool struck;
+    Fixed out, back;
+    run(false, struck, out, back);
+    CHECK(!struck);
+    CHECK(out < m(3));
+    run(true, struck, out, back);
+    std::printf("  rider posted, a friend fighting 30 m off: the foe dead %d, the rider out to %.0f m and %.1f m from his post after\n", struck, out.toDouble(), back.toDouble());
+    CHECK(struck);
+    CHECK(out > m(20));
+    CHECK(back < m(4));
 }
 
 TEST(a_broken_man_with_a_blade_at_his_back_is_helped) {
