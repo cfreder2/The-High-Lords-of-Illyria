@@ -316,6 +316,36 @@ void add_formations(Lab& l) {
                "The same, but the front half march on the line at once and meet it alone.",
                side("half round the end", {squad(foot, half, Formation::Line, 0, 0, {marchOn()}), squad(foot, half, Formation::Line, hw + 6, 0, {wide, in})}), holds);
         }
+        // (f) The posted stance: a line whose march has ended keeps that ground, comes out at the first body within 20 m of
+        // it and helps the next squad within 40 m (world_tactics.cpp). It is not fixed as a line told to hold is: marched
+        // on from two sides it comes out and beats the nearer half before the other arrives. Against it the flank attack
+        // is the one for a line that comes on: a front that waits for it in the hold stance, and the flank body close
+        // by, sent as the line comes out (at two seconds 71 and 95%; the moment is narrow and differs with the size: docs/BALANCE.md).
+        {
+            Step front = marchOn();
+            front.foe = 0;
+            const SquadSpec posted = squad(foot, n, Formation::Line, 0, -2, {advance(0, 0)});
+            const SideSpec line = side("line posted", {posted});
+            const SquadSpec all = squad(foot, n, Formation::Line, 0, 0, {front});
+            fl("line v line posted, no more men", "A posted line comes out to meet it.", "",
+               "A line marches on the same line posted (it has marched two metres to its ground): the posted line comes out as the line comes within 20 m.",
+               side("line", {all}), line);
+            fl("front and flank from afar v line posted", "A posted line beats them one by one.", "",
+               "Half march on the posted line's front and half on its flank from 30 m, as against the line that holds: it comes out at the nearer half first.",
+               side("front and flank", {squad(foot, half, Formation::Line, 0, 0, {front}), squad(foot, half, Formation::Line, hw + 28, 30, {attack(0)}, 90)}), line);
+            Step go = attack(0, Step::When::Time);
+            go.after = 2;
+            fl("front waits, flank strikes as the posted line comes out", "Draw it out; strike its flank.", "a>=65",
+               "Half stand in the hold stance 16 m before the posted line, which comes out at them; half wait six metres off their end and are ordered at it two seconds on.",
+               side("front and flank", {squad(foot, half, Formation::Line, 0, 14, {hold()}), squad(foot, half, Formation::Line, hw + 6, 12, {hold(), go}, 90)}), line);
+            Step late = attack(0, Step::When::Time);
+            late.after = 5;
+            fl("a third more at the front of a posted line", "More men at a posted line's front.", "",
+               "A line marches on the posted line; a third as many more march on it eight metres behind.", side("line + third behind", {all, squad(foot, third, Formation::Line, 0, -8, {front})}), line);
+            fl("a third more in the flank of a posted line", "The same men in its flank.", "",
+               "A line marches on the posted line; a third as many more come from 24 m off its end.", side("line + third in the flank", {all, squad(foot, third, Formation::Line, hw + 24, 30, {hold(), late}, 90)}),
+               line);
+        }
     }
 }
 

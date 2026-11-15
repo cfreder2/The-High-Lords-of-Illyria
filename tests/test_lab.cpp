@@ -203,3 +203,69 @@ TEST(loose_order_closes_up_to_two_ranks_in_a_few_seconds) {
     CHECK(done > 0 && done <= 6 * kTicksPerSecond);  // (measured 4.7 s for twelve: about two volleys from bowmen)
     for (illyria::sim::EntityId id : f.squads(0)[0].men) CHECK(w.findUnit(id)->formation == illyria::sim::FormationKind::DoubleLine);
 }
+
+TEST(a_posted_line_is_flanked_when_it_is_drawn_out_and_a_neighbour_coming_to_help_does_not_take_the_shock_back) {
+    // The posted stance and the flank rule both say whom a standing man fights (world_tactics.cpp: withinPost, supportFoe,
+    // withinTether; takenAside, flankedInMelee). A posted line is not fixed as a held one is: it comes out at the first
+    // body within 20 m of its ground, so two halves marched in from afar are beaten one by one, and the flank attack that
+    // works is the one for a line that comes on (a front that waits for it, the flank body close and sent as it comes).
+    for (const char* size : {"flank-6", "flank-12"}) {
+        const Tally afar = fought(size, "front and flank from afar v line posted"), drawn = fought(size, "front waits, flank strikes as the posted line comes out");
+        CHECK(afar.b * 100 >= afar.fights * 60);
+        CHECK(drawn.a * 100 >= drawn.fights * 55);  // (of 20; the runner's 80 give 71 and 95%)
+    }
+    // And the two rules add. The same attack on a posted line of six with three more posted 20 m off its other end: the
+    // line takes the flank's shock and loses its order as it would alone; the neighbours come to its help (they are more
+    // men, a little late), and the line is shaken again while they fight beside it: their coming does not take it back.
+    using illyria::sim::EntityId;
+    using illyria::sim::Unit;
+    const lab::Scenario* drawn = lab::table().find("flank-6", "front waits, flank strikes as the posted line comes out");
+    CHECK(drawn != nullptr);
+    if (drawn == nullptr) return;
+    lab::Scenario sc = *drawn;
+    sc.name = "with a posted neighbour";
+    {
+        lab::SquadSpec next = sc.b.squads[0];
+        next.n = 3;
+        next.x = 5.4 + 20;  // (the line's half width at 1.8 m a file is 4.5 m: 20 m beyond its end)
+        next.steps = {lab::advance(next.x, 0)};
+        sc.b.squads.push_back(next);
+    }
+    int fights = 0, posted = 0, shaken = 0, unordered = 0, set = 0, helped = 0, takenBack = 0, aWins = 0;
+    for (uint64_t seed = 1; seed <= 12; ++seed) {
+        World w(lab::Fight::config(sc, seed));
+        lab::Fight f(sc, w, seed);
+        const std::vector<EntityId> line = f.squads(1)[0].men, next = f.squads(1)[1].men;
+        bool wasPosted = false, shook = false, lostOrder = false, out = false, came = false;
+        std::vector<int32_t> order(line.size(), 0);
+        std::vector<uint32_t> shock(line.size(), 0);
+        for (int t = 0; t < 90 * kTicksPerSecond && !f.over(); ++t) {
+            w.step(f.orders());
+            f.stepped();
+            for (EntityId id : next)
+                if (const Unit* u = w.findUnit(id); u != nullptr && u->alive()) {
+                    out = out || (u->posted && (u->pos - u->postAt).flat().length() > illyria::sim::Fixed::fromInt(6));
+                    came = came || u->engaged;
+                }
+            for (size_t k = 0; k < line.size(); ++k) {
+                const Unit* u = w.findUnit(line[k]);
+                if (u == nullptr || !u->alive()) continue;
+                wasPosted = wasPosted || u->posted;
+                shook = shook || u->flankShock != 0;
+                lostOrder = lostOrder || (u->flankShock != 0 && u->disorder > 0);
+                // The shock taken back: its mark cleared, or his lost order given back at a stroke (it comes back census
+                // by census, a third of a second at a time), while a neighbour is out.
+                if (out && !u->routed && (u->flankShock < shock[k] || u->disorder < order[k] - kTicksPerSecond)) ++takenBack;
+                shock[k] = u->flankShock, order[k] = u->disorder;
+            }
+        }
+        ++fights, posted += wasPosted, shaken += shook, unordered += lostOrder, set += out, helped += came;
+        aWins += f.result().winner == 'a';
+    }
+    std::printf("  a posted line of six drawn out and struck in the flank, three more posted 20 m off, %d fights: posted %d, flank shock %d (order lost %d), the neighbours left their post for it %d and came to blows %d, the shock taken back %d times; the attackers won %d\n",
+                fights, posted, shaken, unordered, set, helped, takenBack, aWins);
+    CHECK(posted == fights);
+    CHECK(shaken * 10 >= fights * 9 && unordered * 10 >= fights * 8);
+    CHECK(set * 10 >= fights * 8 && helped * 2 >= fights);
+    CHECK(takenBack == 0);
+}

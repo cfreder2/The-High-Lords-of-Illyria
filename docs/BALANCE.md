@@ -826,6 +826,60 @@ The reserve's arithmetic: a front much narrower than the line is lapped at both 
 
 **Not met.** A wedge of pikes beats a square of pikes (box over wedge 25 / 14 / 1%; heavy 49% at 6), though light foot follow the table. A wedge or a V told to hold still loses to the same marching on it at 12 and 24. The reserve sent at the first blow wins 63%, not the 65 of the flank moves. Loose order under arrows wins only at 6 and 12 a side. Men with no order whose fight has broken up stand apart for good (5.6% of mirrors at 24 a side are still undecided), and a broken man with a foe within 25 m neither rallies nor is finished: Rally is `field-plan`'s.
 
+### On the merged rules: the posted line (2026-11-15)
+
+Measured again after the merge with the field plan (posted men help the next squad within 40 m of their post and go back to it; broken men fall back on their lord), the endings and fire that spreads. 80 fights a scenario as before.
+
+**The cycle holds** (winner's share at 6 / 12 / 24 a side). At 6 and 12 a side, one squad against one, the figures are the same to a point or two; at 24, two squads a side, they move by two or three.
+
+| Edge | Light foot | Heavy foot | Pikes |
+|---|---|---|---|
+| Line over double line | 92 / 86 / 86% | 90 / 96 / 94% | 85 / 100 / 100% |
+| Double line over wedge | 91 / 91 / 98% | 94 / 95 / 95% | 76 / 79 / 72% |
+| Wedge over line | 85 / 92 / 96% | 88 / 79 / 82% | 96 / 100 / 100% |
+| V over wedge | 78 / 98 / 99% | 65 / 100 / 95% | 95 / 100 / 100% |
+| Line over V | 90 / 99 / 100% | 94 / 96 / 100% | 95 / 96 / 98% |
+| Line over box | 86 / 96 / 96% | 95 / 99 / 100% | 100 / 100 / 100% |
+| Box over wedge | 65 / 91 / 90% | 49 / 98 / 89% | 25 / 14 / 1% |
+
+Mirrors: side A wins 51.4 / 48.9 / 48.6% of the decided fights, the first seat 50.5 / 49.9 / 50.5%; draws 0.2 / 0.2 / 5.4%. The square of pikes against horse before and behind: 100 / 100 / 100% (two ranks 94 / 96 / 100%, a line 38 / 18 / 90%). Loose order under arrows does better than before the merge: 95 / 94 / 45% (76, 75 and 36 of 80; 84 / 63 / 30% before), two ranks 15 / 1 / 0%; the foot's side of `tactics-ground`'s groups against bowmen moved the same way (8 light foot at 6 bowmen from 60 m: 30 of 80 when last measured, 47 now).
+
+**Holding against marching** (the attacker's share against the same formation; light foot, 6 / 12 / 24):
+
+| The defender | Line | Double line | Box | Wedge | V |
+|---|---|---|---|---|---|
+| told to hold (the stance) | 54 / 46 / 44% | 45 / 9 / 1% | 25 / 9 / 1% | 18 / 74 / 61% | 2 / 98 / 96% |
+| posted (a march ended there) | 38 / 29% (line; 6 / 12) | 30% (`tactics-ground`'s two ranks, at 6) | | | |
+
+A posted line beats the same line marching on it about two times in three (a line with no order at all against the same march is even: the marcher 58 / 43%). It comes out to meet the line as a body and the two lock with as many men striking on each side (88 and 86% at 6 a side); the marchers take 12 to 15% of their blows on a side or the back, the posted line 9 to 10%. Why a post is worth that much more than standing with no order is not traced further.
+
+**Flank and rear on the merged rules** (side A's wins of 80 at 6 / 12 a side): front and flank together against a line that holds 68 / 79, against one that marches on 61 / 80; round the end with the front waiting 74 / 76, the front going at once 0 / 1; the reserve sent as the lines close 62 / 60, at the first blow 50 / 51, late from far back 3 / 2; a third more men at the front 77 / 80, in the flank 80 / 80, at the back 80 / 80; in the flank of two ranks 80 / 80, of a wedge 77 / 80. The same as before the merge to a fight or two.
+
+**A posted line is not a held line** (new scenarios in `flank-6` and `flank-12`). The posted stance and the flank rule both say whom a standing man fights, and they add up in the rule but not in the old recipe:
+
+| Side A | Against a posted line | Won of 80 (6 / 12) |
+|---|---|---|
+| one line, marching on it | | 30 / 23 |
+| half on its front and half on its flank, marched in from 30 m (the recipe for a line that holds) | | 15 / 2 |
+| half standing in the hold stance 16 m before it, half six metres off their end and sent at it two seconds after it starts out | | 57 / 76 (71 / 95%) |
+| a line and a third more men behind it | | 76 / 80 |
+| a line and a third more men from 24 m off its end | | 75 / 55 |
+
+A line told to hold stands to be struck from two sides. A posted line comes out up to 20 m at the first body within reach, so two halves marched in from afar are met one at a time: all of it on the nearer half (eleven on six: three seconds), then on the other, which one man who went out to it has held up meanwhile. Against it the flank attack is the one for a line that comes on: a front that waits for it, and the flank body close by and sent as it comes. Sent two seconds after the line starts out it wins 71 / 95%. The moment is narrow and not the same at both sizes: sent at half a second it wins 4% at 6 a side and 81% at 12, at three and a half seconds 76% and 44%. And a third more men are worth more at a posted line's front than off its end (76 / 80 against 75 / 55): the men at its end turn on the few who come at it. When the flank does land, the rule holds as written: in twelve fights of the drawn-out recipe against a posted line of six with three more posted 20 m off its other end, the line took the flank's shock and lost its order in all twelve, the neighbours left their post for it in all twelve and came to blows in seven, and nothing gave the shock back (`a_posted_line_is_flanked_when_it_is_drawn_out_and_a_neighbour_coming_to_help_does_not_take_the_shock_back`). The three neighbours decide such a fight all the same: the attackers won one of the twelve.
+
+**Splitting the line**: two halves 56 / 55 / 58 of 80 at 6 a side (line holds, stands, marches on) and 75 / 76 / 64 at 12; three groups 15 / 33 / 28 and 75 / 67 / 67.
+
+**Goldens** re-pinned once on the merged tree, each with its "(was ... before the tactics lab ...)" note: Ford, Melee, Siege, Oakhaven, boats, Crossing, Raid, the conquest. The queue's and the catapult's twelve worlds stand as the first pass pinned them; the region's, the continent's and the unit sheet's never moved.
+
+**Tests of other passes that stood on one world's dice** and moved with them (the men's turn in a tick is now by the toss of a coin), each now measured over several worlds or bounded by what the worlds give, with a note in place: the mined road (the trap takes 39 of 48 in four worlds, the least 9 of 12; the dwarf, held to his place, dies in all four), the ordered detonation (first blast 2.77 to 3.07 s over eight worlds; the bound was 3 s), a bottle's burning ground (22 to 49 s over eight worlds; the bound was 18 to 30), the tree that gives no cover once burnt (the man now walks out of the fire its fall lights), the catapult at the men on the wall (four stones: hurt somebody in three worlds of four), the garrison's sally at an engine (destroyed in three worlds of four, left with 10 hp of 380 in the other), the barrier on the causeway (see below), the computer's bowmen walking up once (below).
+
+**Found in other passes' ground, not changed here.**
+
+- **An answer to a call for help can stand idle.** When the computer's bowmen answer a call (`World::answerCall`) they are all sent to one point, crowd a stride or two short of it and stand there 22 to 24 s without loosing an arrow: 2 worlds in 12 of the field plan's own scene on these rules, 1 in 12 with the old turn order (`ai_bowmen_walk_up_once_and_stand_to_shoot`, now over twelve worlds).
+- **Six men at a barrier, two at work.** On the causeway before a town door two of six heavy foot find a place at the timber and four mill behind them: 600 of timber falls in 154 to 156 s (eight worlds). On the merge base it fell in 109 s (three men's work). Not the dice (eight worlds alike) and not the turn order (the same with turn about restored); which rule of this pass keeps the third man from the timber is not found.
+- **A man ordered at one soldier does not defend himself on the way.** Three flankers sent with an attack click were cut at by two men who came out to them and walked on (`World::pursue`); a man on a march answers the man who strikes him.
+- **Failing on the merge base as here** (merge-master at e947e4a, its own build): `a_move_with_facing_arrives_facing_that_way_laid_across_the_line`, `press_and_drag_draws_the_facing_line_with_its_ghost`, `pressed_on_the_selected_they_turn_where_they_stand`, `oakhaven_ford_the_computer_takes_the_isle_holds_a_bridge_with_its_pikes_keeps_out_of_the_deep_water_and_wins_by_the_flag`, `a_banner_does_not_rise_while_the_towns_men_stand_in_it`, `leaving_the_town_abandons_the_banner`, `a_squad_ordered_through_a_closed_gate_opens_it_passes_and_it_closes_behind`, `men_sent_out_of_their_stations_go_back_to_them_when_stationed_again`, `a_save_of_the_layout_before_squads_had_a_history_loads_and_plays_on`, and `bowmen_are_spread_round_the_whole_ring_with_the_first_beside_the_doors`, which crashes.
+
 ## Ground and the triangle (2026-11-15)
 
 The owner: "We need this to be a tactical game. If there is not enough variation in the map for tactics to matter, as well as how units move and fight and their spacing, we need to work on that. Imagine smaller battles... Would a formation of a shield wall with units behind it help them approach a line of archers? Do faster units beat ranged units, where even a few faster units must be feared... Does high ground help? Does the terrain matter (forest ground with tree cover make archers less effective than footmen, etc)." And: "it's got to be a bit of rock paper scissors", "loose order may be better in a march towards archers", "only 1 Molotov, ever".
