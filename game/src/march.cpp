@@ -40,15 +40,24 @@ March March::begin(const std::vector<Buy>& army, bool easy) {
     March m;
     m.budget = std::max(1, armyCost(army));
     m.easy = easy;
-    const auto add = [&](const std::string& name, UnitType type, int men) {
-        Squad s{name, type, men, {}, 0, 0};
+    const auto add = [&](const std::string& name, UnitType type, int men, bool fire = false) {
+        Squad s{name, type, men, {}, 0, 0, fire && sim::fireOption(type)};
         s.men.assign(static_cast<size_t>(men), Man{});
         m.squads.push_back(std::move(s));
     };
+    // (Squads are numbered by kind, the plain and those with fire together, as a skirmish's muster numbers them.)
+    const auto ofKind = [&](UnitType t) {
+        int n = 0;
+        for (const Buy& b : army) n += b.type == t ? (sim::Conquest::keepCap(t) > 0 ? std::min(b.squads, sim::Conquest::keepCap(t)) : b.squads) : 0;
+        return n;
+    };
+    std::vector<int> made(static_cast<size_t>(sim::kUnitTypeCount), 0);
     for (const Buy& b : army)
         // (Within the caps on those who throw a blast, whatever the screen sent: Conquest::keepCap.)
-        for (int i = 0; i < (sim::Conquest::keepCap(b.type) > 0 ? std::min(b.squads, sim::Conquest::keepCap(b.type)) : b.squads); ++i)
-            add(std::string(sim::unitTypeName(b.type)) + (b.squads > 1 ? " " + std::to_string(i + 1) : ""), b.type, sim::Conquest::squadSize(b.type));
+        for (int i = 0; i < (sim::Conquest::keepCap(b.type) > 0 ? std::min(b.squads, sim::Conquest::keepCap(b.type)) : b.squads); ++i) {
+            const int k = ++made[static_cast<size_t>(b.type)];
+            add(std::string(sim::unitTypeName(b.type)) + (ofKind(b.type) > 1 ? " " + std::to_string(k) : ""), b.type, sim::Conquest::squadSize(b.type), b.fire);
+        }
     add("The Lord", UnitType::Hero, 1);
     add("Magus of the Tower", UnitType::Wizards, sim::Conquest::squadSize(UnitType::Wizards));
     return m;
@@ -69,8 +78,9 @@ SkirmishSetup March::setup() const {
     s.foePurse = std::max(1, budget * st.foePct / 100);
     s.siegeSeconds = st.siegeSeconds;
     for (const Squad& q : squads) {
-        CarriedSquad c{q.name, q.type, q.full, {}};
-        for (size_t i = 0; i < q.men.size(); ++i) c.men.push_back({q.men[i].hp, q.men[i].rank, q.men[i].kills, static_cast<int>(i), q.men[i].satchels, q.men[i].ammo});
+        CarriedSquad c{q.name, q.type, q.full, {}, q.fire};
+        for (size_t i = 0; i < q.men.size(); ++i)
+            c.men.push_back({q.men[i].hp, q.men[i].rank, q.men[i].kills, static_cast<int>(i), q.men[i].satchels, q.men[i].ammo, q.men[i].arrows});
         s.roster.push_back(std::move(c));
     }
     return s;
@@ -101,6 +111,7 @@ void March::settle(int outcome, const std::vector<CarriedSquad>& after) {
                 m.rank = std::max(m.rank, c.rank);
                 m.satchels = c.satchels;  // what he laid and threw stays spent until the camp makes it up
                 m.ammo = c.ammo;
+                m.arrows = c.arrows;
                 ++m.battles;
                 // Living through battles makes a soldier too (a hero's level is his kills' alone).
                 if (q.type != UnitType::Hero) m.rank = std::max(m.rank, m.battles >= kVeteranBattles ? 2 : m.battles >= kSeasonedBattles ? 1 : 0);
@@ -139,7 +150,7 @@ int menCost(const March& m, size_t squad) {
     const March::Squad& q = m.squads[squad];
     const int missing = q.full - static_cast<int>(q.men.size());
     if (missing <= 0 || March::irreplaceable(q.type)) return 0;
-    return (sim::Conquest::price(q.type) * missing + q.full - 1) / q.full;
+    return (sim::Conquest::price(q.type, q.fire) * missing + q.full - 1) / q.full;  // (a recruit to a squad with fire comes with his store)
 }
 }  // namespace
 
@@ -147,16 +158,38 @@ void March::load(size_t squad, int& carried, int& full) const {
     carried = full = 0;
     if (squad >= squads.size()) return;
     const Squad& q = squads[squad];
-    const sim::UnitStats st = sim::unitStats(q.type);
-    const int each = st.satchels.count + st.ranged.ammo;
+    const sim::UnitStats st = sim::unitStats(q.type, q.fire);
+    const int each = st.satchels.count + st.ranged.ammo + st.fireArrows;
     for (const Man& man : q.men) {
         full += each;
-        carried += (man.satchels < 0 ? st.satchels.count : std::min(man.satchels, st.satchels.count)) + (man.ammo < 0 ? st.ranged.ammo : std::min(man.ammo, st.ranged.ammo));
+        carried += (man.satchels < 0 ? st.satchels.count : std::min(man.satchels, st.satchels.count)) + (man.ammo < 0 ? st.ranged.ammo : std::min(man.ammo, st.ranged.ammo)) +
+                   (man.arrows < 0 ? st.fireArrows : std::min(man.arrows, st.fireArrows));
     }
 }
 
-int March::resupplyCost(size_t squad) const {
+int March::fireCost(size_t squad) const {
     if (over() || squad >= squads.size()) return 0;
+    const Squad& q = squads[squad];
+    if (!sim::fireOption(q.type)) return 0;
+    const int whole = std::max(1, sim::Conquest::squadSize(q.type));
+    if (!q.fire) return (sim::Conquest::firePrice(q.type) * std::min<int>(static_cast<int>(q.men.size()), whole) + whole - 1) / whole;
+    int carried, full;
+    load(squad, carried, full);
+    return sim::Conquest::refillPrice(q.type, full - carried);
+}
+
+bool March::buyFire(size_t squad) {
+    const int cost = fireCost(squad);
+    if (cost <= 0 || purse < cost) return false;
+    purse -= cost;
+    Squad& q = squads[squad];
+    q.fire = true;
+    for (Man& man : q.men) man.ammo = man.arrows = -1;
+    return true;
+}
+
+int March::resupplyCost(size_t squad) const {
+    if (over() || squad >= squads.size() || squads[squad].fire) return 0;  // (the fire option's stores: fireCost)
     int carried, full;
     load(squad, carried, full);
     if (full <= 0 || carried >= full) return 0;
@@ -188,9 +221,9 @@ int March::reinforce(size_t squad) {
     Squad& q = squads[squad];
     const int missing = q.full - static_cast<int>(q.men.size());
     // All of them if the purse runs to it, else as many as it pays for.
-    const int joined = purse >= cost ? missing : static_cast<int>(static_cast<int64_t>(purse) * q.full / std::max(1, sim::Conquest::price(q.type)));
+    const int joined = purse >= cost ? missing : static_cast<int>(static_cast<int64_t>(purse) * q.full / std::max(1, sim::Conquest::price(q.type, q.fire)));
     if (joined <= 0) return made;
-    purse -= joined == missing ? cost : (sim::Conquest::price(q.type) * joined + q.full - 1) / q.full;
+    purse -= joined == missing ? cost : (sim::Conquest::price(q.type, q.fire) * joined + q.full - 1) / q.full;
     q.men.insert(q.men.end(), static_cast<size_t>(joined), Man{});
     return joined;
 }
@@ -209,20 +242,23 @@ int March::reinforceAll() {
     }
 }
 
-// The save: "march1;budget;easy;stage;purse;lost" then a field a squad, "S|name|type|full|kills|battles|hp.rank.kills.battles,..."
-// and a field a squad gone, "G|name (where)". Names hold letters, digits, spaces and brackets only.
+// The save: "march2;budget;easy;stage;purse;lost" then a field a squad, "S|name|type|full|kills|battles|fire|hp.rank.kills.battles,..."
+// and a field a squad gone, "G|name (where)". Names hold letters, digits, spaces and brackets only. ("march1" is the line
+// before the fire option: a squad has no `fire` field, and its light cavalry and archers load with the option.)
 std::string March::save() const {
-    std::string s = "march1;" + std::to_string(budget) + ";" + std::to_string(easy ? 1 : 0) + ";" + std::to_string(stage) + ";" + std::to_string(purse) + ";" + std::to_string(lost ? 1 : 0);
+    std::string s = "march2;" + std::to_string(budget) + ";" + std::to_string(easy ? 1 : 0) + ";" + std::to_string(stage) + ";" + std::to_string(purse) + ";" + std::to_string(lost ? 1 : 0);
     for (const Squad& q : squads) {
-        s += ";S|" + q.name + "|" + std::to_string(static_cast<int>(q.type)) + "|" + std::to_string(q.full) + "|" + std::to_string(q.kills) + "|" + std::to_string(q.battles) + "|";
+        s += ";S|" + q.name + "|" + std::to_string(static_cast<int>(q.type)) + "|" + std::to_string(q.full) + "|" + std::to_string(q.kills) + "|" + std::to_string(q.battles) + "|" + (q.fire ? "1|" : "0|");
         for (size_t i = 0; i < q.men.size(); ++i) {
             const Man& m = q.men[i];
             s += (i ? "," : "") + std::to_string(m.hp) + "." + std::to_string(m.rank) + "." + std::to_string(m.kills) + "." + std::to_string(m.battles);
             // (What he carries, only once something is spent: two more numbers, his satchels and his missiles left. A line
             // written before loads were kept has four, and reads as a full load.)
-            if (m.satchels >= 0 || m.ammo >= 0) {
-                const sim::UnitStats st = sim::unitStats(q.type);
+            // (And a seventh once an archer with the fire option has loosed a fire arrow: those he has left.)
+            if (m.satchels >= 0 || m.ammo >= 0 || m.arrows >= 0) {
+                const sim::UnitStats st = sim::unitStats(q.type, q.fire);
                 s += "." + std::to_string(m.satchels < 0 ? st.satchels.count : m.satchels) + "." + std::to_string(m.ammo < 0 ? st.ranged.ammo : m.ammo);
+                if (m.arrows >= 0) s += "." + std::to_string(m.arrows);
             }
         }
     }
@@ -264,7 +300,8 @@ bool March::load(const std::string& text, March& out) {
     const std::vector<std::string> f = split(text, ';');
     March m;
     int easy = 0, lost = 0;
-    if (f.size() < 6 || f[0] != "march1" || !number(f[1], 1, 100000, m.budget) || !number(f[2], 0, 1, easy) || !number(f[3], 0, kBattles, m.stage) ||
+    const bool old = !f.empty() && f[0] == "march1";  // (before the fire option)
+    if (f.size() < 6 || (f[0] != "march2" && !old) || !number(f[1], 1, 100000, m.budget) || !number(f[2], 0, 1, easy) || !number(f[3], 0, kBattles, m.stage) ||
         !number(f[4], 0, 100000, m.purse) || !number(f[5], 0, 1, lost))
         return false;
     m.easy = easy != 0;
@@ -275,17 +312,20 @@ bool March::load(const std::string& text, March& out) {
             m.gone.push_back(p[1]);
             continue;
         }
-        if (p[0] != "S" || p.size() != 7 || !nameOk(p[1])) return false;
+        if (p[0] != "S" || p.size() != (old ? 7u : 8u) || !nameOk(p[1])) return false;
         Squad q;
-        int type = 0;
+        int type = 0, fire = 0;
         q.name = p[1];
         if (!number(p[2], 0, static_cast<int>(UnitType::Count) - 1, type) || !number(p[3], 1, 200, q.full) || !number(p[4], 0, 1000000, q.kills) || !number(p[5], 0, 1000, q.battles)) return false;
         q.type = static_cast<UnitType>(type);
-        for (const std::string& man : split(p[6], ',')) {
+        if (!old && !number(p[6], 0, 1, fire)) return false;
+        q.fire = sim::fireOption(q.type) && (old || fire != 0);  // (an old line's riders and archers keep what they carried)
+        for (const std::string& man : split(p[old ? 6 : 7], ',')) {
             const std::vector<std::string> v = split(man, '.');
             Man one;
-            if ((v.size() != 4 && v.size() != 6) || !number(v[0], 1, 1000, one.hp) || !number(v[1], 0, 8, one.rank) || !number(v[2], 0, 1000000, one.kills) || !number(v[3], 0, 1000, one.battles)) return false;
-            if (v.size() == 6 && (!number(v[4], 0, 1000, one.satchels) || !number(v[5], 0, 1000, one.ammo))) return false;
+            if ((v.size() != 4 && v.size() != 6 && v.size() != 7) || !number(v[0], 1, 1000, one.hp) || !number(v[1], 0, 8, one.rank) || !number(v[2], 0, 1000000, one.kills) || !number(v[3], 0, 1000, one.battles)) return false;
+            if (v.size() >= 6 && (!number(v[4], 0, 1000, one.satchels) || !number(v[5], 0, 1000, one.ammo))) return false;
+            if (v.size() == 7 && !number(v[6], 0, sim::kFireArrows, one.arrows)) return false;
             q.men.push_back(one);
         }
         if (q.men.empty() || static_cast<int>(q.men.size()) > q.full) return false;
