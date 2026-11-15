@@ -81,9 +81,12 @@ TEST(the_high_ground_wins_an_even_duel) {
         lowerWins += w.findUnit(lower)->alive() && !w.findUnit(upper)->alive();
     }
     // The high ground is a small edge in the Conquest's reckoning (edges.h: +4% at most to the blow struck down), and
-    // position in the fight itself (world_tactics.cpp): on a 1 in 3 slope the man above strikes 30% harder and the man
-    // below 20% weaker, so that holding a hill is worth an order. (Was a small edge only, both men
-    // winning some, before position was given teeth: docs/BALANCE.md, Tactics.)
+    // position in the fight itself (world_tactics.cpp): on a 1 in 3 slope the man above strikes 40% harder and the man
+    // below 35% weaker (the most of each: a 1 in 8 slope is the whole of it), so that holding a hill is worth an order.
+    // (Was a small edge only, both men winning some, before position was given teeth: docs/BALANCE.md, Tactics. Then 30
+    // and -20, 2% a hundredth of grade, until the ground was made to decide fights, 611b92f: 3% a hundredth, 40 and 35 at
+    // most, by the owner's direction that "land, formations, tactics, high ground, etc should factor in"; tried at half in
+    // the ground pass and put back, docs/BALANCE.md, High ground.)
     World w(slope);
     const EntityId lower = w.spawnUnit(0, {m(120), m(128), m(0)}, kEast, unitStats(UnitType::LightInfantry));
     const EntityId upper = w.spawnUnit(1, {m(122), m(128), m(0)}, kWest, unitStats(UnitType::LightInfantry));
@@ -95,8 +98,8 @@ TEST(the_high_ground_wins_an_even_duel) {
     std::printf("  high ground duels: upper %d, lower %d\n", upperWins, lowerWins);
     CHECK(upperWins + lowerWins >= 8);
     CHECK(upperWins >= 9);
-    CHECK(w.positionPct(up, lo, dist, lo.pos.z - up.pos.z) == 30);
-    CHECK(w.positionPct(lo, up, dist, up.pos.z - lo.pos.z) == -20);
+    CHECK(w.positionPct(up, lo, dist, lo.pos.z - up.pos.z) == 40);
+    CHECK(w.positionPct(lo, up, dist, up.pos.z - lo.pos.z) == -35);
 }
 
 TEST(soldiers_cross_a_footbridge_without_wading) {
