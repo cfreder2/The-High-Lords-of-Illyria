@@ -233,6 +233,13 @@ public:
         Fixed moatBed = {};            // a moat's bed (its water stands kMoatWater over it)
         static constexpr Fixed kMoatWater = Fixed::fromRatio(4, 5);
         bool fortified() const { return ditch.inner > Fixed::zero(); }
+        // What the place is worth to its keepers against a storm, in hundredths of a man for each man behind it: open,
+        // 100; a wall, 300 (two to one at a walled town's gate are beaten off, four to one take it: illyria_conquestsim
+        // siege); a wall with outworks, 400 (the barrier, the manned towers and the iron-bound doors: illyria_balance
+        // sieges, docs/BALANCE.md "Outworks that cost"). One figure for every computer that weighs a storm: the
+        // Conquest's lords choosing what to attack (stormOdds), and a skirmish's siege, whose besiegers are given the
+        // men the place asks (Battle::siegeOddsPct).
+        int32_t wallWorthPct() const { return !walled ? 100 : fortified() ? 400 : 300; }
         // The land at (x, y) as the outworks leave it (`land`: as it lay): the bank built up, the ditch dug (a moat's bed level).
         Fixed outworksAt(Fixed x, Fixed y, Fixed land) const;
         // Its timber works (continent coordinates): palisade, abatis, watchtowers, tower engines.

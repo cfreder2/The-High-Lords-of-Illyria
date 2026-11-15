@@ -1000,7 +1000,7 @@ void World::dropHeld(Unit& u) {
 void World::setOffHeld(Unit& u) {
     Scavenger& s = u.scav;
     if (!s.satchel) return;
-    pendingExplosions_.push_back({u.pos + up(u.stats.height * 3 / 5), s.blast, u.owner, ProjectileKind::Bomb, DamageType::Explosive});
+    pendingExplosions_.push_back({u.pos + up(u.stats.height * 3 / 5), s.blast, u.owner, ProjectileKind::Bomb, DamageType::Explosive, u.id});
     emptyHands(s);
     s.timer = 0;
 }

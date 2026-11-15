@@ -344,3 +344,255 @@ TEST(battle_end_a_beaten_stack_in_the_conquest_marches_for_its_nearest_town) {
     CHECK(back->checksum() == c.checksum());
     std::printf("  after the fight: %d battles in the squads' histories, %d men with their health on the roll\n", battles, wounded);
 }
+
+// --- The lull and the limit (LullRule; Battle::judge, callBattle, endingLine) ------------------------------------------
+
+namespace {
+
+// A world of two files of men who stand and do nothing, 400 m apart, and the rule over it.
+struct Quiet {
+    World w{WorldConfig{}};
+    std::vector<HostSquad> squads;
+    LullRule rule;
+    Quiet() {
+        squads = {squad(w, 0, 0, 0, 12), squad(w, 1, 400, 0, 12)};
+        w.step({});
+    }
+    void run(int ticks, bool flag = false, int32_t gap = LullRule::kNoGap) {
+        for (int t = 0; t < ticks; ++t) {
+            w.step({});
+            rule.step(w, flag, gap);
+        }
+    }
+    // A man of side 1 killed by a blow, as a weapon deals it.
+    void kill(size_t k) { w.testBlow(squads[1].members[k], 100000, {DamageType::Slash, kEast, {}, false, false}); }
+};
+
+}  // namespace
+
+TEST(battle_end_a_lull_is_counted_down_and_calls_the_battle) {
+    Quiet q;
+    // Nobody fights: after kQuietTicks the count is running, and after kCountTicks more the battle is called.
+    q.run(static_cast<int>(LullRule::kQuietTicks) - 1);
+    CHECK(q.rule.ticksLeft(q.w.tick()) == 0 && !q.rule.called(q.w.tick()));
+    q.run(2);
+    const uint32_t left = q.rule.ticksLeft(q.w.tick());
+    CHECK(left > 0 && left <= LullRule::kCountTicks && !q.rule.limit(q.w.tick()));
+    q.run(kTicksPerSecond);
+    CHECK(q.rule.ticksLeft(q.w.tick()) == left - kTicksPerSecond);  // a live count: a second a second
+    q.run(static_cast<int>(left) - kTicksPerSecond - 1);
+    CHECK(!q.rule.called(q.w.tick()));
+    q.run(2);
+    CHECK(q.rule.called(q.w.tick()));
+}
+
+TEST(battle_end_deaths_struck_timber_a_moving_flag_and_an_advance_stop_the_count_and_walking_to_and_fro_does_not) {
+    // Men falling: kFewDeaths in the last minute is a fight, fewer is not.
+    {
+        Quiet q;
+        q.run(static_cast<int>(LullRule::kQuietTicks) + 60);
+        CHECK(q.rule.ticksLeft(q.w.tick()) > 0);
+        for (size_t k = 0; k + 1 < static_cast<size_t>(LullRule::kFewDeaths); ++k) q.kill(k);
+        q.run(5);
+        CHECK(q.rule.recentDeaths() == LullRule::kFewDeaths - 1 && q.rule.ticksLeft(q.w.tick()) > 0);  // three: the count runs on
+        q.kill(static_cast<size_t>(LullRule::kFewDeaths) - 1);
+        q.run(5);
+        CHECK(q.rule.recentDeaths() == LullRule::kFewDeaths && q.rule.ticksLeft(q.w.tick()) == 0);  // four: it stops
+        // A minute on they are no longer the last minute's, and the count begins again.
+        q.run(static_cast<int>(LullRule::kWindowTicks + LullRule::kQuietTicks) + 30);
+        CHECK(q.rule.recentDeaths() == 0 && q.rule.ticksLeft(q.w.tick()) > 0);
+    }
+    // Timber struck: a train's stone on a palisade is a fight; a dagger's worth is not.
+    {
+        Quiet q;
+        Work stakes;
+        stakes.kind = Work::Kind::Palisade;
+        stakes.a = {m(200), m(-5), m(0)};
+        stakes.b = {m(200), m(5), m(0)};
+        stakes.halfThick = Fixed::fromRatio(3, 10);
+        stakes.height = Fixed::fromRatio(13, 10);
+        stakes.out = kEast;
+        stakes.maxHp = 5000;
+        const size_t work = q.w.placeWork(stakes, 1);
+        q.run(static_cast<int>(LullRule::kQuietTicks) + 60);
+        CHECK(q.rule.ticksLeft(q.w.tick()) > 0);
+        q.w.damageWork(work, LullRule::kFewDamage - 50, stakes.a, kEast, false);
+        q.run(5);
+        CHECK(q.rule.recentDamage() == LullRule::kFewDamage - 50 && q.rule.ticksLeft(q.w.tick()) > 0);
+        q.w.damageWork(work, 450, stakes.a, kEast, true);
+        q.run(5);
+        CHECK(q.rule.recentDamage() >= LullRule::kFewDamage && q.rule.ticksLeft(q.w.tick()) == 0);
+    }
+    // A flag moving, and the hosts closing; walking back and coming on again over the same ground is no advance.
+    {
+        Quiet q;
+        q.run(static_cast<int>(LullRule::kQuietTicks) + 60, false, 300);
+        CHECK(q.rule.ticksLeft(q.w.tick()) > 0);  // (the first telling of the gap is where they stand)
+        q.run(1, true, 300);
+        CHECK(q.rule.ticksLeft(q.w.tick()) == 0);  // the flag moved
+        q.run(static_cast<int>(LullRule::kWorkTicks + LullRule::kQuietTicks) + 30, false, 300);
+        CHECK(q.rule.ticksLeft(q.w.tick()) > 0);
+        q.run(1, false, 300 - LullRule::kStepM);
+        CHECK(q.rule.ticksLeft(q.w.tick()) == 0);  // ten metres nearer than ever
+        q.run(static_cast<int>(LullRule::kWorkTicks + LullRule::kQuietTicks) + 30, false, 300 - LullRule::kStepM);
+        const uint32_t left = q.rule.ticksLeft(q.w.tick());
+        CHECK(left > 0);
+        q.run(30, false, 340);                    // back
+        q.run(30, false, 300 - LullRule::kStepM);  // and on again to where it was
+        q.run(30, false, 300 - 2 * LullRule::kStepM + 1);  // and a little nearer, not a step's worth
+        CHECK(q.rule.ticksLeft(q.w.tick()) == left - 90);
+    }
+}
+
+TEST(battle_end_no_battle_runs_past_its_limit) {
+    // A fight that never stops (the flag moves every tick): two minutes before the limit its count is shown, and at the
+    // limit the battle is called all the same.
+    Quiet q;
+    const int toCount = static_cast<int>(LullRule::kLimitTicks - LullRule::kLimitCountTicks) - static_cast<int>(q.w.tick());
+    q.run(toCount - 1, true);
+    CHECK(q.rule.ticksLeft(q.w.tick()) == 0 && !q.rule.called(q.w.tick()));
+    q.run(1, true);
+    CHECK(q.rule.ticksLeft(q.w.tick()) == LullRule::kLimitCountTicks && q.rule.limit(q.w.tick()));
+    q.run(static_cast<int>(LullRule::kLimitCountTicks) - 1, true);
+    CHECK(q.rule.ticksLeft(q.w.tick()) == 1 && !q.rule.called(q.w.tick()));
+    q.run(1, true);
+    CHECK(q.rule.called(q.w.tick()) && q.w.tick() == LullRule::kLimitTicks);
+}
+
+TEST(battle_end_a_field_nobody_fights_on_goes_to_the_larger_host_with_the_count_on_screen) {
+    // The open field, the computer told to give no orders, the player giving none: nobody closes, nobody falls.
+    illyria::game::SkirmishSetup setup;
+    setup.budget = 150;
+    setup.foePurse = 100;  // (the computer's host is the smaller)
+    Battle b(42, illyria::game::Scenario::Field, setup);
+    b.testHoldComputer(true);
+    // Both hosts held where they stand (men with no order close with a foe in sight: Hold keeps them).
+    std::vector<EntityId> all;
+    for (const Unit& u : b.world().units()) {
+        if (!u.alive()) continue;
+        Command c{u.owner, u.id, Command::Type::SetStance, {}};
+        c.hold = true;
+        b.issueCommand(c);
+        // (out of each other's bowshot: the hosts are mustered 64 m apart)
+        b.testMove(u.id, illyria::game::toV3(u.pos) + illyria::game::V3{u.owner == Battle::kPlayer ? -120.0f : 120.0f, 0, 0});
+    }
+    std::string line;
+    int shown = 0;
+    for (int k = 0; k < 4000 && b.outcome() == 0; ++k) {
+        b.advance(1.0 / kTicksPerSecond + 1e-6);
+        if (const std::string now = b.endingLine(); !now.empty()) {
+            if (line.empty()) line = now;
+            ++shown;
+        }
+    }
+    std::printf("  \"%s\" (shown %d ticks); decided at %u s: outcome %d, \"%s\"\n", line.c_str(), shown, b.world().tick() / kTicksPerSecond, b.outcome(), b.endingResult().c_str());
+    CHECK(line.rfind("No fighting. Their host quits in 0:", 0) == 0);
+    CHECK(shown >= static_cast<int>(LullRule::kCountTicks) - 2);
+    CHECK(b.outcome() == 1 && b.routedSide() == Battle::kEnemy);
+    CHECK(b.endingResult() == "The fighting stopped. The enemy quit the field.");
+    CHECK(b.result().how == Battle::Result::How::Rout);
+}
+
+TEST(battle_end_a_besieger_who_does_nothing_has_his_siege_called_off) {
+    // The village besieged and no order given: the engines throw what they have on their own, and then nothing happens.
+    illyria::game::SkirmishSetup setup;
+    setup.budget = 200;
+    Battle b(42, illyria::game::Scenario::Siege, setup);
+    std::string line;
+    for (int k = 0; k < 400 * kTicksPerSecond && b.outcome() == 0; ++k) {
+        b.advance(1.0 / kTicksPerSecond + 1e-6);
+        if (line.empty()) line = b.endingLine();
+    }
+    std::printf("  \"%s\"; decided at %u s: outcome %d, \"%s\"\n", line.c_str(), b.world().tick() / kTicksPerSecond, b.outcome(), b.siegeResult().c_str());
+    CHECK(line.rfind("No fighting. Your siege ends in 0:", 0) == 0);
+    CHECK(b.outcome() == 2 && b.siegeCalledOff() && !b.capturePoint().taken());
+    CHECK(b.siegeResult() == "The fighting stopped. Your siege is called off.");
+}
+
+TEST(battle_end_a_computer_that_does_not_come_on_withdraws_and_the_keeper_has_won) {
+    // The village kept, the computer's host told to give no orders: its engines throw what they have, its men stand.
+    illyria::game::SkirmishSetup setup;
+    setup.budget = 200;
+    setup.defend = true;
+    Battle b(42, illyria::game::Scenario::Siege, setup);
+    b.testHoldComputer(true);
+    std::string line;
+    for (int k = 0; k < 400 * kTicksPerSecond && b.outcome() == 0; ++k) {
+        b.advance(1.0 / kTicksPerSecond + 1e-6);
+        if (line.empty()) line = b.endingLine();
+    }
+    std::printf("  \"%s\"; decided at %u s: outcome %d, \"%s\"\n", line.c_str(), b.world().tick() / kTicksPerSecond, b.outcome(), b.siegeResult().c_str());
+    CHECK(line.rfind("No fighting. Attackers withdraw in 0:", 0) == 0);
+    CHECK(b.outcome() == 1 && b.besiegersBrokeOff());
+    CHECK(b.siegeResult() == "The fighting stopped. The besiegers withdraw.");
+}
+
+TEST(battle_end_a_flag_left_on_the_isle_decides_a_ford_nobody_fights_at) {
+    // Oakhaven Ford, the computer told to give no orders: a squad of ours raises the flag a little way and comes back.
+    illyria::game::SkirmishSetup setup;
+    setup.budget = 200;
+    Battle b(42, illyria::game::Scenario::Ford, setup);
+    b.testHoldComputer(true);
+    Battle::Isle g;
+    CHECK(b.isle(g));
+    int foot = -1;
+    for (size_t i = 0; i < b.squads().size() && foot < 0; ++i)
+        if (b.squads()[i].owner == Battle::kPlayer && illyria::game::roleOf(b.squads()[i].type) == illyria::game::Role::Melee && !unitStats(b.squads()[i].type).mounted) foot = static_cast<int>(i);
+    CHECK(foot >= 0);
+    b.selectSquad(foot);
+    b.orderMove(g.pole);
+    for (int k = 0; k < 200 * kTicksPerSecond && b.capturePoint().progress() < 150; ++k) b.advance(1.0 / kTicksPerSecond + 1e-6);
+    CHECK(b.capturePoint().progress() >= 150 && b.capturePoint().attacker() == Battle::kPlayer && b.outcome() == 0);
+    b.selectSquad(foot);
+    b.orderMove(g.pole + illyria::game::V3{-Battle::kIsleCampM, 0, 0});
+    b.select({});
+    std::string line;
+    for (int k = 0; k < 400 * kTicksPerSecond && b.outcome() == 0; ++k) {
+        b.advance(1.0 / kTicksPerSecond + 1e-6);
+        if (line.empty()) line = b.endingLine();
+    }
+    std::printf("  \"%s\"; decided at %u s: outcome %d, \"%s\", flag %d\n", line.c_str(), b.world().tick() / kTicksPerSecond, b.outcome(), b.siegeResult().c_str(), b.capturePoint().progress());
+    CHECK(line.rfind("No fighting. Your flag wins in 0:", 0) == 0);
+    CHECK(b.outcome() == 1 && b.capturePoint().taken() && b.capturePoint().progress() < illyria::game::CapturePoint::kFull);
+    CHECK(b.siegeResult() == "The fighting stopped. Your flag is on the isle.");
+    CHECK(b.result().how == Battle::Result::How::Flag);
+}
+
+TEST(battle_end_a_computer_besieger_whose_engines_have_no_stone_left_goes_in_at_the_doors) {
+    // (Review 6's capital kept with no orders: an engine with its cart empty was still "battering" the keep's gate, and
+    // 124 men stood by it for seven minutes. World::battering; Battle::aiStorm.)
+    illyria::game::SkirmishSetup setup;
+    setup.budget = 150;
+    setup.defend = true;
+    Battle b(42, illyria::game::Scenario::Siege, setup);
+    int engines = 0;
+    for (const Unit& u : b.world().units())
+        if (u.owner == Battle::kEnemy && u.stats.ranged.kind == ProjectileKind::Stone) b.testLoad(u.id, -1, 0), ++engines;
+    CHECK(engines > 0);
+    const std::vector<Battle::SiegeGate> before = b.siegeGates();
+    CHECK(!before.empty() && before.front().hpPct == 100);
+    int battering = 0;
+    for (int k = 0; k < 200 * kTicksPerSecond && b.outcome() == 0 && b.siegeGates().front().hpPct > 90; ++k) {
+        b.advance(1.0 / kTicksPerSecond + 1e-6);
+        for (const Unit& u : b.world().units()) battering += b.world().battering(u);
+    }
+    std::printf("  the gate at %d%% at %u s (hacked: the engines threw nothing); outcome %d\n", b.siegeGates().front().hpPct, b.world().tick() / kTicksPerSecond, b.outcome());
+    CHECK(battering == 0);
+    CHECK(b.siegeGates().front().hpPct <= 90 || b.outcome() != 0);
+}
+
+TEST(battle_end_a_storm_is_weighed_by_its_men_and_the_works_before_them) {
+    // (stormOdds: the Conquest lords' sum for a wall, and now for a wall with outworks. Continent::City::wallWorthPct.)
+    CHECK(stormOdds(100, 100, 100) == 500);
+    CHECK(stormOdds(300, 100, 300) == 500 && stormOdds(200, 100, 300) == 166 && stormOdds(150, 100, 300) == 0);
+    CHECK(stormOdds(300, 100, 400) == 250 && stormOdds(400, 100, 400) == 500);
+    CHECK(stormOdds(100000, 100, 400) == 950 && stormOdds(1, 0, 400) == 1000);
+    int seats = 0, towns = 0, villages = 0;
+    for (const Continent::City& c : continent().cities()) {
+        CHECK(c.wallWorthPct() == (c.fortified() ? 400 : c.walled ? 300 : 100));
+        seats += c.fortified() && c.capital;
+        towns += c.walled && !c.fortified();
+        villages += !c.walled;
+    }
+    CHECK(seats == Continent::kFactionCount && towns > 0 && villages > 0);
+}

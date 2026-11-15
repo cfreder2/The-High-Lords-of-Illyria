@@ -52,6 +52,12 @@ Fixed World::autoReach(const Unit& u) const {
     return isEngine(u) ? u.stats.ranged.maxRange * 4 / 5 : u.stats.ranged.autoRange;
 }
 
+bool World::battering(const Unit& u) const {
+    if (!u.present() || !u.alive() || u.routed || !isEngine(u) || !armed(u) || !u.hasAttackTarget || u.attackGate < 0) return false;
+    const size_t g = static_cast<size_t>(u.attackGate);
+    return g < gates_.size() && !gates_[g].broken();
+}
+
 void World::updateSiege() {
     batteries_.clear();
     rallies_.clear();
@@ -66,9 +72,7 @@ void World::updateSiege() {
     };
     std::vector<Sum> sums;
     for (const Unit& u : units_) {
-        if (!u.present() || !u.alive() || u.routed || !u.hasAttackTarget || u.attackGate < 0 || !isEngine(u)) continue;
-        const size_t g = static_cast<size_t>(u.attackGate);
-        if (g >= gates_.size() || gates_[g].broken()) continue;
+        if (!battering(u)) continue;
         auto it = std::find_if(sums.begin(), sums.end(), [&](const Sum& s) { return s.owner == u.owner && s.gate == u.attackGate; });
         if (it == sums.end()) it = sums.insert(sums.end(), Sum{u.owner, u.attackGate, Vec3{}, 0});
         it->total = it->total + u.pos;

@@ -22,6 +22,14 @@ constexpr Fixed kWater = m(8);
 // A gate holds 250 hit points a metre of its width: an 8 m town gate takes
 // about a minute of hacking by a squad, or three or four good catapult stones.
 constexpr int32_t kGateHpPerMetre = 250;
+// The outer doors of a place with outworks (Continent::planOutworks) are double-leaved and iron-bound: this share of a
+// plain gate's strength (percent), and a stone does them this share of what it does a plain gate. A siege train's whole
+// load (eight stones: 600 a stone square on such doors, 4800 at the very most) does not open one: its men must come to
+// the doors, through the works, or two trains be massed before one door (docs/BALANCE.md, "Outworks that cost").
+// (Tried: twice the strength, a train left 6% and 13% of the two doors and the first fell at 66 s; three times, one
+// train of four had its door down in 48 s with every stone square on it; four times, a planned storm with both trains on
+// one door was still outside at fifteen minutes.)
+constexpr int32_t kFortifiedGatePct = 300, kFortifiedStonePct = 67;
 
 Vec3 P(int64_t x, int64_t y) { return {m(x), m(y), Fixed::zero()}; }
 
@@ -1010,7 +1018,8 @@ Region Region::fromContinent(const Continent& c, const Vec3& centre, int32_t cel
                     // Up to the lintel: 31/50 of the wall, and never lower than a giant (5.5 m) walks under with a
                     // hand's clearance (walls are 8 m and up, so the stone over the doors keeps 0.7 m under the walk).
                     g.top = city.pos.z + std::max(ring.height * 31 / 50, Fixed::fromRatio(58, 10));
-                    g.maxHp = static_cast<int32_t>((ring.gateWidth * kGateHpPerMetre).floorToInt());
+                    g.maxHp = g.plainHp = static_cast<int32_t>((ring.gateWidth * kGateHpPerMetre).floorToInt());
+                    if (city.fortified() && &ring == &k.rings.front()) g.maxHp = g.maxHp * kFortifiedGatePct / 100, g.stonePct = kFortifiedStonePct;
                     g.ring = static_cast<int32_t>(rg.ramparts_.size());
                     g.side = e != ring.gateEdge;
                     rg.gates_.push_back(g);

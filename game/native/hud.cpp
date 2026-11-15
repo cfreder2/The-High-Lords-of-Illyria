@@ -1334,6 +1334,11 @@ void Hud::draw(Overlay& o, float w, float h) {
         o.rect((w - bw) / 2, h * 0.24f - 8, bw, u.empty() ? 42 : 66, rgba(0x000000, 170));
         o.text((w - o.width(t, 24)) / 2, h * 0.24f, t, mine ? kRed : kGold, 24);
         if (!u.empty()) o.text((w - o.width(u, 15)) / 2, h * 0.24f + 34, u, kInk, 15);
+    } else if (const std::string ending = hud.str("ending"); !ending.empty() && !hud.find("result")) {
+        // A battle nobody is fighting, or its limit: who gives way, and the seconds left (Battle::endingLine).
+        const float bw = o.width(ending, 20) + 28;
+        o.rect((w - bw) / 2, h * 0.24f - 8, bw, 38, rgba(0x000000, 170));
+        o.text((w - o.width(ending, 20)) / 2, h * 0.24f, ending, kGold, 20);
     }
     if (const Json* cap = hud.find("capture"); !conquest && cap && cap->flag("on")) {
         // A siege's clock, beside the minimap: each door's strength, and the flag (what blocks it, or how far it has climbed).

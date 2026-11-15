@@ -285,3 +285,57 @@ TEST(oakhaven_ford_the_computer_takes_the_isle_holds_a_bridge_with_its_pikes_kee
     CHECK(b.result().how == Battle::Result::How::Flag);
     CHECK(b.siegeResult() == "Their flag flies over the isle.");
 }
+
+TEST(the_computer_never_leaves_the_pole_to_itself_its_pikes_and_horse_go_and_then_its_bowmen) {
+    // (Review 6's Ford by the bridges: with its line dead or shattered the computer's pikes kept their bridges and its
+    // bowmen their berm, and the flag sat at 28% for seven minutes. battle_isle.cpp.)
+    const auto atPole = [](const Battle& b, bool bows) {
+        Battle::Isle g;
+        b.isle(g);
+        int n = 0;
+        for (const Squad& s : b.squads()) {
+            if (s.owner != Battle::kEnemy || (roleOf(s.type) == Role::Ranged) != bows || s.type == UnitType::Hero) continue;
+            for (illyria::sim::EntityId id : s.members) {
+                const illyria::sim::Unit& u = b.world().units()[id - 1];
+                const V3 p = toV3(u.pos);
+                n += u.alive() && V3{p.x - g.pole.x, p.y - g.pole.y, 0}.length() <= static_cast<float>(CapturePoint::kNeutralRadiusM);
+            }
+        }
+        return n;
+    };
+    for (const bool bowsOnly : {false, true}) {
+        SkirmishSetup setup;
+        setup.budget = 300;
+        Battle b(3, Scenario::Ford, setup);
+        // Its foot of the line taken off the field; the second time its pikes and its horse too, and enough of the other
+        // host with them that neither is a beaten host (a host worn to a third and outnumbered quits: RoutRule).
+        int removed = 0, left = 0, full = 0;
+        for (const Squad& s : b.squads()) {
+            if (s.owner != Battle::kEnemy) continue;
+            const bool line = roleOf(s.type) == Role::Melee && s.type != UnitType::Hero && s.type != UnitType::Pikemen && !illyria::sim::unitStats(s.type).mounted;
+            const bool rest = roleOf(s.type) == Role::Melee && s.type != UnitType::Hero && !line;
+            for (illyria::sim::EntityId id : s.members) {
+                if (line || (rest && bowsOnly)) b.testRemove(id), ++removed;
+                else ++left;
+            }
+        }
+        for (const illyria::sim::Unit& u : b.world().units()) full += u.alive() && u.owner == Battle::kPlayer;
+        int keep = full;
+        if (bowsOnly) {
+            keep = full / 3 + 3;
+            CHECK(keep * 2 < left * 3);  // (and they do not outnumber what is left of the computer's three to two)
+            int n = 0;
+            for (const illyria::sim::Unit& u : b.world().units())
+                if (u.alive() && u.owner == Battle::kPlayer && ++n > keep) b.testRemove(u.id);
+        }
+        CHECK(removed > 0 && left > 0);
+        int most = 0;
+        for (int k = 0; k < 150 * 30 && b.outcome() == 0 && most == 0; ++k) {
+            b.advance(1.0 / 30 + 1e-6);
+            most = std::max(most, atPole(b, bowsOnly));
+        }
+        std::printf("  %s: %d of its %s at the pole at %u s (routed side %d)\n", bowsOnly ? "no foot or horse left" : "no line left", most, bowsOnly ? "bowmen" : "pikes and horse",
+                    b.world().tick() / 30, static_cast<int>(b.routedSide()));
+        CHECK(most > 0);
+    }
+}

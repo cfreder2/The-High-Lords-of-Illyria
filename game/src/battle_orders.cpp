@@ -336,13 +336,32 @@ void Battle::orderSortie(sim::EntityId engine) {
     if (mine.empty()) return;
     const sim::Unit* e = world_->findUnit(engine);
     if (!e) return;
+    // The light horse ride the sortie (out, the bottle, the sword, and home: world_sortie.cpp); heavier horse in the
+    // selection go at the engine as at any foe. The line says which, with the count.
+    int riders = 0, others = 0;
     for (sim::EntityId id : mine) {
-        sim::Command c{local_, id, sim::Command::Type::Sortie, e->pos};
+        const bool rides = sim::World::sortieRider(world_->units()[id - 1].stats);
+        sim::Command c{local_, id, rides ? sim::Command::Type::Sortie : sim::Command::Type::AttackUnit, e->pos};
         c.targetUnit = engine;
         pending_.push_back(c);
+        ++(rides ? riders : others);
     }
     markOrdered(mine);
     answer(Situation::Attack, mine);
+    if (riders > 0) say("Sortie at the engine: " + std::to_string(riders) + (riders == 1 ? " rider" : " riders") + (others > 0 ? ", " + std::to_string(others) + " more attack it" : ""));
+    else say("Only light horse ride a sortie. " + std::to_string(others) + " attack the engine");
+}
+
+sim::EntityId Battle::engineNear(const V3& at, float reach) const {
+    sim::EntityId best = sim::kNoEntity;
+    float bestD = reach;
+    for (const sim::Unit& u : world_->units()) {
+        if (!u.alive() || u.owner == local_ || roleOf(static_cast<UnitType>(u.stats.type)) != Role::Siege) continue;
+        const V3 p = toV3(u.pos);
+        const float d = V3{p.x - at.x, p.y - at.y, 0}.length();
+        if (d < bestD) bestD = d, best = u.id;
+    }
+    return best;
 }
 
 void Battle::orderAttackObject(const Pick& pick) {

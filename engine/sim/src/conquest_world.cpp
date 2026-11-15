@@ -722,8 +722,7 @@ bool Conquest::siegeHeld(Stack& s, std::vector<Command>& commands, bool think) {
         for (const Army& a : s.armies)
             for (const Man& m : a.men) {
                 const Unit* u = m.alive() && m.unit && unitStats(a.type).ranged.kind == ProjectileKind::Stone ? w.findUnit(m.unit) : nullptr;
-                battering = battering || (u && u->alive() && u->hasAttackTarget && u->attackGate >= 0 &&
-                                          static_cast<size_t>(u->attackGate) < w.gates().size() && !w.gates()[static_cast<size_t>(u->attackGate)].broken());
+                battering = battering || (u && w.battering(*u));  // (an engine with no stone left is no battery: World::battering)
             }
         if (battering && s.orderCell != kSiegeHold) {
             s.orderCell = kSiegeHold;

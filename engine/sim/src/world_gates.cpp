@@ -361,7 +361,8 @@ void World::blastGates(const Vec3& at, const Explosive& ex, ProjectileKind kind)
         const Fixed d = max(Fixed::zero(), (at - q).length() - g.halfThick);
         if (d >= ex.radius) continue;
         const Fixed f = Fixed::one() - d / ex.radius;
-        const int32_t amount = static_cast<int32_t>((f * ex.damage * pct / 100).floorToInt());
+        int32_t amount = static_cast<int32_t>((f * ex.damage * pct / 100).floorToInt());
+        if (kind == ProjectileKind::Stone && !config_.noWorks) amount = amount * g.stonePct / 100;  // (iron-bound doors: Gate::stonePct)
         if (amount > 0) damageGate(static_cast<int>(i), amount, q, (q - at).flat());
     }
 }

@@ -1812,9 +1812,11 @@
     const rankNames = ["recruits", "regulars", "veterans", "elite"];
     deploying = playing && !!s.deploy;
     const chased = playing && !s.result && s.routed >= 0;
-    $("deploy").classList.toggle("hidden", !(deploying || chased));
-    if (deploying || chased) {
-      $("deployTitle").textContent = deploying ? (coarse ? "Place your line" : "Place your line. Enter to begin") : s.routed === s.side ? "Your host has quit the field" : "The enemy has quit the field";
+    // (A battle nobody is fighting, or its limit: who gives way and the seconds left, in the engine's words: Battle::endingLine.)
+    const ending = playing && !s.result && !deploying && !chased ? s.ending || "" : "";
+    $("deploy").classList.toggle("hidden", !(deploying || chased || ending));
+    if (deploying || chased || ending) {
+      $("deployTitle").textContent = deploying ? (coarse ? "Place your line" : "Place your line. Enter to begin") : ending ? ending : s.routed === s.side ? "Your host has quit the field" : "The enemy has quit the field";
       // (The pursuit: the horse and the light foot ride the runners down until it is called.)
       $("deployBrief").textContent = deploying ? s.brief : s.pursuit > 0 ? (s.routed === s.side ? "They are riding your men down" : "Ride them down") + `: ${s.pursuit} s` : "";
       $("deployBegin").classList.toggle("hidden", !(deploying && coarse));

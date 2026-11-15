@@ -197,6 +197,13 @@ void RoutRule::step(World& world, const std::vector<HostSquad>& squads) {
     world.quitField(worst);
 }
 
+void RoutRule::quit(World& world, PlayerId owner) {
+    if (quitter_ != kNobody) return;
+    quitter_ = owner;
+    quitTick_ = world.tick();
+    world.quitField(owner);
+}
+
 bool RoutRule::away(const World& world, const Unit& u) {
     const Region* region = world.region();
     if (region == nullptr) return false;  // (a plain with no edge: nobody gets away)
@@ -215,6 +222,86 @@ bool RoutRule::called(const World& world) const {
 void RoutRule::hash(StateHasher& h) const {
     h.addU64(quitter_);
     h.addU64(quitTick_);
+}
+
+int32_t stormOdds(int64_t mine, int64_t theirs, int32_t wallPct) {
+    if (theirs <= 0) return 1000;
+    return static_cast<int32_t>(std::clamp<int64_t>(mine * 100000 / (theirs * std::max(1, wallPct)) - 500, 0, 950));
+}
+
+// --- The lull ----------------------------------------------------------------
+
+void LullRule::step(const World& world, bool flagMoved, int32_t gapM) {
+    const uint32_t now = world.tick();
+    // The ring turns a slot a second; the seconds nobody stepped through are empty.
+    // What the gates and the works have left, all told (a barricade going up adds to it: mended as fast as it is hacked,
+    // nothing is the weaker).
+    int64_t left = 0;
+    for (const GateState& g : world.gates()) left += std::max(0, g.hp);
+    for (const WorkState& w : world.works()) left += std::max(0, w.hp);
+    if (structure_ < 0) left_.fill(left);
+    const uint32_t second = now / kTicksPerSecond;
+    if (second != slot_) {
+        const uint32_t gone = std::min<uint32_t>(second - slot_, kSlots);
+        for (uint32_t k = 1; k <= gone; ++k) deaths_[(slot_ + k) % kSlots] = 0, left_[(slot_ + k) % kSlots] = structure_ < 0 ? left : structure_;
+        slot_ = second;
+    }
+    deaths_[slot_ % kSlots] = static_cast<uint16_t>(std::min<size_t>(65535, deaths_[slot_ % kSlots] + world.deathEvents().size()));
+    structure_ = left;
+    bool work = flagMoved;
+    if (gapM != kNoGap && (leastGap_ == kNoGap || gapM <= leastGap_ - kStepM)) {
+        work = work || leastGap_ != kNoGap;  // (the first telling is where they stand, not a march)
+        leastGap_ = gapM;
+    }
+    if (work) workTick_ = now;
+    const bool fighting = recentDeaths() >= kFewDeaths || recentDamage() >= kFewDamage || (workTick_ != kNever && now - workTick_ < kWorkTicks);
+    if (fighting) quietSince_ = kNever;
+    else if (quietSince_ == kNever) quietSince_ = now;
+}
+
+int32_t LullRule::recentDeaths() const {
+    int32_t n = 0;
+    for (const uint16_t d : deaths_) n += d;
+    return n;
+}
+
+int32_t LullRule::recentDamage() const {
+    // Against what they had left when the oldest second of the window began (the slot the ring turns to next).
+    if (structure_ < 0) return 0;
+    return static_cast<int32_t>(std::clamp<int64_t>(left_[(slot_ + 1) % kSlots] - structure_, 0, INT32_MAX));
+}
+
+bool LullRule::limit(uint32_t now) const {
+    if (now + kLimitCountTicks < kLimitTicks) return false;
+    // (A lull's count that ends sooner is the one that runs.)
+    return quietSince_ == kNever || now - quietSince_ < kQuietTicks || quietSince_ + kQuietTicks + kCountTicks > kLimitTicks;
+}
+
+uint32_t LullRule::ticksLeft(uint32_t now) const {
+    uint32_t left = 0;
+    if (quietSince_ != kNever && now - quietSince_ >= kQuietTicks) {
+        const uint32_t end = quietSince_ + kQuietTicks + kCountTicks;
+        left = end > now ? end - now : 0;
+    }
+    if (now + kLimitCountTicks >= kLimitTicks) {
+        const uint32_t toLimit = kLimitTicks > now ? kLimitTicks - now : 0;
+        if (left == 0 || toLimit < left) left = toLimit;
+    }
+    return left;
+}
+
+bool LullRule::called(uint32_t now) const {
+    return now >= kLimitTicks || (quietSince_ != kNever && now - quietSince_ >= kQuietTicks + kCountTicks);
+}
+
+void LullRule::hash(StateHasher& h) const {
+    for (const uint16_t d : deaths_) h.addU64(d);
+    for (const int64_t d : left_) h.addI64(d);
+    h.addI64(structure_);
+    h.addU64(slot_);
+    h.addU64(workTick_);
+    h.addU64(quietSince_);
+    h.addI64(leastGap_);
 }
 
 // --- The waves ---------------------------------------------------------------

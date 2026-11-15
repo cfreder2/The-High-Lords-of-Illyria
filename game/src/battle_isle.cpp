@@ -13,7 +13,11 @@
 //     is a bridge whose far end is held: they go by the other if its far end is open, and else keep their own end;
 //   - a third squad of foot goes to the isle while the pole is disputed or the other host's flag is on it;
 //   - a squad of the line with the foe on its own bank within 50 m turns on him first, and its horse rides for the isle
-//     when the other host's flag is going up there unopposed.
+//     when the other host's flag is going up there unopposed;
+//   - it never leaves the pole to itself: when it has no whole squad of the line left for the isle (they are dead,
+//     shattered or gone round), the two squads nearest the pole of what foot and horse it has go (its pikes from the
+//     bridges, the broken remnants), and when it has none of those its bowmen walk onto the isle and shoot from there.
+//     A flag it needs it goes for (docs/BALANCE.md, "Every battle ends").
 // It reads the simulation only, as runEnemyAi does.
 #include <algorithm>
 
@@ -92,6 +96,52 @@ bool Battle::aiIsle(size_t q) {
     const V3 toRiver{-side, 0, 0};
     if (aiMemo_.size() < squads_.size()) aiMemo_.resize(squads_.size());
     AiMemo& memo = aiMemo_[q];
+    // Who goes for the pole. First the whole squads of the line (below: forIsle). With none of those left, whatever foot
+    // and horse it has (tier 1); with none of those either, its bowmen and bombers (tier 2). The pole is never left alone.
+    const auto unbroken = [&](const Squad& f) { return aliveCount(f) > 0 && standing(f).broken < aliveCount(f); };
+    const auto line = [&](size_t k) {
+        const Squad& f = squads_[k];
+        if (f.owner != s.owner || !unbroken(f) || f.type == UnitType::Pikemen || f.type == UnitType::Hero || roleOf(f.type) != Role::Melee) return false;
+        if (sim::unitStats(f.type).mounted || (aiSkill_ != AiSkill::Easy && aiShattered(f)) || (k < aiMemo_.size() && aiMemo_[k].flank > 0)) return false;
+        return east(squadCentre(f, false)) > -g.bank;
+    };
+    const auto lastResort = [&](size_t k, int tier) {
+        const Squad& f = squads_[k];
+        if (f.owner != s.owner || !unbroken(f) || f.type == UnitType::Hero) return false;
+        const Role r = roleOf(f.type);
+        return tier == 1 ? r == Role::Melee : r == Role::Ranged || r == Role::Bomber || r == Role::Caster;
+    };
+    int tier = 2;
+    for (size_t k = 0; k < squads_.size() && tier > 0; ++k) {
+        if (line(k)) tier = 0;
+        else if (lastResort(k, 1)) tier = 1;
+    }
+    if (tier > 0 && lastResort(q, tier)) {
+        const float mine = flatDist(c, g.pole);
+        int nearer = 0;
+        for (size_t k = 0; k < squads_.size(); ++k) {
+            if (k == q || !lastResort(k, tier)) continue;
+            const float d = flatDist(squadCentre(squads_[k], false), g.pole);
+            nearer += d < mine || (d == mine && k < q);
+        }
+        if (nearer < kIsleSquads) {
+            memo.bridge = -1;
+            const sim::EntityId foe = pickFoe(s.owner, g.pole, static_cast<float>(CapturePoint::kNeutralRadiusM) + 3.0f, false);
+            if (tier == 1 && foe != sim::kNoEntity && mine < 22.0f) {
+                for (sim::EntityId id : s.members) {  // (off Hold: the pikes from the bridges)
+                    const sim::Unit& u = world_->units()[id - 1];
+                    if (!u.alive() || !u.hold) continue;
+                    sim::Command cmd{s.owner, id, sim::Command::Type::SetStance, {}};
+                    cmd.hold = false;
+                    pending_.push_back(cmd);
+                }
+                aiAttack(q, foe);
+            } else {
+                aiPost(q, {g.pole.x, g.pole.y + (nearer == 0 ? 5.0f : -5.0f), 0}, toRiver);
+            }
+            return true;
+        }
+    }
     const auto release = [&] {  // off Hold: it goes to the help of friends again
         for (sim::EntityId id : s.members) {
             const sim::Unit& u = world_->units()[id - 1];

@@ -52,8 +52,9 @@ constexpr Fixed kSlotTolerance = Fixed::fromInt(2);
 // An archer at an embrasure: this near it (flat) and this near its height.
 constexpr Fixed kEmbrasureTolerance = Fixed::fromRatio(6, 5);
 constexpr Fixed kEmbrasureHeight = Fixed::fromRatio(3, 2);
-// At most this many bowmen of a garrison stand forward on its outworks (a quarter of them, World::forwardPosts).
-constexpr size_t kForwardMost = 10;
+// At most this many bowmen of a garrison stand forward on its outworks (a third of them, World::forwardPosts; a quarter
+// and ten before the watchtowers of every door were manned).
+constexpr size_t kForwardMost = 12;
 
 enum class Post : uint8_t { None, Archer, Foot, Lord };
 
@@ -386,6 +387,10 @@ void World::keepDoors(const std::vector<size_t>& doors) {
     int64_t host = 0;
     for (size_t d = 0; d < nd; ++d) host += coming[d];
     const bool overwhelmed = host > static_cast<int64_t>(foot.size()) * kLureOddsPerMan;
+    // (A door whose barrier stands out on its causeway: the foe beyond it is the barrier's to keep. Nobody walks out at
+    // him and the doors are not opened to draw him in: he cannot come.)
+    std::vector<Fixed> barred(nd, Fixed::zero());
+    for (size_t d = 0; d < nd; ++d) barred[d] = barrierBefore(doors[d]);
     for (const Keeper& k : foot) {
         Unit* u = k.u;
         if (!idle(*u)) continue;
@@ -396,7 +401,9 @@ void World::keepDoors(const std::vector<size_t>& doors) {
             if (f.owner == holder || !f.alive() || f.routed || f.inAir() || f.flight != Unit::Flight::Grounded) continue;
             bool reach = false;
             for (size_t d = 0; d < nd && !reach; ++d)
-                reach = (f.pos - mids[d]).flat().lengthSq() <= kMeetRange * kMeetRange && ((gates_[doors[d]].passable() && !overwhelmed) || townSide(rg.gates()[doors[d]], ring, f.pos));
+                reach = (f.pos - mids[d]).flat().lengthSq() <= kMeetRange * kMeetRange &&
+                        ((gates_[doors[d]].passable() && !overwhelmed && !(barred[d] > Fixed::zero() && (f.pos - mids[d]).flat().dot(rg.gates()[doors[d]].out) > barred[d] - Fixed::one())) ||
+                         townSide(rg.gates()[doors[d]], ring, f.pos));
             if (!reach) continue;
             const Fixed d2 = (f.pos - u->pos).flat().lengthSq();
             if (best == nullptr || d2 < bestD2) best = &f, bestD2 = d2;
@@ -413,7 +420,7 @@ void World::keepDoors(const std::vector<size_t>& doors) {
     // crowd: the breach is held from behind).
     for (size_t d = 0; d < nd; ++d) {
         GateState& st = gates_[doors[d]];
-        if (st.broken() || footAt[d] == 0 || outside[d] == 0 || inside[d] >= footAt[d] || overwhelmed) continue;
+        if (st.broken() || footAt[d] == 0 || outside[d] == 0 || inside[d] >= footAt[d] || overwhelmed || barred[d] > Fixed::zero()) continue;
         const bool formedUp = formed[d] * 100 >= footAt[d] * kFormedPct && manned[d] * 100 >= archersAt[d] * kMannedPct;
         if (formedUp && coming[d] <= footAt[d] * kLureOddsPerMan)
             st.openUntil = std::max(st.openUntil, tick_ + static_cast<uint32_t>(kLureOpenSeconds * kTicksPerSecond));
@@ -655,7 +662,7 @@ std::vector<World::GarrisonPost> World::garrisonPostsAt(size_t gate, const std::
     // On a castle with outworks, a share of the bowmen stand forward, before the main door (World::forwardPosts): in its
     // watchtowers and on the bank behind the palisade, over the ditch.
     {
-        const size_t share = std::min<size_t>(wall.size() / 4, kForwardMost);
+        const size_t share = std::min<size_t>(wall.size() / 3, kForwardMost);
         const std::vector<GarrisonPost> fwd = forwardPosts(gate, share, held);
         for (size_t k = 0; k < fwd.size(); ++k) {
             out[wall.front()] = fwd[k];

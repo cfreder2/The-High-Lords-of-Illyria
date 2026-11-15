@@ -637,3 +637,42 @@ TEST(every_formation_has_exactly_a_place_a_man) {
     for (int f = 0; f < illyria::game::kFormationCount; ++f)
         for (int n = 1; n <= 40; ++n) CHECK(illyria::game::formationLayout(illyria::game::kFormationOrder[f], n, 1.5f).size() == static_cast<size_t>(n));
 }
+
+TEST(horse_ordered_at_the_middle_of_a_foes_engines_or_the_ground_beside_one_ride_a_sortie) {
+    // (Review 6: a right-click with the Light Cavalry selected, the camera centred on the two engines of a train, sent no
+    // rider out. The click fell between the engines: a pick of their squad, which was a plain attack. battle_command.cpp.)
+    illyria::game::SkirmishSetup setup;
+    setup.defend = true;
+    Battle b(42, illyria::game::Scenario::Capital, setup);
+    int horse = -1, train = -1;
+    for (size_t i = 0; i < b.squads().size(); ++i) {
+        const illyria::game::Squad& s = b.squads()[i];
+        if (s.owner == Battle::kPlayer && s.type == UnitType::LightCavalry) horse = static_cast<int>(i);
+        if (s.owner == Battle::kEnemy && s.type == UnitType::Catapult && train < 0) train = static_cast<int>(i);
+    }
+    CHECK(horse >= 0 && train >= 0);
+    if (horse < 0 || train < 0) return;
+    const auto riding = [&] {
+        int n = 0;
+        for (EntityId id : b.squads()[static_cast<size_t>(horse)].members) n += b.world().units()[id - 1].sortie != Unit::Sortie::None;
+        return n;
+    };
+    illyria::game::Camera cam;
+    cam.setBounds(Battle::kWorldSize);
+    cam.setViewport(1600, 900);
+    cam.setHeightFn([&b](float x, float y) { return b.heightAt(x, y); });
+    // The middle of the train (between its two engines), as the reviewer aimed.
+    const V3 mid = b.squadCentre(b.squads()[static_cast<size_t>(train)], false);
+    cam.lookAt(mid.x, mid.y, 25);
+    float px, py;
+    CHECK(cam.project(mid, px, py));
+    b.selectSquad(horse);
+    b.tap(cam, px, py, 1.0f);
+    b.advance(0.1);
+    const int first = riding();
+    std::printf("  a click on the train's middle: %d riders out (\"%s\")\n", first, b.notice().c_str());
+    CHECK(first > 0 && first == b.aliveCount(b.squads()[static_cast<size_t>(horse)]));
+    CHECK(b.notice().rfind("Sortie at the engine: ", 0) == 0);
+    // And the ground a few paces beside an engine.
+    CHECK(b.engineNear(mid + V3{6, 0, 0}) != kNoEntity && b.engineNear(mid + V3{60, 0, 0}) == kNoEntity);
+}
