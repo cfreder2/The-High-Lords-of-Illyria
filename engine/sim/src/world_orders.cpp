@@ -19,6 +19,8 @@ namespace {
 // and runs is let go once it is this far beyond his reach.
 constexpr Fixed kInitiativeReach = Fixed::fromInt(5);
 constexpr Fixed kRetaliateReach = Fixed::fromInt(10);
+// On the march, a foe this near who is fighting a man of his own squad is his to take (closesOn: a line's wings turn in).
+constexpr Fixed kCloseOn = Fixed::fromInt(12);
 constexpr uint32_t kAttackedMemory = 2 * kTicksPerSecond;
 constexpr Fixed kLeash = Fixed::fromInt(15);
 constexpr Fixed kFleeChase = Fixed::fromInt(2);
@@ -30,6 +32,8 @@ constexpr int32_t kGraceTicks = 2 * kTicksPerSecond;
 // a quarter of the way (at least 3 m) from its end.
 constexpr Fixed kCloseIn = Fixed::fromInt(6);
 constexpr uint32_t kReplanTicks = kTicksPerSecond / 2;
+// Ordered at a man who has no place for him, he takes a foe within this much farther than the quarry (pursue).
+constexpr Fixed kBesideQuarry = Fixed::fromInt(4);
 constexpr Fixed kReplanSlack = Fixed::fromInt(3);
 // Missile troops after a soldier keep to 90% of their reach (and aim ahead of him: World::leadMark).
 constexpr int32_t kKeepRangePct = 90;
@@ -393,6 +397,26 @@ Unit* World::crosser(Unit& u, Fixed reach) {
     return best;
 }
 
+Unit* World::closesOn(Unit& u) {
+    if (u.squad == 0) return nullptr;
+    Unit* best = nullptr;
+    Fixed bestGap;
+    uint32_t bestIndex = 0;
+    nearbyNotOf(u.owner, u.pos.x, u.pos.y, kCloseOn + Fixed::fromInt(8), [&](uint32_t i) {
+        Unit& o = units_[i];
+        if (!o.alive() || o.fleeing() || o.inAir() || o.foe == kNoEntity) return;
+        const Unit* mate = findUnit(o.foe);
+        if (mate == nullptr || mate->owner != u.owner || mate->squad != u.squad || mate->id == u.id) return;
+        const Fixed gap = gapBetween(u, o);
+        if (gap > kCloseOn || (best != nullptr && (gap > bestGap || (gap == bestGap && i > bestIndex)))) return;
+        if (offRoute(u, o.pos) > kLeash) return;
+        best = &o;
+        bestGap = gap;
+        bestIndex = i;
+    });
+    return best;
+}
+
 bool World::marchInitiative(Unit& u) {
     if (u.forceMarch || u.stats.melee.damage == 0 || u.inAir() || u.flight != Unit::Flight::Grounded) return false;
     if (u.graceTicks > 0) {
@@ -430,6 +454,7 @@ bool World::marchInitiative(Unit& u) {
                 foe = a;
         }
         if (foe == nullptr && takesInitiative(u.stats)) foe = crosser(u, kInitiativeReach);
+        if (foe == nullptr && takesInitiative(u.stats)) foe = closesOn(u);
         if (foe == nullptr) return false;
         u.engageFoe = foe->id;
     }
@@ -559,7 +584,12 @@ void World::pursue(Unit& u) {
     }
     if (gap <= kCloseIn && (!nav_ || nav_->clearLine(u.pos, t->pos, u.stats.gait))) {
         u.path.clear();
-        fight(u, *t);
+        // His quarry has no place for him (others of his squad are on him, his rank covers him): the man beside the
+        // quarry who has one, the order standing. A squad sent at one man fights that man's squad, not a queue for him.
+        Unit* man = t;
+        if (!chargeReady(u) && noPlace(u, *t, gap))
+            if (Unit* other = openFoe(u, *t, dist + kBesideQuarry)) man = other;
+        fight(u, *man);
     } else {
         approach();
     }

@@ -100,13 +100,17 @@ Every formation is a bargain. It counts only while its men stand together (two s
 
 | Formation | What it gives | What it costs |
 |---|---|---|
-| Line | the widest front | a blow or a charge in its flank or back shakes it half as much again |
-| Double line | it holds: shocks to its nerve 30% less | half the front; missiles +15% |
-| Box | no flank and no rear: every blow and charge meets a front, and its pikes are braced on every side | its blows 25% weaker; missiles +40%; it marches at 0.7 pace |
-| Wedge | its blows and its charges 25% harder | struck in the flank or back it takes 30% more, and half as much shock again |
-| Loose | half the arrows miss; a blast does half its hurt | its blows 20% weaker; shocks 30% worse |
-| Encircle | its blows into a flank or back 25% harder; two arrows in ten miss | shocks 30% worse |
-| V | its blows into a flank or back 25% harder | struck in the front it takes 20% more |
+| Line | the widest front: it wraps a narrower one; blows on its front 25% weaker | one rank deep: a wedge goes through it; a flank or back shakes it a quarter as much again |
+| Double line | it holds: shocks to its nerve 30% less, blows on its front 35% weaker, a wedge's edge blunted | half the front, so a line wraps it; a flank or back shakes it three quarters as much again; missiles +15% |
+| Box | no flank and no rear: every blow and charge meets a front, braced on every side | its blows 40% weaker; missiles +40%; it marches at 0.7 pace |
+| Wedge | its blows and charges 25% harder; its blow from the front breaks the order of a man in a single rank and shakes his squad | no edge against two ranks or a square; struck in the flank or back it takes 30% more, and half as much shock again |
+| Loose | half the arrows miss; a blast does half its hurt | no rank covers a man; its blows 20% weaker; shocks 30% worse |
+| Encircle | its blows into a flank or back 25% harder; two arrows in ten miss | no rank covers a man; shocks 30% worse |
+| V | its blows into a flank or back 25% harder: it closes on a wedge | blows on its front only 15% weaker |
+
+Closed ranks cover each other. A man in a closed formation can be come at face to face, at his back, or from a side where none of his squad stands at his shoulder: so one man fights him at a time, and the second finds a place only at the end of the rank or at a gap. Keep the ranks closed; the ends and the gaps are where men die.
+
+What each is for: a line wraps two ranks; two ranks hold a wedge; a wedge goes through a line; a V closes on a wedge and loses to a line; a square of pikes stands when horse ride round it and is the arrows' best mark; loose order crosses a bowshot and loses a melee.
 
 A formed body turns as slowly as horse (120 degrees a second); loose order turns as a man does (270). So a line taken in the flank is struck before it can face about.
 

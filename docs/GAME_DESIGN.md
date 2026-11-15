@@ -105,13 +105,15 @@ The battle simulation's rules for the tactical guide (`engine/sim/src/world_comb
 
   | Formation | For it | Against it |
   |---|---|---|
-  | Line | the widest front | a blow or charge in the flank or back shakes it **+50%** |
-  | Double line | shocks to its nerve **-30%**: it holds | missiles **+15%**; half the front |
-  | Box (square) | **no flank or rear**: every blow and charge meets a front, and its pikes are braced all round; shocks -15% | its blows **-25%**; missiles **+40%**; marches at 0.7 pace |
-  | Wedge | its blows and charges **+25%** | struck in the flank or back **+30%** damage, **+50%** shock |
-  | Loose | **half** the arrows miss; a blast does **half** its hurt | its blows **-20%**; shocks **+30%** |
-  | Encircle | its blows into a flank or back **+25%**; 20% of arrows miss | shocks **+30%** |
-  | V | its blows into a flank or back **+25%** | struck in the front **+20%** |
+  | Line | the widest front: it wraps a narrower one; frontal blows on it **-25%** | one rank deep: a wedge goes through it; a flank or back shakes it **+25%** |
+  | Double line | it holds: shocks **-30%**, frontal blows on it **-35%**, a wedge's edge blunted on it | half the front, so it is wrapped; a flank or back shakes it **+75%**; missiles **+15%** |
+  | Box (square) | **no flank or rear**: every blow and charge meets a front, braced all round; shocks -15%, frontal blows -25% | its blows **-40%**; missiles **+40%**; marches at 0.7 pace |
+  | Wedge | its blows and charges **+25%**; its blow from the front **breaks the order** of a man formed one rank deep (5 s) and shakes his squad (200) | no edge against two ranks or a square; struck in the flank or back **+30%** damage, **+50%** shock |
+  | Loose | **half** the arrows miss; a blast does **half** its hurt | no rank covers a man; its blows **-20%**; shocks **+30%** |
+  | Encircle | its blows into a flank or back **+25%**; 20% of arrows miss | no rank covers a man; shocks **+30%** |
+  | V | its blows into a flank or back **+25%**: it closes on a wedge | frontal blows on it only -15% |
+
+  **Closed ranks cover each other** (`World::coveredFrom`, world_combat.cpp): a man formed in a closed formation (all but Loose and Encircle) can be come at only face to face (within about 25 degrees of his facing), at his back, or from a side where no formed squad-mate stands within 1.7 m of his body: one man fights him, the second finds a place only at an open shoulder (the end of a rank, a gap where a man fell or lost his order). A man with no place waits a stride off, or takes the nearest foe who has one. Nobody stands inside a foe's rank. The purposes these rules give each formation, measured, are in docs/BALANCE.md, "The tactics lab".
 
   A formed body (all but Loose and Encircle) turns at 120 degrees a second, as horse does; loose order turns at 270. **Disorder:** a rider who has charged home (3 s), a man taken in the flank or back by a charge and the friends at his shoulder (4 s), anyone in water or mud, horse and closed ranks in woods (until 2 s after they leave it): no formation counts, blows -20%, shocks +30%, no brace ("Disordered"). The computer chooses by the same table (`Battle::aiFormation`): a square when horse is coming at foot that is not yet fighting, loose order under arrows with nobody at its throat, else its kind's own.
 - **A cavalry attack:** riders ordered at a foe go at the gallop, each his own way in (they are not gathered into a march at the squad's pace). A rider whose charge goes home **wheels away** for 2.5 s to re-form and comes again, instead of standing in the melee; one whose charge broke on braced foot or pikes is stuck there and fights it out, and one told to Hold stays. **The computer in the open** (`Battle::runEnemyAi`, Normal and Hard): it comes up to a bowshot and lets its bows work first (its foot in loose order), then goes in on one wing of the line with all its foot and lets its men fight as men with no order do; Normal has the player's purse and Hard 125% of it on the open field (Easy 75%); see docs/BALANCE.md.

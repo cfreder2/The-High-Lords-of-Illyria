@@ -38,15 +38,23 @@ constexpr Fixed kShoulder = Fixed::fromInt(6);
 constexpr int32_t kShoulderPct = 50;
 // A squad fighting to its front and struck in its flank or back (flankedInMelee): what it does to the nerve of every man of
 // it within kFlankedReach of the man struck, and how often (a squad is shaken once in this long, however many blows land).
-constexpr int32_t kFlankedSquad = 160, kRearSquad = 260;
+// By a second body (a squad other than the one he is fighting): the flank attack. By the squad he is fighting, lapping
+// round: less (kLapped; before the tactics lab every such blow was the whole 160 or 260 and one at the side of a busy man
+// counted as his back, so two blows aside broke a squad of six whatever its shape; docs/BALANCE.md).
+constexpr int32_t kFlankedSquad = 160, kRearSquad = 260, kLappedFlank = 100, kLappedRear = 180;
 constexpr Fixed kFlankedReach = Fixed::fromInt(12);
 constexpr uint32_t kFlankedEvery = 3 * kTicksPerSecond;
+// A wedge's blow on a single rank (brokenThrough): the man struck is out of his order this long, and what it does to the
+// nerve of his squad within kFlankedReach.
+constexpr int32_t kBrokenThrough = 5 * kTicksPerSecond, kPiercedSquad = 200;
 // Support: an idle man looks this far for a friend who is fighting, every kSupportLook ticks (each man on his own
 // tick), and gives the foe up beyond kSupportLeash.
 constexpr Fixed kSupportReach = Fixed::fromInt(40), kSupportLeash = Fixed::fromInt(60);
 constexpr int32_t kSupportLook = 10;
 // A man holding meets a foe within this of his reach, and no farther.
 constexpr Fixed kHoldStride = Fixed::fromInt(3);
+// ... and a foe who is fighting a squad-mate within this of him (holdsBy).
+constexpr Fixed kHoldBy = Fixed::fromInt(7);
 // Horse coming to help swing round: to a place this far out to the side of the foe and this far behind him, then in.
 constexpr Fixed kFlankOut = Fixed::fromInt(12), kFlankBehind = Fixed::fromInt(5), kFlankArrive = Fixed::fromInt(5);
 // A man come to help (or to meet a foe on his own) stops this short of the water's edge.
@@ -169,9 +177,32 @@ bool World::withinHold(const Unit& u, const Unit& foe) const {
     return gap <= u.stats.melee.reach + kHoldStride;
 }
 
-void World::flankedInMelee(Unit& struck, HitSide side) {
+void World::brokenThrough(Unit& struck) {
+    disorder(struck, kBrokenThrough);
+    // His squad sees its rank pierced (once in kFlankedEvery, with the flank's own shock: flankedInMelee).
     if (!struck.alive() || struck.squad == 0 || (struck.flankShock != 0 && tick_ + 1 - struck.flankShock < kFlankedEvery)) return;
-    const int32_t shock = (side == HitSide::Rear ? kRearSquad : kFlankedSquad) * (100 + formFlankShockPct(struck)) / 100;
+    nearby(struck.pos.x, struck.pos.y, kFlankedReach, [&](uint32_t i) {
+        Unit& o = units_[i];
+        if (o.owner != struck.owner || o.squad != struck.squad || !o.alive() || (o.pos - struck.pos).flat().lengthSq() >= kFlankedReach * kFlankedReach) return;
+        o.flankShock = tick_ + 1;
+        shakeMorale(o, o.id == struck.id ? kPiercedSquad : kPiercedSquad * 3 / 4);
+    });
+}
+
+bool World::holdsBy(const Unit& u, const Unit& foe) const {
+    if (u.squad == 0 || foe.foe == kNoEntity) return false;
+    const Unit* mate = findUnit(foe.foe);
+    return mate != nullptr && mate->alive() && mate->owner == u.owner && mate->squad == u.squad && (mate->pos - u.pos).flat().lengthSq() <= kHoldBy * kHoldBy;
+}
+
+void World::flankedInMelee(Unit& struck, HitSide side, const Unit& by) {
+    if (!struck.alive() || struck.squad == 0 || (struck.flankShock != 0 && tick_ + 1 - struck.flankShock < kFlankedEvery)) return;
+    // A second body come in at the flank or back is the flank attack proper; the same squad he is fighting, lapping
+    // round his end, is the lesser thing.
+    const Unit* facing = struck.foe != kNoEntity ? findUnit(struck.foe) : nullptr;
+    const bool second = facing == nullptr || facing->owner != by.owner || facing->squad != by.squad || by.squad == 0;
+    const int32_t base = side == HitSide::Rear ? (second ? kRearSquad : kLappedRear) : (second ? kFlankedSquad : kLappedFlank);
+    const int32_t shock = base * (100 + formFlankShockPct(struck)) / 100;
     nearby(struck.pos.x, struck.pos.y, kFlankedReach, [&](uint32_t i) {
         Unit& o = units_[i];
         if (o.owner != struck.owner || o.squad != struck.squad || !o.alive() || (o.pos - struck.pos).flat().lengthSq() >= kFlankedReach * kFlankedReach) return;
