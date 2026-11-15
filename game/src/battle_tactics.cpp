@@ -184,8 +184,9 @@ void Battle::collectCalls() {
         // Over the squad that calls, and over the one that goes (the words floated, as position's are).
         floats_.push_back({now, c.caller, toV3(c.pos), "Help!", false});
         if (a >= 0) floats_.push_back({now, c.answerer, toV3(c.answerPos), "Answering", true});
-        std::string line = squads_[static_cast<size_t>(q)].name + " call for help: " + whyOf(c.why);
-        if (a >= 0) line += ". " + squads_[static_cast<size_t>(a)].name + " answer";
+        // (A squad with no order under bowmen nobody guards, and no friend free to go: it goes at them itself.)
+        std::string line = squads_[static_cast<size_t>(q)].name + (a == q ? std::string(" under arrows: they go at the bowmen") : std::string(" call for help: ") + whyOf(c.why));
+        if (a >= 0 && a != q) line += ". " + squads_[static_cast<size_t>(a)].name + " answer";
         announce(line);
     }
 }

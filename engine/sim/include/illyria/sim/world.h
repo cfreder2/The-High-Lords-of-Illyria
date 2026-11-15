@@ -458,8 +458,10 @@ struct Unit {
     uint32_t flankShock = 0;
     // Calls for help (world_help.cpp). `called`: the tick his squad last called (0: never). `helping`: the friend whose
     // call he is answering (his march to him is the answer's, not an order: any order ends it). `shotTick`, `flankTick`:
-    // when a missile last struck him, and a blow in his flank or back (0: never).
+    // when a missile last struck him, and a blow in his flank or back (0: never). `calledShot`: that last call was about
+    // arrows (a blade at the squad since is a new trouble, and is called at once).
     uint32_t called = 0;
+    bool calledShot = false;
     EntityId helping = kNoEntity;
     uint32_t helpSince = 0;
     bool helpFlank = false;  // the answer was commanded (Command::Answer): horse ride round to the foe's flank; of itself it goes straight to the friend

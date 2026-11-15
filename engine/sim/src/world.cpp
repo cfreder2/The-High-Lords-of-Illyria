@@ -3091,6 +3091,7 @@ uint64_t World::checksum() const {
             h.addU64(static_cast<uint64_t>(u.formation));
             h.addI64(u.ranked);
             h.addU64(u.called);
+            if (u.calledShot) h.addU64(1);
         }
         if (u.disorder != 0) h.addI64(u.disorder);
         if (u.backed != 0 || u.flankShock != 0) {

@@ -159,8 +159,10 @@ Unit* World::supportFoe(Unit& u) {
         nearby(u.pos.x, u.pos.y, kSupportReach, [&](uint32_t i) {
             const Unit& o = units_[i];
             // (A dwarf or a wizard with a foe closing on him is a friend to go to, though he strikes no blow: World::shyAway.)
-            // A broken friend with a blade at his back this moment is one too: men ridden down are not left to it.
-            const bool cutDown = o.routed && o.struckBy != kNoEntity && tick_ - o.struckTick <= kCutDownTicks;
+            // A broken friend with a blade at his back this moment is one too: men ridden down are not left to it. And a
+            // friend who is struck and fights nobody (a bowman at his bow with a rider among his squad: sixty bowmen were
+            // ridden down with their own foot standing fifteen metres behind them).
+            const bool cutDown = (o.routed || o.foe == kNoEntity) && o.struckBy != kNoEntity && tick_ - o.struckTick <= kCutDownTicks;
             const EntityId against = cutDown ? o.struckBy : o.foe != kNoEntity ? o.foe : o.menacedBy;
             if (o.owner != u.owner || o.id == u.id || !o.alive() || (o.routed && !cutDown) || against == kNoEntity) return;
             if ((o.pos - u.pos).flat().lengthSq() > kSupportReach * kSupportReach) return;
