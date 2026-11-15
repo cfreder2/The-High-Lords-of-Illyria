@@ -10,8 +10,9 @@
 // What is burnt stays as long as the simulation remembers it; the simulation burns nothing in water.
 //
 // The scenery. A tree, shrub or log that has caught keeps its place in its batch's instances and is changed where it
-// is: a tree's picture is eaten from the outside in to its bare black trunk (kBoardFs), which tips over along the way it
-// falls; down, it is a charred trunk on the ground (meshes::charredTrunk), with the stubs of its boughs. A shrub
+// is: a tree's picture is eaten from the outside in to its bare black trunk (kBoardFs); when it falls it is a charred
+// trunk (meshes::charredTrunk, with the stubs of its boughs) that tips about its foot, rolls if it lies across a steep
+// slope, and rests where the simulation laid it (trunkPose: on the land, or leaning on what held it up). A shrub
 // shrinks, blackens and is gone; a log chars. (The flames on them are particles: Battle::presentSceneryFire.)
 //
 // The light on the men: a lamp for each pool and each burning tree, the eight nearest the view (kUnitVs uFireLights).
@@ -26,7 +27,6 @@ namespace {
 
 constexpr float kDecalFireField = 16;  // kDecalFs
 constexpr int32_t kWarmTicks = 20 * sim::kTicksPerSecond;  // ground gone out glows this long
-constexpr float kFallSeconds = 1.3f;                       // a tree takes this long to come down
 
 // q = a * b (xyzw).
 void mulQuat(const float a[4], const float b[4], float q[4]) {
@@ -224,42 +224,33 @@ void Renderer::uploadSceneryFire(const Battle& battle, float gameSeconds) {
     const auto& obstacles = battle.worldRegion().obstacles();
     const float nowTicks = gameSeconds * sim::kTicksPerSecond;
     const int32_t now = static_cast<int32_t>(world.tick());
-    size_t down = 0;  // trees lying: each is a trunk on the ground, not its picture
+    size_t down = 0;  // trees down: each is its charred trunk (meshes::charredTrunk), not its picture
+    bool moving = false;
     for (size_t i = 0; i < fires.size(); ++i) {
         const sim::SceneryFire& s = fires[i];
         if (s.obstacle >= obstacles.size() || s.obstacle >= sceneryRefs_.size()) continue;
         const SceneryRef& ref = sceneryRefs_[s.obstacle];
-        if (!ref.batch) continue;
         using State = sim::SceneryFire::State;
         const sim::Obstacle& o = obstacles[s.obstacle];
         const bool tree = o.kind == sim::Obstacle::Kind::Pine || o.kind == sim::Obstacle::Kind::Oak;
-        const float sinceFall = (nowTicks - static_cast<float>(s.falls)) / sim::kTicksPerSecond;
-        const bool falling = tree && s.state != State::Burning && sinceFall < kFallSeconds;
-        if (tree && s.state != State::Burning && !falling) ++down;
-        if (sceneryDone_[i]) continue;
-        // A standing fire changes slowly: every fourth tick is enough. A fall is drawn every frame.
-        if (!falling && s.state == State::Burning && (world.tick() + i) % 4 != 0) continue;
+        if (tree && s.state != State::Burning) {
+            ++down;
+            moving = moving || nowTicks < static_cast<float>(s.settles) + 1.0f || s.settles >= now;
+        }
+        if (!ref.batch || sceneryDone_[i]) continue;
+        // A standing fire changes slowly: every fourth tick is enough.
+        if (s.state == State::Burning && (world.tick() + i) % 4 != 0) continue;
         float inst[13];
         std::copy(ref.base, ref.base + 13, inst);
         float* tint = &inst[10];
         if (tree) {
             // Its picture is eaten by the fire in the shader (kBoardFs): the tint's green below zero says how far, its
-            // red keeps the tree's own tone. Coming down it is the bare black trunk, tipped about the level axis square
-            // to the way it falls, faster as it goes; once it lies, the picture is put away for the trunk on the ground.
+            // red keeps the tree's own tone. Once it begins to fall the picture is put away for its trunk.
             const float burnt = s.state == State::Burning ? static_cast<float>(s.burntPct(now)) * 0.01f : 1.0f;
             tint[1] = -std::max(burnt, 0.004f), tint[2] = 0;
             if (s.state != State::Burning) {
-                if (!falling) {
-                    inst[7] = inst[8] = inst[9] = 0;
-                    sceneryDone_[i] = 1;
-                } else {
-                    const float t = std::clamp(sinceFall / kFallSeconds, 0.0f, 1.0f);
-                    const float angle = 1.5708f * t * t;
-                    const V3 d = toV3(s.dir);
-                    const float tip[4] = {-d.y * std::sin(angle / 2), d.x * std::sin(angle / 2), 0, std::cos(angle / 2)};
-                    mulQuat(tip, &ref.base[3], &inst[3]);
-                    inst[2] += 0.25f * t;
-                }
+                inst[7] = inst[8] = inst[9] = 0;
+                sceneryDone_[i] = 1;
             }
         } else {
             float black = 1.0f;
@@ -283,27 +274,31 @@ void Renderer::uploadSceneryFire(const Battle& battle, float gameSeconds) {
         glBindBuffer(GL_ARRAY_BUFFER, ref.batch->instanceVbo);
         glBufferSubData(GL_ARRAY_BUFFER, static_cast<GLintptr>(ref.at * 13 * sizeof(float)), sizeof inst, inst);
     }
-    // The trunks on the ground, laid out again when one more is down: from its foot along the way it fell, following
-    // the slope, each its own girth and tone.
-    if (down != fallenShown_) {
+    // The trunks, from the simulation's record of each fall (trunkPose): tipping about the foot as it comes down, rolling
+    // and turning over as it goes down a slope, lying along the line it rests on (the land, or what holds it up). Laid out
+    // again every frame while one moves, and when one more is down.
+    if (down != fallenShown_ || moving || fallenMoving_) {
         fallenShown_ = down;
+        fallenMoving_ = moving;
         std::vector<float> trunks;
         for (size_t i = 0; i < fires.size(); ++i) {
             const sim::SceneryFire& s = fires[i];
-            if (s.obstacle >= obstacles.size() || s.state == sim::SceneryFire::State::Burning) continue;
+            if (s.obstacle >= obstacles.size()) continue;
             const sim::Obstacle& o = obstacles[s.obstacle];
-            if (o.kind != sim::Obstacle::Kind::Pine && o.kind != sim::Obstacle::Kind::Oak) continue;
-            if ((nowTicks - static_cast<float>(s.falls)) / sim::kTicksPerSecond < kFallSeconds) continue;
-            const V3 foot = toV3(o.pos), d = toV3(s.dir);
-            const float h = static_cast<float>(o.height.toDouble());
-            const V3 top = foot + d * (h * 0.9f);
-            const float rise = battle.heightAt(top.x, top.y) - battle.heightAt(foot.x, foot.y), yaw = std::atan2(d.y, d.x), pitch = -std::atan2(rise, h * 0.9f);
+            TrunkPose pose;
+            if (!trunkPose(s, o, nowTicks, pose)) continue;
+            const V3 along = pose.top - pose.foot;
+            const float len = std::max(0.5f, along.length()), flat = std::sqrt(along.x * along.x + along.y * along.y);
+            const V3 d = toV3(s.dir);
+            const float yaw = flat > 0.05f ? std::atan2(along.y, along.x) : std::atan2(d.y, d.x), pitch = -std::atan2(along.z, flat);
             const float turn[4] = {0, 0, std::sin(yaw / 2), std::cos(yaw / 2)}, lift[4] = {0, std::sin(pitch / 2), 0, std::cos(pitch / 2)};
-            float q[4];
-            mulQuat(turn, lift, q);
-            const float own = static_cast<float>((s.obstacle * 2654435761u) >> 16 & 0xFF) / 255.0f;
-            const float girth = (0.22f + h * 0.017f) * (0.85f + 0.3f * own) * (o.kind == sim::Obstacle::Kind::Oak ? 1.25f : 1.0f), tone = 0.8f + 0.5f * own;
-            trunks.insert(trunks.end(), {foot.x, foot.y, battle.heightAt(foot.x, foot.y) - 0.04f, q[0], q[1], q[2], q[3], h, girth, girth, tone, tone, tone});
+            const float roll[4] = {std::sin(pose.spin / 2), 0, 0, std::cos(pose.spin / 2)};
+            float q0[4], q[4];
+            mulQuat(turn, lift, q0);
+            mulQuat(q0, roll, q);
+            const float own = static_cast<float>((s.obstacle * 2654435761u) >> 16 & 0xFF) / 255.0f, tone = 0.8f + 0.5f * own;
+            // (Its mesh is a unit long to the break of its top: scaled to the trunk's length, its foot at the foot.)
+            trunks.insert(trunks.end(), {pose.foot.x, pose.foot.y, pose.foot.z - 0.03f, q[0], q[1], q[2], q[3], len / 0.9f, pose.girth, pose.girth, tone, tone, tone});
         }
         uploadMeshInstances(fallenTrunks_, trunks);
     }

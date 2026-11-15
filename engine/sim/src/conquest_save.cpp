@@ -30,7 +30,10 @@ constexpr const char* kMagic8 = "ILC8.";
 // man is a unit, saved where he stands; 3: who plays (Conquest::Setup)
 // 9: the fire: what burns (pools, squares alight, trees and shrubs) and what has burnt (the ground, the fallen trees).
 // A save of layout 8 has none of it and is read as it was written: nothing burning, nothing burnt.
-constexpr uint32_t kFormat = 9;
+// 10: a fallen tree's pose (it falls as a log: SceneryFire's tipFrom .. stage). A save of layout 9 has its trees down
+// laid where they would have come to rest, as it is loaded (World::restoreFire).
+constexpr uint32_t kFormat = 10;
+constexpr uint32_t kFormatBeforeFall = 9;
 constexpr uint32_t kFormatBeforeFire = 8;
 constexpr uint32_t kFormatBeforeStores = 7;
 
@@ -516,6 +519,13 @@ std::string Conquest::save() {
             w.i(sf.dir.x.raw);
             w.i(sf.dir.y.raw);
             w.b(sf.rekindled);
+            w.i(sf.tipFrom.raw);
+            w.i(sf.lean.raw);
+            for (const Vec3* v : {&sf.landTop, &sf.foot, &sf.top}) w.i(v->x.raw), w.i(v->y.raw), w.i(v->z.raw);
+            w.i(sf.lands);
+            w.i(sf.settles);
+            w.i(sf.leansOn);
+            w.u(sf.stage);
         }
     }
     w.u(checksum());
@@ -545,7 +555,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     if (seal != sealOf(bytes)) return fail("damaged");
     Reader r(std::move(bytes));
     const uint64_t format = r.u();
-    if (format != kFormat && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
+    if (format != kFormat && format != kFormatBeforeFall && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
     if (before && format != kFormatBeforeStores) return fail("saved by another version of the game");
     r.stores = format >= kFormatBeforeFire;
     const uint64_t seed = r.u();
@@ -688,7 +698,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
         h.owner = r.u8();
         h.claim = r.i32();
     }
-    if (format >= kFormat) {
+    if (format >= kFormatBeforeFall) {
         Conquest::SavedFire& fire = c->fireSaved_;
         fire.pools.resize(r.count());
         for (FirePool& f : fire.pools) {
@@ -740,6 +750,19 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             sf.dir.x.raw = r.i();
             sf.dir.y.raw = r.i();
             sf.rekindled = r.b();
+            if (format < kFormat) {
+                sf.stage = SceneryFire::kUnposed;
+                continue;
+            }
+            sf.tipFrom.raw = r.i();
+            sf.lean.raw = r.i();
+            for (Vec3* v : {&sf.landTop, &sf.foot, &sf.top}) v->x.raw = r.i(), v->y.raw = r.i(), v->z.raw = r.i();
+            sf.lands = r.i32();
+            sf.settles = r.i32();
+            sf.leansOn = r.i32();
+            const uint64_t stage = r.u();
+            if (stage > 2) return fail("damaged (fire)");
+            sf.stage = static_cast<uint8_t>(stage);
         }
     }
     const uint64_t sum = r.u();

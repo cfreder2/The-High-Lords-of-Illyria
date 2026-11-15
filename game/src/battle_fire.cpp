@@ -44,6 +44,41 @@ constexpr size_t kMaxSmokers = 96;
 
 }  // namespace
 
+bool trunkPose(const sim::SceneryFire& s, const sim::Obstacle& o, float ticks, TrunkPose& out) {
+    using State = sim::SceneryFire::State;
+    if (s.state == State::Burning || s.state == State::Gone || s.stage == sim::SceneryFire::kUnposed) return false;
+    if (o.kind != sim::Obstacle::Kind::Pine && o.kind != sim::Obstacle::Kind::Oak) return false;
+    const float h = static_cast<float>(o.height.toDouble()), len = h * static_cast<float>(sim::SceneryFire::kTrunkLength.toDouble());
+    const float own = static_cast<float>((s.obstacle * 2654435761u) >> 16 & 0xFF) / 255.0f;
+    out.girth = (0.22f + h * 0.017f) * (0.85f + 0.3f * own) * (o.kind == sim::Obstacle::Kind::Oak ? 1.25f : 1.0f);
+    const V3 dir = toV3(s.dir), landTop = toV3(s.landTop);
+    const float lean = static_cast<float>(s.lean.toDouble()), from = static_cast<float>(s.tipFrom.toDouble());
+    const V3 foot0 = landTop - (dir * std::sin(lean) + V3{0, 0, std::cos(lean)}) * len;
+    const V3 restMid = (toV3(s.foot) + toV3(s.top)) * 0.5f, landMid = (foot0 + landTop) * 0.5f;
+    const float rolled = (restMid - landMid).length();
+    out.moving = ticks < static_cast<float>(s.settles) + 1.0f;
+    if (ticks < static_cast<float>(s.lands)) {
+        // Tipping about its foot: slowly at first, then fast (a falling pole's angle runs as the square of the time).
+        const float u = std::clamp((ticks - static_cast<float>(s.falls)) / std::max(1.0f, static_cast<float>(s.lands - s.falls)), 0.0f, 1.0f);
+        const float a = from + (lean - from) * u * u;
+        out.foot = foot0;
+        out.top = foot0 + (dir * std::sin(a) + V3{0, 0, std::cos(a)}) * len;
+        out.spin = 0;
+        return true;
+    }
+    if (ticks < static_cast<float>(s.settles) && s.settles > s.lands) {
+        // Rolling down the slope: quick at first and slowing as it settles, turning over as it goes.
+        const float v = std::clamp((ticks - static_cast<float>(s.lands)) / static_cast<float>(s.settles - s.lands), 0.0f, 1.0f), e = 1.0f - (1.0f - v) * (1.0f - v);
+        out.foot = foot0 + (toV3(s.foot) - foot0) * e;
+        out.top = landTop + (toV3(s.top) - landTop) * e;
+        out.spin = rolled * e / out.girth;
+        return true;
+    }
+    out.foot = toV3(s.foot), out.top = toV3(s.top);
+    out.spin = rolled / out.girth;
+    return true;
+}
+
 void Battle::emitBlast(const V3& pos, const V3& vel, float life, float size, float bright, bool fiery) {
     const size_t before = particles_.size();
     emit(Particle::Kind::Blast, pos, vel, life, size);
@@ -194,7 +229,7 @@ void Battle::presentSceneryFire(float thin) {
         using State = sim::SceneryFire::State;
         if (s.state == State::Out || s.state == State::Gone || s.obstacle >= obstacles.size()) continue;
         const sim::Obstacle& o = obstacles[s.obstacle];
-        const V3 foot = toV3(o.pos), dir = toV3(s.dir);
+        const V3 foot = toV3(o.pos);
         const float h = static_cast<float>(o.height.toDouble()), r = static_cast<float>(o.radius.toDouble());
         const bool tree = o.kind == sim::Obstacle::Kind::Pine || o.kind == sim::Obstacle::Kind::Oak;
         if (tree && s.state == State::Burning) {
@@ -222,21 +257,22 @@ void Battle::presentSceneryFire(float thin) {
             if (rnd() < 0.13f * fierce * thin)
                 emit(Particle::Kind::Plume, foot + V3{srnd() * crown * 0.5f, srnd() * crown * 0.5f, h * (0.55f + 0.45f * climbed * rnd())}, {srnd() * 0.4f, srnd() * 0.4f, 2.2f + rnd()}, 5.0f + 3.0f * rnd(), 0.9f + h * 0.05f + 0.7f * rnd());
         } else if (tree) {
-            // Down and alight along its length, less and less until it is out.
+            // Down (or coming down, or rolling) and alight along its length, less and less until it is out: where the
+            // simulation has it (trunkPose), so the flames ride the trunk as it tips and rolls.
+            TrunkPose pose;
+            if (!trunkPose(s, o, static_cast<float>(now), pose)) continue;
+            const V3 along = pose.top - pose.foot, rise{0, 0, pose.girth};
             const float left = s.out > s.falls ? std::clamp(static_cast<float>(s.out - now) / static_cast<float>(s.out - s.falls), 0.0f, 1.0f) : 0.0f;
-            for (int k = static_cast<int>(0.4f * (0.25f + 0.75f * left) * thin + rnd()); k > 0; --k) {
-                V3 at = foot + dir * (h * rnd()) + V3{srnd() * 0.3f, srnd() * 0.3f, 0};
-                at.z = heightAt(at.x, at.y) + 0.2f;
-                emit(Particle::Kind::Flame, at, {}, 0.5f + 0.5f * rnd(), (0.36f + 0.4f * rnd()) * (0.5f + 0.5f * left));
+            for (int k = static_cast<int>(0.5f * (0.25f + 0.75f * left) * thin * (pose.moving ? 2.0f : 1.0f) + rnd()); k > 0; --k) {
+                const V3 at = pose.foot + along * (0.15f + 0.85f * rnd()) + rise * (1.6f + 0.4f * rnd()) + V3{srnd() * 0.2f, srnd() * 0.2f, 0};
+                emit(Particle::Kind::Flame, at, {}, 0.45f + 0.5f * rnd(), (0.3f + 0.42f * rnd() * rnd()) * (0.5f + 0.5f * left));
             }
             if (rnd() < 0.08f * thin) {
-                V3 at = foot + dir * (h * rnd());
-                at.z = heightAt(at.x, at.y) + 0.8f;
+                const V3 at = pose.foot + along * rnd() + rise * 2.0f + V3{0, 0, 0.5f};
                 emit(Particle::Kind::Soot, at, {0.4f, 0.25f, 1.4f + rnd()}, 2.8f + 1.5f * rnd(), 0.5f + 0.4f * rnd());
             }
-            if (rnd() < 0.25f * (0.3f + 0.7f * left) * thin) {  // embers along the trunk
-                V3 at = foot + dir * (h * rnd());
-                at.z = heightAt(at.x, at.y) + 0.35f;
+            if (rnd() < 0.3f * (0.3f + 0.7f * left) * thin) {  // embers along the trunk, glowing in its cracks and going up
+                const V3 at = pose.foot + along * rnd() + rise * 2.0f;
                 emit(Particle::Kind::Ember, at + V3{srnd() * 0.25f, srnd() * 0.25f, 0}, {srnd() * 0.5f, srnd() * 0.5f, 0.6f + rnd() * 1.6f}, 0.8f + rnd() * 1.2f, 0.035f + 0.03f * rnd());
             }
         } else {
@@ -259,22 +295,38 @@ void Battle::presentSceneryFire(float thin) {
                 for (int i = 0; i < 5; ++i) emit(Particle::Kind::Flame, pos + V3{srnd() * 0.5f, srnd() * 0.5f, rnd() * 0.6f}, {}, 0.5f + 0.4f * rnd(), 0.4f + 0.3f * rnd());
                 for (int i = 0; i < 8; ++i) emit(Particle::Kind::Ember, pos + V3{srnd() * 0.5f, srnd() * 0.5f, 0.5f + rnd()}, {srnd() * 1.5f, srnd() * 1.5f, 2.0f + rnd() * 3.0f}, 0.8f + rnd(), 0.04f + 0.03f * rnd());
                 break;
-            case K::Fall:
-                // It comes down: sparks and smoke thrown up all along it, dust where the trunk strikes; heard as the
-                // trunk cracking, the lean and the crash where its crown lands (one sound, timed to the picture's fall).
-                sfx_.hook(Sound::TreeFall, pos + dir * (len * 0.4f), 0.0f);
-                for (int i = 0; i < 26; ++i) {
-                    const V3 at = pos + dir * (len * rnd());
-                    emit(Particle::Kind::Ember, {at.x + srnd() * 0.8f, at.y + srnd() * 0.8f, heightAt(at.x, at.y) + 0.3f + rnd()}, {srnd() * 2.5f, srnd() * 2.5f, 2.0f + rnd() * 4.0f}, 0.9f + rnd() * 1.4f, 0.04f + 0.04f * rnd());
+            case K::Fall: {
+                // It goes: the trunk cracks at its foot (sparks out of the break). Heard as the crack, the lean and the
+                // crash, one sound whose crash (1.3 s into it) is timed to the moment the simulation brings it down.
+                const sim::SceneryFire* s = e.obstacle >= 0 ? world_->sceneryFire(static_cast<size_t>(e.obstacle)) : nullptr;
+                const float fall = s ? static_cast<float>(s->lands - s->falls) / sim::kTicksPerSecond : 1.3f;
+                sfx_.hook(Sound::TreeFall, pos + dir * (len * 0.4f), std::max(0.0f, fall - 1.3f));
+                for (int i = 0; i < 10; ++i) emit(Particle::Kind::Ember, pos + V3{srnd() * 0.3f, srnd() * 0.3f, 0.4f + rnd() * 0.8f}, {srnd() * 2.0f, srnd() * 2.0f, 1.5f + rnd() * 2.5f}, 0.7f + rnd(), 0.04f + 0.03f * rnd());
+                break;
+            }
+            case K::Land:
+            case K::Settle: {
+                // It strikes the ground (or what holds it): sparks and burning bark thrown up all along it, the smoke
+                // knocked out of it, dust and earth where it hits. Rolling to a stop, less of it.
+                const float n = e.kind == K::Land ? 1.0f : 0.4f;
+                const V3 a = pos - dir * (len * 0.5f);
+                for (int i = 0; i < static_cast<int>(30 * n); ++i) {
+                    const V3 at = a + dir * (len * rnd());
+                    emit(Particle::Kind::Ember, at + V3{srnd() * 0.6f, srnd() * 0.6f, 0.3f}, {srnd() * 2.5f, srnd() * 2.5f, 2.0f + rnd() * 4.5f}, 0.9f + rnd() * 1.4f, 0.04f + 0.04f * rnd());
                 }
-                for (int i = 0; i < 7; ++i) {
-                    const V3 at = pos + dir * (len * (0.15f + 0.85f * rnd()));
-                    emit(Particle::Kind::Earth, {at.x, at.y, heightAt(at.x, at.y) + 0.2f}, {srnd() * 1.5f, srnd() * 1.5f, 1.5f + rnd() * 2.0f}, 0.9f + 0.6f * rnd(), 0.5f + 0.5f * rnd());
-                    emit(Particle::Kind::Soot, {at.x, at.y, heightAt(at.x, at.y) + 0.8f}, {srnd(), srnd(), 1.5f + rnd() * 1.5f}, 2.5f + 1.5f * rnd(), 0.7f + 0.6f * rnd());
+                for (int i = 0; i < static_cast<int>(9 * n); ++i) {
+                    const V3 at = a + dir * (len * (0.2f + 0.8f * rnd()));
+                    emit(Particle::Kind::Earth, at + V3{srnd() * 0.4f, srnd() * 0.4f, 0.15f}, {srnd() * 1.8f, srnd() * 1.8f, 1.2f + rnd() * 2.0f}, 0.9f + 0.6f * rnd(), 0.45f + 0.5f * rnd());
+                    emit(Particle::Kind::Soot, at + V3{0, 0, 0.6f}, {srnd(), srnd(), 1.5f + rnd() * 1.5f}, 2.5f + 1.5f * rnd(), 0.7f + 0.6f * rnd());
+                }
+                for (int i = 0; i < static_cast<int>(10 * n); ++i) {
+                    const V3 at = a + dir * (len * rnd());
+                    emit(Particle::Kind::Flame, at + V3{0, 0, 0.3f}, {srnd() * 0.8f, srnd() * 0.8f, 0}, 0.4f + 0.3f * rnd(), 0.4f + 0.4f * rnd());
                 }
                 break;
+            }
             case K::Rekindle:
-                sfx_.hook(Sound::FireCatch, pos, 1.3f);  // the ground lit again under the fallen tree, as it lands
+                sfx_.hook(Sound::FireCatch, pos, 0.0f);  // the ground lit again under the fallen tree, where it lies
                 for (int i = 0; i < 10; ++i) {
                     const float a = rnd() * 6.2832f;
                     emit(Particle::Kind::Flame, pos + V3{0, 0, 0.05f}, V3{std::cos(a), std::sin(a), 0} * (len * (0.8f + rnd())), 0.35f + 0.25f * rnd(), 0.3f + 0.3f * rnd());

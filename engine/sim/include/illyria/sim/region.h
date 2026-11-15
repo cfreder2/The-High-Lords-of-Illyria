@@ -198,8 +198,8 @@ public:
     // others out to the corners of their footprint (the detail land of the battle's far country keeps the same).
     static Fixed siteClearing(bool ruin, Fixed size);
     // A bare test ground: `cells` x 4 m, heights per sample ((cells + 1)^2, or
-    // empty for level), ground per cell, no water, roads or scenery.
-    static Region fromGround(int32_t cells, const std::vector<Ground>& ground, std::vector<Fixed> heights = {});
+    // empty for level), ground per cell, no water, roads or scenery (but `scenery`, set where it is given: tests).
+    static Region fromGround(int32_t cells, const std::vector<Ground>& ground, std::vector<Fixed> heights = {}, std::vector<Obstacle> scenery = {});
 
     const Terrain& terrain() const { return terrain_; }
     Fixed waterLevel() const { return waterLevel_; }

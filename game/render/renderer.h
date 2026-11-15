@@ -246,6 +246,7 @@ private:
     // place of its picture once it is down.
     MeshBatch fallenTrunks_;
     size_t fallenShown_ = 0;
+    bool fallenMoving_ = false;  // one was moving last frame (laid out once more when the last stops)
     void uploadSceneryFire(const Battle& battle, float gameSeconds);
     // The fires' light on the men this frame (kUnitVs uFireLights): xyz and reach, at most eight, the nearest the view.
     float fireLight_[32] = {};

@@ -2747,7 +2747,12 @@ void World::updateProjectiles() {
         // Trees, rocks and walls in the way stop it first.
         bool stone = false;
         int32_t what = 0;
-        const Fixed obstacleT = obstacleHit(prev, p.pos, hitT, false, &stone, &what);
+        Fixed obstacleT = obstacleHit(prev, p.pos, hitT, false, &stone, &what);
+        // A burnt tree lying along the ground (or leaning) stops it too, along its whole trunk (world_fire.cpp): timber.
+        if (int32_t trunk = -1; !lying_.empty()) {
+            const Fixed trunkT = lyingTrunkHit(prev, p.pos, obstacleT >= Fixed::zero() ? obstacleT : hitT, UINT32_MAX, &trunk);
+            if (trunkT >= Fixed::zero()) obstacleT = trunkT, stone = false, what = trunk;
+        }
         // What bursts is spent where it strikes; a boulder smashes there and goes on (false: it is gone too).
         const auto burst = [&](const Vec3& at, StoneFall how) {
             pendingExplosions_.push_back({at, p.explosive, p.owner, p.kind, p.cause, p.shooter});

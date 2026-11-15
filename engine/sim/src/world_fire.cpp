@@ -86,6 +86,22 @@ constexpr Fixed kTreeHeat = Fixed::fromRatio(5, 2);
 // A falling tree on a man: within this of its trunk's line (and his own radius), this hurt, and his nerve.
 constexpr Fixed kTrunkHalf = Fixed::fromRatio(3, 5);
 constexpr int32_t kTreeCrush = 40, kTreeCrushPanic = 100;
+// A tree's fall (World::fellTree). Its fall takes this long for a tree of no height and this much more a metre of trunk
+// (a twenty metre pine: two and a half seconds), less from a lean. It is looked at every so far as it tips (a thirty-second
+// of a radian, then closer where it first touches) and goes no further than this past upright (down a steep bank its top
+// lies below its foot).
+constexpr int32_t kFallLeast = 36;
+constexpr Fixed kFallPerMetre = Fixed::fromRatio(12, 5);
+constexpr Fixed kTipStep = Fixed::fromRatio(1, 32), kTipMost = Fixed::fromRatio(13, 5);
+// It hangs on a standing tree within this of that tree's trunk (its boughs).
+constexpr Fixed kBoughs = Fixed::fromRatio(7, 20);
+// Lying across ground steeper than 1 in 3 it rolls downhill, a quarter metre at a time (a metre in ten ticks), passing
+// this high over the ground's own roughness, until the ground across it is gentler than 1 in 5; never more than 16 m.
+// (A log does not roll across level ground, nor on a gentle hillside: a grade of 1 in 3 is about 18 degrees.)
+constexpr Fixed kRollGrade = Fixed::fromRatio(1, 3), kRollStop = Fixed::fromRatio(1, 5), kRollStep = Fixed::fromRatio(1, 4), kRollMost = Fixed::fromInt(16);
+constexpr Fixed kRollTicksPerMetre = Fixed::fromInt(10), kRollClear = Fixed::fromRatio(3, 10);
+// What a trunk leans on that is not an obstacle of the region: a wall, a gate, a timber work, another trunk.
+constexpr int32_t kLeansOnWork = -2;
 // A man is in the fire on the ground, not on a wall or a tower over it.
 constexpr Fixed kFireTall = Fixed::fromInt(2);
 // A man in the fire looks this many squares about him for the nearest that is clear of it.
@@ -137,6 +153,39 @@ bool isTree(const Obstacle& o) { return o.kind == Obstacle::Kind::Pine || o.kind
 bool fuel(const Obstacle& o) {
     if (isTree(o) || o.kind == Obstacle::Kind::Log) return true;
     return o.kind == Obstacle::Kind::Bush && o.variant != 3;
+}
+
+// A point `s` metres up a trunk from its foot, tipped `sa`, `ca` (the sine and cosine of its angle from upright) the way it falls.
+Vec3 trunkPoint(const Vec3& foot, const Vec3& dir, Fixed s, Fixed sa, Fixed ca) { return foot + dir * (s * sa) + Vec3{Fixed::zero(), Fixed::zero(), s * ca}; }
+// A burnt trunk's half-thickness, by the tree's foot.
+Fixed trunkGirth(const Obstacle& o) { return clamp(o.radius, Fixed::fromRatio(1, 5), Fixed::fromRatio(3, 5)); }
+// The nearest approach of segments p1-q1 and p2-q2: its square, and where it is on the first (0..1, in `s`).
+Fixed segmentsApart(const Vec3& p1, const Vec3& q1, const Vec3& p2, const Vec3& q2, Fixed& s) {
+    const Vec3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
+    const Fixed a = d1.dot(d1), e = d2.dot(d2), f = d2.dot(r), tiny = Fixed::fromRaw(16);
+    const Fixed zero = Fixed::zero(), one = Fixed::one();
+    Fixed t;
+    s = zero;
+    if (a <= tiny && e <= tiny) {
+    } else if (a <= tiny) {
+        t = clamp(f / e, zero, one);
+    } else {
+        const Fixed c = d1.dot(r);
+        if (e <= tiny) {
+            s = clamp(-c / a, zero, one);
+        } else {
+            const Fixed b = d1.dot(d2), denom = a * e - b * b;
+            s = denom > tiny ? clamp((b * f - c * e) / denom, zero, one) : zero;
+            t = (b * s + f) / e;
+            if (t < zero) t = zero, s = clamp(-c / a, zero, one);
+            else if (t > one) t = one, s = clamp((b - c) / a, zero, one);
+        }
+    }
+    return (p1 + d1 * s - (p2 + d2 * t)).lengthSq();
+}
+// Still to be looked at each tick: alight, or a tree's trunk still coming down or rolling.
+bool stillMoving(const SceneryFire& s, const Obstacle& o) {
+    return s.state == SceneryFire::State::Burning || s.state == SceneryFire::State::Fallen || (isTree(o) && s.state == SceneryFire::State::Out && s.stage < 2);
 }
 
 const PoolRule& ruleOf(FirePool::Source s) { return s == FirePool::Source::Oil ? kOil : s == FirePool::Source::Fireball ? kFlash : kCrown; }
@@ -487,41 +536,287 @@ void World::igniteScenery(uint32_t obstacle, EntityId by) {
     fireEvents_.push_back({FireEvent::Kind::Catch, o.pos, s.dir, static_cast<int32_t>(obstacle), o.radius, kNoEntity, 0});
 }
 
-void World::fellTree(SceneryFire& s) {
-    const Obstacle& o = config_.region->obstacles()[s.obstacle];
-    s.state = SceneryFire::State::Fallen;
-    fireEvents_.push_back({FireEvent::Kind::Fall, o.pos, s.dir, static_cast<int32_t>(s.obstacle), o.height, kNoEntity, 0});
-    // A man under it (the smallest rule: it hurts him and shakes him; it does not pin or throw him).
-    const Vec3 a = o.pos + s.dir * Fixed::one(), b = o.pos + s.dir * o.height;
-    const Vec3 mid = (a + b) * Fixed::fromRatio(1, 2);
-    const Fixed len = max(Fixed::one(), o.height - Fixed::one());
+// A tree's fall. It is a long rigid log hinged at its foot: it tips the way it leans (chosen as it caught), slowly and
+// then fast, until its trunk first meets the land or something solid. Up a slope it ends leaning with its top on the
+// rising ground; down one it goes on past level and lies along the slope; into a standing tree, a rock, a house, a wall
+// or a timber work it hangs there, leaning on it (and a tree it leans on catches, or burns down sooner). Down, lying
+// across ground steeper than 1 in 3 it rolls downhill until the ground across it eases, something stops it, or it is in
+// water (where it is out). Where it comes to rest is where it strikes men, where it may light the ground, and what
+// stops a missile along its length.
+Fixed World::fallRest(const Obstacle& o, uint32_t self, const Vec3& dir, Fixed from, int32_t& leans) const {
+    const Fixed len = o.height * SceneryFire::kTrunkLength;
+    const Vec3 foot{o.pos.x, o.pos.y, groundHeight(o.pos.x, o.pos.y)};
+    leans = -1;
+    if (len <= Fixed::one()) return kHalfPi;
+    // 0: free; 1: the land under some length of it; 2: something solid in its way (`what`).
+    const auto touches = [&](Fixed a, int32_t& what) {
+        const Fixed sa = sin(a), ca = cos(a);
+        for (Fixed s = Fixed::one();; s += Fixed::one()) {
+            const Fixed at = min(s, len);
+            const Vec3 p = trunkPoint(foot, dir, at, sa, ca);
+            if (p.z <= groundHeight(p.x, p.y)) return 1;
+            if (at >= len) break;
+        }
+        return trunkBlocked(trunkPoint(foot, dir, Fixed::one(), sa, ca), trunkPoint(foot, dir, len, sa, ca), self, what) ? 2 : 0;
+    };
+    Fixed a = from;
+    while (a < kTipMost) {
+        const Fixed next = min(a + kTipStep, kTipMost);
+        int32_t what = -1;
+        int hit = touches(next, what);
+        if (hit == 0) {
+            a = next;
+            continue;
+        }
+        // Between the last free angle and this one: where it first touches (it rests on the free side of it).
+        Fixed lo = a, hi = next;
+        for (int k = 0; k < 6; ++k) {
+            const Fixed mid = (lo + hi) / 2;
+            int32_t w = -1;
+            const int h = touches(mid, w);
+            if (h == 0) lo = mid;
+            else hi = mid, hit = h, what = w;
+        }
+        leans = hit == 2 ? (what >= 0 ? what : kLeansOnWork) : -1;
+        return lo;
+    }
+    return a;
+}
+
+bool World::trunkBlocked(const Vec3& a, const Vec3& b, uint32_t self, int32_t& what) const {
+    if (!config_.region) return false;
+    const auto& obstacles = config_.region->obstacles();
+    const Vec3 seg = b - a, segFlat = seg.flat();
+    const Fixed lenSq = segFlat.lengthSq();
+    const Vec3 mid = a + seg * Fixed::fromRatio(1, 2);
+    Fixed best = Fixed::fromInt(2);
+    obstacleGrid_.query(mid.x, mid.y, sqrt(lenSq) / 2 + obstacleReach_, [&](uint32_t k) {
+        if (k == self) return;
+        const Obstacle& o = obstacles[k];
+        Fixed radius = o.radius;
+        if (o.kind == Obstacle::Kind::Bush || o.kind == Obstacle::Kind::Log) return;  // (low: it comes down on them)
+        if (isTree(o)) {
+            if (const SceneryFire* f = sceneryFire(k); f && f->state != SceneryFire::State::Burning) return;  // (down already)
+            radius = o.radius + kBoughs;
+        } else if (o.kind == Obstacle::Kind::House) {
+            radius = min(o.halfX, o.halfY) + Fixed::fromRatio(1, 2);
+        }
+        Fixed t;
+        if (lenSq > Fixed::zero()) t = clamp((o.pos - a).flat().dot(segFlat) / lenSq, Fixed::zero(), Fixed::one());
+        const Vec3 p = a + seg * t;
+        if ((p - o.pos).flat().lengthSq() > radius * radius || p.z < o.pos.z || p.z > o.pos.z + o.height) return;
+        if (t < best) best = t, what = static_cast<int32_t>(k);
+    });
+    if (best <= Fixed::one()) return true;
+    int32_t work = -1;
+    if (wallHit(a, b, Fixed::one()) >= Fixed::zero() || gateHit(a, b, Fixed::one()) >= Fixed::zero() || workHit(a, b, Fixed::one(), &work) >= Fixed::zero() ||
+        lyingTrunkHit(a, b, Fixed::one(), self) >= Fixed::zero()) {
+        what = -1;
+        return true;
+    }
+    return false;
+}
+
+Fixed World::lyingTrunkHit(const Vec3& a, const Vec3& b, Fixed limitT, uint32_t skip, int32_t* which) const {
+    if (lying_.empty() || !config_.region) return -Fixed::one();
+    const auto& obstacles = config_.region->obstacles();
+    const Fixed low = min(a.z, b.z), x0 = min(a.x, b.x), x1 = max(a.x, b.x), y0 = min(a.y, b.y), y1 = max(a.y, b.y);
+    Fixed best = limitT;
+    bool hit = false;
+    for (const uint32_t idx : lying_) {
+        const SceneryFire& s = sceneryFires_[idx];
+        if (s.obstacle == skip) continue;
+        const Obstacle& o = obstacles[s.obstacle];
+        const Fixed girth = trunkGirth(o);
+        const Vec3 f = s.stage == 1 ? Vec3{o.pos.x, o.pos.y, groundHeight(o.pos.x, o.pos.y)} : s.foot, t = s.stage == 1 ? s.landTop : s.top;
+        // (Over it, or nowhere near it: most missiles, at once.)
+        if (low > max(f.z, t.z) + girth * 2 || x1 < min(f.x, t.x) - girth || x0 > max(f.x, t.x) + girth || y1 < min(f.y, t.y) - girth || y0 > max(f.y, t.y) + girth) continue;
+        const Vec3 rise = up(girth);  // (the line from foot to top is its underside: its middle is a girth higher)
+        Fixed along;
+        if (segmentsApart(a, b, f + rise, t + rise, along) > girth * girth || along >= best) continue;
+        best = along;
+        hit = true;
+        if (which) *which = static_cast<int32_t>(s.obstacle);
+    }
+    return hit ? best : -Fixed::one();
+}
+
+void World::layTrunk(SceneryFire& s, const Obstacle& o) const {
+    s.foot = {o.pos.x, o.pos.y, groundHeight(o.pos.x, o.pos.y)};
+    s.top = s.landTop;
+    s.settles = s.lands;
+    if (s.leansOn != -1) return;  // (held up: it does not roll)
+    const Vec3 along = (s.top - s.foot).flat();
+    const Fixed len = along.length();
+    if (len < Fixed::fromInt(2)) return;
+    const Vec3 d = along / len, across{-d.y, d.x, Fixed::zero()};
+    // The ground's grade square across the trunk, under its middle.
+    const auto grade = [&](const Vec3& f, const Vec3& t) {
+        const Vec3 m = (f + t) * Fixed::fromRatio(1, 2);
+        return (groundHeight(m.x + across.x, m.y + across.y) - groundHeight(m.x - across.x, m.y - across.y)) / 2;
+    };
+    const Fixed g0 = grade(s.foot, s.top);
+    if (abs(g0) < kRollGrade) return;
+    const Vec3 down = g0 > Fixed::zero() ? -across : across;
+    // Laid on the land where it is: its ends on the ground, and lifted where the ground between them rises above the line.
+    const auto lay = [&](Vec3& f, Vec3& t) {
+        f.z = groundHeight(f.x, f.y);
+        t.z = groundHeight(t.x, t.y);
+        Fixed lift;
+        for (Fixed k = Fixed::one(); k < len; k += Fixed::one()) {
+            const Vec3 p = f + (t - f) * (k / len);
+            lift = max(lift, groundHeight(p.x, p.y) - p.z);
+        }
+        f.z += lift, t.z += lift;
+    };
+    Vec3 f = s.foot, t = s.top;
+    Fixed moved;
+    while (moved < kRollMost) {
+        Vec3 nf = f + down * kRollStep, nt = t + down * kRollStep;
+        lay(nf, nt);
+        int32_t what = -1;
+        if (trunkBlocked(nf + up(kRollClear), nt + up(kRollClear), s.obstacle, what)) break;  // (against a tree, a rock, a wall)
+        f = nf, t = nt, moved += kRollStep;
+        const Vec3 m = (f + t) * Fixed::fromRatio(1, 2);
+        if (douses(m)) break;  // (into water: there it stops, and is out)
+        const Fixed g = grade(f, t);
+        if ((g > Fixed::zero()) != (g0 > Fixed::zero()) || abs(g) < kRollStop) break;  // (the slope eases, or it is in the bottom)
+    }
+    if (moved == Fixed::zero()) return;
+    s.foot = f, s.top = t;
+    s.settles = s.lands + std::max(1, static_cast<int32_t>((moved * kRollTicksPerMetre).floorToInt()));
+}
+
+void World::fellTree(uint32_t idx, Fixed from) {
+    const auto& obstacles = config_.region->obstacles();
+    const int32_t now = static_cast<int32_t>(tick_);
+    {
+        SceneryFire& s = sceneryFires_[idx];
+        const Obstacle& o = obstacles[s.obstacle];
+        if (s.state == SceneryFire::State::Burning) s.state = SceneryFire::State::Fallen;
+        std::erase(lying_, idx);
+        s.stage = 0;
+        s.tipFrom = from;
+        s.falls = now;
+        s.lean = fallRest(o, s.obstacle, s.dir, from, s.leansOn);
+        const Fixed len = o.height * SceneryFire::kTrunkLength;
+        const Vec3 foot{o.pos.x, o.pos.y, groundHeight(o.pos.x, o.pos.y)};
+        s.landTop = trunkPoint(foot, s.dir, len, sin(s.lean), cos(s.lean));
+        s.foot = foot, s.top = s.landTop;
+        // A slow start and then fast: as long for a tall tree as two and a half seconds, less from a lean.
+        const Fixed share = clamp((s.lean - from) / kHalfPi, Fixed::zero(), Fixed::one());
+        const int32_t whole = kFallLeast + static_cast<int32_t>((len * kFallPerMetre).floorToInt());
+        s.lands = s.settles = now + std::max(6, static_cast<int32_t>((Fixed::fromInt(whole) * (Fixed::fromRatio(1, 2) + share / 2)).floorToInt()));
+        if (!std::binary_search(sceneryAlight_.begin(), sceneryAlight_.end(), idx)) sceneryRejoin_.push_back(idx);  // (a cold trunk falling again moves)
+        fireEvents_.push_back({FireEvent::Kind::Fall, o.pos, s.dir, static_cast<int32_t>(s.obstacle), len, kNoEntity, 0});
+    }
+    // What leaned on it comes down again from its lean.
+    const int32_t me = static_cast<int32_t>(sceneryFires_[idx].obstacle);
+    for (uint32_t j = 0; j < sceneryFires_.size(); ++j)
+        if (j != idx && sceneryFires_[j].leansOn == me && sceneryFires_[j].stage == 2) fellTree(j, sceneryFires_[j].lean);
+}
+
+// A man the trunk comes down on (it hurts him and shakes him; it does not pin or throw him): within kTrunkHalf of its
+// line, where it passes lower than his height; or, rolling, in the ground it rolled over.
+void World::crushUnder(uint32_t idx, const Vec3& from, const Vec3& to, const Vec3& rolled) {
+    const SceneryFire s = sceneryFires_[idx];
+    const Fixed len = max(Fixed::one(), (to - from).flat().length());
+    const Vec3 d = (to - from).flat() / len;
+    const Fixed roll = rolled.flat().length();
+    const Vec3 rd = roll > Fixed::zero() ? rolled.flat() / roll : Vec3{};
+    const Vec3 mid = (from + to) * Fixed::fromRatio(1, 2);
     std::vector<uint32_t> under;
-    nearby(mid.x, mid.y, len / 2 + Fixed::fromInt(3), [&](uint32_t i) {
+    nearby(mid.x, mid.y, len / 2 + roll + Fixed::fromInt(3), [&](uint32_t i) {
         const Unit& u = units_[i];
-        if (!u.alive() || u.inAir() || u.pos.z > o.pos.z + kFireTall + o.height / 2) return;
-        const Vec3 rel = (u.pos - a).flat();
-        const Fixed along = clamp(rel.dot(s.dir), Fixed::zero(), len);
+        if (!u.alive() || u.inAir()) return;
         const Fixed reach = kTrunkHalf + u.stats.radius;
-        if ((rel - s.dir * along).lengthSq() < reach * reach) under.push_back(i);
+        if (roll > Fixed::zero()) {
+            // The ground it rolled over: from its line as it came down to where it stopped.
+            const Vec3 rel = (u.pos - mid).flat();
+            const Fixed over = rel.dot(rd), side = abs(rel.dot(d));
+            if (over > reach && over <= roll + reach && side <= len / 2 + reach && u.pos.z < groundHeight(u.pos.x, u.pos.y) + kFireTall) under.push_back(i);
+            return;
+        }
+        const Vec3 rel = (u.pos - from).flat();
+        const Fixed along = clamp(rel.dot(d), Fixed::zero(), len);
+        if ((rel - d * along).lengthSq() >= reach * reach) return;
+        const Vec3 p = from + (to - from) * (along / len);
+        if (p.z - u.pos.z < u.stats.height) under.push_back(i);
     });
     std::sort(under.begin(), under.end());
     for (const uint32_t i : under) {
         Unit& u = units_[i];
-        fireEvents_.push_back({FireEvent::Kind::Crush, u.pos, s.dir, static_cast<int32_t>(s.obstacle), o.height, u.id, 0});
+        fireEvents_.push_back({FireEvent::Kind::Crush, u.pos, d, static_cast<int32_t>(s.obstacle), len, u.id, 0});
         const PlayerId side = u.owner;
-        if (damage(u, kTreeCrush, nullptr, {DamageType::Blunt, s.dir, u.pos + up(u.stats.height * 3 / 4), false, false})) creditFire(s.by, side);
+        if (damage(u, kTreeCrush, nullptr, {DamageType::Blunt, d, u.pos + up(u.stats.height * 3 / 4), false, false})) creditFire(s.by, side);
         if (u.alive()) shakeMorale(u, kTreeCrushPanic);
     }
-    // One time in three (35%) it sets the ground alight where it comes down: under its burning top, or, where that
-    // ground cannot burn (it is burnt already, or bare, or wet), under the nearest length of its trunk that lies on
-    // ground that can.
+}
+
+void World::landTree(uint32_t idx) {
+    const auto& obstacles = config_.region->obstacles();
+    const int32_t now = static_cast<int32_t>(tick_);
+    SceneryFire& s = sceneryFires_[idx];
+    const Obstacle& o = obstacles[s.obstacle];
+    s.stage = 1;
+    layTrunk(s, o);
+    lying_.insert(std::lower_bound(lying_.begin(), lying_.end(), idx), idx);
+    const Vec3 foot{o.pos.x, o.pos.y, groundHeight(o.pos.x, o.pos.y)}, landTop = s.landTop;
+    const Fixed len = max(Fixed::one(), (landTop - foot).length());
+    fireEvents_.push_back({FireEvent::Kind::Land, (foot + landTop) * Fixed::fromRatio(1, 2), (landTop - foot) / len, static_cast<int32_t>(s.obstacle), len, kNoEntity, 0});
+    const int32_t leans = s.leansOn;
+    const bool rolls = s.settles > s.lands;
+    // From a metre up its trunk to its top (its foot is where it stood).
+    crushUnder(idx, foot + (landTop - foot) / len, landTop, {});
+    // A tree it leans on catches from it, or burns down the sooner.
+    if (leans >= 0 && static_cast<size_t>(leans) < obstacles.size() && isTree(obstacles[static_cast<size_t>(leans)])) {
+        const auto held = sceneryIndex_.find(static_cast<uint32_t>(leans));
+        if (held == sceneryIndex_.end()) {
+            igniteScenery(static_cast<uint32_t>(leans), sceneryFires_[idx].by);
+        } else if (SceneryFire& h = sceneryFires_[held->second]; h.state == SceneryFire::State::Burning && h.falls > now) {
+            h.falls = std::max(now + 1, h.falls - (h.falls - now) / 3);
+        }
+    }
+    if (!rolls) settleTree(idx);
+}
+
+void World::settleTree(uint32_t idx) {
+    const auto& obstacles = config_.region->obstacles();
+    const int32_t now = static_cast<int32_t>(tick_);
+    {
+        SceneryFire& s = sceneryFires_[idx];
+        const Obstacle& o = obstacles[s.obstacle];
+        s.stage = 2;
+        if (s.settles > s.lands) {
+            const Vec3 foot{o.pos.x, o.pos.y, groundHeight(o.pos.x, o.pos.y)};
+            const Vec3 rolled = (s.foot + s.top - foot - s.landTop) * Fixed::fromRatio(1, 2);
+            const Fixed len = max(Fixed::one(), (s.top - s.foot).length());
+            fireEvents_.push_back({FireEvent::Kind::Settle, (s.foot + s.top) * Fixed::fromRatio(1, 2), (s.top - s.foot) / len, static_cast<int32_t>(s.obstacle), len, kNoEntity, 0});
+            crushUnder(idx, foot, s.landTop, rolled);
+        }
+    }
+    SceneryFire& s = sceneryFires_[idx];
+    // In water it is out.
+    if (s.state == SceneryFire::State::Fallen && douses((s.foot + s.top) * Fixed::fromRatio(1, 2))) {
+        s.state = SceneryFire::State::Out;
+        s.out = now;
+        return;
+    }
+    if (s.state != SceneryFire::State::Fallen) return;
+    // One time in three (35%) it sets the ground alight where it lies: under its burning top, or, where that ground
+    // cannot burn (it is burnt already, or bare, or wet), under the nearest length of its trunk over ground that can
+    // (held up, the embers drop from it to the ground beneath).
     const bool spark = static_cast<int32_t>(rng_.nextBelow(100)) < kRekindlePct;
     if (!spark || static_cast<int32_t>(fireCells_.size()) >= kFireCellsMost) return;
+    const Vec3 foot = s.foot, top = s.top;
+    const EntityId by = s.by;
     for (const Fixed along : kRekindleAlong) {
-        const Vec3 at = o.pos + s.dir * (o.height * along);
+        Vec3 at = foot + (top - foot) * along;
+        at.z = groundHeight(at.x, at.y);
         if (!canBurn(at)) continue;
-        s.rekindled = lightPool(at, FirePool::Source::Tree, GateState::kNoHolder, kCrown.burn, kCrown.burnTicks, s.by) != 0;
-        if (s.rekindled) return;
+        const bool lit = lightPool(at, FirePool::Source::Tree, GateState::kNoHolder, kCrown.burn, kCrown.burnTicks, by) != 0;
+        sceneryFires_[idx].rekindled = lit;  // (lightPool may have added to sceneryFires_: looked up again)
+        if (lit) return;
     }
 }
 
@@ -534,11 +829,10 @@ void World::updateScenery() {
     for (size_t n = 0; n < sceneryAlight_.size(); ++n) {
         const uint32_t idx = sceneryAlight_[n];
         const Obstacle& o = obstacles[sceneryFires_[idx].obstacle];
+        const bool tree = isTree(o);
         if (sceneryFires_[idx].state == SceneryFire::State::Burning && now >= sceneryFires_[idx].falls) {
-            if (isTree(o)) {
-                SceneryFire s = sceneryFires_[idx];  // (a copy: fellTree may add to sceneryFires_)
-                fellTree(s);
-                sceneryFires_[idx] = s;
+            if (tree) {
+                fellTree(idx, Fixed::zero());
             } else if (o.kind == Obstacle::Kind::Log) {
                 sceneryFires_[idx].state = SceneryFire::State::Out;
             } else {
@@ -546,15 +840,19 @@ void World::updateScenery() {
                 fireEvents_.push_back({FireEvent::Kind::Gone, o.pos, {}, static_cast<int32_t>(sceneryFires_[idx].obstacle), o.radius, kNoEntity, 0});
             }
         }
+        if (tree && sceneryFires_[idx].state != SceneryFire::State::Burning) {
+            if (sceneryFires_[idx].stage == 0 && now >= sceneryFires_[idx].lands) landTree(idx);
+            if (sceneryFires_[idx].stage == 1 && now >= sceneryFires_[idx].settles) settleTree(idx);
+        }
         SceneryFire& s = sceneryFires_[idx];
         if (s.state == SceneryFire::State::Fallen && now >= s.out) s.state = SceneryFire::State::Out;
-        if (s.state != SceneryFire::State::Burning && s.state != SceneryFire::State::Fallen) {
+        if (!stillMoving(s, o)) {
             done = true;
             continue;
         }
         // Its heat: timber beside a burning tree catches (a work, an engine).
-        if (!isTree(o) || (tick_ + s.obstacle) % kSec != 0) continue;
-        const Vec3 at = s.state == SceneryFire::State::Fallen ? o.pos + s.dir * (o.height / 2) : o.pos;
+        if (!tree || (s.state != SceneryFire::State::Burning && s.state != SceneryFire::State::Fallen) || (tick_ + s.obstacle) % kSec != 0) continue;
+        const Vec3 at = s.state == SceneryFire::State::Fallen ? (s.foot + s.top) * Fixed::fromRatio(1, 2) : o.pos;
         if (!works_.empty()) igniteWorksNear(at, kTreeHeat);
         nearby(at.x, at.y, kTreeHeat + Fixed::fromInt(2), [&](uint32_t i) {
             Unit& u = units_[i];
@@ -562,10 +860,13 @@ void World::updateScenery() {
         });
     }
     if (done)
-        std::erase_if(sceneryAlight_, [&](uint32_t idx) {
-            const SceneryFire::State st = sceneryFires_[idx].state;
-            return st != SceneryFire::State::Burning && st != SceneryFire::State::Fallen;
-        });
+        std::erase_if(sceneryAlight_, [&](uint32_t idx) { return !stillMoving(sceneryFires_[idx], obstacles[sceneryFires_[idx].obstacle]); });
+    if (!sceneryRejoin_.empty()) {
+        sceneryAlight_.insert(sceneryAlight_.end(), sceneryRejoin_.begin(), sceneryRejoin_.end());
+        std::sort(sceneryAlight_.begin(), sceneryAlight_.end());
+        sceneryAlight_.erase(std::unique(sceneryAlight_.begin(), sceneryAlight_.end()), sceneryAlight_.end());
+        sceneryRejoin_.clear();
+    }
 }
 
 void World::updateFires() {
@@ -729,9 +1030,14 @@ void World::rebuildFireIndex() {
     }
     sceneryIndex_.clear();
     sceneryAlight_.clear();
+    lying_.clear();
+    sceneryRejoin_.clear();
     for (uint32_t i = 0; i < sceneryFires_.size(); ++i) {
-        sceneryIndex_[sceneryFires_[i].obstacle] = i;
-        if (sceneryFires_[i].state == SceneryFire::State::Burning || sceneryFires_[i].state == SceneryFire::State::Fallen) sceneryAlight_.push_back(i);
+        const SceneryFire& s = sceneryFires_[i];
+        sceneryIndex_[s.obstacle] = i;
+        const Obstacle* o = config_.region && s.obstacle < config_.region->obstacles().size() ? &config_.region->obstacles()[s.obstacle] : nullptr;
+        if (s.state == SceneryFire::State::Burning || s.state == SceneryFire::State::Fallen || (o && stillMoving(s, *o))) sceneryAlight_.push_back(i);
+        if (o && isTree(*o) && s.state != SceneryFire::State::Burning && (s.stage == 1 || s.stage == 2)) lying_.push_back(i);
     }
     fires_.clear();
     for (const FirePool& p : pools_)
@@ -747,6 +1053,27 @@ void World::restoreFire(std::vector<FirePool> pools, std::vector<FireCell> cells
     std::sort(pools_.begin(), pools_.end(), [](const FirePool& a, const FirePool& b) { return a.id < b.id; });
     fireEvents_.clear();
     rebuildFireIndex();
+    // A save made before trees fell as logs: each tree down is laid where it would have come to rest, as it lies now
+    // (in the order they caught; nothing struck, nothing lit: that was done when it fell).
+    bool posed = false;
+    for (uint32_t i = 0; i < sceneryFires_.size() && config_.region; ++i) {
+        SceneryFire& s = sceneryFires_[i];
+        if (s.stage != SceneryFire::kUnposed) continue;
+        const Obstacle& o = config_.region->obstacles()[s.obstacle];
+        s.stage = 0;
+        if (!isTree(o) || s.state == SceneryFire::State::Burning) continue;
+        s.tipFrom = Fixed::zero();
+        s.lean = fallRest(o, s.obstacle, s.dir, Fixed::zero(), s.leansOn);
+        const Vec3 foot{o.pos.x, o.pos.y, groundHeight(o.pos.x, o.pos.y)};
+        s.landTop = trunkPoint(foot, s.dir, o.height * SceneryFire::kTrunkLength, sin(s.lean), cos(s.lean));
+        s.lands = s.falls;
+        layTrunk(s, o);
+        s.lands = s.settles = s.falls;
+        s.stage = 2;
+        lying_.insert(std::lower_bound(lying_.begin(), lying_.end(), i), i);
+        posed = true;
+    }
+    if (posed) rebuildFireIndex();
 }
 
 void World::rebaseFires(int32_t by) {
@@ -759,7 +1086,10 @@ void World::rebaseFires(int32_t by) {
     for (SceneryFire& s : sceneryFires_) s.by = kNoEntity;
     for (FirePool& p : pools_) p.lit -= by, p.ends -= by;
     for (FireCell& c : fireCells_) c.lit -= by, c.out -= by;
-    for (SceneryFire& s : sceneryFires_) s.lit = std::max(BurntCell::kLongAgo, s.lit - by), s.falls = std::max(BurntCell::kLongAgo, s.falls - by), s.out = std::max(BurntCell::kLongAgo, s.out - by);
+    for (SceneryFire& s : sceneryFires_) {
+        s.lit = std::max(BurntCell::kLongAgo, s.lit - by), s.falls = std::max(BurntCell::kLongAgo, s.falls - by), s.out = std::max(BurntCell::kLongAgo, s.out - by);
+        s.lands = std::max(BurntCell::kLongAgo, s.lands - by), s.settles = std::max(BurntCell::kLongAgo, s.settles - by);
+    }
     if (burnt_.empty()) return;
     // Burnt ground is kept as the land's own: cold, and row by row (as a save writes it and a load reads it, so the
     // game that goes on from a save and the one loaded from it hold the same).
@@ -808,6 +1138,14 @@ uint64_t World::fireSum() const {
         h.addI64(s.dir.x.raw);
         h.addI64(s.dir.y.raw);
         h.addU64(s.by);
+        // (Its fall: the pose it came down to and lies in, and when.)
+        h.addI64(s.tipFrom.raw);
+        h.addI64(s.lean.raw);
+        for (const Vec3* v : {&s.landTop, &s.foot, &s.top}) h.addI64(v->x.raw), h.addI64(v->y.raw), h.addI64(v->z.raw);
+        h.addI64(s.lands);
+        h.addI64(s.settles);
+        h.addI64(s.leansOn);
+        h.addU64(s.stage);
     }
     return h.value() == 0 ? 1 : h.value();
 }
