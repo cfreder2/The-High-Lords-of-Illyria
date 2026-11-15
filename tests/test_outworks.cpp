@@ -423,9 +423,11 @@ TEST(outworks_in_battle_a_barrier_stops_a_foe_until_he_has_hacked_it_down_and_it
     w.step(go);
     bool through = false;
     int tick = 0;
-    // (was within 120 s, falling at 109 s with three of the six at the timber. With the men's turn in a tick by the toss
-    // of a coin (the tactics lab) two find a place at it on this causeway and four mill behind them: 154 to 156 s in
-    // eight worlds. That only two or three of six get to hack is the press at a barrier, not this test's claim.)
+    // (was within 120 s, falling at 109 s: three men's work. The six first cut down the holder's man, who is passing as
+    // they come; the tactics lab changed how places round one man are taken (by where each stands), and that little
+    // melee now leaves four of them on the far side of the causeway from their way in, behind the two at the timber,
+    // where they mill without a place: 154 to 156 s in eight worlds. That men behind the hackers do not spread along a
+    // barrier is the press at it, not this test's claim.)
     for (; tick < 240 * kTicksPerSecond && w.works()[static_cast<size_t>(barrier)].standing(); ++tick) {
         w.step({});
         // (By the causeway: a man may climb the palisade beside it, slowly, as he always could.)
