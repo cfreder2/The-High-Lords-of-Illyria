@@ -737,6 +737,7 @@ private:
     void station(const Stack& s);
     void release(Army& a);               // takes an army's men out of the world (boarding, disbanded), keeping what they are
     void freshWorld();                   // the world cleared of what is in the air and the men not in it put in (a save, a load)
+    void settleOnRedrawnLand();          // a save of an earlier drawing of the island: its stacks and men put on today's land (conquest_save.cpp)
     void seatNew();                      // seat() for each stack with an army not seated
     void stepWorld();
     void steer(Stack& s, std::vector<Command>& commands, bool think);

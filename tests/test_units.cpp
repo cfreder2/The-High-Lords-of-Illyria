@@ -289,21 +289,39 @@ TEST(melee_scenario_is_deterministic) {
 }
 
 TEST(soldiers_earn_ranks_and_heroes_gain_levels) {
-    // A hero and a veteran-to-be cut through a stream of skeletons.
-    World w(WorldConfig{});
-    const EntityId hero = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::Hero));
-    const EntityId knight = w.spawnUnit(0, {m(0), m(40), m(0)}, kEast, unitStats(UnitType::HeavyCavalry));
-    const int32_t heroHp = w.findUnit(hero)->stats.maxHp;
-    for (int wave = 0; wave < 30; ++wave) {
-        // Far enough apart that the charging knight leaves the hero his share.
-        w.spawnUnit(1, {m(3), m(wave % 2 ? 40 : 0), m(0)}, -kEast, unitStats(UnitType::LightInfantry));
-        for (int t = 0; t < 8 * kTicksPerSecond; ++t) w.step({});
+    // A hero and a veteran-to-be cut through a stream of skeletons, in eight worlds (the seed is the dice's).
+    //
+    // (It was one world, and asked that the two cut down 20 of the 30 between them. That was set when a rider rode down
+    // every man he met (37710ce). Now he charges home and wheels away to come again (world_combat.cpp), the men he breaks
+    // run and rally, and an unordered rider only answers what comes within his reach (fb2309a, "an unordered army only
+    // reacts"): of his fifteen he cuts down between 2 and 11 by the world, the rest left standing off, wounded, out of his
+    // reach. Whether the one world made 20 was the dice's: 18 at the live build (6250d6a), 21 since d1fd65b, which gave the
+    // men's turn in a tick to the toss of a coin, with no change to ranks. The hero's half is his to the man in every
+    // world, and that is asked of each; the rider's is asked over the eight.)
+    int total = 0, riders = 0;
+    constexpr int kWorlds = 8;
+    for (uint64_t seed = 0; seed < kWorlds; ++seed) {
+        WorldConfig cfg;
+        cfg.seed = seed;
+        World w(cfg);
+        const EntityId hero = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::Hero));
+        const EntityId knight = w.spawnUnit(0, {m(0), m(40), m(0)}, kEast, unitStats(UnitType::HeavyCavalry));
+        const int32_t heroHp = w.findUnit(hero)->stats.maxHp;
+        for (int wave = 0; wave < 30; ++wave) {
+            // Far enough apart that the charging knight leaves the hero his share.
+            w.spawnUnit(1, {m(3), m(wave % 2 ? 40 : 0), m(0)}, -kEast, unitStats(UnitType::LightInfantry));
+            for (int t = 0; t < 8 * kTicksPerSecond; ++t) w.step({});
+        }
+        const Unit* h = w.findUnit(hero);
+        const Unit* k = w.findUnit(knight);
+        std::printf("  world %llu: hero %d kills, level %d; cavalry %d kills, rank %d\n", static_cast<unsigned long long>(seed), h->kills, h->rank + 1, k->kills, k->rank);
+        CHECK(h->kills >= 14 && h->rank >= 1);  // (his fifteen, all but one at the most: 15 or 16 in each world)
+        CHECK(h->stats.maxHp > heroHp);
+        CHECK(k->kills < 2 || k->rank >= 1);
+        total += h->kills + k->kills;
+        riders += k->kills;
     }
-    const Unit* h = w.findUnit(hero);
-    const Unit* k = w.findUnit(knight);
-    std::printf("  hero: %d kills, level %d; cavalry: %d kills, rank %d\n", h->kills, h->rank + 1, k->kills, k->rank);
-    CHECK(h->kills >= 3 && h->rank >= 1);
-    CHECK(h->stats.maxHp > heroHp);
-    CHECK(k->kills < 2 || k->rank >= 1);
-    CHECK(h->kills + k->kills >= 20);
+    std::printf("  %d of %d cut down in all, %d of them by the rider\n", total, 30 * kWorlds, riders);
+    CHECK(riders >= 2 * kWorlds);           // a rank's worth a world on the average (41 of 120 here)
+    CHECK(total * 2 >= 30 * kWorlds);       // half the stream at least (162 of 240 here; two thirds, 160, was the one world's bound: too near to hold)
 }

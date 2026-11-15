@@ -299,7 +299,8 @@ runs past 20:00: the same line counts from 18:00.
 | A Conquest's fights | not called: the war goes on. The causes above are the World's rules and reach it (an empty cart no longer holds a stack before a gate; men hack a barrier in their way); a stack beaten quits the field as before | |
 
 A player who hides is given nothing by the count: a besieger who sits has his siege called off at 2:39 (village) and
-3:09 (capital); a keeper who sits is stormed (the capital fell at 7:00; the village's garrison beat the storm off by
+3:09 (capital) (the village at 6:46 since the 90 m engines met the slopes pass: his host stands about its train under
+the walk's bows and is shot at, which is fighting, until too few are left in reach); a keeper who sits is stormed (the capital fell at 7:00; the village's garrison beat the storm off by
 itself, 85 of the 166 killed, and the besiegers broke off spent at 2:54); at the Ford the computer raises its flag
 (1:36); on the field the computer comes on, and a lull goes to the larger host.
 
