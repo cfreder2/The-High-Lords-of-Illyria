@@ -1226,15 +1226,18 @@ void main() {
         float alight = smoothstep(0.02, 0.16, f.g);
         float n2 = valueNoise2(w * 3.3 + 5.0), n3 = hash12(floor(w * 22.0));
         float black = max(f.r, alight) + (n2 - 0.5) * 0.28;
-        float cover = smoothstep(0.34, 0.56, black);
-        float deep = smoothstep(0.5, 0.82, black);
-        vec3 c = mix(vec3(0.11, 0.075, 0.04), vec3(0.022, 0.02, 0.02), deep);
-        c = mix(c, vec3(0.16, 0.155, 0.15), step(0.95, n3) * deep * 0.4);  // ash
+        float cover = smoothstep(0.3, 0.56, black);
+        float deep = smoothstep(0.48, 0.8, black);
+        // Not one black: soot and bare scorched earth in patches, drifts of pale ash, a brown singed fringe.
+        vec3 burnt = mix(vec3(0.028, 0.025, 0.024), vec3(0.085, 0.072, 0.06), smoothstep(0.35, 0.75, valueNoise2(w * 0.8 + 11.0)));
+        burnt = mix(burnt, vec3(0.17, 0.165, 0.16), smoothstep(0.62, 0.82, valueNoise2(w * 2.3 + 40.0)) * 0.45);
+        vec3 c = mix(vec3(0.15, 0.1, 0.045), burnt, deep);
+        c = mix(c, vec3(0.2, 0.195, 0.19), step(0.95, n3) * deep * 0.35);  // flecks of ash
         if (f.b > 0.0) {
             float ember = smoothstep(0.7, 0.86, valueNoise2(w * 7.5 + vec2(0.0, uTime * 0.04))) * smoothstep(0.0, 0.6, f.b) * deep;
             c = mix(c, vec3(0.95, 0.36, 0.05), clamp(ember * (0.55 + 0.3 * sin(uTime * 4.0 + n2 * 30.0)), 0.0, 1.0));
         }
-        float a = cover * 0.93;
+        float a = cover * 0.9;
         float t = uTime;
         if (alight > 0.0) {
             float cells = valueNoise2(w * 1.6 + vec2(t * 0.9, -t * 1.4)) * 0.6 + valueNoise2(w * 3.4 + vec2(-t * 1.7, t * 1.1)) * 0.4;
@@ -2077,7 +2080,7 @@ void main() {
     float charred = clamp(vSelected > 1.5 ? vSelected - 2.0 : -vSelected, 0.0, 1.0);
     c = mix(c, vec3(0.05, 0.04, 0.035) + dot(c, vec3(0.3, 0.59, 0.11)) * vec3(0.2, 0.15, 0.12), charred * 0.94);
     c *= vShade;
-    c += (c * vec3(1.5, 0.62, 0.12) + vec3(0.1, 0.035, 0.0)) * vWarm;  // firelight on him
+    c += (c * vec3(0.95, 0.4, 0.08) + vec3(0.07, 0.025, 0.0)) * vWarm;  // firelight on him
     if (vSelected > 0.5) c = c * 1.15 + team * 0.12;
     oColor = vec4(mix(c, uwSky(), vFog), 1.0);
 }
