@@ -157,7 +157,7 @@ private:
         GLint territory = -1, territoryInfo = -1, uw = -1;
         GLint ripples = -1, dye = -1, waterFx = -1, ringBox = -1, dyeBox = -1;  // the water's rings and blood (renderer_water.cpp)
         GLint albedo = -1, viewport = -1, dotPx = -1, rim = -1;
-        GLint burn = -1, fireLights = -1, fireLightCount = -1;  // where fire has passed (the cover), the fires' light (the men)
+        GLint burn = -1, burnOn = -1, fireLights = -1, fireLightCount = -1;  // where fire has passed (the cover), the fires' light (the men)
         GLint board = -1, cell = -1, boardNormal = -1, bakeBox = -1, forestMap = -1, forestRect = -1, farField = -1, farFieldRect = -1;
     };
     // An instanced mesh: shared vertices plus a per-instance buffer of
@@ -209,13 +209,40 @@ private:
     void uploadDynamic(Batch& b, const std::vector<float>& data);
     void uploadTerrain(const Battle& battle);
     void uploadMarks(const Battle& battle);
-    // Where fire has passed over the battlefield, for the plants (kCoverVs uBurn): a map of it at 1 m, stamped from the
-    // scorch marks as they are laid (so it is kept, and lost to water, as they are) and sent in the parts that changed.
-    static constexpr int kBurnSize = 1024;
-    void stampBurn(float x, float y, float radius, int box[4]);
-    void sendBurn(const int box[4]);
-    std::vector<uint8_t> burn_;
+    // The fire's map of the battlefield (renderer_fire.cpp), a texel a square metre as the simulation burns it: R burnt
+    // out, G how fiercely it burns now, B the warmth left in ground just gone out, A bare earth (a blast's hole). The
+    // ground alight and the black it leaves are drawn from it (kDecalFs, a quad over each 4 m of it that holds any),
+    // and the plants are gone where it says (kCoverVs). Kept up from World::fireCells and burntGround each tick, and
+    // sent a tile at a time.
+    static constexpr int kBurnSize = 1024, kFireTile = 16, kFireTiles = kBurnSize / kFireTile;  // (the tiles it is sent in)
+    static constexpr int kFireQuad = 4, kFireQuads = kBurnSize / kFireQuad;                     // (the quads it is drawn in)
+    void resetFire();
+    void uploadFire(const Battle& battle, const Camera& camera, float gameSeconds, std::vector<float>& decals);
+    void stampBare(float x, float y, float radius);
+    void touchFire(int x, int y, bool drawn);
+    std::vector<uint8_t> burn_;                    // RGBA
+    std::vector<uint8_t> fireTileDirty_, fireTileDrawn_;
+    std::vector<uint32_t> fireTiles_;              // the quads drawn
+    bool bareGround_ = false;                      // a blast has bared some ground (the plants read the map)
+    std::vector<uint32_t> hotCells_;               // the texels alight at the last tick sent
+    struct WarmCell {
+        uint32_t at;
+        int32_t since;
+    };
+    std::vector<WarmCell> warmCells_;
+    size_t burntSeen_ = 0;
+    uint32_t burntEpoch_ = 0, fireTick_ = UINT32_MAX;
     GLuint burnTex_ = 0;
+    // The trees, shrubs and logs that have caught (World::sceneryFires): each one's place in its batch's instances, so
+    // that it can be blackened, thinned, tipped over and laid down, or taken away, where it is.
+    struct SceneryRef {
+        MeshBatch* batch = nullptr;
+        uint32_t at = 0;  // which instance
+        float base[13] = {};
+    };
+    std::vector<SceneryRef> sceneryRefs_;   // by obstacle
+    std::vector<uint8_t> sceneryDone_;      // by scenery fire: its last state has been drawn
+    void uploadSceneryFire(const Battle& battle, float gameSeconds);
     // The fires' light on the men this frame (kUnitVs uFireLights): xyz and reach, at most eight, the nearest the view.
     float fireLight_[32] = {};
     int fireLights_ = 0;

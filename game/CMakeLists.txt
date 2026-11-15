@@ -66,6 +66,7 @@ if(EMSCRIPTEN OR ILLYRIA_BUILD_APP)
         render/renderer_water.cpp
         render/renderer_models.cpp
         render/renderer_trees.cpp
+        render/renderer_fire.cpp
         render/renderer_post.cpp
         render/renderer_farfield.cpp
         render/meshes.cpp

@@ -200,8 +200,7 @@ int dragFrontage(float metres);
 // same ones (docs/GAME_DESIGN.md §5.5).
 struct GroundMark {
     // Furrow: a stretch of the track a rolling boulder scuffs through the grass (yaw: the way it went).
-    // Scorch: a blot of ground burnt black where fire stood (battle_fire.cpp); the plants on it are gone.
-    enum class Kind : uint8_t { Blood, Crater, Dust, Furrow, Scorch };
+    enum class Kind : uint8_t { Blood, Crater, Dust, Furrow };
     Kind kind;
     V3 pos;
     float yaw;
@@ -240,17 +239,6 @@ struct Particle {
     float life;
     float size;
     float seed;  // 0..1, its own shape (a flash below zero: a fire's, warm)
-};
-
-// A piece of ground alight, as it is drawn: where, how wide, how fierce (0 guttering .. 1 fresh), how long it has
-// burned (s). A fire is a pool of these, lit and dying at their own times (battle_fire.cpp): the flames, the embers and
-// smoke over it, the black it leaves and the light it throws all come from this list.
-struct FlameCell {
-    V3 pos;
-    float radius;
-    float fierce;
-    float age;
-    float seed;
 };
 
 // A grid of continent samples in battle-local coordinates, for drawing beyond
@@ -303,7 +291,7 @@ public:
     static constexpr float kWallReachM = 160.0f;  // an engine left to itself comes up to the walks' men from this far (World::creepToWall)
     static constexpr float kSiegeScope = 250.0f;  // the engines of a computer side take the gates this near them (aimEngines): one siege at a time
     static constexpr float kGatherMetres = 60.0f;  // an attack on a foe farther than this is a march together first
-    static constexpr size_t kMaxParticles = 4000;
+    static constexpr size_t kMaxParticles = 6000;
     static constexpr size_t kMaxWaterRings = 256, kMaxWaterDye = 40;
 
     explicit Battle(uint64_t seed, Scenario scenario = Scenario::Ford, const SkirmishSetup& setup = {});
@@ -1050,8 +1038,7 @@ public:
     // Remain slots changed since the renderer last asked (then cleared).
     std::vector<uint32_t> takeDirtyRemains();
     const std::vector<Particle>& particles() const { return particles_; }
-    // The ground alight this tick, and how burnt a soldier or an engine is, 0 fresh .. 1 black (battle_fire.cpp).
-    const std::vector<FlameCell>& flameCells() const { return flameCells_; }
+    // How burnt a soldier or an engine is, 0 fresh .. 1 black (battle_fire.cpp).
     float charOf(size_t index) const { return index < unitChar_.size() ? unitChar_[index] / 255.0f : 0.0f; }
     // The water's rings (a ring buffer: old ones are overwritten; the reader keeps those still spreading) and its blood.
     const std::vector<WaterRing>& waterRings() const { return rings_; }
@@ -1123,9 +1110,10 @@ private:
     void applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim::World& source, V3 shift, bool own);
     // Each tick's deaths, seen and heard (battle_deaths.cpp): blood rain, smoke, sound effects.
     void presentDeaths();
-    // What burns, seen (battle_fire.cpp): the ground alight as a pool of cells, the black it leaves, men and timber
-    // alight, what smoulders after; an oil bottle's shatter, a powder blast, a fireball's burst.
+    // What burns, seen (battle_fire.cpp): flames, embers and smoke over every square alight and on every tree, shrub
+    // and log, men and timber alight, what smoulders after; an oil bottle's shatter, a powder blast, a fireball's burst.
     void presentFire();
+    void presentSceneryFire(float thin);
     void presentShatter(const V3& pos, float reach);
     void presentBlast(const V3& pos, float reach, uint32_t seed, bool powder);
     void flamesOn(const V3& foot, float radius, float height, float fierce, const V3& vel, uint32_t seed);
@@ -1422,19 +1410,8 @@ private:
         uint32_t since;
     };
     std::vector<Smoulder> smouldering_;  // the burned, still smoking
-    // The fires as they are drawn (battle_fire.cpp). A patch of the simulation's, remembered from the tick it was
-    // first seen so that it can spread and die down; the cells it is drawn as this tick; places that smoke on after
-    // a fire or a blast; how burnt each man or engine is and until when he is alight.
-    struct FirePatch {
-        V3 at;
-        float radius;
-        uint32_t since, seed;
-        int32_t left;      // ticks the simulation will let it burn on
-        uint32_t laid;     // which of its cells have blackened their ground (bits)
-        bool live;
-    };
-    std::vector<FirePatch> firePatches_;
-    std::vector<FlameCell> flameCells_;
+    // The fires as they are drawn (battle_fire.cpp): places that smoke on after a fire or a blast, how much of the
+    // burnt ground has been seen to go out, how burnt each man or engine is and until when he is alight.
     struct Smoker {
         V3 pos;
         uint32_t from, until;
@@ -1442,6 +1419,8 @@ private:
         uint32_t every;      // ticks between puffs
     };
     std::vector<Smoker> smokers_;
+    size_t burntSeen_ = 0;
+    uint32_t burntEpochSeen_ = 0;
     std::vector<uint8_t> unitChar_;
     std::vector<uint32_t> aflameUntil_;
     uint32_t particleSeed_ = 1;

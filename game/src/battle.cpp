@@ -964,9 +964,8 @@ void Battle::forgetMen() {
     for (size_t i = 0; i < n; ++i) prevUnitPos_[i] = toV3(world_->units()[i].pos), seenGen_[i] = world_->generation(world_->units()[i].id);
     readied_.clear();
     smouldering_.clear();
-    firePatches_.clear();
-    flameCells_.clear();
     smokers_.clear();
+    burntSeen_ = 0;
     unitChar_.clear();
     aflameUntil_.clear();
     bleeders_.clear();
@@ -1146,9 +1145,10 @@ void Battle::applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim
                     emit(Particle::Kind::Flash, pos + V3{0, 0, 0.5f}, {}, 0.1f, r * 0.8f);
                     break;
                 }
-                // Powder under earth (a satchel), or fire arriving (a wizard's fireball, a dragon's breath): battle_fire.cpp.
+                // Powder under earth (a satchel: a hole and its scorch stay), or fire arriving (a wizard's fireball, a
+                // dragon's breath: the ground it lights is the simulation's fire, and the black that leaves): battle_fire.cpp.
                 const bool powder = e.cause != sim::DamageType::Fire;
-                addMark(powder ? GroundMark::Kind::Crater : GroundMark::Kind::Scorch, pos, rnd() * 6.28f, r * (powder ? 0.95f : 0.8f), seed);
+                if (powder) addMark(GroundMark::Kind::Crater, pos, rnd() * 6.28f, r * 0.95f, seed);
                 presentBlast(pos, r, seed, powder);
                 break;
             }
@@ -1287,7 +1287,7 @@ void Battle::updateParticles(float seconds) {
                 p.vel = p.vel * std::exp(-1.6f * seconds);
                 p.vel.z += (p.kind == Particle::Kind::Soot ? 0.5f : 1.6f) * seconds;  // hot: it goes on rising
                 p.pos += p.vel * seconds;
-                p.size += seconds * (p.kind == Particle::Kind::Soot ? 0.45f : 1.1f);
+                p.size += seconds * (p.kind == Particle::Kind::Soot ? 0.3f : 1.1f);
                 break;
             case Particle::Kind::Earth:
                 p.vel = p.vel * std::exp(-1.2f * seconds);
