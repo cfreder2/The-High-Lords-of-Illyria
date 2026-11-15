@@ -291,7 +291,8 @@ World::World(const WorldConfig& config) : config_(config), rng_(config.seed, 0) 
             obstacleReach_ = max(obstacleReach_, o.kind == Obstacle::Kind::House ? max(o.halfX, o.halfY) : o.radius);
         }
         obstacleGrid_.build(obstacles);
-        for (const Gate& g : config_.region->gates()) gates_.push_back({g.maxHp});
+        // (Measured with the works left out, a place's doors are plain doors too: WorldConfig::noWorks.)
+        for (const Gate& g : config_.region->gates()) gates_.push_back({config_.noWorks ? g.plainHp : g.maxHp});
         initWorks();
     }
 }
@@ -2547,14 +2548,14 @@ void World::updateProjectiles() {
             bounce(p, p.explosive.bounce, kBombFriction);
             // Hurled by a scavenger, it bursts where it strikes: a man, or the ground.
             if (p.thrown && (debrisHit(prev, p.pos, p.shooter) != nullptr || p.pos.z <= surfaceBelow(p.pos.x, p.pos.y, p.pos.z))) {
-                pendingExplosions_.push_back({p.pos, p.explosive, p.owner, p.kind, p.cause});
+                pendingExplosions_.push_back({p.pos, p.explosive, p.owner, p.kind, p.cause, p.shooter});
                 p.fuse = -1;  // going off: no blast sets it off again
                 removed[i] = 1;
                 continue;
             }
             // Laid, with no fuse burning, it waits for a blast or fire (explode).
             if (p.fuse > 0 && --p.fuse <= 0) {
-                pendingExplosions_.push_back({p.pos, p.explosive, p.owner, p.kind, p.cause});
+                pendingExplosions_.push_back({p.pos, p.explosive, p.owner, p.kind, p.cause, p.shooter});
                 p.fuse = -1;
                 removed[i] = 1;
             }
@@ -2696,7 +2697,7 @@ void World::updateProjectiles() {
         const Fixed obstacleT = obstacleHit(prev, p.pos, hitT, false, &stone, &what);
         // What bursts is spent where it strikes; a boulder smashes there and goes on (false: it is gone too).
         const auto burst = [&](const Vec3& at, StoneFall how) {
-            pendingExplosions_.push_back({at, p.explosive, p.owner, p.kind, p.cause});
+            pendingExplosions_.push_back({at, p.explosive, p.owner, p.kind, p.cause, p.shooter});
             return p.kind != ProjectileKind::Stone || !landStone(p, at, how, what);
         };
         bool spent = true;
@@ -2771,7 +2772,7 @@ void World::updateProjectiles() {
     // By index: a blast may set off another (a satchel in a man's hands).
     for (size_t k = 0; k < pendingExplosions_.size(); ++k) {
         const PendingExplosion e = pendingExplosions_[k];
-        explode(e.at, e.ex, e.owner, e.kind, e.cause);
+        explode(e.at, e.ex, e.owner, e.kind, e.cause, e.by);
     }
 
     size_t keep = 0;
@@ -2783,7 +2784,7 @@ void World::updateProjectiles() {
     spawned_.clear();
 }
 
-void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, ProjectileKind kind, DamageType cause) {
+void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, ProjectileKind kind, DamageType cause, EntityId by) {
     // In water a Molotov goes out and a satchel is dead: no fire, no blast, nothing set off. A fireball there
     // goes up in steam, a third as wide and a third as hard.
     Explosive ex = burst;
@@ -2831,7 +2832,12 @@ void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, Proj
         const Vec3 dir = awayFrom(u.pos);
         if (u.scav.satchel) setOffHeld(u);  // the satchel in his hands goes off too
         if (u.alive()) {
+            const PlayerId side = u.owner;
             const bool killed = damage(u, static_cast<int32_t>((f * ex.damage * (100 + formBlastPct(u)) / 100).floorToInt()), nullptr, {cause, dir, centre, false, true});
+            // The kill is the hand's that threw or laid it (the results sheet's row: "Catapults 7"), living or not: counted,
+            // and no more (no rank is earned from a blast: an engine's crew of veterans would throw tighter, and the field
+            // battle changed with them).
+            if (Unit* hand = killed && by != kNoEntity ? mutableUnit(by) : nullptr; hand != nullptr && hand->owner != side) ++hand->kills;
             impacts_.push_back({ImpactEvent::Kind::Hit, centre, dir, kNoEntity, u.id, killed, {}, -1, cause});
             // Blown far past death, he is torn to pieces (world_death.cpp decides).
             if (killed && u.death.kind == DeathKind::Gibbed) spawnGibs(u, at, ex.impulse * f);

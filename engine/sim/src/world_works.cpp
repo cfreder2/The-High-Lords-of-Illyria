@@ -89,14 +89,20 @@ Fixed outside(const Box& b, const Vec3& p, Fixed grow) {
     const Fixed along = abs(d.dot(b.u)) - b.hu - grow, across = abs(d.dot(b.n)) - b.hn - grow;
     return max(along, across);
 }
-// The bars a standing work puts on the nav grid (NavGrid::kBar*).
+// A barrier: a barricade of the outworks (across a causeway at the palisade's line), not one thrown up behind a gate. Its
+// holder's men lift the bar and pass; nobody else does while it stands (World::workBars).
+bool barrier(const WorkState& w) { return w.def.kind == Work::Kind::Barricade && w.gate < 0 && w.def.ring >= 0; }
+// The bars a standing work puts on the nav grid (NavGrid::kBar*). (A barrier is a way for its holder, so the grid, which
+// knows no sides, has it slow and open: who is stopped at it is stopped by the work itself, and hacks at it.)
 uint8_t barsOf(const WorkState& w) {
     if (!w.standing() || !w.barring) return 0;
     switch (w.def.kind) {
         case Work::Kind::Palisade:
         case Work::Kind::Abatis: return NavGrid::kBarMounted | NavGrid::kBarSlow;
-        case Work::Kind::Watchtower:
-        case Work::Kind::Barricade: return NavGrid::kBarAll;
+        case Work::Kind::Barricade:
+            if (barrier(w)) return NavGrid::kBarSlow;
+            return NavGrid::kBarAll;
+        case Work::Kind::Watchtower: return NavGrid::kBarAll;
         case Work::Kind::Engine: return 0;
     }
     return 0;
@@ -135,7 +141,7 @@ void World::initWorks() {
     workGrid_.clear();
     barred_.clear();
     timberLying_ = 0;
-    if (!config_.region) return;
+    if (!config_.region || config_.noWorks) return;
     for (const Work& w : config_.region->works()) placeWork(w);
 }
 
@@ -223,6 +229,20 @@ int32_t World::workAt(const Vec3& p, Fixed margin) const {
     return best;
 }
 
+Fixed World::barrierBefore(size_t gate) const {
+    if (works_.empty() || !config_.region || gate >= config_.region->gates().size()) return Fixed::zero();
+    const Gate& g = config_.region->gates()[gate];
+    const Vec3 mid = (g.a + g.b) * Fixed::fromRatio(1, 2);
+    for (const uint32_t k : worksNear(workGrid_, mid.x, mid.y, Fixed::fromInt(40))) {
+        const WorkState& w = works_[k];
+        if (!w.standing() || !barrier(w) || w.def.ring != g.ring) continue;
+        const Vec3 at = (w.def.a + w.def.b) * Fixed::fromRatio(1, 2);
+        const Fixed out = (at - mid).flat().dot(g.out);
+        if ((at - mid).flat().length() <= Fixed::fromInt(40) && out > Fixed::zero()) return out;
+    }
+    return Fixed::zero();
+}
+
 int32_t World::perchedOn(size_t tower) const {
     int32_t n = 0;
     for (const Unit& u : units_) n += u.alive() && (u.perch == static_cast<int32_t>(tower) || (u.climb > 0 && u.perch == -2 - static_cast<int32_t>(tower)));
@@ -287,7 +307,11 @@ bool World::workBars(const Unit& u, Fixed x, Fixed y) const {
     for (const uint32_t k : worksNear(workGrid_, x, y, u.stats.radius)) {
         const WorkState& w = works_[k];
         const uint8_t bars = barsOf(w);
-        if (bars == 0 || (!(bars & NavGrid::kBarAll) && !mounted)) continue;
+        if (barrier(w)) {
+            if (bars == 0 || workHolder(k) == u.owner) continue;  // (its holder's men pass)
+        } else if (bars == 0 || (!(bars & NavGrid::kBarAll) && !mounted)) {
+            continue;
+        }
         const Box b = boxOf(w.def);
         const Fixed there = outside(b, {x, y, Fixed::zero()}, u.stats.radius);
         if (there > Fixed::zero()) continue;
@@ -302,7 +326,7 @@ int32_t World::workPacePct(const Unit& u) const {
     if (works_.empty() || NavGrid::mountedGait(u.stats.gait)) return 100;
     for (const uint32_t k : worksNear(workGrid_, u.pos.x, u.pos.y, u.stats.radius)) {
         const WorkState& w = works_[k];
-        if (!(barsOf(w) & NavGrid::kBarSlow)) continue;
+        if (!(barsOf(w) & NavGrid::kBarSlow) || barrier(w)) continue;  // (a barrier's holder lifts the bar: his pace)
         if (outside(boxOf(w.def), u.pos, u.stats.radius) <= Fixed::zero()) return 30;  // over the stakes, through the branches
     }
     return 100;
@@ -604,26 +628,38 @@ bool World::perched(Unit& u) {
 }
 
 bool World::hackWork(Unit& u) {
-    // The work in his way: the one he was ordered at, or a barring one of his foes' (or nobody's) across his route.
-    int32_t k = u.attackWork;
-    if (k < 0) {
-        if (!u.hasMoveTarget) return false;
-        const Vec3 ahead = u.pos + unitFlat(u.moveTarget - u.pos, u.facing) * (u.stats.radius + u.stats.melee.reach + Fixed::one());
-        for (const uint32_t j : worksNear(workGrid_, ahead.x, ahead.y, Fixed::one())) {
+    // The work in his way: a barring one of his foes' (or nobody's) across his route, else the one he was ordered at. (A
+    // man ordered at a barricade behind a gate comes first to the barrier on its causeway: that first.)
+    int32_t k = -1;
+    if (u.hasMoveTarget) {
+        // (Ahead on his way: toward the next turn of it, which round a castle is not where he is bound in the end.)
+        const Vec3 next = u.pathIndex < u.path.size() ? u.path[u.pathIndex] : u.moveTarget;
+        const Vec3 way = unitFlat(next - u.pos, u.facing);
+        const Fixed far = u.stats.radius + u.stats.melee.reach + Fixed::one();
+        const Vec3 ahead = u.pos + way * far;
+        for (const uint32_t j : worksNear(workGrid_, ahead.x, ahead.y, far)) {
             const WorkState& w = works_[j];
-            if (!w.standing() || !(barsOf(w) & NavGrid::kBarAll) || w.def.kind == Work::Kind::Engine) continue;
+            if (!w.standing() || !((barsOf(w) & NavGrid::kBarAll) || barrier(w)) || w.def.kind == Work::Kind::Engine) continue;
             const PlayerId holder = workHolder(j);
             if (holder == u.owner) continue;
-            if (outside(boxOf(w.def), ahead, Fixed::zero()) > Fixed::zero()) continue;
+            // Across his next strides, anywhere along them (a man the press has pushed up against it looks past it: the
+            // point a blow's reach ahead of him was beyond its far face, and he stood there striking nothing).
+            const Box bx = boxOf(w.def);
+            if (outside(bx, ahead, Fixed::zero()) > Fixed::zero() && outside(bx, u.pos + way * (far / 2), Fixed::zero()) > Fixed::zero() &&
+                outside(bx, u.pos + way * u.stats.radius, Fixed::zero()) > Fixed::zero())
+                continue;
             k = static_cast<int32_t>(j);
             break;
         }
-        if (k < 0) return false;
     }
+    const bool inWay = k >= 0 && k != u.attackWork;
+    if (k < 0) k = u.attackWork;
+    if (k < 0) return false;
     const WorkState& w = works_[static_cast<size_t>(k)];
     const Box b = boxOf(w.def);
     const Fixed gap = outside(b, u.pos, Fixed::zero()) - u.stats.radius;
     if (gap > u.stats.melee.reach + Fixed::fromRatio(1, 2)) {
+        if (inWay) return false;  // (not at it yet: his walk goes on)
         // Near it: straight up to it (the nav's cells are coarser than a stake, and a barricade's close the gateway it is in).
         if (u.attackWork >= 0 && gap < Fixed::fromInt(16) && (nav_ == nullptr || nav_->clearLine(u.pos, b.c + (u.pos - b.c).flat() * Fixed::fromRatio(1, 2), Gait::Foot) || gap < Fixed::fromInt(5))) {
             u.hasMoveTarget = false;
@@ -909,10 +945,9 @@ std::vector<World::GarrisonPost> World::forwardPosts(size_t gate, size_t count, 
     if (!config_.region || count == 0) return out;
     const Region& rg = *config_.region;
     const Gate& g = rg.gates()[gate];
-    if (g.side) return out;
     const Rampart& ring = rg.ramparts()[static_cast<size_t>(g.ring)];
     const Ditch* d = ditchOf(ring);
-    if (d == nullptr) return out;
+    if (d == nullptr || config_.noWorks) return out;
     const auto free = [&](const Vec3& p) {
         for (const Vec3& q : held)
             if ((q - p).flat().lengthSq() < Fixed::fromInt(2)) return false;
@@ -920,16 +955,20 @@ std::vector<World::GarrisonPost> World::forwardPosts(size_t gate, size_t count, 
             if ((q.pos - p).flat().lengthSq() < Fixed::fromInt(2)) return false;
         return true;
     };
-    // (The watchtowers take half of them at most: the rest line the bank.)
-    const size_t towers = (count + 1) / 2;
-    for (size_t i = 0; i < works_.size() && out.size() < towers; ++i) {
-        const WorkState& w = works_[i];
-        if (!w.standing() || w.def.kind != Work::Kind::Watchtower || w.def.ring != g.ring) continue;
-        if ((w.def.a - (g.a + g.b) * Fixed::fromRatio(1, 2)).flat().length() > Fixed::fromInt(60)) continue;
-        bool taken = false;
-        for (const Vec3& q : held) taken = taken || (q - w.def.a).flat().lengthSq() < Fixed::fromInt(4);
-        for (int32_t s = taken ? kPerchPlaces : perchedOn(i); s < kPerchPlaces && out.size() < towers; ++s) out.push_back({w.def.a, w.def.out, GarrisonRole::Wall});
-    }
+    // This door's watchtowers first, a man to each and then a second: every causeway is watched from above. The rest line
+    // the bank before the main door. (Half of them at most went up the towers, and only the main door's, before: the
+    // sally port's stood empty.)
+    for (int32_t round = 0; round < kPerchPlaces; ++round)
+        for (size_t i = 0; i < works_.size() && out.size() < count; ++i) {
+            const WorkState& w = works_[i];
+            if (!w.standing() || w.def.kind != Work::Kind::Watchtower || w.def.ring != g.ring) continue;
+            if ((w.def.a - (g.a + g.b) * Fixed::fromRatio(1, 2)).flat().length() > Fixed::fromInt(60)) continue;
+            int32_t have = perchedOn(i);
+            for (const Vec3& q : held) have += (q - w.def.a).flat().lengthSq() < Fixed::fromInt(4);
+            for (const GarrisonPost& q : out) have += (q.pos - w.def.a).flat().lengthSq() < Fixed::fromInt(4);
+            if (have <= round && have < kPerchPlaces) out.push_back({w.def.a, w.def.out, GarrisonRole::Wall});
+        }
+    if (g.side) return out;  // (a side door: its towers only)
     const Vec3 mid = (g.a + g.b) * Fixed::fromRatio(1, 2);
     const Vec3 dir = unitFlat(mid - d->centre, g.out);
     const Fixed r = d->inner - Fixed::fromRatio(11, 5);

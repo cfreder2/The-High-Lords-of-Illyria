@@ -109,6 +109,7 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     if (scenario_ == Scenario::Capital) town = &capitalTown(*continent_);
     if (town) centre = town->pos;
     if (scenario_ == Scenario::Field) centre = fieldCentre(*continent_);
+    bareWalls_ = setup.bareWalls;
     build(seed, centre);
     if (siege) setUpSiege(*town, setup);
     else if (scenario_ == Scenario::Field) setUpField(setup);
@@ -151,6 +152,7 @@ void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM) {
     heights_.reserve(region_->terrain().samples().size());
     for (sim::Fixed h : region_->terrain().samples()) heights_.push_back(static_cast<float>(h.toDouble()));
     cfg.region = region_;
+    cfg.noWorks = bareWalls_;
     ownWorld_ = std::make_unique<sim::World>(cfg);
     world_ = ownWorld_.get();
     dirtyFlag_.assign(kMaxRemains, 0);
@@ -626,7 +628,11 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
             muster(besieger, byCamp[d], conqBefore(*region_, *world_, camps[d], faces[d], off[d]), faces[d] * -1.0f, besieger == kPlayer && d == 0, true, nullptr,
                    besieger != kPlayer && d == 0, besieger != kPlayer && d == 0 ? off[d] - kSiegeBowsM : 0.0f);
         if (besieger != kPlayer)
-            for (const sim::Unit& u : world_->units()) besiegers_ += u.owner == besieger && roleOf(static_cast<UnitType>(u.stats.type)) != Role::Siege;
+            for (const sim::Unit& u : world_->units()) {
+                if (u.owner != besieger) continue;
+                besiegers_ += roleOf(static_cast<UnitType>(u.stats.type)) != Role::Siege;
+                stormers_ += roleOf(static_cast<UnitType>(u.stats.type)) == Role::Melee;
+            }
         return;
     }
     const V3 camp = conqBefore(*region_, *world_, gate, out, 110.0f), in = out * -1.0f;
@@ -711,6 +717,7 @@ int Battle::gateAt(const Camera& camera, float x, float y, float pixelScale) con
 void Battle::aimEngines(const Squad& s) {
     // A town the enemy besieges: batter its gate. Otherwise they throw at
     // whoever comes within reach on their own (the wall-walks included).
+    if (!aiArmed(s)) return;  // (no stone left: no work at a gate)
     const V3 c = squadCentre(s, false);
     int best = -1;
     float bestD = 1e30f;
@@ -931,7 +938,7 @@ void Battle::step() {
     beforeWorldStep();
     // A match gathers every seat's orders and plays the computer's (mode.h).
     if (mode_) mode_->beforeStep(*this, pending_);
-    else if (world_->tick() % kAiIntervalTicks == 0) runEnemyAi();
+    else if (!aiHeld_ && world_->tick() % kAiIntervalTicks == 0) runEnemyAi();
     // (the orders may have raised men: their places and ticks are kept too)
     growUnits();
     readied_.resize(world_->units().size());
@@ -1401,6 +1408,9 @@ void Battle::runEnemyAi() {
             aiEscort(q, engineAt, doorAt);  // engines first, from range; the rest hold their line by the nearest battery until the doors are down
             continue;
         }
+        // A town it besieges and no battery at work on a door of the ring now fought for (the engines have opened what
+        // they could, or are spent or gone): its foot and horse go in (aiStorm), and the rest come on behind them.
+        if (role == Role::Melee && s.type != UnitType::Hero && aiStorm(q)) continue;
         if (toPole && role == Role::Melee) {
             const V3 pole = toV3(capture_.at());
             if (V3{pole.x - c.x, pole.y - c.y, 0}.length() > 8.0f) aiSteer(q, pole);
@@ -1427,7 +1437,7 @@ int Battle::outcome() const {
     if (!playerAlive) return 2;
     if (brokeOff_) return 1;  // the besiegers are spent and have gone (aiBreakOff): the walls are held
     if (capture_.taken()) return capture_.attacker() == kPlayer ? 1 : 2;  // the town's heart is taken
-    if (siegeTimedOut()) return 2;  // the player's siege has run out of its time
+    if (siegeTimedOut() || calledOff_) return 2;  // the player's siege has run out of its time, or was called off (the lull: battle_end.cpp)
     if (rout_.called(*world_)) return rout_.quitter() == kPlayer ? 2 : 1;  // a host has quit the field
     return 0;
 }

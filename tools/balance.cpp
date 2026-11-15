@@ -22,6 +22,8 @@ using namespace illyria::sim;
 void tacticsBattles(int seeds);
 void tacticsMap(bool ford, int plan, int seconds);
 void playScripts(const char* path, const std::vector<uint64_t>& seeds, int shifts);
+void endings(int argc, char** argv);
+void sieges(int seeds);
 
 namespace {
 Fixed m(int64_t v) { return Fixed::fromInt(v); }
@@ -414,6 +416,8 @@ int main(int argc, char** argv) {
         }
         playScripts(argv[2], seeds, argc > 4 ? std::max(1, std::atoi(argv[4])) : 1);
     }
+    else if (!std::strcmp(mode, "endings")) endings(argc - 2, argv + 2);
+    else if (!std::strcmp(mode, "sieges")) sieges(argc > 2 ? std::atoi(argv[2]) : 5);
     else if (!std::strcmp(mode, "duel") && argc > 3)
         duel(typeAt(byName(argv[2])), typeAt(byName(argv[3])), argc > 4 ? std::atoi(argv[4]) : 6, argc > 5 ? std::atoi(argv[5]) : 60);
     else matrix(argc > 2 ? std::atoi(argv[2]) : 6, argc > 3 ? std::atoi(argv[3]) : 60);

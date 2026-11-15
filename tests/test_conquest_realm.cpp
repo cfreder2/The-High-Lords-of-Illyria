@@ -127,17 +127,19 @@ TEST(more_than_half_the_towns_is_the_war_and_a_person_out_of_it_has_lost) {
 }
 
 TEST(a_warlords_stacks_go_at_a_seat_as_a_host) {
-    // Side 1 holds a realm of nine towns, and side 0 a town beside its seat. The seat's guard (sixty-one men) is too
-    // many for one stack (the men say so: behind a wall they count three times over), and the dice would send no
-    // number of armies at such walls. Of three stacks standing together two are enough; they go as one, and the third
-    // with them when the prize is only then worth more than the villages each could take alone.
+    // Side 1 holds a realm of nine towns, and side 0 a town beside its seat. The seat's guard (forty-nine men) is too
+    // many for one stack (the men say so: behind a wall with outworks they count four times over), and the dice would
+    // send no number of armies at such walls. Three stacks standing together are enough, and go as one.
+    // (Was a guard of sixty-one, two squads raised at the seat, when men behind any wall counted three times: at four
+    // times sixty-one men are more than three stacks of heavy infantry will go at, and no host marched. The lords weigh
+    // the outworks: docs/BALANCE.md, "Every battle ends; outworks that cost".)
     const auto war = [](int stacks, int32_t& cx, int32_t& cy) {
         auto c = std::make_unique<Conquest>(continent(), 3);
         const Conquest::CityState& home = c->cities()[static_cast<size_t>(c->seatOf(1))];
         cx = home.cx, cy = home.cy;
         const int32_t camp = nearestTown(*c, cx, cy, [&](int32_t i) { return !c->continent().cities()[static_cast<size_t>(i)].capital; });
         const Conquest::CityState& at = c->cities()[static_cast<size_t>(camp)];
-        c->raise(1, cx, cy, std::vector<UnitType>(2, UnitType::HeavyInfantry));
+        c->raise(1, cx, cy, std::vector<UnitType>(1, UnitType::HeavyInfantry));
         for (size_t i = c->cities().size(); i-- > 0 && c->citiesOwned(1) < 9;)
             if (static_cast<int32_t>(i) != camp && c->cities()[i].owner == Conquest::kNeutral) c->grant(static_cast<int32_t>(i), 1, UnitType::LightInfantry, 1);
         c->grant(camp, 0, UnitType::HeavyInfantry, 8);

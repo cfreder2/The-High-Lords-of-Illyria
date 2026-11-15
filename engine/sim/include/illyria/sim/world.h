@@ -771,6 +771,9 @@ struct WorldConfig {
     // The kind of land each side is at home on (Land bits, edges.h; 0: none): its men strike harder there
     // (kEdgeRealmPct) and walk quicker over it (kRealmPacePct). By PlayerId; sides beyond the array have none.
     std::array<uint8_t, 8> sideLand = {};
+    // The region's timber works are left out and its iron-bound doors are plain doors (its ditches stay in the ground):
+    // for measuring what the works are worth (tools/balance_siege.cpp). No game sets it.
+    bool noWorks = false;
 };
 
 class World {
@@ -987,6 +990,16 @@ public:
     // Whether this man is one of a garrisoned gate's keepers (inside its walls, near it, on its side): the gate's strategy
     // gives him his station, so no other thinking (the computer lords' conquest AI) orders him about.
     bool gateKeeper(const Unit& u) const;
+    // An engine at work on a gate that stands: it has the order and a stone left to throw (world_siege.cpp). One with its
+    // cart empty is no battery: nobody waits by it for a gate that will not fall (the escort here, a computer's host in
+    // a skirmish and a stack in a Conquest alike).
+    bool battering(const Unit& u) const;
+    // A barrier of the outworks stands before this door (across its causeway, within 40 m of it: world_works.cpp): how far
+    // out from the doors it stands (zero: none does). While it stands, the door's keepers neither open the doors to draw
+    // a few foes in nor walk out at foes beyond it: the barrier keeps them (world_keep.cpp).
+    Fixed barrierBefore(size_t gate) const;
+    // Who rides a sortie (world_sortie.cpp): light horse with a blade. Heavier horse sent at an engine attack it as any foe.
+    static bool sortieRider(const UnitStats& s) { return s.mounted && s.melee.damage > 0 && s.mass <= Fixed::fromInt(3); }
     // A garrison standing in a walled town is stationed as one (world_keep.cpp): bowmen on the wall-walk, one to an embrasure,
     // spread round the ring; foot in the keepers' horseshoe behind the doors; casters, healers, engines and the lord behind
     // the foot. This is where men are placed, not an order they keep: they are ordinary men, and the player's hand is free.
@@ -1904,8 +1917,10 @@ private:
     bool aimHigh(const Unit& shooter, Vec3& aim, Fixed height) const;
     // A gate breaking lets the arrows stuck in it fall.
     void dropGateArrows(int gate);
+    // `by`: whose hand it was. The men of other sides it kills are counted his kills (Unit::kills, the results sheet's
+    // row); he earns no rank by them, and nobody is told who struck him (a blast is not a foe to turn on).
     void explode(const Vec3& at, const Explosive& ex, PlayerId owner, ProjectileKind kind = ProjectileKind::Bomb,
-                 DamageType cause = DamageType::Explosive);
+                 DamageType cause = DamageType::Explosive, EntityId by = kNoEntity);
     void spawnGibs(Unit& victim, const Vec3& from, Fixed strength);
     // A part skidding on a slope too steep to grip rolls and slides on down it (world_death.cpp).
     // Returns true while it is rolling.
@@ -1981,6 +1996,7 @@ private:
         PlayerId owner;
         ProjectileKind kind;
         DamageType cause;
+        EntityId by = kNoEntity;  // whose hand it was (the engine that threw the stone, the man who laid or lit the charge): his kills
     };
     std::vector<PendingExplosion> pendingExplosions_;
     std::vector<GroundFire> fires_;

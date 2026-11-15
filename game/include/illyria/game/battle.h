@@ -156,6 +156,8 @@ struct SkirmishSetup {
     // A siege the player lays must take the town within this many seconds of the clock's start, or it is lost (0: no
     // limit, as a plain skirmish). The March sets it: a besieger who does nothing does not sit before the walls for ever.
     int siegeSeconds = 0;
+    // A siege's town without its timber works (sim::WorldConfig::noWorks): for measuring what they are worth. No screen sets it.
+    bool bareWalls = false;
 };
 inline constexpr int kFordPurse = 300;
 // The types a skirmish may buy: what a Conquest city trains (Conquest::trainable).
@@ -285,6 +287,8 @@ public:
     // A siege's besiegers buy with this share (percent) of the keepers' purse.
     static constexpr int kSiegeOddsPct = 150;
     static constexpr float kWallReachM = 160.0f;  // an engine left to itself comes up to the walks' men from this far (World::creepToWall)
+    static constexpr float kStormWeakM = 150.0f;   // ... and a door counts this much nearer for the share of its strength it has lost
+    static constexpr float kStormStageM = 110.0f;  // a computer's squad going in by a door it did not camp before forms up this far out from it first (aiStorm)
     static constexpr float kSiegeScope = 250.0f;  // the engines of a computer side take the gates this near them (aimEngines): one siege at a time
     static constexpr float kGatherMetres = 60.0f;  // an attack on a foe farther than this is a march together first
     static constexpr size_t kMaxParticles = 4000;
@@ -599,6 +603,10 @@ public:
     void orderAttackUnit(sim::EntityId target);
     // Horse sent at a foe's engine ride out, throw their oil at it, cut down what stands by it and ride back (sim Command::Sortie).
     void orderSortie(sim::EntityId engine);
+    // The foe's engine nearest a place, within `reach` metres of it (none: kNoEntity). Horse ordered at the ground this
+    // near an engine, or at the engines' squad, ride a sortie at it: a click between two engines is not a miss.
+    static constexpr float kSortieClickM = 12.0f;
+    sim::EntityId engineNear(const V3& at, float reach = kSortieClickM) const;
     // Whether everyone selected is a rider, and whether this man is a foe's engine.
     bool selectionRides() const;
     bool isEngine(sim::EntityId id) const;
@@ -1015,8 +1023,20 @@ public:
     std::vector<SiegeGate> siegeGates() const;
     std::string siegeLine() const;
     std::string siegeResult() const;
+    // A battle nobody is fighting is called, and none runs past its limit (sim::LullRule; battle_end.cpp). The line shown
+    // while the count runs, with what is left of it ("No fighting. Attackers withdraw in 0:45"; empty when none runs),
+    // and why the battle ended when that is what ended it (the results sheet's line; else empty).
+    std::string endingLine() const;
+    std::string endingResult() const;
+    const sim::LullRule& lull() const { return lull_; }
+    // The player's siege was called off (the lull or the limit): the walls are held.
+    bool siegeCalledOff() const { return calledOff_; }
     // Test hook: the gates battered in and every squad of ours sent to the capture point.
     void testStorm();
+    // Test hook: the computer gives its squads no orders (its men still fight what comes, and a garrison keeps its gate).
+    void testHoldComputer(bool on) { aiHeld_ = on; }
+    // Test hook: what a man still carries of his satchels and his missiles (-1: as he is; sim::World::restoreLoad).
+    void testLoad(sim::EntityId unit, int satchels, int ammo) { world_->restoreLoad(unit, satchels, ammo); }
     int aliveCount(const Squad& s) const;
     Standing standing(const Squad& s) const;
     V3 squadCentre(const Squad& s, bool interpolated = true) const;
@@ -1085,6 +1105,9 @@ private:
     // A siege the computer lays: its fighting men at the start (engines apart), and whether it has broken off (runEnemyAi).
     int besiegers_ = 0;
     bool brokeOff_ = false;
+    bool aiHeld_ = false;  // (testHoldComputer)
+    int stormers_ = 0;  // of besiegers_, the foot and horse (Role::Melee): who make a storm (aiBreakOff)
+    bool bareWalls_ = false;
     uint32_t siegeLimit_ = 0;  // the tick by which the player's siege must have taken the town (0: none)
     V3 siegeCentre_{}, siegeOut_{};
     float siegeRadius_ = 0;
@@ -1136,6 +1159,10 @@ private:
     // The computer's siege is spent (kSpentPct of its fighting men or fewer stand): it marches off. True once it has.
     bool aiBreakOff();
     void aiEscort(size_t squad, const V3& engines, const V3& gate);
+    // A town the computer besieges, with no battery at work on a door of the ring now fought for: the squad goes in (the
+    // order a click on the door gives: attackGate), and on the pole's ground hunts whoever still holds it. False when it
+    // besieges nothing, or the ring has no door.
+    bool aiStorm(size_t squad);
     // Oakhaven Ford as the computer plays it (battle_isle.cpp): true when the squad has its orders from it.
     bool aiIsle(size_t squad);
     // A squad to a post, facing `face`, and standing there on Hold.
@@ -1454,6 +1481,16 @@ private:
     CapturePoint capture_;
     // The end (battle_end.cpp): the rout rule, when the battle was decided, and the squads that ever broke.
     sim::RoutRule rout_;
+    // The lull and the limit (sim::LullRule): what it called (Ending), the flag as it stood a step ago.
+    enum class Ending : uint8_t { None, SiegeOff, Flag, Field };
+    sim::LullRule lull_;
+    Ending ending_ = Ending::None;
+    bool endingByLimit_ = false;
+    bool calledOff_ = false;
+    int32_t lastFlag_ = 0, bestFlag_ = 0;
+    // Who loses if the battle is called now (the side whose work it was to come on), and how.
+    Ending lullVerdict(sim::PlayerId& loser) const;
+    void callBattle();
     std::vector<sim::HostSquad> hosts_;
     uint32_t decidedTick_ = UINT32_MAX;
     std::vector<uint8_t> everBroke_;
@@ -1480,6 +1517,9 @@ private:
         bool guardAsked = false;             // a dwarf or a wizard: a squad of foot told to guard him (once)
         bool mined = false, mining = false;  // a dwarf: his choke looked for (once), and his trap laid and watched
         V3 mineAt;
+        int stormDoor = -1;       // a siege: the door it chose to go in by (aiStorm), the door it was last sent at,
+        int stormGate = -1;       // and when it may be sent again
+        uint32_t stormAgain = 0;
         int bridge = -1;  // Oakhaven Ford: the bridge it goes round by, once it has set off for it; and how far it has got
         int flank = 0;    // (0 to its own end, 1 over, 2 across and loose)
         int ride = -1;    // horse in the open: the foe's bow squad it rides at (battle_field_ai.cpp; -1: none)

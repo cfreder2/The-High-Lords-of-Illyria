@@ -3245,8 +3245,9 @@ static void endState(const Battle& b, std::string& s) {
     const std::string brief = b.mode() || b.borrowing() ? "" : siege ? (b.defending() ? "Hold the courtyard." : "Take the courtyard.")
                               : b.capturePoint().neutral() ? "Raise your flag on the isle, or rout the " + b.foeName() + "."
                                                            : "Rout the " + b.foeName() + ".";
-    std::snprintf(buf, sizeof buf, ",\"deploy\":%s,\"brief\":\"%s\",\"routed\":%d,\"pursuit\":%d,\"over\":%s", b.deploying() ? "true" : "false", brief.c_str(),
-                  b.routedSide() == illyria::sim::RoutRule::kNobody ? -1 : static_cast<int>(b.routedSide()), b.pursuitSeconds(), b.over() ? "true" : "false");
+    // (`ending`: the count of a battle nobody is fighting, or of its limit, in the battle's own words: Battle::endingLine.)
+    std::snprintf(buf, sizeof buf, ",\"deploy\":%s,\"brief\":\"%s\",\"routed\":%d,\"pursuit\":%d,\"over\":%s,\"ending\":\"%s\"", b.deploying() ? "true" : "false", brief.c_str(),
+                  b.routedSide() == illyria::sim::RoutRule::kNobody ? -1 : static_cast<int>(b.routedSide()), b.pursuitSeconds(), b.over() ? "true" : "false", b.endingLine().c_str());
     s += buf;
     {  // The tip: the kind selected (one kind only), the first time it is picked since the game was opened; shown eight seconds.
         static uint64_t seen = 0;

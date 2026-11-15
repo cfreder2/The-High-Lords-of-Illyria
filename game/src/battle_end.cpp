@@ -31,6 +31,28 @@ void Battle::judge() {
         }
         rout_.step(*world_, hosts_);
         pursue();
+        // The lull and the limit: a battle nobody is fighting is called against the side whose work it was to come on.
+        if (rout_.quitter() == sim::RoutRule::kNobody && ending_ == Ending::None && !brokeOff_ && !decided()) {
+            // The gap that counts as closing: the besiegers' from the town's heart, else one host's from the other.
+            sim::Vec3 sum[2];
+            int32_t n[2] = {0, 0};
+            for (const sim::Unit& u : world_->units()) {
+                if (!sim::standsGround(u) || u.owner > kEnemy || u.stats.ranged.kind == sim::ProjectileKind::Stone) continue;
+                sum[u.owner] = sum[u.owner] + u.pos;
+                ++n[u.owner];
+            }
+            int32_t gap = sim::LullRule::kNoGap;
+            const bool siege = capture_.active() && !capture_.neutral();
+            if (siege && n[capture_.attacker()] > 0) gap = static_cast<int32_t>((sum[capture_.attacker()] / sim::Fixed::fromInt(n[capture_.attacker()]) - capture_.at()).flat().length().floorToInt());
+            else if (!siege && n[0] > 0 && n[1] > 0) gap = static_cast<int32_t>((sum[0] / sim::Fixed::fromInt(n[0]) - sum[1] / sim::Fixed::fromInt(n[1])).flat().length().floorToInt());
+            const int32_t flag = capture_.active() ? capture_.progress() + CapturePoint::kFull * static_cast<int32_t>(capture_.stage()) : 0;
+            // (A town's flag: only higher than it has ever been. Sinking is nobody's work, and a flag that goes up a
+            // little and comes down again, over and over, is no storm. The isle's: any hand on it.)
+            lull_.step(*world_, capture_.neutral() ? flag != lastFlag_ : flag > bestFlag_, gap);
+            lastFlag_ = flag;
+            bestFlag_ = std::max(bestFlag_, flag);
+            if (lull_.called(world_->tick())) callBattle();
+        }
     }
     if (world_->tick() % 5 == 0) {
         everBroke_.resize(squads_.size(), 0);
@@ -40,6 +62,73 @@ void Battle::judge() {
         }
     }
     if (!decided() && outcome() != 0) decidedTick_ = world_->tick();
+}
+
+Battle::Ending Battle::lullVerdict(sim::PlayerId& loser) const {
+    // A siege: the besiegers' work is to come on, and they have not: the walls are held.
+    if (capture_.active() && !capture_.neutral()) {
+        loser = capture_.attacker();
+        return Ending::SiegeOff;
+    }
+    // A flag on the isle's pole decides for the host that raised it.
+    if (capture_.active() && capture_.progress() > 0) {
+        loser = capture_.attacker() == kPlayer ? kEnemy : kPlayer;
+        return Ending::Flag;
+    }
+    // The open field (and a bare pole): the host with fewer men standing quits it; alike, the one that has lost more;
+    // alike again, the second seat's.
+    int32_t standing[2] = {0, 0}, fallen[2] = {0, 0};
+    for (const sim::Unit& u : world_->units()) {
+        if (u.owner > kEnemy || u.stats.ranged.kind == sim::ProjectileKind::Stone) continue;
+        standing[u.owner] += sim::standsGround(u);
+        fallen[u.owner] += u.present() && !u.alive();
+    }
+    loser = standing[kPlayer] != standing[kEnemy] ? (standing[kPlayer] < standing[kEnemy] ? kPlayer : kEnemy) : fallen[kPlayer] > fallen[kEnemy] ? kPlayer : kEnemy;
+    return Ending::Field;
+}
+
+void Battle::callBattle() {
+    sim::PlayerId loser = kEnemy;
+    ending_ = lullVerdict(loser);
+    endingByLimit_ = world_->tick() >= sim::LullRule::kLimitTicks;
+    switch (ending_) {
+        case Ending::SiegeOff:
+            if (loser == kEnemy && besiegers_ > 0) brokeOff_ = true;  // (they march off: aiBreakOff)
+            else calledOff_ = true;
+            break;
+        case Ending::Flag: capture_.award(); break;  // (the other side lays down its arms: judge, next step)
+        case Ending::Field: rout_.quit(*world_, loser); break;
+        case Ending::None: break;
+    }
+}
+
+std::string Battle::endingLine() const {
+    const uint32_t now = world_->tick();
+    if (conquest_ || mode_ || ending_ != Ending::None || brokeOff_ || rout_.quitter() != sim::RoutRule::kNobody || outcome() != 0 || lull_.ticksLeft(now) == 0) return "";
+    const int left = static_cast<int>((lull_.ticksLeft(now) + sim::kTicksPerSecond - 1) / sim::kTicksPerSecond);
+    const std::string in = " in " + std::to_string(left / 60) + ":" + (left % 60 < 10 ? "0" : "") + std::to_string(left % 60);
+    sim::PlayerId loser = kEnemy;
+    const Ending how = lullVerdict(loser);
+    const bool mine = loser == local_;
+    const std::string why = lull_.limit(now) ? "Time is up. " : "No fighting. ";
+    switch (how) {
+        case Ending::SiegeOff: return why + (mine ? "Your siege ends" : "Attackers withdraw") + in;
+        case Ending::Flag: return why + (mine ? "Their flag wins" : "Your flag wins") + in;
+        case Ending::Field: return why + (mine ? "Your host quits" : "Their host quits") + in;
+        case Ending::None: break;
+    }
+    return "";
+}
+
+std::string Battle::endingResult() const {
+    const std::string why = endingByLimit_ ? "Time ran out. " : "The fighting stopped. ";
+    switch (ending_) {
+        case Ending::SiegeOff: return why + (calledOff_ ? "Your siege is called off." : "The besiegers withdraw.");
+        case Ending::Flag: return why + (capture_.attacker() == local_ ? "Your flag is on the isle." : "Their flag is on the isle.");
+        case Ending::Field: return why + (rout_.quitter() == local_ ? "Your host quit the field." : "The enemy quit the field.");
+        case Ending::None: break;
+    }
+    return "";
 }
 
 void Battle::pursue() {
@@ -95,7 +184,7 @@ int Battle::pursuitSeconds() const {
 Battle::Result Battle::result() const {
     Result r;
     r.outcome = outcome();
-    r.how = capture_.taken() ? Result::How::Flag : rout_.called(*world_) ? Result::How::Rout : Result::How::Wiped;
+    r.how = capture_.taken() ? Result::How::Flag : rout_.called(*world_) || calledOff_ || brokeOff_ ? Result::How::Rout : Result::How::Wiped;
     r.seconds = static_cast<int>((decided() ? decidedTick_ : world_->tick()) / sim::kTicksPerSecond);
     int bestKills = 0;
     std::vector<std::string> foeFallen;
