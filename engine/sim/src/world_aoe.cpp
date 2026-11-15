@@ -125,7 +125,7 @@ bool World::fireAt(Unit& u, const Vec3& target, bool atWalk, Fixed widen) {
     const RangedWeapon& w = u.stats.ranged;
     const auto loose = [&](const Vec3& at) {
         if (!fire(u, at, atWalk, Placed::No, widen)) return false;
-        u.reloadRemaining = attackTicks(u, w.reloadTicks);
+        u.reloadRemaining = armed(u) ? attackTicks(u, w.reloadTicks) : 0;  // (the last of his store: nothing to make ready)
         u.aoeHeld = 0;
         return true;
     };

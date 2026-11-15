@@ -256,7 +256,7 @@ bool World::detonateStep(Unit& u) {
             return false;
         }
     }
-    if (fire(u, u.attackTarget, false, how)) u.reloadRemaining = attackTicks(u, w.reloadTicks);
+    if (fire(u, u.attackTarget, false, how)) u.reloadRemaining = armed(u) ? attackTicks(u, w.reloadTicks) : 0;  // (the last: nothing to make ready)
     return true;
 }
 

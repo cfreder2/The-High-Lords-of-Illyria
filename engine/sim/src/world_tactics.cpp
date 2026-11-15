@@ -125,7 +125,7 @@ Unit* World::supportFoe(Unit& u) {
     };
     // Not a man told to hold, a garrison at its station, a lord, a healer (seekWounded), a scavenger or an engine. A bowman
     // goes too: to where he can shoot the foe pressing his friend (support).
-    const bool shooter = u.stats.ranged.muzzleSpeed > Fixed::zero();
+    const bool shooter = missileTroop(u.stats);
     if (u.hold || u.stationed || u.guard != kNoEntity || isHero(u) || (u.stats.melee.damage <= 0 && !shooter) || u.stats.gait == Gait::Wheeled || u.stats.healing.amount > 0 ||
         u.stats.scavenge.sight > Fixed::zero() || (shooter && u.stats.ranged.autoRange <= Fixed::zero()))
         return none();
@@ -219,14 +219,23 @@ bool World::closeToShoot(Unit& u) {
     return true;
 }
 
+bool World::bladeFirst(const Unit& u, const Unit& foe) {
+    // Bottle or blade. A rider with a blade rides his man down: the one bottle of oil he carries is thrown at an engine he
+    // is ordered at (or meets), at the ground or the timber he is ordered to throw it at, by a sortie at its mark
+    // (world_sortie.cpp), and of his own accord only standing with no foe in his reach of sight (shootNearby: an engine, or
+    // men standing close together); never instead of a charge. And any man whose store of missiles is spent has his blade.
+    if (u.stats.melee.damage <= 0) return false;
+    return !armed(u) || (!missileTroop(u.stats) && foe.stats.gait != Gait::Wheeled);
+}
+
 bool World::shootsInstead(const Unit& u, const Unit& foe) const {
-    return armed(u) && !u.holdFire && u.stats.ranged.autoRange > Fixed::zero() && !withinHold(u, foe);
+    return armed(u) && !u.holdFire && u.stats.ranged.autoRange > Fixed::zero() && !withinHold(u, foe) && !bladeFirst(u, foe);
 }
 
 void World::support(Unit& u, Unit& foe) {
     // A bowman: up to a good bowshot of the foe pressing his friend, never into the water, and no nearer; then he looses
     // on his own (shootNearby).
-    if (u.stats.ranged.muzzleSpeed > Fixed::zero()) {
+    if (missileTroop(u.stats)) {
         const Vec3 to = (foe.pos - u.pos).flat();
         const Fixed dist = to.length(), keep = autoReach(u) * 4 / 5;
         if (dist <= keep || dist == Fixed::zero()) return;
