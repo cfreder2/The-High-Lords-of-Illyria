@@ -278,6 +278,49 @@ keepers dead (the same plan at the menu's purse needed 12:06).
 - Already failing before this pass (on 6250d6a), and still: `a_banner_does_not_rise_while_the_towns_men_stand_in_it`, `leaving_the_town_abandons_the_banner`, `men_sent_out_of_their_stations_go_back_to_them_when_stationed_again`, `an_idle_human_garrison_takes_its_stations_when_a_foe_is_at_60_m`, `the_same_men_with_an_order_are_not_pulled_to_posts_and_go_back_when_idle`, `a_lord_stays_behind_the_foot_for_a_computer_side_and_the_player`, `oakhaven_ford_the_computer_takes_the_isle_holds_a_bridge_with_its_pikes_keeps_out_of_the_deep_water_and_wins_by_the_flag`, `a_squad_ordered_through_a_closed_gate_opens_it_passes_and_it_closes_behind`, `the_march_keeps_its_leash_and_lets_runners_go`.
 - Not run: the full suite, the long Conquest wars (`hard_lords_outplay_easy_ones`, `illyria_conquestsim`), the page.
 
+### After the merge with the ground pass (2026-11-15, merge-master dd9e811)
+
+Riders that charge, braced foot, the shield wall, bowmen falling back and the new arrow rules change sieges. The
+same scripts and table on the merged build (~/Desktop/endings-works/merged/), nothing else changed:
+
+| Script | Before the merge | After it |
+|---|---|---|
+| `c2`, the capital kept, no orders | lost at 7:00, stormed (93 lost, 28 killed) | **won at 3:30**, "The besiegers break off": the storm breaks under the arrows (29 lost, 11 killed) |
+| `s3b`, the village kept, no orders | won at 2:54 (62 lost, 85 killed) | **lost at 4:00**, the town taken (97 lost, 78 killed) |
+| `c1`, the capital by review 6's orders | siege called off at 12:48 (51 lost) | lost at 13:23, the host quit the field (73 lost, 22 killed) |
+| `c1p`, the capital with a plan, at the menu's purse | won at 12:06 (33 lost) | undecided at the tool's 15:00 (30 lost, 53 of 74 killed) |
+| `s2`, the village stormed at 90 s | won at 6:10 | siege called off at 9:50 (58 lost) |
+| `g0`, `c0`, `s0` | 1:36, 3:09, 2:39 | the same |
+
+Sieges at 450 gold, three seeds, twelve minutes (attacker's wins of 3, undecided in brackets, his men lost):
+
+| Place | Purse | Player storms (review 6's orders) | Player storms with a plan | Computer besieges |
+|---|---|---|---|---|
+| The capital, fortified | even | 0 (2), 90 of 145 | 0 (1), 105 of 145 | 0 (0), 59 of 166 |
+| | 150% | **0** (3), 84 of 145 | **2** (1), 31 of 145 | 3, 96 of 278 |
+| The same, works left out, plain doors | even | 0 (3), 90 | | 0 (0), 71 of 166 |
+| | 150% | 3, 36 of 145 | | 3, 120 of 278 |
+| The village | even | 0 (0), 103 | | 0 (0), 87 of 166 |
+| | 150% | 1, 91 of 145 | | 3, 100 of 278 |
+
+- **The capital's price is where it was asked to be without another turn of `kFortifiedGatePct`** (300): at the game's 150% a planned storm (both trains on the side door, the host formed up out of bowshot and in when it falls or at 2:30) wins 2 of 3 inside twelve minutes for 31 men, and review 6's orders win 0 of 3 for 84. With the works left out the same naive orders win 3 of 3 for 36.
+- Not replayed with real input on the merged build: `g3` and the other play scripts (no play build was made).
+
+Tried on the branch `endings-works-weighed` (0ddd0b7) and not merged: the skirmish computer weighing its storm by the
+lords' sum before it goes in (`Battle::aiStormOdds`: its fighting men against the keepers' foot and horse on the ground,
+behind works worth what they are worth now: the wall's share by its weakest door's strength, the outworks' share while
+the barrier before that door stands; odds above nothing, it goes in; none, it calls the siege off at once).
+
+| The capital, fortified, computer besieges | Merged build | With the storm weighed |
+|---|---|---|
+| even purse | 0 of 3, 59 of 166 lost, 276 s | 0 of 3, withdraws at 0:44 with no loss |
+| 150% | **3 of 3**, 96 of 278 lost | **0 of 3**, 109 of 278 lost, 384 s |
+| `c2` at the menu's purse | keeper wins at 3:30 | keeper wins at 5:50, a storm fought (55 lost, 64 killed) |
+
+- At an even purse the sum is right (the host is spared a storm it loses). At 150% the computer wins nothing where it won all three, and why was not traced (the storm goes in, since 109 men fall; the two rules that changed are the weighing and the call-off). Not to be merged until that is understood.
+- Weighed as the lords weigh it (every keeper counted, four times behind outworks), a computer at 150% never has the men for a capital (162 against 127 wants 254) and withdrew at 0:44 every time; so did one given twice the keepers' purse (238, three short). Hence the keepers' foot and horse only.
+- **Engines at the barrier and the manned towers first** (when the door will not open to the stones on the carts) was tried and taken out: both trains' stones were spent by 0:44 with every door whole, and the host withdrew. Door first, the stones leave a door at about 40% to 60% for the axes; the foot hack the barrier in a minute or two (six men, 109 s). By stones, the barrier is not the cheaper way in.
+
 ## The boulder (2026-11-14)
 
 The owner: *"catapults should be able to fire boulders that roll on open ground smashing troops, while crushing doors, and smashing castles."* A catapult's stone no longer ends where it comes down: it smashes there as before (3 m, 100) and then bounces once and rolls on (`engine/sim/src/world_boulder.cpp`; the rules in docs/GAME_DESIGN.md, "The boulder"; the roll distances by ground and slope in docs/UNITS.md, "The boulder", made by the stone's own steps). The catapult's own figures (14 s, 150 m, 4 m of scatter at 100 m, the smash) are unchanged.
