@@ -5,8 +5,8 @@
 // the middle of a site whose every start is the same way from it on foot. Each second a team has unbroken men in the
 // circle and no other team has any there, it scores a second of hold (sim::HoldRule); a man of another team in it
 // contests it and nobody scores. The first team to the hold target wins; at the time limit the team that has held
-// longest. A team whose host is beaten (sim::hostBeaten: every squad spent, or worn and outnumbered) is out: its army
-// breaks and flees (World::breakSide) and its clock stops; the last team in wins.
+// longest. A team cut down to under a fifth of its men is out: what is left breaks and flees (World::breakSide) and its
+// clock stops; the last team in wins. (Men who break and run otherwise rally and come back: the circle is the battle.)
 
 #include <array>
 #include <memory>
@@ -43,6 +43,9 @@ struct KothLayout {
     std::array<sim::Vec3, 4> starts{};
 };
 KothLayout kothLayout(const KothSite& s, int teams, const sim::Region& r);
+// Whether a start of the site is laid as a mirror image of the first (the long sites for four teams, laid by mirrors
+// across and along them: their north-west and south-east starts), so that a team there stands and moves left for right.
+bool kothMirrored(const KothSite& s, int teams, int start);
 // The sites as JSON for the page's picker: [{"i","name","kind","ground","sides":[2,3,4]}].
 std::string kothSitesJson(const std::vector<KothSite>& sites);
 // The ways on foot of a battlefield for a column ten metres wide (no gap narrower than about that: a footbridge, a
@@ -73,7 +76,7 @@ struct KothOptions {
     std::array<int, 4> starts{0, 1, 2, 3};
     int budget = 36;
     std::vector<uint8_t> army;  // the local seat's picks (sim::squadOffers indices); empty: a balanced army
-    int holdSeconds = 180;      // the hold that wins
+    int holdSeconds = 120;      // the hold that wins
     int timeLimitSeconds = 720; // 0: none
     uint64_t seed = 1;
 };
@@ -137,6 +140,7 @@ private:
     std::vector<sim::HostSquad> hosts_;
     std::vector<sim::PlayerId> out_;  // the teams out, in the order they were beaten
     std::array<std::vector<V3>, 4> posts_;  // by team: its bowmen's places
+    std::array<int, 4> hand_{1, 1, 1, 1};   // by team: -1 where its start is the first's mirror image (kothMirrored)
 };
 
 }  // namespace illyria::game

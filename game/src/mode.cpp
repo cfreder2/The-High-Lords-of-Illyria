@@ -192,9 +192,9 @@ void SeatedMode::seatTeams(Battle& b, int teams, const std::array<TeamSeat, sim:
 }
 
 std::vector<SeatedMode::Raised> SeatedMode::raiseTeam(Battle& b, int team, const sim::Vec3& at, const sim::Vec3& in, int budget,
-                                                      const std::vector<uint8_t>& localArmy, bool alike) {
+                                                      const std::vector<uint8_t>& localArmy, bool alike, int hand) {
     std::vector<Raised> out;
-    const sim::Vec3 r = rightOf(in);
+    const sim::Vec3 r = hand < 0 ? -rightOf(in) : rightOf(in);
     int seatsOn = 0;
     for (const sim::Seat& s : seats_) seatsOn += s.playing() && s.team == team;
     int k = 0, nth = 0;

@@ -25,6 +25,9 @@ Vec3 apply(const SiteGround::Image& im, Fixed x, Fixed y) {
 struct Placed {
     SiteGround::Shape s;
     Fixed x, y, dx, dy;  // (dx, dy) a unit vector
+    // The axes of the other images that lay it on itself (about its own middle: a disc in the site's middle): its ragged
+    // edge is the mean of the edges in all of them, so that it is the same under each.
+    std::vector<std::array<Fixed, 2>> also;
     // How far in from its edge a point is, as a share of the shape (0 at the edge, 1 at the middle; below 0 outside), and
     // in metres (by its narrower half).
     Fixed inside(Fixed px, Fixed py) const {
@@ -33,8 +36,11 @@ struct Placed {
         const Fixed a = u / m(s.rx), b = v / m(s.ry);
         Fixed q = s.box ? max(abs(a), abs(b)) : sqrt(a * a + b * b);
         if (s.ragged > 0) {
-            // The same noise in the shape's own frame at every image (u by its sign alone: a mirror keeps the edge).
-            const Fixed n = noise::fbm(kRagSeed + static_cast<uint64_t>(s.rx * 131 + s.ry), u, abs(v), 18);
+            // The same noise in the shape's own frame at every image (v by its size alone: a mirror keeps the edge).
+            const uint64_t seed = kRagSeed + static_cast<uint64_t>(s.rx * 131 + s.ry);
+            Fixed n = noise::fbm(seed, u, abs(v), 18);
+            for (const auto& [ex, ey] : also) n += noise::fbm(seed, rx * ex + ry * ey, abs(ry * ex - rx * ey), 18);
+            n = n / static_cast<int64_t>(also.size() + 1);
             q = q * (Fixed::one() + cm(s.ragged) * (n * 2 - Fixed::one()));
         }
         return Fixed::one() - q;
@@ -50,7 +56,10 @@ Placed place(const SiteGround::Shape& s, const SiteGround::Image& im) {
     return {s, c.x, c.y, d.x, d.y};
 }
 
-// The shape at every image, each place once (a shape an image lays on itself, about its own middle, is not laid twice).
+// The shape at every image, each place once: an image that lays it on itself (about its own middle) adds its axis to the
+// one already laid there instead of laying it twice. (Laid again when the axis was not the same or its reverse, a disc
+// in the middle of a site for three or four teams stood there three or two times over: a hill three times as high, and
+// for four teams its edge alike under a half turn but not a quarter.)
 template <class T>
 std::vector<std::pair<Placed, const T*>> everywhere(const std::vector<T>& items, const std::vector<SiteGround::Image>& images) {
     std::vector<std::pair<Placed, const T*>> out;
@@ -59,13 +68,11 @@ std::vector<std::pair<Placed, const T*>> everywhere(const std::vector<T>& items,
         const size_t first = out.size();
         for (const SiteGround::Image& im : images) {
             const Placed p = place(item.at, im);
-            bool again = false;
-            for (size_t k = first; k < out.size() && !again; ++k) {
-                const Placed& q = out[k].first;
-                const Fixed par = p.dx * q.dx + p.dy * q.dy;
-                again = abs(p.x - q.x) < close && abs(p.y - q.y) < close && abs(abs(par) - Fixed::one()) < Fixed::fromRatio(1, 100);
-            }
-            if (!again) out.push_back({p, &item});
+            Placed* same = nullptr;
+            for (size_t k = first; k < out.size() && same == nullptr; ++k)
+                if (abs(p.x - out[k].first.x) < close && abs(p.y - out[k].first.y) < close) same = &out[k].first;
+            if (same == nullptr) out.push_back({p, &item});
+            else same->also.push_back({p.dx, p.dy});
         }
     }
     return out;
@@ -317,11 +324,18 @@ std::shared_ptr<const Region> siteGround(const Region& window, const SiteGround&
             grown.push_back(q);
         }
     }
-    // The woods' trees: on a 5 m grid in each wood's own frame (the same trees at every image of it).
+    // The woods' trees: on a 5 m grid in each wood's own frame (the same trees at every image of it). A wood an image lays on
+    // itself (in the middle of the site) keeps, as the window's trees do, the trees whose place is the least of its images'
+    // and sets each at all of them (else its grid stood there two or more times over, a wood as thick again).
     for (size_t f = 0; f < g.patches.size(); ++f) {
         const SiteGround::Patch& patch = g.patches[f];
         if (patch.ground != Ground::Forest) continue;
         const Placed base = place(patch.at, {});
+        bool fixed = false;
+        for (size_t k = 1; k < images.size(); ++k) {
+            const Placed q = place(patch.at, images[k]);
+            fixed = fixed || (abs(q.x - base.x) < Fixed::fromRatio(1, 4) && abs(q.y - base.y) < Fixed::fromRatio(1, 4));
+        }
         const int32_t reach = std::max(patch.at.rx, patch.at.ry) * 3 / 2 / 5 + 1;
         for (int32_t gy = -reach; gy <= reach; ++gy)
             for (int32_t gx = -reach; gx <= reach; ++gx) {
@@ -337,10 +351,19 @@ std::shared_ptr<const Region> siteGround(const Region& window, const SiteGround&
                 if (base.inside(sp.x, sp.y) <= Fixed::zero()) continue;
                 Obstacle o;
                 if (!Region::sceneryAt(seed, sp, Ground::Forest, false, level, o) || o.kind == Obstacle::Kind::Rock || o.kind == Obstacle::Kind::Boulder) continue;
+                if (fixed) {
+                    bool least = true;
+                    for (const SiteGround::Image& im : images) {
+                        const Vec3 p = apply(im, sp.x, sp.y);
+                        least = least && (sp.x < p.x || (sp.x == p.x && sp.y <= p.y));
+                    }
+                    if (!least) continue;
+                }
                 for (const SiteGround::Image& im : images) {
                     const Placed at = place(patch.at, im);
                     Obstacle q = o;
                     q.pos = {mid + at.x + u * at.dx - v * at.dy, mid + at.y + u * at.dy + v * at.dx, Fixed::zero()};
+                    if (fixed) q.pos = Vec3{mid, mid, Fixed::zero()} + apply(im, sp.x, sp.y);
                     bool again = false;
                     for (const Obstacle& was : grown) again = again || samePoint(was.pos, q.pos);
                     if (again || blocked(q.pos, q.radius)) continue;

@@ -3,6 +3,7 @@
 // (illyria_tacticslab); these fail when a rule change takes a purpose away.
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <set>
 #include <string>
 
@@ -365,5 +366,36 @@ TEST(a_drill_is_played_in_a_battle_on_its_own_ground_and_called_by_the_labs_rule
         for (int i = 0; i < 160 * kTicksPerSecond && !m.finished(); ++i) b->advance(1.0 / kTicksPerSecond + 1e-6);
         CHECK(m.finished());
         std::printf("  a line left standing before a wedge: winner %c, outcome %d\n", m.result().winner, b->outcome());
+    }
+}
+
+TEST(a_mirror_is_even_along_every_axis) {
+    // The same fight set along each of the eight ways of the compass (side A at the near end of the line, B coming the
+    // other way): each end near half whichever way they meet. A lean by the way of approach is the world's, not the fight's.
+    const char* names[] = {"light foot, both march on", "pikes, both march on"};
+    const int seeds = std::getenv("LAB_AXIS_SEEDS") ? std::atoi(std::getenv("LAB_AXIS_SEEDS")) : 30;
+    const char* group = std::getenv("LAB_AXIS_GROUP") ? std::getenv("LAB_AXIS_GROUP") : "mirror-6";
+    for (const char* name : names) {
+        const lab::Scenario* sc = lab::table().find(group, name);
+        CHECK(sc != nullptr);
+        if (sc == nullptr) continue;
+        for (int k = 0; k < 8; ++k) {
+            const double a = k * 3.14159265358979 / 4;
+            const lab::Placement at{0, 0, std::cos(a), std::sin(a)};
+            int near = 0, far = 0, fights = 0;
+            for (int seed = 1; seed <= seeds; ++seed)
+                for (int swapped = 0; swapped < 2; ++swapped) {
+                    World w(lab::Fight::config(*sc, static_cast<uint64_t>(seed)));
+                    lab::Fight f(*sc, w, static_cast<uint64_t>(seed), swapped != 0, -1, &at);
+                    while (!f.over()) {
+                        w.step(f.orders());
+                        f.stepped();
+                    }
+                    const lab::Result r = f.result();
+                    near += r.winner == 'a', far += r.winner == 'b', ++fights;
+                }
+            std::printf("  %-28s from %3d deg: near end %2d, far end %2d of %d\n", name, k * 45, near, far, fights);
+            CHECK(near * 10 >= fights * 3 && far * 10 >= fights * 3);  // (each end 30% or more of 60: a lean, not the dice; 40 seeds give 40 to 60% at every way)
+        }
     }
 }

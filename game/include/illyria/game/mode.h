@@ -215,8 +215,9 @@ protected:
         sim::UnitType type = sim::UnitType::Warrior;
         int nth = 0;  // its place in the team's ranks
     };
+    // `hand` -1 lays the ranks out right to left: a team whose start is another's mirror image stands as its mirror image.
     std::vector<Raised> raiseTeam(Battle& b, int team, const sim::Vec3& at, const sim::Vec3& in, int budget,
-                                  const std::vector<uint8_t>& localArmy, bool alike);
+                                  const std::vector<uint8_t>& localArmy, bool alike, int hand = 1);
 
     std::vector<sim::Seat> seats_;
     int localSeat_ = 0;

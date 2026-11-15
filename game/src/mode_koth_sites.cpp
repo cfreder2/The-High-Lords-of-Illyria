@@ -375,6 +375,11 @@ KothLayout kothLayout(const KothSite& s, int teams, const sim::Region& r) {
     return l;
 }
 
+bool kothMirrored(const KothSite& s, int teams, int start) {
+    // (mirrors(): across and along take the first start, south-west, to the south-east and the north-west.)
+    return teams == 4 && (s.kind == KothSite::Kind::Vale || s.kind == KothSite::Kind::Bridge) && (start == 2 || start == 3);
+}
+
 std::string kothSitesJson(const std::vector<KothSite>& sites) {
     std::string s = "[";
     char buf[512];
