@@ -68,7 +68,7 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
         c.a = v[0], c.b = v[1];
     } else if (verb == "start") {
         c.op = Op::Start;
-        static const char* kUsage = "start conquest | skirmish ford|siege|capital|field | march | horde | ctf [lord 0-7] [easy] [budget GOLD] [defend] [deploy]";
+        static const char* kUsage = "start conquest | skirmish ford|siege|capital|field | march | horde | ctf | koth [site N] [teams 2-4] [watch] [seed N] [lord 0-7] [easy] [budget GOLD] [defend] [deploy]";
         if (n < 1) return usage(kUsage);
         size_t i = 1;
         std::string mode = w[i++];
@@ -79,7 +79,7 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
             mode = "skirmish " + mode;
         } else if (mode == "conquest") {
             mode = "conquest";
-        } else if (mode != "conquest" && mode != "horde" && mode != "ctf" && mode != "march" && mode != "sandbox") {
+        } else if (mode != "conquest" && mode != "horde" && mode != "ctf" && mode != "koth" && mode != "march" && mode != "sandbox") {
             return why = "unknown mode '" + mode + "'", false;
         }
         c.text = mode;
@@ -90,7 +90,11 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
             else if (w[i] == "budget" && i < n && number(w[i + 1], v[0]) && v[0] >= 50 && v[0] <= 2000) c.budget = static_cast<int>(v[0]), ++i;
             else if (w[i] == "lord" && i < n && number(w[i + 1], v[0]) && v[0] >= 0 && v[0] <= 7) c.lord = static_cast<int>(v[0]), ++i;
             else if (w[i] == "place" && i < n && number(w[i + 1], v[0]) && v[0] >= 0 && v[0] <= 999) c.place = static_cast<int>(v[0]), ++i;
-            else return why = "start: what is '" + w[i] + "'? (lord 0-7, easy, budget 50-2000, defend, deploy)", false;
+            else if (w[i] == "site" && i < n && number(w[i + 1], v[0]) && v[0] >= 0 && v[0] <= 99) c.site = static_cast<int>(v[0]), ++i;
+            else if (w[i] == "teams" && i < n && number(w[i + 1], v[0]) && v[0] >= 2 && v[0] <= 4) c.teams = static_cast<int>(v[0]), ++i;
+            else if (w[i] == "watch") c.watch = true;
+            else if (w[i] == "seed" && i < n && number(w[i + 1], v[0]) && v[0] >= 1 && v[0] <= 1e9) c.seed = static_cast<int>(v[0]), ++i;
+            else return why = "start: what is '" + w[i] + "'? (lord 0-7, easy, budget 50-2000, defend, deploy, site N, teams 2-4, watch, seed N)", false;
         }
     } else if (verb == "lab") {
         c.op = Op::Lab;

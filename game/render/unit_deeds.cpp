@@ -8,6 +8,7 @@
 
 #include "illyria/game/mode_ctf.h"
 #include "illyria/game/mode_horde.h"
+#include "illyria/game/mode_koth.h"
 
 namespace illyria::game::deeds {
 
@@ -34,6 +35,10 @@ uint32_t victors(const Battle& b) {
         if (id == "ctf") {
             const sim::PlayerId w = static_cast<const CtfMode*>(m)->winner();
             return w == CtfMode::kNobody ? 0u : bit(w);
+        }
+        if (id == "koth") {
+            const sim::PlayerId w = static_cast<const KothMode*>(m)->winner();
+            return w == KothMode::kNobody ? 0u : bit(w);
         }
         if (id == "horde") return bit(outcome == 1 ? HordeMode::kHolders : HordeMode::kHorde);
     }

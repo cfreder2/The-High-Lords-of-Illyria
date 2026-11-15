@@ -136,6 +136,74 @@ void FlagRule::hash(StateHasher& h) const {
     }
 }
 
+// --- King of the Hill --------------------------------------------------------
+
+void HoldRule::place(const Vec3& at, int32_t sides, int32_t targetTicks, int32_t radiusM) {
+    *this = {};
+    at_ = at;
+    sides_ = std::clamp(sides, 2, kMaxSides);
+    target_ = std::max(1, targetTicks);
+    radiusM_ = radiusM;
+}
+
+void HoldRule::setOut(PlayerId side) {
+    if (side < kMaxSides) out_[side] = true;
+}
+
+void HoldRule::step(const World& world) {
+    in_.fill(0);
+    holder_ = kNobody;
+    contested_ = false;
+    if (winner_ != kNobody) return;
+    for (const Unit& u : world.units())
+        if (u.owner < sides_ && !out_[u.owner] && standsGround(u) && within(u, at_, radiusM_)) ++in_[u.owner];
+    int sidesIn = 0;
+    for (int32_t s = 0; s < sides_; ++s)
+        if (in_[static_cast<size_t>(s)] > 0) {
+            ++sidesIn;
+            holder_ = static_cast<PlayerId>(s);
+        }
+    if (sidesIn != 1) {
+        contested_ = sidesIn > 1;
+        holder_ = kNobody;
+        return;
+    }
+    if (++held_[holder_] >= target_) winner_ = holder_;
+}
+
+PlayerId HoldRule::leader() const {
+    PlayerId best = kNobody;
+    int32_t most = -1;
+    bool tie = false;
+    for (int32_t s = 0; s < sides_; ++s) {
+        if (out_[static_cast<size_t>(s)]) continue;
+        const int32_t h = held_[static_cast<size_t>(s)];
+        if (h > most) {
+            most = h;
+            best = static_cast<PlayerId>(s);
+            tie = false;
+        } else if (h == most) {
+            tie = true;
+        }
+    }
+    return tie ? kNobody : best;
+}
+
+void HoldRule::hash(StateHasher& h) const {
+    hashVec(h, at_);
+    h.addI64(sides_);
+    h.addI64(target_);
+    h.addI64(radiusM_);
+    for (size_t s = 0; s < kMaxSides; ++s) {
+        h.addI64(in_[s]);
+        h.addI64(held_[s]);
+        h.addU64(out_[s]);
+    }
+    h.addU64(holder_);
+    h.addU64(winner_);
+    h.addU64(contested_);
+}
+
 // --- The rout ----------------------------------------------------------------
 
 bool squadSpent(const World& world, const std::vector<EntityId>& members, int32_t full) {

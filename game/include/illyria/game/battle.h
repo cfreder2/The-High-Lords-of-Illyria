@@ -331,6 +331,21 @@ public:
     // (sim::laidGround: level but for its slopes, bare but for its patches) and there is no wind, as where it was measured.
     Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim::Continent> continent, float farReachM,
            const sim::MadeGround& ground);
+    // The same, for a match's site (King of the Hill: mode_koth.h): `site` is laid round the middle of the field
+    // (sim::siteGround; one of no radius lays nothing), its walls and bridges are drawn with it (siteWallsFrom,
+    // siteDecksFrom), and there is no wind (no start shoots down it).
+    Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim::Continent> continent, float farReachM,
+           const sim::SiteGround& site);
+    // The walls and the decks a site laid (the region's last ones, from these indices; none without a site).
+    size_t siteWallsFrom() const { return siteWallsFrom_; }
+    size_t siteDecksFrom() const { return siteDecksFrom_; }
+    // On the site's ground or its margin (battle metres): the continent's bridges and ruins there are not drawn, the
+    // site's own ground is.
+    float siteReach() const { return siteReach_; }  // (its radius and margin, metres from the middle; 0 without a site)
+    bool siteCovers(float x, float y) const {
+        const float dx = x - kWorldSize / 2, dy = y - kWorldSize / 2;
+        return siteReach_ > 0 && dx * dx + dy * dy < siteReach_ * siteReach_;
+    }
     ~Battle();
     // For a conquest battle: what became of every army.
     Scenario scenario() const { return scenario_; }
@@ -1164,7 +1179,10 @@ private:
                 const std::vector<CarriedSquad>* roster = nullptr, bool skirmishers = false, float bowsAhead = 0, bool mirrored = false);
     // The last squad made takes a carried squad's men: each his health, rank and kills, and the squad its full strength.
     void seatCarried(const CarriedSquad& c);
-    void build(uint64_t seed, const sim::Vec3& centre, float farReachM = 0, const sim::MadeGround* ground = nullptr);
+    void build(uint64_t seed, const sim::Vec3& centre, float farReachM = 0, const sim::MadeGround* ground = nullptr,
+               const sim::SiteGround* site = nullptr);
+    size_t siteWallsFrom_ = SIZE_MAX, siteDecksFrom_ = SIZE_MAX;
+    float siteReach_ = 0;
     void finish();
     void spawnSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, int count, V3 centre,
                     V3 facing, bool fire = false);

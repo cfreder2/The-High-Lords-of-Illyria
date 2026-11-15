@@ -32,7 +32,7 @@ constexpr Lord kLords[8] = {
     {"The Sylvaran Elves", "Sylvaris"},   {"The Sunreach Riders", "Sunreach"}, {"The Moonward Order", "Moonhaven"},   {"Lord Malvoren", "Dreadspire"},
 };
 
-enum Row { kConquest, kSkirmish, kMarch, kLab, kContinue, kQuit, kRows };
+enum Row { kConquest, kSkirmish, kMarch, kKoth, kLab, kContinue, kQuit, kRows };
 // Under the menu's rows, the Sound block's four: Up / Down reach them, Left / Right (or a press on - / +) turn one by a tenth.
 constexpr int kSoundRows = 4, kMenuRows = kRows + kSoundRows;
 constexpr int kVolumeStep = 500, kVolumeRow = 520;  // hits: kVolumeStep + 2 row (less), + 1 (more); kVolumeRow + row (focus)
@@ -269,6 +269,7 @@ void Hud::activate(int row) {
             skirmishOpen();
             break;
         case kMarch: marchOpen(); break;
+        case kKoth: kothOpen(); break;
         case kLab: labOpen(); break;
         case kContinue: {
             std::string save;
@@ -501,8 +502,9 @@ void Hud::skirmishKey(Key k) {
 
 void Hud::menuKey(Key k) {
     if (!menu_) return;
-    if (k != Key::Back || playing_ || skirmishPage_ || marchPage_ || labPage_) audio::uiCue("snd_ui_click");
+    if (k != Key::Back || playing_ || skirmishPage_ || marchPage_ || labPage_ || kothPage_) audio::uiCue("snd_ui_click");
     if (labPage_) return labKey(k);
+    if (kothPage_) return kothKey(k);
     if (marchPage_) return marchKey(k);
     if (skirmishPage_) return skirmishKey(k);
     const bool sound = row_ >= kRows;  // on a row of the Sound block: left / right turn it
@@ -551,7 +553,9 @@ bool Hud::click(float x, float y, bool left) {
             return true;
         }
         if (menu_) {
-            if (labPage_) {  // the Tactics Lab's list: a row plays it, its arrows change the side, its "watch" watches it
+            if (kothPage_) {  // King of the Hill's setup (hud_koth.cpp)
+                kothClick(r.what);
+            } else if (labPage_) {  // the Tactics Lab's list: a row plays it, its arrows change the side, its "watch" watches it
                 const int n = static_cast<int>(labDrills_.size());
                 if (r.what >= kLabSide && r.what < kLabSide + n) labRow_ = r.what - kLabSide, labKey(Key::Right);
                 else if (r.what >= kLabWatch && r.what < kLabWatch + n) labRow_ = r.what - kLabWatch, labWatchRow();
@@ -650,11 +654,12 @@ float fit(const Overlay& o, const std::string& text, float size, float maxW) {
 // The panel is sized from the text it holds (measured, wrapped or shrunk to the window), so nothing passes its edge.
 void Hud::drawMenu(Overlay& o, float w, float h) {
     if (labPage_) return drawLabList(o, w, h);
+    if (kothPage_) return drawKothPage(o, w, h);
     if (marchPage_) return drawMarch(o, w, h);
     if (skirmishPage_) return drawSkirmish(o, w, h);
     constexpr float kPad = 24, kRow = 34, kLordRow = 22;
     const float pw = std::min(580.0f, w - 20), inner = pw - 2 * kPad;
-    static const char* const kLabel[kRows] = {"Conquest of the island", "Skirmish: set up a battle", "The March: five battles, one army", "Tactics Lab: short drills",
+    static const char* const kLabel[kRows] = {"Conquest of the island", "Skirmish: set up a battle", "The March: five battles, one army", "King of the Hill: hold the flag", "Tactics Lab: short drills",
                                               "Continue the Conquest", "Quit"};
 
     const std::string title = "THE HIGH LORDS OF ILLYRIA";
@@ -1391,9 +1396,13 @@ void Hud::draw(Overlay& o, float w, float h) {
         std::string foe = hud.str("foe");
         const size_t of = foe.find(" of ");
         const std::string town = siege && of != std::string::npos ? foe.substr(of + 4) : "";
-        const std::string where = inLab ? "Tactics Lab: " + lab.str("name") : siege ? std::string(map == 2 ? "Siege of the capital" : "Siege") + (town.empty() ? "" : ": " + town)
+        const bool koth = lab.str("mode") == "koth";  // (King of the Hill: hud_koth.cpp)
+        const std::string where = inLab ? "Tactics Lab: " + lab.str("name") : koth ? "King of the Hill: " + lab.str("place")
+                                        : siege ? std::string(map == 2 ? "Siege of the capital" : "Siege") + (town.empty() ? "" : ": " + town)
                                         : map == 3 ? "Skirmish: open ground" : "Skirmish: Oakhaven Ford";
-        const std::string goal = siege ? (defend ? "hold the walls" : map == 2 ? "take the courtyard and the keep" : "take the courtyard")
+        const std::string goal = koth ? "hold the flag " + std::to_string(static_cast<int>(lab.num("target")) / 60) + ":" + (static_cast<int>(lab.num("target")) % 60 < 10 ? "0" : "") +
+                                            std::to_string(static_cast<int>(lab.num("target")) % 60)
+                                 : siege ? (defend ? "hold the walls" : map == 2 ? "take the courtyard and the keep" : "take the courtyard")
                                  : foe.empty() || inLab ? "" : (map == 0 ? "raise your flag on the isle, or rout the " : "rout the ") + foe;
         const std::string held = hud.flag("paused") ? "PAUSED   " : "";
         const std::string count = hud.num("foeTotal") > 0 ? "Foe " + std::to_string(static_cast<int>(hud.num("foeAlive"))) + "/" + std::to_string(static_cast<int>(hud.num("foeTotal"))) : "";
@@ -1447,6 +1456,7 @@ void Hud::draw(Overlay& o, float w, float h) {
         o.rect((w - bw) / 2, h * 0.24f - 8, bw, 38, rgba(0x000000, 170));
         o.text((w - o.width(ending, 20)) / 2, h * 0.24f, ending, kGold, 20);
     }
+    if (lab.str("mode") == "koth") drawKothPlay(o, lab, w, h);
     if (const Json* cap = hud.find("capture"); !conquest && cap && cap->flag("on")) {
         // A siege's clock, beside the minimap: each door's strength, and the flag (what blocks it, or how far it has climbed).
         const std::vector<Json>& gates = cap->list("gates");

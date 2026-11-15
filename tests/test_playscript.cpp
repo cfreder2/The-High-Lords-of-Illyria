@@ -88,6 +88,11 @@ TEST(playscript_start_modes) {
     CHECK(!parse("start conquest lord 9").ok());
     CHECK(!parse("start tetris").ok());
     CHECK(!parse("start").ok());
+    // King of the Hill on a named site, for so many teams, the computer playing every one, a seed.
+    const Script k = parse("start koth site 3 teams 4 watch seed 9");
+    CHECK(k.ok() && k.commands[0].text == "koth" && k.commands[0].site == 3 && k.commands[0].teams == 4 && k.commands[0].watch && k.commands[0].seed == 9);
+    CHECK(parse("start koth").ok() && parse("start koth").commands[0].site == -1 && parse("start koth").commands[0].teams == 2);
+    CHECK(!parse("start koth teams 5").ok());
 }
 
 TEST(playscript_names_the_bad_line) {

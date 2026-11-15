@@ -6,7 +6,7 @@ starting state and the same commands, tick by tick, give the same battle on ever
 Clang and WebAssembly agree (the golden tests). So multiplayer is **deterministic lockstep**: peers
 exchange only their players' inputs, and every peer runs the whole battle.
 
-No networking is built yet. What is built is the seam: the matches (Horde and capture the flag,
+No networking is built yet. What is built is the seam: the matches (Horde, King of the Hill and capture the flag,
 `docs/GAME_DESIGN.md` §4.5) are played by **seats**, and everything a seat does travels as its
 input stream. Offline, one machine fills every stream; online, the streams come from the peers.
 
@@ -14,8 +14,8 @@ input stream. Offline, one machine fills every stream; online, the streams come 
 
 - A match has up to four **seats** (`sim::Seat`): a person, the computer or nobody. Each sits on a
   **team**, which is the simulation's `PlayerId`: soldiers of one team are friends, of different
-  teams enemies. Several seats can share a team (Horde: all four hold the hill; capture the flag:
-  two seats on one team share its flag and its budget). Horde adds a fifth seat, the horde itself,
+  teams enemies. Several seats can share a team (Horde: all four hold the hill; King of the Hill and
+  capture the flag: two seats on one team share its clock or its flag, and its budget). Horde adds a fifth seat, the horde itself,
   always played by the computer.
 - Each soldier belongs to one seat (`sim::SeatRoster`, by `EntityId`). A seat may order only its own
   soldiers: `sim::mergeOrders` drops any order for another seat's men, and stamps each order with
@@ -50,9 +50,9 @@ it only ever produces inputs, and those are sent like a person's.
 ## The protocol
 
 **Lobby (before tick 0).** The host gathers the seats and agrees the **match setup** with every
-peer: the mode, the place (an index into `battlePlaces`, which every peer derives from the same
-continent), the seed, the seats (control and team), the difficulty and wave count (Horde), the
-teams, budget, time limit and each seat's picked army (capture the flag), and the build's version
+peer: the mode, the place (an index into `battlePlaces`, or King of the Hill's site, an index into
+`kothSites`, each derived by every peer from the same continent), the seed, the seats (control and team), the difficulty and wave count (Horde), the
+teams, budget, time limit, hold and each seat's picked army (King of the Hill, capture the flag), and the build's version
 (the simulation must be the same code). In the options JSON this is exactly what `makeMatch` takes
 (`game/include/illyria/game/mode.h`). Every peer builds the same field and armies from it.
 
@@ -63,7 +63,7 @@ peer sends one for each tick, or one "nothing until tick n" message, so silence 
 others). The local player's orders show at once in the UI (markers, voices), and take effect D ticks
 later on every machine alike.
 
-**The computer's seats** (Horde's allies and its horde, capture the flag's computer teams) are
+**The computer's seats** (Horde's allies and its horde, King of the Hill's and capture the flag's computer teams) are
 played by **the host**: its machine runs their AI and sends their inputs like its own player's.
 If the host leaves, another peer takes them over from the next tick (the AI's memory is soft: it
 re-plans from the state within two seconds).
@@ -96,14 +96,14 @@ delay above.
 
 ## How the modes map onto it
 
-| | Horde | Capture the flag |
-|---|---|---|
-| Seats | 1-4 players' seats on team 0 (the holders), and seat 4, the horde, team 1 | 1-4 seats on 2-4 teams |
-| Played by the host | the horde, and empty seats given to the computer | the computer's teams and allies |
-| Orders | each seat its own squads (its hero, army and recruits) | each seat its own squads |
-| Match actions | Recruit (an offer, in a break), Ready | none (the armies are bought in the lobby) |
-| Rules from the state | waves (`hordeWave`: wave number, difficulty, seats, seed), the hill (`HillRule`), the break (mending, levels, points), the end | the flags (`FlagRule`), a team out (`breakSide`), the time limit, the end |
-| Setup in the lobby | place, seed, seats, difficulty, waves, break and muster lengths | place, seed, seats and teams, budget, each seat's army, time limit |
+| | Horde | King of the Hill | Capture the flag |
+|---|---|---|---|
+| Seats | 1-4 players' seats on team 0 (the holders), and seat 4, the horde, team 1 | 1-4 seats on 2-4 teams | 1-4 seats on 2-4 teams |
+| Played by the host | the horde, and empty seats given to the computer | the computer's teams and allies | the computer's teams and allies |
+| Orders | each seat its own squads (its hero, army and recruits) | each seat its own squads | each seat its own squads |
+| Match actions | Recruit (an offer, in a break), Ready | none (the armies are bought in the lobby) | none |
+| Rules from the state | waves (`hordeWave`: wave number, difficulty, seats, seed), the hill (`HillRule`), the break (mending, levels, points), the end | the hold clock (`HoldRule`), a host beaten out (`hostBeaten`, `breakSide`), the time limit, the end | the flags (`FlagRule`), a team out (`breakSide`), the time limit, the end |
+| Setup in the lobby | place, seed, seats, difficulty, waves, break and muster lengths | site, seed, seats and teams, starts, budget, each seat's army, time limit, hold | place, seed, seats and teams, budget, each seat's army, time limit |
 
 ## What is left to build
 

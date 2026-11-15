@@ -149,7 +149,7 @@ private:
         GLint time = -1, gameSeconds = -1, camDist = -1, pxScale = -1, camRight = -1;
         GLint water = -1, sway = -1, ground = -1, road = -1, waterTex = -1, hole = -1;
         GLint features = -1, shadowMap = -1, lightViewProj = -1, shadowInfo = -1, shadowMore = -1, focus = -1, canopy = -1, cover = -1;
-        GLint ring = -1, sink = -1, patch = -1, patchSink = -1, masonry = -1, grounded = -1, house = -1, owned = -1, rock = -1, camFwd = -1, camUp = -1, proj = -1, flow = -1;
+        GLint ring = -1, sink = -1, patch = -1, patchSink = -1, siteHole = -1, masonry = -1, grounded = -1, house = -1, owned = -1, rock = -1, camFwd = -1, camUp = -1, proj = -1, flow = -1;
         GLint bakeRight = -1, bakeUp = -1, bakeToward = -1, bakeRect = -1, scratch = -1, resolve = -1;
         GLint lightDepth = -1, lightRight = -1, lightUp = -1, lightToward = -1, lightRect = -1, lightRange = -1, sheetView = -1;
         GLint cellTable = -1, cloth = -1, sheetSize = -1, toViewer = -1, lift = -1, team = -1, sheet = -1, framesPerView = -1;
@@ -679,6 +679,8 @@ void pushOrderMarks(const Battle& battle, float seconds, std::vector<float>& dec
 // How far the selected shooters reach: a ring of dots for each kind (renderer_orders.cpp).
 void pushRangeRings(const Battle& battle, float seconds, std::vector<float>& decals);
 void pushRallyRing(const Battle& battle, float seconds, std::vector<float>& decals);
+// A match's circle on the ground (BattleMode::ring): the holder's colour, or contested, or empty.
+void pushModeRing(const Battle& battle, float seconds, std::vector<float>& decals);
 void pushSatchelMarks(const Battle& battle, float seconds, std::vector<float>& decals);
 // Where the selected catapults' boulders would come down (a ring) and roll (a line of dots fading out to where each
 // would lie): Battle::stoneForecasts (renderer_orders.cpp).

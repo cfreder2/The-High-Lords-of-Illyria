@@ -22,19 +22,6 @@ constexpr int32_t kField = static_cast<int32_t>(Battle::kWorldSize);
 
 Fixed m(int64_t metres) { return Fixed::fromInt(metres); }
 
-// The computer's (and the default) army, bought in this order while the points last.
-constexpr UnitType kArmyOrder[] = {UnitType::Warrior,   UnitType::Archers,      UnitType::Pikemen,
-                                   UnitType::HeavyInfantry, UnitType::Journeyman, UnitType::DwarfGrenadier,
-                                   UnitType::Berserker, UnitType::LightCavalry, UnitType::Archers,
-                                   UnitType::Warrior,   UnitType::DwarfGrenadier, UnitType::HeavyCavalry};
-
-int offerOf(UnitType t) {
-    const auto& offers = sim::squadOffers();
-    for (size_t i = 0; i < offers.size(); ++i)
-        if (offers[i].type == t) return static_cast<int>(i);
-    return -1;
-}
-
 std::string hexColour(sim::PlayerId team) {
     const V3 c = teamColour(team);
     char buf[16];
@@ -43,33 +30,6 @@ std::string hexColour(sim::PlayerId team) {
 }
 
 }  // namespace
-
-std::vector<uint8_t> CtfMode::affordable(const std::vector<uint8_t>& picks, int budget) {
-    std::vector<uint8_t> out;
-    for (uint8_t p : picks) {
-        if (p >= sim::squadOffers().size() || sim::squadOffers()[p].cost > budget) continue;
-        budget -= sim::squadOffers()[p].cost;
-        out.push_back(p);
-    }
-    return out;
-}
-
-std::vector<uint8_t> CtfMode::defaultArmy(int budget, int variant) {
-    // Round the list from a different place for each team, so they differ a little.
-    std::vector<uint8_t> out;
-    const size_t n = sizeof kArmyOrder / sizeof kArmyOrder[0];
-    for (size_t k = 0, misses = 0; misses < n; ++k) {
-        const int o = offerOf(kArmyOrder[(k + static_cast<size_t>(variant) * 3) % n]);
-        if (o < 0 || sim::squadOffers()[static_cast<size_t>(o)].cost > budget) {
-            ++misses;
-            continue;
-        }
-        misses = 0;
-        budget -= sim::squadOffers()[static_cast<size_t>(o)].cost;
-        out.push_back(static_cast<uint8_t>(o));
-    }
-    return out;
-}
 
 CtfMode& CtfMode::start(Battle& b, const CtfOptions& o) {
     auto mode = std::make_unique<CtfMode>(o);
@@ -104,26 +64,7 @@ Vec3 CtfMode::startOf(int t) const {
 
 void CtfMode::setUp(Battle& b) {
     teams_ = std::clamp(opt_.teams, 2, 4);
-    bool given = false;
-    for (const CtfOptions::SeatSpec& s : opt_.seats) given = given || s.control != sim::SeatControl::Empty;
-    seats_.assign(sim::kMaxSeats, {});
-    for (int k = 0; k < sim::kMaxSeats; ++k) {
-        const CtfOptions::SeatSpec& spec = opt_.seats[static_cast<size_t>(k)];
-        if (given) seats_[static_cast<size_t>(k)] = {spec.control, static_cast<sim::PlayerId>(std::clamp(spec.team, 0, teams_ - 1))};
-        else if (k < teams_) seats_[static_cast<size_t>(k)] = {k == 0 ? sim::SeatControl::Human : sim::SeatControl::Computer, static_cast<sim::PlayerId>(k)};
-    }
-    // Every team needs someone: the computer sits in for a team nobody took.
-    for (int t = 0; t < teams_; ++t) {
-        bool taken = false;
-        for (const sim::Seat& s : seats_) taken = taken || (s.playing() && s.team == t);
-        if (taken) continue;
-        for (sim::Seat& s : seats_)
-            if (!s.playing()) {
-                s = {sim::SeatControl::Computer, static_cast<sim::PlayerId>(t)};
-                break;
-            }
-    }
-    setLocalSeat(b, seatFor(opt_.localSeat));
+    seatTeams(b, teams_, opt_.seats, opt_.localSeat);
 
     // The flags, and beside each its team's army facing the middle.
     const Vec3 mid{m(kField / 2), m(kField / 2), Fixed::zero()};
@@ -133,29 +74,12 @@ void CtfMode::setUp(Battle& b) {
         Vec3 in = (mid - flag).flat();
         const Fixed len = in.length();
         in = len > Fixed::zero() ? in / len : compass(0);
-        const Vec3 r = rightOf(in);
-        int seatsOn = 0;
-        for (const sim::Seat& s : seats_) seatsOn += s.playing() && s.team == t;
-        int k = 0, nth = 0;
-        for (int seat = 0; seat < sim::kMaxSeats; ++seat) {
-            const sim::Seat& s = seats_[static_cast<size_t>(seat)];
-            if (!s.playing() || s.team != t) continue;
-            const int share = opt_.budget / seatsOn + (nth++ == 0 ? opt_.budget % seatsOn : 0);
-            const std::vector<uint8_t> army = seat == localSeat_ && s.control == sim::SeatControl::Human && !opt_.army.empty()
-                                                  ? affordable(opt_.army, share)
-                                                  : defaultArmy(share, t + seat);
-            for (uint8_t pick : army) {
-                const sim::Offer& o = sim::squadOffers()[pick];
-                const Vec3 at = flag + in * m(9 + (k / 3) * 11) + r * m((k % 3 - 1) * 15);
-                const std::string name = std::string(teamName(static_cast<sim::PlayerId>(t))) + " " + sim::unitTypeName(o.type);
-                const int q = raise(b, seat, name, static_cast<sim::PlayerId>(t), o.type, o.count, toV3(firmGround(b.region(), at, 24)), toV3(in));
-                // The computer keeps its missile troops, healers and every
-                // third squad of the line back to guard the flag.
-                const Role role = roleOf(o.type);
-                if (defends_.size() <= static_cast<size_t>(q)) defends_.resize(static_cast<size_t>(q) + 1, 0);
-                defends_[static_cast<size_t>(q)] = role != Role::Melee && role != Role::Flier && role != Role::Scout ? 1 : (k % 3 == 2 ? 1 : 0);
-                ++k;
-            }
+        for (const Raised& r : raiseTeam(b, t, flag, in, opt_.budget, opt_.army, false)) {
+            // The computer keeps its missile troops, healers and every
+            // third squad of the line back to guard the flag.
+            const Role role = roleOf(r.type);
+            if (defends_.size() <= static_cast<size_t>(r.squad)) defends_.resize(static_cast<size_t>(r.squad) + 1, 0);
+            defends_[static_cast<size_t>(r.squad)] = role != Role::Melee && role != Role::Flier && role != Role::Scout ? 1 : (r.nth % 3 == 2 ? 1 : 0);
         }
     }
 }

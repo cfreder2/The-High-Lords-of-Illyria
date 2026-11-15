@@ -9,6 +9,7 @@
 #include "illyria/game/battle.h"
 #include "illyria/game/mode_ctf.h"
 #include "illyria/game/mode_horde.h"
+#include "illyria/game/mode_koth.h"
 #include "illyria/game/mode_sandbox.h"
 
 namespace illyria::game {
@@ -111,11 +112,42 @@ std::string placesJson(const std::vector<Place>& places) {
 
 std::unique_ptr<Battle> makeMatch(const std::string& id, const std::string& options, const std::vector<Place>& places,
                                   std::shared_ptr<const sim::Continent> continent) {
+    const std::vector<std::string> seats = listOf(options, "seats");
+    const uint64_t seed = static_cast<uint64_t>(intOf(options, "seed", 20261029));
+    // Seats on teams, the teams' starts, the purse and the local person's picks (capture the flag, King of the Hill).
+    const auto teamsOf = [&](auto& o) {
+        o.seed = seed;
+        o.teams = std::clamp(intOf(options, "teams", 2), 2, 4);
+        o.budget = std::clamp(intOf(options, "budget", o.budget), 8, 120);
+        o.timeLimitSeconds = std::max(0, intOf(options, "time", o.timeLimitSeconds));
+        const std::vector<std::string> teams = listOf(options, "seatTeams");
+        for (size_t k = 0; k < seats.size() && k < o.seats.size(); ++k)
+            o.seats[k] = {controlOf(seats[k]), k < teams.size() ? std::atoi(teams[k].c_str()) : static_cast<int>(k)};
+        for (const std::string& a : listOf(options, "army")) o.army.push_back(static_cast<uint8_t>(std::atoi(a.c_str())));
+        const std::vector<std::string> starts = listOf(options, "starts");
+        for (size_t t = 0; t < starts.size() && t < o.starts.size(); ++t) o.starts[t] = std::atoi(starts[t].c_str());
+        o.localSeat = intOf(options, "local", -1);
+    };
+    if (id == "koth") {
+        // The site (an index into kothSites), or with none (-1) a fair site that takes that many teams, by the seed.
+        const std::vector<KothSite> sites = kothSites(*continent);
+        KothOptions o;
+        teamsOf(o);
+        o.holdSeconds = std::clamp(intOf(options, "hold", o.holdSeconds), 30, 1200);
+        int site = intOf(options, "site", -1);
+        if (site < 0 || site >= static_cast<int>(sites.size())) {
+            std::vector<int> fit;
+            for (size_t i = 0; i < sites.size(); ++i)
+                if (sites[i].takes(o.teams)) fit.push_back(static_cast<int>(i));
+            if (fit.empty()) return nullptr;
+            site = fit[static_cast<size_t>(seed % fit.size())];
+        }
+        o.place = sites[static_cast<size_t>(site)].name;
+        return KothMode::make(sites[static_cast<size_t>(site)], o, std::move(continent));
+    }
     const int place = intOf(options, "place", -1);
     if (places.empty() || place < 0 || place >= static_cast<int>(places.size())) return nullptr;
     const Place& where = places[static_cast<size_t>(place)];
-    const uint64_t seed = static_cast<uint64_t>(intOf(options, "seed", 20261029));
-    const std::vector<std::string> seats = listOf(options, "seats");
     if (id == "sandbox") {
         // Anywhere on the map when the page gives x and y (metres), else the place.
         const int x = intOf(options, "x", -1), y = intOf(options, "y", -1);
@@ -151,17 +183,7 @@ std::unique_ptr<Battle> makeMatch(const std::string& id, const std::string& opti
         CtfOptions o;
         o.centre = where.pos;
         o.place = where.name;
-        o.seed = seed;
-        o.teams = std::clamp(intOf(options, "teams", 2), 2, 4);
-        o.budget = std::clamp(intOf(options, "budget", o.budget), 8, 120);
-        o.timeLimitSeconds = std::max(0, intOf(options, "time", o.timeLimitSeconds));
-        const std::vector<std::string> teams = listOf(options, "seatTeams");
-        for (size_t k = 0; k < seats.size() && k < o.seats.size(); ++k)
-            o.seats[k] = {controlOf(seats[k]), k < teams.size() ? std::atoi(teams[k].c_str()) : static_cast<int>(k)};
-        for (const std::string& a : listOf(options, "army")) o.army.push_back(static_cast<uint8_t>(std::atoi(a.c_str())));
-        const std::vector<std::string> starts = listOf(options, "starts");
-        for (size_t t = 0; t < starts.size() && t < o.starts.size(); ++t) o.starts[t] = std::atoi(starts[t].c_str());
-        o.localSeat = intOf(options, "local", -1);
+        teamsOf(o);
         CtfMode::start(*b, o);
         // The field: round the middle, a hundred metres past the flags.
         b->setZone({Battle::kWorldSize / 2, Battle::kWorldSize / 2, 0}, static_cast<float>(o.ringM + 100), kZonePctPerSecond);

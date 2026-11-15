@@ -1,4 +1,4 @@
-# Other Wars: Skirmish, Horde, Capture the Flag and the Sandbox {#other-wars}
+# Other Wars: Skirmish, Horde, King of the Hill and the Sandbox {#other-wars}
 
 ::: lore
 *"Hold the hill. Whatever comes up it, hold the hill."*
@@ -6,7 +6,7 @@
 — Lord Aldric, to the Grey Watch
 :::
 
-The title screen offers five things to play. All are fought on the same continent, with the same soldiers and the same rules of battle as the rest of this book: facing, charges, morale, the arrows that miss.
+The title screen offers these things to play. All are fought on the same continent, with the same soldiers and the same rules of battle as the rest of this book: facing, charges, morale, the arrows that miss.
 
 | On the title screen | What it is | How it ends |
 |---|---|---|
@@ -14,10 +14,11 @@ The title screen offers five things to play. All are fought on the same continen
 | **Skirmish** | One set battle, fought out in full: **Oakhaven Ford** or **The siege** | The enemy destroyed, or the courtyard taken; or your army destroyed |
 | **The March** | Five battles in a row with one army, bought once: [](#the-march) | All five won; or one lost |
 | **Horde** | Your hero and a small army hold a hilltop against wave after wave | The waves you chose survived; or the hill lost, or every holder dead |
-| **Capture the Flag** | Two to four armies each guard a flag and go for the others' | One flag left standing; or time |
+| **King of the Hill** | Two to four armies go for one flag in the middle; holding its circle alone runs your clock | First to the hold time (3:00); or the longest hold at the time limit; or the last host left |
+| **Tactics Lab** | Short drills, six or twelve men a side, each showing one thing | Each drill's own end |
 | **Sandbox** | Any squads of any side set down on a field of your choosing, to watch, command and tune | It does not: nothing is won or lost |
 
-Everything outside the Conquest is played against the computer, on one device. Horde and Capture the Flag are built to be played between people, by **seats** ([](#seats)), but **no play between people is in the game yet**: there is no network play of any kind (chapter [](#online)).
+Everything outside the Conquest is played against the computer, on one device. Horde and King of the Hill are built to be played between people, by **seats** ([](#seats)), but **no play between people is in the game yet**: there is no network play of any kind (chapter [](#online)).
 
 ## The March {#the-march}
 
@@ -72,9 +73,9 @@ You **win** when your flag reaches the top of the pole in the courtyard (chapter
 
 ## Starting a match {#starting-a-match}
 
-Choose **Horde** or **Capture the Flag** on the title screen. A panel rises from the bottom of the screen, over the land:
+Choose **Horde** or **King of the Hill** on the title screen. A panel rises from the bottom of the screen, over the land:
 
-- **Where to fight.** A list of places read from the continent itself: its eight most prominent hills, each at least 400 m from the next ("Hill above Northgate"), and the hills, terraces and gorges made by hand; its fords and bridges; its passes; its ruins and temples. All stand at least 150 m clear of every town and village. The recommended ones, starred, come first: the two best hills, the best ford, the best pass and the best ruin. Tap one and the camera flies over it, high enough to see the land around; tap another to compare. Horde starts on the best hill, Capture the Flag on the first recommended place.
+- **Where to fight.** Horde: a list of places read from the continent itself: its eight most prominent hills, each at least 400 m from the next ("Hill above Northgate"), and the hills, terraces and gorges made by hand; its fords and bridges; its passes; its ruins and temples. All stand at least 150 m clear of every town and village. The recommended ones, starred, come first: the two best hills, the best ford, the best pass and the best ruin. Tap one and the camera flies over it, high enough to see the land around; tap another to compare. Horde starts on the best hill. King of the Hill has its own sites ([](#koth-sites)).
 - **The match's choices**, below (each mode's own, in the sections that follow).
 - **Begin** starts the match; **Back** returns to the title screen.
 
@@ -82,7 +83,7 @@ At the end a panel tells how it went: **Play again** fights the same match again
 
 ### The edge of the field {#field-edge}
 
-A match is fought inside a ring of **stakes**: in Horde 270 m out from the hill, in Capture the Flag 250 m out from the middle of the field (100 m beyond the flags), in the sandbox as far as you set it. The camera does not leave it. **A soldier beyond the stakes loses a twentieth of his full health every second**, whoever he is, and is knocked back toward the middle: nobody hides outside, and whoever runs from the field dies there.
+A match is fought inside a ring of **stakes**: in Horde 270 m out from the hill, in King of the Hill 135 m out from the flag (40 m beyond the starts), in the sandbox as far as you set it. The camera does not leave it. **A soldier beyond the stakes loses a twentieth of his full health every second**, whoever he is, and is knocked back toward the middle: nobody hides outside, and whoever runs from the field dies there.
 
 ![Horde's setup, below the places: the difficulty, how many waves, the computer allies, and with allies, your seat on the hill.](images/shots/horde_setup.jpg)
 
@@ -167,44 +168,59 @@ Survive the waves you chose (**5, 10 or 20**) and you have won: *The hill holds*
 Fight on the slope, not the crest: the high ground gives every blow and every arrow its edge (chapter [](#high-ground)), and the horde arrives tired and strung out. Keep the archers and healers at the top where the banner is, so the hill is never empty while the line is out. Do not chase the beaten down the hill. Spend points on what the next wave needs: pikes against riders, the heavy line against the brutes, wizards and grenadiers for the dense packs of the dead. Keep the hero a step behind the line, where his presence steadies the men (+45 morale a second to the rallying) and his fall cannot break them.
 :::
 
-## Capture the Flag {#capture-the-flag}
+## King of the Hill {#king-of-the-hill}
 
-Myth's rule: each team has a **flag**, and the last team with its flag standing wins. Flags are not picked up or carried anywhere, and there is no score to run up: a flag is taken where it stands, once, and the team that loses it is out.
+One flag in the middle of the field, in a marked circle, and every army goes for it: there is nothing of your own to guard.
 
-### The setup {#ctf-setup}
+### The setup {#koth-setup}
 
-- **Teams:** two, three or four. Each team is one colour: **Blue, Red, Gold, Green**.
-- **Your colour:** which team is yours. Each team keeps its colour whoever plays it, so choosing a colour is choosing a team.
-- **Your flag stands:** where on the field your flag is. The flags stand **150 m** from the middle of the field, evenly round it: west and east for two teams; west, north-east and south-east for three; the four corners for four. The team that would have stood where you choose takes your place instead.
-- **Your team:** you alone, or you and a computer ally on the same team (with two or three teams: a match has four seats at most). The ally has his own squads and commands them himself.
-- **Army points:** 24, 36 or 48 for each team (it starts at 36), shared by its seats: with an ally you spend half of them and he the other half.
-- **Time limit:** 10 minutes, 15 minutes (as it starts), or none.
-- **Your army:** tap squads to buy them with your points, as many of a kind as you can pay for (all eleven of Horde's squads at Horde's prices: the table in [](#horde-break)); **Clear the army** starts again. Buy nothing and an army is bought for you as the computer buys its own: down a list of warriors, archers, pikemen, heavy infantry, journeymen, grenadiers, berserkers and cavalry while the points last. There are no heroes in Capture the Flag, and no reinforcements: the army you begin with is the army you have.
+- **Site:** one of the sites below, or **any fair site** (one that takes that many teams, at random).
+- **Teams:** two, three or four, each one colour: **Blue, Red, Gold, Green**. **Your colour** is your team.
+- **Your start:** where your army begins, 95 m from the flag: west or east for two teams; west, north-east or south-east for three; a corner for four. The team that would have started there takes your place instead.
+- **Your team:** you alone, or you and a computer ally (with two or three teams).
+- **Army points:** 24, 36 or 48 for each team (36 to start), shared with your ally. Buy nothing and you get the army every team the computer plays gets: the same for all of them.
+- **Time limit:** 12 minutes (as it starts), 15, or none.
+- **Hold to win:** 2:00, 3:00 (as it starts) or 5:00.
+- **Your army:** on the page, as for any match: tap squads to buy them with your points.
 
-![The colour, the place of your flag, the team, the points and the time limit, and the army to buy.](images/shots/ctf_setup.jpg "tall")
+### The rule {#koth-rule}
 
-Every army stands beside its own flag, facing the middle of the field.
+- **The circle** is 13 m about the flag. A soldier counts in it when he is alive, on his feet and not broken (a flier must land).
+- **Each second your men are in the circle and no enemy is, you score a second of hold.** However few of yours, however many: alone is what counts.
+- **One enemy in the circle contests it:** nobody's clock runs, yours or his, until one side is alone in it again. The clock you had is kept.
+- **The first team to the hold time wins.** At the time limit the team that has held longest wins (on a tie, the stronger host; a tie again is a draw).
+- **A host that breaks is out** (the rule of [](#rout)): its army flees for good, its clock stops where it was, and it can neither hold nor contest. The last host on the field wins.
 
-### The flag rule {#flag-rule}
+### Seeing it {#koth-screen}
 
-- **A flag falls** the moment an enemy soldier stands within **5 m** of it (alive, unbroken and on the ground: a flier must land) while **none of its own team** does. One defender on it saves it, however many enemies stand round him. It falls to the team with the most men on it, and flies their colour from then on.
-- **A team whose flag falls is out of the match.** Its whole army breaks and flees, and **never rallies**; its orders are not heeded. It can no longer win or take anything, and the other teams hunt it down or let it scatter. If it was yours, you may watch the match to its end, or leave.
-- **The last team with its flag standing wins.** Two last flags falling in the same moment is a draw.
-- **With a time limit**, when time runs out the team with its flag standing and the **most strength** left (the hit points of its men still standing and unbroken) wins; a tie is a draw. With no limit the match lasts until one flag is left.
+- **The flag** flies your colour while you hold the circle, undyed linen while it is empty or contested.
+- **Round the circle** stand short stakes with pennants, in the holder's colour, half down while it is contested, and a ring of large dots on the ground: the holder's colour while he scores, pale when nobody is in it, red, broken and pulsing while it is contested. The ground under the ring is worn bare.
+- **Beside the map**, a bar for every team: *Blue (you) 1:12 of 3:00 holds* (or *3 in*, or *broke*). Under them, your line: **Hold the flag**, **You hold: 1:12 of 3:00**, **Contested**, **Red holds: 0:40 of 3:00**.
+- **The alarm.** When an enemy comes into the circle you hold, the alarm sounds, the herald calls, and **Contested: an enemy is in the circle** flashes over the field.
 
-### The alarm {#ctf-alarm}
+### The sites {#koth-sites}
 
-When enemies come within **35 m** of your flag, the alarm sounds, the herald cries *"Our flag is under attack!"*, and a red banner flashes over the field: **⚑ Your flag (Gold) is under attack!** The bar at the top shows the time left, how many guard your flag, and each team: its flag, its colour and its men still standing, yours marked *(you)* and the fallen struck through. The cards along the bottom, and their bars, are in your colour.
+Every site is laid out alike for every team: the land round the flag is turned or mirrored onto itself, so each start has the same ground before it and the same walk to the flag (the same within a few percent, timed on foot). And no start has to cross a footbridge to reach the flag or the enemy: there is always a ford, a breach or open land at least ten metres wide.
 
-![Gold's banner at its flag: the waving cloth in the team's colour with its cross, on a turned pole with a gilt finial.](images/shots/ctf_flag.jpg)
+| Site | The ground | Teams |
+|---|---|---|
+| **Oakhaven Ford** | The Ford of the skirmish ([](#skirmish-ford)): the flag on the isle in the ford, the river deep above and below, a timber bridge up and down stream. Wade, or go round | 2 |
+| **Hill** | A broad hill, the flag on its level top; a copse on either hand of each way up | 2, 3, 4 |
+| **Mere** | An isle in a shallow mere, waded from every side: the men in the water strike weaker and are struck harder | 2, 3, 4 |
+| **Ruin** | A ruined round keep: broken walls all round, the side facing each start fallen; cover from arrows inside | 2, 3, 4 |
+| **Vale** | The flag on the floor of a vale; the ridges either side look down on it, a bowshot away | 2, 4 |
+| **Bridge** | The flag on a narrow stone bridge over deep water; fords above and below it, and dry land round the ends | 2, 4 |
+| **Glade** | A clearing in a wood; a ride from each start, and woods between that hide men and stop arrows | 2, 3, 4 |
 
-### The computer's teams {#ctf-computer}
+### The computer's teams {#koth-computer}
 
-A team the computer plays keeps its **missile troops (bowmen, grenadiers, wizards), its healers and every third squad it bought** at its flag as guards, meeting whoever comes within 45 m of it. **The rest march on the nearest enemy flag** still standing, fighting whoever crosses their way. Within 40 m of it they cut down the guards standing on it, then force-march onto it. When its attack is spent, or after **six minutes**, its guards go too: a flag is not taken by waiting.
+A team the computer plays sends its foot into the circle, each squad to its own part of it; puts its bowmen on the highest open ground on its side within a bowshot of the circle; and sends its horse at your bowmen and at anyone wading near the flag. When it is outmatched at the circle it sends only two squads in to contest it and keeps the rest back by its bowmen. When it is ahead and nobody of its own is in the circle, everyone it has goes in.
 
-::: tip "Taking a flag"
-A flag needs only one man on it to stand: a squad of the line round your flag is worth more than its number. Strike where the enemy's attack has gone out and left few guards behind. Fast troops (light cavalry, or griffins, who must land on it) take a flag the moment the guards are drawn off it; archers and wizards clear the guards from a distance first. And remember that a flag falls to men *on their feet*: break the guards, and the flag is yours.
+::: tip "Holding the hill"
+The clock runs only while you are alone: one of theirs in the circle is worth as much as all of yours. Kill the one man, and the clock runs again. Bowmen on high ground beside the circle make it a hard place to stand in; horse sent at those bowmen frees it. A man in the water is a poor fighter: let them wade, and meet them as they come out.
 :::
+
+Capture the Flag, which was on the title screen before, is not offered: King of the Hill has taken its place.
 
 ## The Sandbox {#sandbox}
 
@@ -225,6 +241,6 @@ Every side is every other side's enemy. Nothing is won or lost and nothing ends 
 
 ## Your seat {#seats}
 
-Every match is played by up to four **seats**, each a person, the computer or nobody, each on a team and each owning its own soldiers. (In Horde all four seats are one team, the holders, and the horde is a fifth seat that the computer always plays; in Capture the Flag two seats may share a team, its flag and its points.) A seat may order only its own soldiers, never an ally's. Your seat is a setting of the match, not part of it: the soldiers you select and order, the cards along the bottom, the colour of their bars, the *(you)* on the bar, the alarm for your flag and the voices you hear as your own all follow your seat, whichever team and side it is. The battle itself is exactly the same whoever watches it from where, which is what will let people play one match together, each from his own seat.
+Every match is played by up to four **seats**, each a person, the computer or nobody, each on a team and each owning its own soldiers. (In Horde all four seats are one team, the holders, and the horde is a fifth seat that the computer always plays; in King of the Hill two seats may share a team, its clock and its points.) A seat may order only its own soldiers, never an ally's. Your seat is a setting of the match, not part of it: the soldiers you select and order, the cards along the bottom, the colour of their bars, the *(you)* on the bar, the alarm for the circle you hold and the voices you hear as your own all follow your seat, whichever team and side it is. The battle itself is exactly the same whoever watches it from where, which is what will let people play one match together, each from his own seat.
 
 That is as far as it goes today. One person sits at one seat, the computer at the others, and nothing travels between devices: playing a match with other people is planned, not built (chapter [](#online)).

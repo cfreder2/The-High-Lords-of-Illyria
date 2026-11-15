@@ -3259,6 +3259,7 @@ uniform vec4 uRing;   // the fine ring's extent; coarse land sinks beneath it
 uniform float uSink;
 uniform vec4 uPatch;  // the close-up patch's extent; everything else sinks beneath it
 uniform float uPatchSink;
+uniform vec3 uSiteHole;  // a match's made ground (centre xy, radius; 0: none): the land as it lies sinks far beneath it
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vColor;
@@ -3267,6 +3268,7 @@ void main() {
     vec3 p = aPos;
     if (uSink > 0.0 && p.x > uRing.x && p.y > uRing.y && p.x < uRing.z && p.y < uRing.w) p.z -= uSink;
     if (uPatchSink > 0.0 && p.x > uPatch.x && p.y > uPatch.y && p.x < uPatch.z && p.y < uPatch.w) p.z -= uPatchSink;
+    if (uSiteHole.z > 0.0 && distance(p.xy, uSiteHole.xy) < uSiteHole.z) p.z -= 80.0;
     vWorld = p;
     vNormal = aNormal;
     vColor = aColor;

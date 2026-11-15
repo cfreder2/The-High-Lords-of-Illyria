@@ -24,12 +24,8 @@ struct CtfOptions {
     sim::Vec3 centre;  // the field, in continent coordinates
     std::string place;
     int teams = 2;  // 2 to 4
-    // Who sits where. Unset (all empty): seat t plays team t, the first a person, the rest the computer.
-    struct SeatSpec {
-        sim::SeatControl control = sim::SeatControl::Empty;
-        int team = 0;
-    };
-    std::array<SeatSpec, sim::kMaxSeats> seats{};
+    // Who sits where (SeatedMode::seatTeams). Unset (all empty): seat t plays team t, the first a person, the rest the computer.
+    std::array<TeamSeat, sim::kMaxSeats> seats{};
     int localSeat = -1;  // the seat at this screen (-1: the first a person plays)
     // Where each team's flag stands among the places round the field (by
     // team; a place is what team t would have by default). Not a shuffle of
@@ -51,11 +47,6 @@ public:
     // Sets up the match on `b`, an empty field: the flags and every seat's army. The battle owns it.
     static CtfMode& start(Battle& b, const CtfOptions& o);
     explicit CtfMode(const CtfOptions& o) : opt_(o) {}
-    // A seat's army for `budget` points: the computer's pick (and the
-    // default), a balance of line, missiles and healers.
-    static std::vector<uint8_t> defaultArmy(int budget, int variant);
-    // The picks that fit the budget, in order (the rest dropped).
-    static std::vector<uint8_t> affordable(const std::vector<uint8_t>& picks, int budget);
 
     const char* id() const override { return "ctf"; }
     void beforeStep(Battle& b, std::vector<sim::Command>& orders) override { gather(b, orders); }

@@ -123,7 +123,7 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     finish();
 }
 
-void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM, const sim::MadeGround* ground) {
+void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM, const sim::MadeGround* ground, const sim::SiteGround* site) {
     sim::WorldConfig cfg;
     cfg.seed = seed;
     cfg.wind = {sim::Fixed::fromRatio(1, 2), -sim::Fixed::fromRatio(1, 2), sim::Fixed::zero()};
@@ -133,6 +133,16 @@ void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM, cons
     if (ground != nullptr) {
         region_ = sim::laidGround(*region_, *ground);
         cfg.wind = {};
+    }
+    // A match's site: its ground round the middle, its walls and bridges after the window's (none for a site of no
+    // radius: the continent's own ground), and still air, so no start shoots down the wind.
+    if (site != nullptr) cfg.wind = {};
+    if (site != nullptr && site->radius > 0) {
+        sim::SiteLaid laid;
+        region_ = sim::siteGround(*region_, *site, &laid);
+        siteWallsFrom_ = laid.wallsFrom;
+        siteDecksFrom_ = laid.decksFrom;
+        siteReach_ = static_cast<float>(site->radius + site->margin);
     }
     // The continent around the battlefield: all of it every 16 m (a match:
     // only within farReachM of the field), and a ring a kilometre wide around
@@ -996,8 +1006,12 @@ void Battle::step() {
     stepMs_ = stepMs_ * 0.95 + ms * 0.05;
     pending_.clear();
     capture_.step(*world_);  // battle_capture.cpp
-    if (mode_) mode_->afterStep(*this);  // its rules: the hill, the flags, the waves
-    else judge();                        // battle_end.cpp: a host quits the field, the defenders lay down arms
+    if (mode_) {
+        mode_->afterStep(*this);  // its rules: the hill, the flags, the waves, the hold
+        if (mode_->endsBattle() && !decided() && outcome() != 0) decidedTick_ = world_->tick();  // (the last blow, then the results sheet)
+    } else {
+        judge();  // battle_end.cpp: a host quits the field, the defenders lay down arms
+    }
     afterWorldStep();
 }
 

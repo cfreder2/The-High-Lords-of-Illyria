@@ -9,6 +9,50 @@
 
 namespace illyria::game {
 
+namespace {
+
+// The computer's (and the default) army, bought in this order while the points last.
+constexpr sim::UnitType kArmyOrder[] = {sim::UnitType::Warrior,   sim::UnitType::Archers,        sim::UnitType::Pikemen,
+                                        sim::UnitType::HeavyInfantry, sim::UnitType::Journeyman, sim::UnitType::DwarfGrenadier,
+                                        sim::UnitType::Berserker, sim::UnitType::LightCavalry,   sim::UnitType::Archers,
+                                        sim::UnitType::Warrior,   sim::UnitType::DwarfGrenadier, sim::UnitType::HeavyCavalry};
+
+int offerOf(sim::UnitType t) {
+    const auto& offers = sim::squadOffers();
+    for (size_t i = 0; i < offers.size(); ++i)
+        if (offers[i].type == t) return static_cast<int>(i);
+    return -1;
+}
+
+}  // namespace
+
+std::vector<uint8_t> affordable(const std::vector<uint8_t>& picks, int budget) {
+    std::vector<uint8_t> out;
+    for (uint8_t p : picks) {
+        if (p >= sim::squadOffers().size() || sim::squadOffers()[p].cost > budget) continue;
+        budget -= sim::squadOffers()[p].cost;
+        out.push_back(p);
+    }
+    return out;
+}
+
+std::vector<uint8_t> matchArmy(int budget, int variant) {
+    // Round the list from a different place for each team, so they differ a little.
+    std::vector<uint8_t> out;
+    const size_t n = sizeof kArmyOrder / sizeof kArmyOrder[0];
+    for (size_t k = 0, misses = 0; misses < n; ++k) {
+        const int o = offerOf(kArmyOrder[(k + static_cast<size_t>(variant) * 3) % n]);
+        if (o < 0 || sim::squadOffers()[static_cast<size_t>(o)].cost > budget) {
+            ++misses;
+            continue;
+        }
+        misses = 0;
+        budget -= sim::squadOffers()[static_cast<size_t>(o)].cost;
+        out.push_back(static_cast<uint8_t>(o));
+    }
+    return out;
+}
+
 std::vector<ModeFlag> zoneStakes(const Battle& b) {
     // Tall poles with a bright pennant, about every 14 m, to read over the scrub and between the trees.
     std::vector<ModeFlag> out;
@@ -122,6 +166,56 @@ int SeatedMode::seatFor(int wanted) const {
     for (int s = 0; s < n; ++s)
         if (seats_[static_cast<size_t>(s)].control == sim::SeatControl::Human) return s;
     return 0;
+}
+
+void SeatedMode::seatTeams(Battle& b, int teams, const std::array<TeamSeat, sim::kMaxSeats>& asked, int localSeat) {
+    bool given = false;
+    for (const TeamSeat& s : asked) given = given || s.control != sim::SeatControl::Empty;
+    seats_.assign(sim::kMaxSeats, {});
+    for (int k = 0; k < sim::kMaxSeats; ++k) {
+        const TeamSeat& spec = asked[static_cast<size_t>(k)];
+        if (given) seats_[static_cast<size_t>(k)] = {spec.control, static_cast<sim::PlayerId>(std::clamp(spec.team, 0, teams - 1))};
+        else if (k < teams) seats_[static_cast<size_t>(k)] = {k == 0 ? sim::SeatControl::Human : sim::SeatControl::Computer, static_cast<sim::PlayerId>(k)};
+    }
+    // Every team needs someone: the computer sits in for a team nobody took.
+    for (int t = 0; t < teams; ++t) {
+        bool taken = false;
+        for (const sim::Seat& s : seats_) taken = taken || (s.playing() && s.team == t);
+        if (taken) continue;
+        for (sim::Seat& s : seats_)
+            if (!s.playing()) {
+                s = {sim::SeatControl::Computer, static_cast<sim::PlayerId>(t)};
+                break;
+            }
+    }
+    setLocalSeat(b, seatFor(localSeat));
+}
+
+std::vector<SeatedMode::Raised> SeatedMode::raiseTeam(Battle& b, int team, const sim::Vec3& at, const sim::Vec3& in, int budget,
+                                                      const std::vector<uint8_t>& localArmy, bool alike) {
+    std::vector<Raised> out;
+    const sim::Vec3 r = rightOf(in);
+    int seatsOn = 0;
+    for (const sim::Seat& s : seats_) seatsOn += s.playing() && s.team == team;
+    int k = 0, nth = 0;
+    for (int seat = 0; seat < static_cast<int>(seats_.size()) && seat < sim::kMaxSeats; ++seat) {
+        const sim::Seat& s = seats_[static_cast<size_t>(seat)];
+        if (!s.playing() || s.team != team) continue;
+        const int share = budget / seatsOn + (nth == 0 ? budget % seatsOn : 0);
+        const std::vector<uint8_t> army = seat == localSeat_ && s.control == sim::SeatControl::Human && !localArmy.empty()
+                                              ? affordable(localArmy, share)
+                                              : matchArmy(share, alike ? nth : team + seat);
+        ++nth;
+        for (uint8_t pick : army) {
+            const sim::Offer& o = sim::squadOffers()[pick];
+            const sim::Vec3 p = at + in * sim::Fixed::fromInt(9 + (k / 3) * 11) + r * sim::Fixed::fromInt((k % 3 - 1) * 15);
+            const std::string name = std::string(teamName(static_cast<sim::PlayerId>(team))) + " " + sim::unitTypeName(o.type);
+            const int q = raise(b, seat, name, static_cast<sim::PlayerId>(team), o.type, o.count, toV3(firmGround(b.region(), p, 24)), toV3(in));
+            out.push_back({q, o.type, k});
+            ++k;
+        }
+    }
+    return out;
 }
 
 void SeatedMode::setLocalSeat(Battle& b, int seat) {

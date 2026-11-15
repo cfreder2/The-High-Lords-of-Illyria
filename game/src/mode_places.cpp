@@ -68,6 +68,15 @@ bool openGround(sim::Ground g) {
 
 }  // namespace
 
+bool narrowPlace(const std::string& name) {
+    // (The ruin on its isle in the lake: capture the flag's western flag stands in a pocket of land closed by creeks
+    // crossed only by footbridges.)
+    static constexpr const char* kNarrow[] = {"The Drowned Abbey"};
+    for (const char* n : kNarrow)
+        if (name == n) return true;
+    return false;
+}
+
 const char* placeKindName(Place::Kind k) {
     switch (k) {
         case Place::Kind::Hill: return "hill";
@@ -80,7 +89,7 @@ const char* placeKindName(Place::Kind k) {
     return "place";
 }
 
-std::vector<Place> battlePlaces(const sim::Continent& c) {
+std::vector<Place> battlePlaces(const sim::Continent& c, bool narrow) {
     std::vector<Place> out;
     sim::Continent::Sample s;
     // Hills: the most prominent dry high ground, well apart, away from the towns.
@@ -177,6 +186,7 @@ std::vector<Place> battlePlaces(const sim::Continent& c) {
         pl.score = (pl.kind == Place::Kind::Ruin ? 72 : 55) + std::clamp<int32_t>(static_cast<int32_t>(prom.floorToInt()), -10, 20);
         out.push_back(pl);
     }
+    if (!narrow) std::erase_if(out, [](const Place& p) { return narrowPlace(p.name); });
     // The recommended: the two best hills, the best ford, pass and ruin.
     std::stable_sort(out.begin(), out.end(), [](const Place& a, const Place& b) { return a.score > b.score; });
     int hills = 0;

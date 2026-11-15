@@ -12,6 +12,7 @@
 // a seat's input or a rule driven by the simulation's state, so a replay of
 // the log reproduces the match exactly (tests/test_horde.cpp).
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -41,8 +42,14 @@ struct Place {
 };
 const char* placeKindName(Place::Kind k);
 // Every place worth a match, the recommended first: hills, fords and bridges,
-// passes, ruins and temples, read from the continent (so they follow it).
-std::vector<Place> battlePlaces(const sim::Continent& c);
+// passes, ruins and temples, read from the continent (so they follow it). Not
+// those where a match would force a host over a footbridge (narrowPlace), unless
+// `narrow` asks for them too.
+std::vector<Place> battlePlaces(const sim::Continent& c, bool narrow = false);
+// A place where a match would force a host through a gap a file wide (a footbridge, with no ford, wide bridge or land
+// round): from a flag of capture the flag's to another, or from an edge Horde's waves form up at to the hill, there is
+// no way ten metres wide (WideWays, mode_koth.h). tests/test_koth.cpp finds them by that rule and holds this to it.
+bool narrowPlace(const std::string& name);
 // The hill to hold: the highest open, dry, walkable ground within `searchM`
 // of `near` (battle coordinates), nearer the centre on a tie.
 sim::Vec3 highGround(const sim::Region& r, const sim::Vec3& near, int32_t searchM);
@@ -79,6 +86,14 @@ struct ModeFlag {
     V3 colour;
     float height = 12, size = 3;
 };
+// A match's circle on the ground (King of the Hill's), for the renderer: where, how wide, and who holds it.
+struct ModeRing {
+    bool on = false;
+    V3 centre;
+    float radius = 0;
+    V3 colour{0.92f, 0.9f, 0.82f};  // the holder's, while one holds it
+    bool held = false, contested = false;
+};
 // The stakes that mark a battle's field (Battle::setZone), every few metres
 // round its edge; none without one.
 std::vector<ModeFlag> zoneStakes(const Battle& b);
@@ -108,7 +123,7 @@ std::unique_ptr<Battle> makeMatch(const std::string& id, const std::string& opti
 class BattleMode {
 public:
     virtual ~BattleMode() = default;
-    virtual const char* id() const = 0;  // "horde", "ctf"
+    virtual const char* id() const = 0;  // "horde", "ctf", "koth"
     // Before the world steps; `orders` holds the local player's from the UI
     // and leaves as every seat's, merged.
     virtual void beforeStep(Battle& b, std::vector<sim::Command>& orders) = 0;
@@ -120,6 +135,13 @@ public:
     // For the page: the mode's HUD as a JSON object.
     virtual std::string hudJson(const Battle& b) const = 0;
     virtual std::vector<ModeFlag> flags(const Battle& b) const = 0;
+    // Its circle to mark on the ground (none but King of the Hill's).
+    virtual ModeRing ring() const { return {}; }
+    // How it ended, in a line for the results sheet ("" while it is played, or for the sheet's own).
+    virtual std::string resultLine() const { return ""; }
+    // Whether the battle's own end (the last blow, then the results sheet) follows its outcome: King of the Hill's does;
+    // Horde, capture the flag and the Tactics Lab show their own end over a field that goes on.
+    virtual bool endsBattle() const { return false; }
     // What the local player chose on the HUD (a pick, ready): sent with the next tick's input.
     void act(const sim::MatchAction& a) { localActions_.push_back(a); }
 
@@ -127,7 +149,18 @@ protected:
     std::vector<sim::MatchAction> localActions_;
 };
 
-// The seats and their input streams, shared by Horde and capture the flag.
+// A seat as a match of teams is asked for (capture the flag, King of the Hill): who plays it, and for which team.
+struct TeamSeat {
+    sim::SeatControl control = sim::SeatControl::Empty;
+    int team = 0;
+};
+// A team's army for `budget` points: the computer's pick (and the default), a balance of line, missiles and healers,
+// bought round the list from a different place for each `variant`.
+std::vector<uint8_t> matchArmy(int budget, int variant);
+// The picks that fit the budget, in order (the rest dropped).
+std::vector<uint8_t> affordable(const std::vector<uint8_t>& picks, int budget);
+
+// The seats and their input streams, shared by Horde, capture the flag and King of the Hill.
 class SeatedMode : public BattleMode {
 public:
     // The computer's seats think every this many ticks (as the built-in enemy).
@@ -170,6 +203,20 @@ protected:
     // The seat to sit at: `wanted` when someone plays it, else the first a
     // person plays (else the first).
     int seatFor(int wanted) const;
+    // A match of `teams` teams: the seats as asked (none asked, all empty: seat t plays team t, the first a person, the
+    // rest the computer), the computer sitting in for a team nobody took, and the local seat (seatFor).
+    void seatTeams(Battle& b, int teams, const std::array<TeamSeat, sim::kMaxSeats>& asked, int localSeat);
+    // Each seat of `team` buys its share of `budget` (the first seat the odd points; the local person's own picks
+    // when he made some, else matchArmy: `alike`, every team's first seat the same army, its second the next, ...; else
+    // each team's a little different) and forms up before `at`, facing along `in` (flat, unit): three squads abreast,
+    // rank on rank. The squads raised, in order, with what each is.
+    struct Raised {
+        int squad = 0;
+        sim::UnitType type = sim::UnitType::Warrior;
+        int nth = 0;  // its place in the team's ranks
+    };
+    std::vector<Raised> raiseTeam(Battle& b, int team, const sim::Vec3& at, const sim::Vec3& in, int budget,
+                                  const std::vector<uint8_t>& localArmy, bool alike);
 
     std::vector<sim::Seat> seats_;
     int localSeat_ = 0;

@@ -19,6 +19,7 @@ int illyria_march_fire(int squad);  // the fire option in camp: given to the squ
 void illyria_march_end();
 const char* illyria_mode_hud();    // a match's own state ("{}" with none); the Tactics Lab's: mode_lab.h
 const char* illyria_lab_drills();  // the Tactics Lab's list
+const char* illyria_koth_sites();  // King of the Hill's sites (mode_koth.h)
 const char* illyria_perf();
 const char* illyria_draw_counts();
 void illyria_hide_parts(unsigned mask);

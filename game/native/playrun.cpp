@@ -249,6 +249,12 @@ void Runner::execute(const Command& c) {
                 illyria_march_end();
                 std::snprintf(buf, sizeof buf, "{\"hard\":%d,\"deploy\":%d,\"army\":\"%s\"}", c.easy ? 0 : 1, c.deploy ? 1 : 0, illyria_skirmish_buy(c.budget > 0 ? c.budget : 450, 1));
                 hud_.start("march", buf);
+            } else if (c.text == "koth") {
+                // King of the Hill: the person at seat 0 on blue (`watch`: the computer plays blue too), the computer on the rest.
+                std::string seats = c.watch ? "\"computer\"" : "\"human\"", teams = "0";
+                for (int t = 1; t < c.teams; ++t) seats += ",\"computer\"", teams += "," + std::to_string(t);
+                std::snprintf(buf, sizeof buf, "{\"site\":%d,\"teams\":%d,\"seats\":[%s],\"seatTeams\":[%s],\"local\":0,\"seed\":%d}", c.site, c.teams, seats.c_str(), teams.c_str(), c.seed);
+                hud_.start("koth", buf);
             } else {
                 hud_.start(c.text, c.place >= 0 ? "{\"place\":" + std::to_string(c.place) + "}" : std::string("{}"));
             }
