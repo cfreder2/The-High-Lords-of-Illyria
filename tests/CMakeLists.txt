@@ -31,6 +31,10 @@ configure_file(sprite_files.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/sprite_files.cpp
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conquest_ilc8.txt" ILLYRIA_CONQUEST_ILC8)
 configure_file(conquest_ilc8.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/conquest_ilc8.cpp" @ONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conquest_ilc8.txt")
+# ... and one saved by the build that was live on 15 November (6250d6a), which the builds after it must load.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conquest_live_6250d6a.txt" ILLYRIA_CONQUEST_LIVE)
+configure_file(conquest_live.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/conquest_live.cpp" @ONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conquest_live_6250d6a.txt")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ILLYRIA_SPRITE_FILES_FILE}")
 
 add_executable(illyria_tests
@@ -96,6 +100,7 @@ add_executable(illyria_tests
     test_sprite_clips.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/sprite_files.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/conquest_ilc8.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/conquest_live.cpp
     test_markers.cpp
     test_path_lines.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/voice_manifest.cpp
@@ -111,6 +116,7 @@ add_executable(illyria_tests
     test_site_clearance.cpp
     test_satchels.cpp
     test_fire.cpp
+    test_fire_option.cpp
     test_friendly_fire.cpp
     test_boulder.cpp
     test_scavenge.cpp
@@ -135,4 +141,4 @@ else()
 endif()
 # The manifest is one long string; every compiler here takes it.
 set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/voice_manifest.cpp" "${CMAKE_CURRENT_BINARY_DIR}/sfx_manifest.cpp"
-                            "${CMAKE_CURRENT_BINARY_DIR}/sprite_files.cpp" "${CMAKE_CURRENT_BINARY_DIR}/conquest_ilc8.cpp" PROPERTIES COMPILE_OPTIONS -Wno-overlength-strings)
+                            "${CMAKE_CURRENT_BINARY_DIR}/sprite_files.cpp" "${CMAKE_CURRENT_BINARY_DIR}/conquest_ilc8.cpp" "${CMAKE_CURRENT_BINARY_DIR}/conquest_live.cpp" PROPERTIES COMPILE_OPTIONS -Wno-overlength-strings)

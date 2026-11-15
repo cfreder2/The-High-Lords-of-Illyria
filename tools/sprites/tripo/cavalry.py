@@ -10,8 +10,15 @@ hang), the middle line's bones ahead of the forelegs and rising are the neck and
 the tail. A leg is posed as three stiff lengths (by how far down the chain a bone lies), so a leg of four bones
 and one of six move alike; a bone that runs on through the ground is cut at the ground first.
 
-Clips: idle, walk (four beats), run (a gallop), attack (the rider's thrust over a gathered horse), flinch,
-celebrate (a rear), and the deaths (the horse goes down on its side, three ways)."""
+The horse is posed by its joints, in the side view (Horse.measure, solve): a hoof on the ground is put there and
+the leg solved up to it, so a planted foot stays planted while the body moves over it, and in a gait it goes back
+under him exactly as fast as the ground does (Gait: the stride comes out of the footfalls, and is what the game is
+told). The trunk is let down as far as the legs on the ground need, which is the rise and fall of the gait.
+
+Clips: idle (he shifts his weight, rests a hind foot, looks round, swishes his tail), walk (four beats), run (a
+transverse gallop: gathered in the air, stretched on the ground, the neck out, the tail streaming), attack (he
+surges under the rider's blow), flinch (a half rear), celebrate (a rear), the deaths (down on his side, three ways),
+and what a rider's way of fighting adds (RIDERS: the light horseman's throw)."""
 import math
 
 import bpy
@@ -204,59 +211,219 @@ class Horse:
             for pb in self.P:
                 pb.rotation_mode = 'QUATERNION'
             self.refresh()
+        self.measure()
         return fixed
 
-    # ----------------------------------------------------------------------------------------------- posing
-    def roles(self, leg):
-        """Each bone of a leg: 0 upper, 1 middle, 2 lower, by how far down the chain its middle lies."""
-        if 'roles' not in leg:
-            lens = [(self.rest_tail[n] - self.rest_head[n]).length for n in leg['bones']]
-            total, run, out = sum(lens), 0.0, []
-            for ln in lens:
-                at = (run + ln / 2) / total
-                out.append(0 if at < (0.50 if leg['front'] else 0.42) else 1 if at < (0.80 if leg['front'] else 0.72) else 2)
-                run += ln
-            leg['roles'] = out
-        return leg['roles']
+
+    # ----------------------------------------------------------------------------------------------- the legs, by joint
+    def parts(self, leg):
+        """A leg's bones by what they are, read from the hoof up: hoof, pastern, cannon, the bone above the knee or
+        hock (forearm, gaskin), the one above that (upper arm, thigh), and whatever is above (a shoulder blade)."""
+        if 'parts' not in leg:
+            ch = leg['bones']
+            if len(ch) < 5:
+                raise SystemExit('leg %s has %d bones: five are needed (thigh, gaskin, cannon, pastern, hoof)' % (leg['name'], len(ch)))
+            leg['parts'] = {'hoof': ch[-1], 'pastern': ch[-2], 'cannon': ch[-3], 'mid': ch[-4], 'upper': ch[-5], 'girdle': ch[:-5]}
+        return leg['parts']
+
+    def measure(self):
+        """The skeleton as the side view has it (x forward, z up), for posing by the joints: every gait and stand is
+        worked out there, in plain numbers, and only then given to the bones."""
+        bones = self.arm.data.bones
+        self.order, queue = [], [bones[self.root]]
+        while queue:
+            b = queue.pop(0)
+            self.order.append(b.name)
+            queue.extend(b.children)
+        self.par = {b.name: b.parent.name for b in bones if b.parent is not None}
+        xz = lambda v: (v.x, v.z)
+        self.off = {n: sub(xz(self.rest_head[n]), xz(self.rest_head[p])) for n, p in self.par.items()}
+        self.vec = {b.name: sub(xz(self.rest_tail[b.name]), xz(self.rest_head[b.name])) for b in bones}
+        for l in self.legs:
+            l.pop('parts', None)
+            self.parts(l)
+        top = lambda l: (l['parts']['girdle'] or [l['parts']['upper']])[0]
+        # The back: from the root to the withers, the bones the forelegs hang from.
+        self.back = []
+        n = self.par.get(top(next(l for l in self.legs if l['front'])))
+        while n is not None and n != self.root:
+            self.back.insert(0, n)
+            n = self.par.get(n)
+        hind = [l for l in self.legs if not l['front']]
+        self.hip = (sum(self.rest_head[top(l)].x for l in hind) / len(hind), sum(self.rest_head[top(l)].z for l in hind) / len(hind))
+        self.leg_len = sum(self.rest_head[top(l)].z for l in self.legs) / len(self.legs)
+        # Where each hoof stands: a pair side by side, wherever the model was delivered in mid stride.
+        for front in (True, False):
+            pair = [l for l in self.legs if l['front'] == front]
+            x = sum(self.rest_tail[l['parts']['hoof']].x for l in pair) / len(pair)
+            z = sum(self.rest_tail[l['parts']['hoof']].z for l in pair) / len(pair)
+            for l in pair:
+                l['stand'] = (x, z)
+        # The head: the neck's bone nearest its end that still has three tenths of the neck beyond its joint.
+        self.head_at = len(self.neck) - 1
+        if self.neck:
+            end = xz(self.rest_tail[self.neck[-1]])
+            total = sum(length(self.vec[n]) for n in self.neck)
+            self.head_at = next(i for i, n in enumerate(self.neck) if length(sub(end, xz(self.rest_head[n]))) < 0.30 * total)
+        known = {n for l in self.legs for n in l['bones']} | set(self.neck) | set(self.tailbones) | set(self.spine) | {self.root}
+        self.ears = [b.name for b in bones if b.name not in known and b.parent is not None and b.parent.name in self.neck]
+        return self
+
+    def fk(self, root, turns):
+        """Every bone's joint (x, z) and turn in the side view: the root's joint at `root`, a bone turned turns[name]
+        degrees from how it lies at rest (+: a leg forward, a nose up), or as its parent is where it has none."""
+        heads, turn = {self.root: root}, {self.root: turns.get(self.root, 0.0)}
+        for n in self.order[1:]:
+            p = self.par[n]
+            heads[n] = add(heads[p], rot2(self.off[n], turn[p]))
+            turn[n] = turns.get(n, turn[p])
+        return heads, turn
+
+    def leg_reach(self, leg, G, sink, heads, turn, tip=0.0):
+        """A leg set down: its hoof flat with its toe at G (x, z), the fetlock sunk `sink` degrees, the joints above
+        folded as that leg folds under weight (a foreleg stays a straight strut from elbow to fetlock and gives at
+        the shoulder; a hind leg gives at stifle and hock). `tip`: the heel raised that many degrees, the hoof on
+        its toe (as it leaves the ground, or rests). ({bone: turn}, metres it falls short if it cannot reach)."""
+        P = leg['parts']
+        out = {P['hoof']: -tip, P['pastern']: sink - 0.6 * tip}
+        F = sub(sub(G, rot2(self.vec[P['hoof']], -tip)), rot2(self.off[P['hoof']], sink - 0.6 * tip))        # the fetlock joint
+        xz = lambda v: (v.x, v.z)
+        top = (P['girdle'] or [P['upper']])[0]
+        frame = turn[self.par[top]]
+        theta = ang2(sub(F, heads[top])) - ang2(sub(xz(self.rest_head[P['pastern']]), xz(self.rest_head[top])))
+        at = heads[top]
+        chain = P['girdle'] + [P['upper']]
+        for i, n in enumerate(P['girdle']):
+            out[n] = frame + 0.5 * (theta - frame)        # a shoulder blade takes half the leg's swing
+            at = add(at, rot2(self.off[chain[i + 1]], out[n]))
+        if leg['front']:
+            a_rest = self.off[P['mid']]                                                # shoulder joint to elbow
+            b_rest = sub(xz(self.rest_head[P['pastern']]), xz(self.rest_head[P['mid']]))   # elbow to fetlock: one strut
+            J, Fc, short = two_link(at, F, length(a_rest), length(b_rest))
+            out[P['upper']] = ang2(sub(J, at)) - ang2(a_rest)
+            out[P['mid']] = out[P['cannon']] = ang2(sub(Fc, J)) - ang2(b_rest)
+        else:
+            a_rest, b_rest = self.off[P['cannon']], self.off[P['pastern']]             # gaskin, cannon
+            swung = frame + 0.85 * (theta - frame)                # the thigh swings with the leg,
+            aimed = ang2(sub(F, at)) - ang2(self.off[P['mid']])   # and straightens toward the hoof where the leg is at full stretch
+            for w in (0.0, 0.2, 0.4, 0.6, 0.8, 1.0):
+                out[P['upper']] = swung + (aimed - swung) * w
+                K = add(at, rot2(self.off[P['mid']], out[P['upper']]))                 # the stifle
+                J, Fc, short = two_link(K, F, length(a_rest), length(b_rest))
+                if short <= 0.0:
+                    break
+            out[P['mid']] = ang2(sub(J, K)) - ang2(a_rest)
+            out[P['cannon']] = ang2(sub(Fc, J)) - ang2(b_rest)
+        return out, short
+
+    def leg_turns(self, leg, spec, heads, turn):
+        """One leg's bones turned as its spec says: ('plant', dx, sink) the hoof on the ground at its stand place and
+        dx; ('at', x, z, sink, tip) the toe there; ('toe', dx, tip) resting on its toe; ('fk', {part: degrees}, plumb) each part turned so from the body's
+        own turn (from plumb, if so), a part not named as the part above it; ('turns', {bone: degrees}) as given;
+        ('blend', spec, spec, weight); ('skip',) left alone."""
+        kind = spec[0]
+        P = leg['parts']
+        if kind == 'plant':
+            return self.leg_reach(leg, (leg['stand'][0] + spec[1], leg['stand'][1]), spec[2] if len(spec) > 2 else 0.0, heads, turn)
+        if kind == 'at':
+            return self.leg_reach(leg, (spec[1], spec[2]), spec[3] if len(spec) > 3 else 0.0, heads, turn, spec[4] if len(spec) > 4 else 0.0)
+        if kind == 'toe':
+            return self.leg_reach(leg, (leg['stand'][0] + spec[1], leg['stand'][1]), 0.0, heads, turn, spec[2])
+        if kind == 'fk':
+            top = (P['girdle'] or [P['upper']])[0]
+            frame = 0.0 if len(spec) > 2 and spec[2] else turn[self.par[top]]
+            out, last = {}, 0.0
+            for part in ('girdle', 'upper', 'mid', 'cannon', 'pastern', 'hoof'):
+                last = spec[1].get(part, last)
+                for n in (P[part] if part == 'girdle' else [P[part]]):
+                    out[n] = frame + last
+            return out, 0.0
+        if kind == 'turns':
+            return {n: spec[1][n] for n in leg['bones'] if n in spec[1]}, 0.0
+        if kind == 'blend':
+            a, sa = self.leg_turns(leg, spec[1], heads, turn)
+            b, sb = self.leg_turns(leg, spec[2], heads, turn)
+            w = spec[3]
+            return {n: a[n] + (b[n] - a[n]) * w for n in a if n in b}, sa * (1 - w)
+        return {}, 0.0
+
+    def solve(self, p):
+        """A pose worked out in the side view. p: pitch (degrees, + nose up, about `pivot`: (x, z), or 'hip'), flex
+        (the back rounded, the quarters tucked under), dx, dz (metres), root ((x, z): the root's joint, given
+        outright); neck, head (degrees, + up), tail (degrees it streams out behind; it hangs plumb whatever the body does), wave ((degrees, phase): a ripple
+        down it); legs: name -> spec (leg_turns; a leg not named is planted where it stands); ground: 'reach' (the
+        body let down until every planted hoof reaches the ground: the default), 'body', or None.
+        Returns the root's joint and every bone's turn."""
+        rr = self.rest_head[self.root]
+        r0 = (rr.x, rr.z)
+        pitch, flex = p.get('pitch', 0.0), p.get('flex', 0.0)
+        turns = {self.root: pitch + flex / 2}
+        for i, n in enumerate(self.back):
+            turns[n] = pitch + flex / 2 - flex * (i + 1) / len(self.back)
+        if 'root' in p:
+            root = list(p['root'])
+        else:
+            piv = self.hip if p.get('pivot') == 'hip' else p.get('pivot') or r0
+            root = list(add(add(piv, rot2(sub(r0, piv), turns[self.root])), (p.get('dx', 0.0), p.get('dz', 0.0))))
+        heads, turn = self.fk(tuple(root), turns)
+        if self.neck:
+            base = turn[self.par[self.neck[0]]]
+            k = max(1, self.head_at)
+            # A horse carries his neck from its root, between the shoulders: most of the turn is at the first joint
+            # (the neck swings up and down there whole), the rest spread up it to the poll.
+            for i, n in enumerate(self.neck[:self.head_at]):
+                turns[n] = base + p.get('neck', 0.0) * (0.6 + 0.4 * (i + 1) / k)
+            turns[self.neck[self.head_at]] = base + p.get('neck', 0.0) + p.get('head', 0.0)
+        if self.tailbones and ('tail' in p or 'wave' in p):
+            base = turn[self.par[self.tailbones[0]]]
+            amp, ph = p.get('wave', (0.0, 0.0))
+            cum = 0.0
+            for i, n in enumerate(self.tailbones):
+                cum += (0.42, 0.28, 0.16, 0.09, 0.05)[i] if i < 5 else 0.0
+                turns[n] = 0.25 * base - p.get('tail', 0.0) * cum + amp * math.sin(ph - 0.8 * i) * min(1.0, 0.3 + 0.25 * i)
+        if p.get('ears'):
+            turn = self.fk(tuple(root), turns)[1]
+            for n in self.ears:
+                turns[n] = turn[self.par[n]] + p['ears']
+        legs = p.get('legs', {})
+        reach = p.get('ground', 'reach') == 'reach'
+        for _ in range(8):
+            heads, turn = self.fk(tuple(root), turns)
+            lt, short = {}, 0.0
+            for leg in self.legs:
+                t, s = self.leg_turns(leg, legs.get(leg['name'], ('plant', 0.0, 0.0)), heads, turn)
+                lt.update(t)
+                short = max(short, s)
+            if not reach or short < 3e-4:
+                break
+            root[1] -= short * 1.2
+        turns.update(lt)
+        return tuple(root), turns
 
     def pose(self, p):
-        """p: dz, dx (m), pitch (deg, + nose up), roll (deg, + onto its right side), yaw; neck, head (deg, + up);
-        tail (deg swish); legs: name -> (swing deg, + forward; fold 0..1); plumb: leg names that hang true whatever
-        the body does; ground: 'hooves' (default), 'hind', 'body' (lowest point of the skin), or None."""
+        """solve(p), given to the bones. Besides solve's: dy (m), roll (degrees, + onto its right side, about the
+        root's joint), look (degrees the neck bends to its left), swish (degrees the tail swings to its left)."""
+        root, turns = self.solve(p)
         self.rest()
-        r = self.root
-        body = Quaternion(X, math.radians(p.get('roll', 0))) @ Quaternion(Y, math.radians(-p.get('pitch', 0))) @ Quaternion(Z, math.radians(p.get('yaw', 0)))
-        pivot = Vector(p.get('pivot', self.rest_head[r]))
-        pos = pivot + body @ (self.rest_head[r] - pivot) + Vector((p.get('dx', 0), p.get('dy', 0), p.get('dz', 0)))
-        self.set_rot(r, body @ self.rest_rot[r], pos)
-        if self.neck:
-            self.set_rot(self.neck[0], Quaternion(body @ Y, math.radians(-p.get('neck', 0))) @ self.rot(self.neck[0]))
-            if len(self.neck) > 2:
-                hd = self.neck[-1]
-                self.set_rot(hd, Quaternion(body @ Y, math.radians(-p.get('head', 0))) @ self.rot(hd))
-        for i, n in enumerate(self.tailbones[:3]):
-            self.set_rot(n, Quaternion(body @ Z, math.radians(p.get('tail', 0) * (0.5 + 0.25 * i))) @ self.rot(n))
-        for leg in self.legs:
-            swing, fold = p.get('legs', {}).get(leg['name'], (0.0, 0.0))
-            f = fold * 75.0
-            if leg['front']:
-                ang = (swing + 0.15 * f, swing - f, swing - 1.7 * f + 0.5 * f)
-            else:
-                ang = (0.75 * swing + 0.35 * f, 0.75 * swing - 0.65 * f, swing + 0.45 * f)
-            frame = Quaternion() if leg['name'] in p.get('plumb', ()) else body
-            for n, role in zip(leg['bones'], self.roles(leg)):
-                self.set_rot(n, frame @ Quaternion(Y, math.radians(ang[role])) @ self.rest_rot[n])
-        g = p.get('ground', 'hooves')
-        if g:
-            if g == 'body':
-                low = float(np.percentile(fitting.body_points(self.body)[:, 2], 0.5))
-            else:
-                low = min(self.tail(l['bones'][-1]).z for l in self.legs if g != 'hind' or not l['front'])
-            shift = Vector((0, 0, -low))
-            if g == 'hind':
-                hind = [l for l in self.legs if not l['front']]
-                shift.x = sum(self.rest_tail[l['bones'][-1]].x - self.tail(l['bones'][-1]).x for l in hind) / len(hind)
-            self.set_rot(r, self.rot(r), self.head(r) + shift)
+        roll = Quaternion(X, math.radians(p.get('roll', 0.0)))
+        side = {}
+        if p.get('look') and self.neck:
+            for i, n in enumerate(self.neck[:self.head_at + 1]):
+                side[n] = Quaternion(Z, math.radians(p['look'] * (i + 1) / (self.head_at + 1)))
+        if p.get('swish'):
+            for i, n in enumerate(self.tailbones[:4]):
+                side[n] = Quaternion(X, math.radians(-p['swish'] * (0.4 + 0.2 * i)))
+        turn = self.fk(root, turns)[1]
+        own = {}
+        for n in self.order:
+            own[n] = side.get(n, own.get(self.par.get(n), Quaternion()))
+            if n not in turns and n not in side:
+                continue          # as its parent carries it
+            q = roll @ own[n] @ Quaternion(Y, math.radians(-turn[n])) @ self.rest_rot[n]
+            self.set_rot(n, q, Vector((root[0], self.rest_head[n].y + p.get('dy', 0.0), root[1])) if n == self.root else None)
+        if p.get('ground') == 'body':
+            low = float(np.percentile(fitting.body_points(self.body)[:, 2], 0.5))
+            self.set_rot(self.root, self.rot(self.root), self.head(self.root) + Vector((0, 0, -low)))
 
     def key(self, frame):
         for pb in self.P:
@@ -285,91 +452,304 @@ class Horse:
         return act
 
 
+# ---------------------------------------------------------------------------------------------------- the side view's sums
+def add(a, b):
+    return (a[0] + b[0], a[1] + b[1])
+
+
+def sub(a, b):
+    return (a[0] - b[0], a[1] - b[1])
+
+
+def length(v):
+    return math.hypot(v[0], v[1])
+
+
+def rot2(v, deg):
+    """(x, z) turned `deg`: a thing hanging down goes forward, a thing pointing forward goes up."""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return (v[0] * c - v[1] * s, v[0] * s + v[1] * c)
+
+
+def ang2(v):
+    """Degrees (x, z) lies forward of straight down."""
+    return math.degrees(math.atan2(v[0], -v[1]))
+
+
+def two_link(A, F, la, lb):
+    """Two lengths from A to F, the joint between them behind the line (an elbow, a hock): the joint, where the
+    end comes (F, or as near as the lengths reach), and how far short of F that is."""
+    d = sub(F, A)
+    dist = length(d)
+    u = (d[0] / dist, d[1] / dist)
+    reach = min(max(dist, abs(la - lb) + 1e-4), la + lb - 1e-5)
+    a = (la * la - lb * lb + reach * reach) / (2 * reach)
+    h = math.sqrt(max(0.0, la * la - a * a))
+    back = (u[1], -u[0])
+    J = (A[0] + u[0] * a + back[0] * h, A[1] + u[1] * a + back[1] * h)
+    return J, (A[0] + u[0] * reach, A[1] + u[1] * reach), max(0.0, dist - (la + lb))
+
+
+# ---------------------------------------------------------------------------------------------------- the gaits
+# A gait is its footfalls: when in the stride each hoof comes down (starts), what share of the stride it stays down
+# (duty), how far the leg swings either side of where it stands (half, degrees at the leg's length: with the duty,
+# that is the stride, so a hoof on the ground goes back exactly as fast as the ground does and cannot skate), where
+# the sweep's middle lies (centre, metres ahead of the stand), how the fetlock sinks under weight (sink) and the heel
+# comes up as the hoof leaves (tip), and how the leg
+# folds as it comes forward through the air (fore: the forearm lifted F, the knee folded K, the hoof tucked P;
+# hind: the thigh drawn up H, the gaskin back T, the hock closed K, the hoof tucked P).
+GAITS = {
+    # Four beats, a hind foot then the fore of its side; two or three feet always down. A free, marching walk: the
+    # game shows it wherever he goes slower than a canter, so its stride is as long as a walk's can be.
+    'walk': dict(starts={'HL': 0.0, 'FL': 0.25, 'HR': 0.5, 'FR': 0.75}, duty=0.56, half=20.0, centre={'F': 0.0, 'H': 0.02}, sink=5.0, tip=20.0,
+                 fore=dict(F=16.0, K=46.0, P=30.0), hind=dict(H=6.0, T=18.0, K=28.0, P=26.0)),
+    # The transverse gallop on the right lead: left hind, right hind, left fore, right fore (the leading leg, last
+    # down and furthest forward), then all four gathered under him in the air.
+    'gallop': dict(starts={'HL': 0.0, 'HR': 0.10, 'FL': 0.32, 'FR': 0.44}, duty=0.30, half=30.0, centre={'F': 0.03, 'H': 0.05}, sink=14.0, tip=30.0,
+                   fore=dict(F=44.0, K=108.0, P=42.0), hind=dict(H=18.0, T=44.0, K=60.0, P=36.0)),
+}
+
+
+class Gait:
+    def __init__(self, horse, name, body, tune=None):
+        """body(ph) -> the trunk's pose through the stride (solve's pitch, flex, dz: how high it would ride; it is
+        let down from there as far as the legs on the ground need). tune: this mount's own numbers over the
+        gait's (a unit's config, "mount": {"gaits": {name: {...}}}), and "fold": how much of the gait's folding of
+        a leg in the air it does (a barded horse's caparison is skinned to its legs: folded as far as a bare
+        horse's they draw the cloth up under him)."""
+        tune = dict(tune or {})
+        self.fold = tune.pop('fold', 1.0)
+        self.H, self.g, self.body = horse, dict(GAITS[name], **tune), body
+        g = self.g
+        self.sweep = 2.0 * horse.leg_len * math.sin(math.radians(g['half']))     # metres a hoof is on the ground
+        self.stride = self.sweep / g['duty']
+        # A horse in a gait carries himself lower than he stands: by as much as lets every leg reach the ground from
+        # where it comes down to where it leaves, all through the stride. Found once; the trunk then keeps its own
+        # smooth rise and fall, with no dip as each hoof lands.
+        self.cache, self.drop = {}, 0.0
+        want = [self.body(i / 48.0).get('dz', 0.0) for i in range(48)]
+        got = [self.stance(i / 48.0)[0][1] for i in range(48)]
+        rest = horse.solve(dict(self.body(0.0), dz=0.0, legs={l['name']: ('skip',) for l in horse.legs}))[0][1]
+        self.drop = max(0.0, max((rest + want[i]) - got[i] for i in range(48))) + 0.004
+        self.cache = {}
+
+    def down(self, leg, ph):
+        """How far through its time on the ground a leg is (0..1), or None in the air."""
+        q = (ph - self.g['starts'][leg['name']]) % 1.0
+        return q / self.g['duty'] if q < self.g['duty'] else None
+
+    def stance(self, ph):
+        """The trunk and the legs on the ground at this point of the stride: (root, turns)."""
+        key = round((ph % 1.0) * 960) % 960
+        if key not in self.cache:
+            g, legs = self.g, {}
+            for leg in self.H.legs:
+                u = self.down(leg, key / 960.0)
+                if u is None:
+                    legs[leg['name']] = ('skip',)
+                else:
+                    x = leg['stand'][0] + g['centre']['F' if leg['front'] else 'H'] + self.sweep * (0.5 - u)
+                    # The fetlock sinks under the weight; the heel comes up as the hoof breaks over to leave.
+                    legs[leg['name']] = ('at', x, leg['stand'][1], g['sink'] * math.sin(math.pi * u), g['tip'] * max(0.0, (u - 0.8) / 0.2) ** 2)
+            b = self.body(key / 960.0)
+            self.cache[key] = self.H.solve(dict(b, dz=b.get('dz', 0.0) - self.drop, legs=legs))
+        return self.cache[key]
+
+    def pose(self, ph):
+        """The whole horse at this point of the stride, as a pose for Horse.pose. A leg in the air goes from how it
+        left the ground to how it will come down, folded on the way; its first and last moments are solved to the
+        ground like a planted leg's (it peels off where it stood, and comes down onto its mark from just above and
+        ahead of it), so no hoof dips under the ground as the body rises and falls over it."""
+        g, H = self.g, self.H
+        root, turns = self.stance(ph)
+        heads, turn = H.fk(root, turns)
+        smooth = lambda x: max(0.0, min(1.0, x)) ** 2 * (3 - 2 * max(0.0, min(1.0, x)))
+        out = {}
+        for leg in H.legs:
+            start = g['starts'][leg['name']]
+            q = (ph - start) % 1.0
+            if q < g['duty']:
+                out.update({n: turns[n] for n in leg['bones']})
+                continue
+            u = (q - g['duty']) / (1.0 - g['duty'])
+            off = self.stance(start + g['duty'] - 1e-3)[1]        # as it left the ground
+            on = self.stance(start + 1.5e-3)[1]                   # as it will come down
+            s = ease(min(1.0, u / 0.9))                           # forward and reaching before it lands
+            b = math.sin(math.pi * u ** 0.85) ** 1.25             # folded most a little before half way
+            P = leg['parts']
+            f = g['fore' if leg['front'] else 'hind']
+            if leg['front']:
+                fold = {'girdle': 0.0, 'upper': 0.6 * f['F'], 'mid': f['F'], 'cannon': f['F'] - f['K'], 'pastern': f['F'] - f['K'] - f['P']}
+            else:
+                fold = {'girdle': 0.0, 'upper': f['H'], 'mid': f['H'] - f['T'], 'cannon': f['H'] - f['T'] + f['K'],
+                        'pastern': f['H'] - f['T'] + f['K'] - f['P']}
+            fold['hoof'] = fold['pastern']
+            mid = leg['stand'][0] + g['centre']['F' if leg['front'] else 'H']
+            near, w = None, 0.0
+            if u < 0.16:
+                e = u / 0.16
+                near, w, tipped = (mid - self.sweep * (0.5 + 0.02 * e), leg['stand'][1] + 0.05 * e * e), 1.0 - smooth(e), g['tip'] * (1 + e)
+            elif u > 0.70:
+                e = (u - 0.70) / 0.30
+                near, w, tipped = (mid + self.sweep * 0.5 + 0.07 * (1 - e), leg['stand'][1] + 0.10 * (1 - e) ** 1.5), smooth(e), 0.0
+            if near is not None:
+                near = H.leg_reach(leg, near, 0.0, heads, turn, tipped)[0]
+            for more in (1.0, 1.15, 1.3, 1.45, 1.6, 1.8, 2.0):
+                mine = {}
+                for part, add_ in fold.items():
+                    for n in (P[part] if part == 'girdle' else [P[part]]):
+                        mine[n] = off[n] + (on[n] - off[n]) * s + add_ * b * more * self.fold
+                        if near is not None:
+                            mine[n] += (near[n] - mine[n]) * w
+                # Clear of the ground, or folded further until it is.
+                hh, tt = H.fk(root, dict(turns, **mine))
+                toe = add(hh[P['hoof']], rot2(H.vec[P['hoof']], tt[P['hoof']]))
+                if min(toe[1], hh[P['hoof']][1]) >= leg['stand'][1] + min(0.02, 0.2 * b) - 1e-4:
+                    break
+            out.update(mine)
+        return dict(self.body(ph), root=root, ground=None, legs={leg['name']: ('turns', out) for leg in H.legs})
+
+
+def fore(swing=0.0, lift=0.0, knee=0.0, tuck=0.0):
+    """A foreleg off the ground, for leg_turns' 'fk': the whole leg swung, the forearm lifted, the knee folded, the
+    hoof tucked back."""
+    return {'girdle': 0.5 * swing, 'upper': swing + 0.6 * lift, 'mid': swing + lift, 'cannon': swing + lift - knee,
+            'pastern': swing + lift - knee - tuck}
+
+
+def hindleg(swing=0.0, thigh=0.0, gaskin=0.0, hock=0.0, tuck=0.0):
+    """A hind leg off the ground: swung, the thigh drawn up, the gaskin back, the hock closed, the hoof tucked."""
+    return {'upper': swing + thigh, 'mid': swing + thigh - gaskin, 'cannon': swing + thigh - gaskin + hock,
+            'pastern': swing + thigh - gaskin + hock - tuck}
+
+
 # ---------------------------------------------------------------------------------------------------- the horse's clips
-def stride(ph, duty, reach, fold):
-    """A leg through its cycle: swept back while it stands (duty of the cycle), folded and brought forward after."""
-    ph %= 1.0
-    if ph < duty:
-        return reach * (1 - 2 * ph / duty), 0.0
-    s = (ph - duty) / (1 - duty)
-    return reach * (-1 + 2 * ease(s)), fold * math.sin(math.pi * s)
-
-
-def gait(u, duty, reach, fold, phases):
-    return {name: stride(u - at, duty, reach * (1.0 if name[0] == 'F' else 0.9), fold) for name, at in phases.items()}
-
-
-WALK = {'HL': 0.0, 'FL': 0.25, 'HR': 0.5, 'FR': 0.75}          # four beats, a hind foot then the fore of its side
-GALLOP = {'HL': 0.0, 'HR': 0.12, 'FL': 0.42, 'FR': 0.54}       # hind pair, then fore pair, then all in the air
-
-
-def horse_clips():
+def horse_clips(H, more=(), tune=None):
+    """The mount's clips: name -> (seconds, fn(u) -> pose), and H.strides (metres a loop of each gait covers).
+    `more`: clips a rider's style adds (the light horseman's throw). `tune`: the mount's own gait numbers (Gait)."""
+    tune = tune or {}
     two = 2 * math.pi
+    wave = lambda x: math.sin(two * x)
+    bump = lambda u, at, wide: max(0.0, 1.0 - abs(u - at) / wide) ** 2 * (3 - 2 * max(0.0, 1.0 - abs(u - at) / wide))
+
+    front_x = next(l for l in H.legs if l['front'])['stand'][0]
+    walk_gait = Gait(H, 'walk', lambda ph: dict(dz=0.012 * math.cos(two * 2 * (ph - 0.08)), pitch=0.7 * wave(2 * ph + 0.1)), tune.get('walk'))
+    # The gallop's trunk: the forehand up as the hind feet come down, down onto the leading foreleg; the back
+    # rounded and the quarters under him in the air, hollow and stretched as the hind legs drive; a bound in the air.
+    gallop_gait = Gait(H, 'gallop', lambda ph: dict(dz=0.065 * math.cos(two * (ph - 0.90)), pitch=5.5 * math.cos(two * (ph - 0.06)),
+                                                    flex=4.0 * math.cos(two * (ph - 0.88))), tune.get('gallop'))
+    H.strides = {'walk': walk_gait.stride, 'run': gallop_gait.stride}
 
     def idle(u):
-        return dict(neck=3 * math.sin(two * u) - 2, head=4 * math.sin(two * 2 * u + 1), tail=14 * math.sin(two * 3 * u),
-                    dz=0.004 * math.sin(two * 2 * u), legs={'HR': (0.0, 0.10 * max(0.0, math.sin(two * u)))})
+        # He stands square, shifts his weight back and rests a hind foot on its toe; drops and lifts his head, looks
+        # round to his left, flicks an ear at it, swishes his tail at a fly.
+        rest = bump(u, 0.62, 0.30)
+        return dict(dz=-0.006 - 0.004 * wave(u), dx=-0.025 * rest, pitch=0.4 * wave(u + 0.2),
+                    neck=-5 + 7 * wave(u - 0.05) - 5 * bump(u, 0.62, 0.2), head=4 * wave(2 * u + 0.15) + 6 * bump(u, 0.62, 0.2),
+                    look=22 * bump(u, 0.60, 0.22), ears=-28 * bump(u, 0.22, 0.10) + 14 * bump(u, 0.60, 0.15),
+                    swish=26 * wave(3 * u) * (0.35 + 0.65 * bump(u, 0.35, 0.3)), tail=2.0,
+                    legs={'HR': ('toe', 0.12 * rest, 48 * rest)})
 
     def walk(u):
-        return dict(legs=gait(u, 0.62, 17, 0.45, WALK), neck=-4 + 4 * math.sin(two * 2 * u), head=-3 * math.sin(two * 2 * u),
-                    pitch=0.8 * math.sin(two * 2 * u + 0.5), roll=1.2 * math.sin(two * u), tail=8 * math.sin(two * u))
+        p = walk_gait.pose(u)
+        # The head nods twice a stride, down as each forefoot takes his weight.
+        nod = math.cos(two * 2 * (u - 0.30))
+        p.update(neck=-12 + 6.0 * nod, head=9 - 4.0 * nod, tail=3.0, swish=9 * wave(u + 0.1), ears=4 * wave(2 * u))
+        return p
 
     def run(u):
-        return dict(legs=gait(u, 0.30, 33, 0.95, GALLOP), pitch=5.5 * math.sin(two * (u - 0.08)), neck=-14 - 7 * math.sin(two * (u - 0.08)),
-                    head=6 + 5 * math.sin(two * u), tail=-10 + 6 * math.sin(two * u), dz=0.0)
+        p = gallop_gait.pose(u)
+        rock = math.cos(two * (u - 0.06))        # with the trunk's pitch
+        # The neck out and low, giving against the trunk so the head runs level; the nose poked out; the tail streaming.
+        p.update(neck=-32 - 9.0 * rock, head=30 + 6.0 * rock, tail=58 + 6 * wave(u - 0.2), wave=(7.0, two * u), ears=-18)
+        return p
 
     def rear(u):
         a = math.sin(math.pi * ease(u))                    # up and down again
-        return dict(pitch=46 * a, plumb=('HL', 'HR'), ground='hind', neck=-18 * a, head=14 * a, tail=-20 * a,
-                    legs={'FL': (30 * a, 0.9 * a), 'FR': (38 * a, 0.75 * a * (0.8 + 0.2 * math.sin(two * 3 * u))),
-                          'HL': (-8 * a, 0.0), 'HR': (-6 * a, 0.0)})
+        paw = 0.5 + 0.5 * wave(3 * u)
+        return dict(pitch=44 * a, pivot='hip', dz=-0.05 * a, neck=-14 * a, head=10 * a, tail=-12 * a, ears=-20 * a,
+                    legs={'FL': ('blend', ('plant', 0.0), ('fk', fore(22, 30 + 14 * paw, 78 - 20 * paw, 30)), min(1.0, 3.5 * a)),
+                          'FR': ('blend', ('plant', 0.0), ('fk', fore(30, 40 - 14 * paw, 62 + 22 * paw, 30)), min(1.0, 3.5 * a))})
 
-    def gather(u):                                          # under the rider's thrust: a surge and a check
-        a = math.sin(math.pi * min(1.0, u * 1.3)) ** 2
-        return dict(pitch=-3 * a, neck=-10 * a, head=8 * a, dx=0.10 * a, tail=12 * math.sin(two * 2 * u),
-                    legs={'FL': (-6 * a, 0.0), 'FR': (10 * a, 0.25 * a), 'HL': (-8 * a, 0.0), 'HR': (-8 * a, 0.0)})
+    def gather(u):
+        # Under the rider's blow: he gathers and lifts his forehand off the ground as the sword goes up (both forefeet
+        # folded, the leading one higher), then bounds down and forward into the cut, his head thrown out and down,
+        # and settles. Timed to the cut (sabreur: up 0.2-0.3 s, down 0.375-0.5 s).
+        lift = bump(u, 0.27, 0.22)
+        land = bump(u, 0.50, 0.22)
+        return dict(pitch=10 * lift - 3 * land, pivot='hip', dx=0.04 * lift + 0.15 * land, dz=-0.025 * land,
+                    neck=9 * lift - 14 * land, head=-7 * lift + 12 * land, tail=6 + 10 * lift + 14 * land, swish=10 * wave(2 * u),
+                    ears=-10 - 10 * land,
+                    legs={'FL': ('blend', ('plant', 0.0), ('fk', fore(10, 30, 76, 26)), min(1.0, 1.6 * lift)),
+                          'FR': ('blend', ('plant', 0.0), ('fk', fore(18, 26, 60, 24)), min(1.0, 1.6 * lift))})
 
-    def flinch(u):
-        a = math.sin(math.pi * u)
-        return dict(pitch=6 * a, neck=14 * a, head=-10 * a, dx=-0.08 * a, tail=-25 * a, plumb=('HL', 'HR'),
-                    legs={'FL': (8 * a, 0.3 * a), 'FR': (-4 * a, 0.0)})
+    def check(u):                                           # held in while his rider throws: a step back on his hocks, his head up
+        a = math.sin(math.pi * u) ** 2
+        return dict(dx=-0.07 * a, dz=-0.025 * a, pitch=2.5 * a, neck=7 * a, head=-6 * a, tail=6 * a, swish=12 * wave(2 * u), ears=10 * a,
+                    legs={'FL': ('blend', ('plant', 0.0), ('fk', fore(-4, 12, 30, 18)), bump(u, 0.55, 0.3))})
+
+    def flinch(u):                                          # struck: he throws his head up and half rears off his forehand
+        a = math.sin(math.pi * u) ** 1.2
+        return dict(pitch=11 * a, pivot='hip', dx=-0.06 * a, dz=-0.03 * a, neck=13 * a, head=-10 * a, tail=-10 * a, ears=-30 * a,
+                    legs={'FL': ('blend', ('plant', 0.0), ('fk', fore(8, 22, 44, 22)), min(1.0, 2.5 * a)),
+                          'FR': ('blend', ('plant', 0.0), ('fk', fore(-2, 12, 26, 16)), min(1.0, 2.5 * a))})
+
+    # Lying on his right side: the legs out from him, a little bent, the upper ones sagging toward the ground.
+    LYING = {'FL': ('fk', fore(16, 14, 34, 10)), 'FR': ('fk', fore(2, 8, 20, 6)),
+             'HL': ('fk', hindleg(-6, 4, 14, 20, 8)), 'HR': ('fk', hindleg(-16, 0, 8, 12, 4))}
 
     def fall(u, how):
-        """Down on its right side. how: 'side' (struck: staggers and goes over), 'rear' (rears and topples),
-        'fore' (the forelegs give way first)."""
+        """Down on his right side. how: 'rear' (he rears and topples), 'fore' (his knees give and he pitches onto
+        them), 'side' (struck: his quarters give under him and he goes over)."""
+        legs = {}
         if how == 'rear':
             up = math.sin(math.pi * min(1.0, u / 0.55)) if u < 0.55 else 0.0
-            over = ease(max(0.0, (u - 0.35) / 0.45)) if u < 0.8 else 1.0
-            p = dict(pitch=38 * up, plumb=('HL', 'HR') if over < 0.05 else (), legs={'FL': (30 * up, 0.8 * up), 'FR': (36 * up, 0.7 * up)})
+            over = ease(min(1.0, max(0.0, (u - 0.32) / 0.45)))
+            p = dict(pitch=38 * up, pivot='hip', neck=-10 * up, head=8 * up)
+            for n, f in (('FL', fore(24, 36, 70, 30)), ('FR', fore(32, 30, 84, 30))):
+                legs[n] = ('blend', ('plant', 0.0), ('fk', f), min(1.0, 3.0 * up))
         elif how == 'fore':
-            down = ease(min(1.0, u / 0.4))
-            over = ease(max(0.0, (u - 0.3) / 0.45)) if u < 0.75 else 1.0
-            p = dict(pitch=-16 * down * (1 - over), legs={'FL': (-10 * down, 0.95 * down), 'FR': (-6 * down, 0.9 * down)}, neck=-25 * down)
+            down = ease(min(1.0, u / 0.38))
+            over = ease(min(1.0, max(0.0, (u - 0.34) / 0.42)))
+            # On his knees: the forearms forward and down, the cannons folded back under them.
+            p = dict(pitch=-15 * down, pivot='hip', neck=-26 * down, head=-8 * down)
+            for n, f in (('FL', fore(-10, 44, 128, 20)), ('FR', fore(-4, 38, 118, 20))):
+                legs[n] = ('blend', ('plant', 0.0), ('fk', f), down)
         else:
-            over = ease(min(1.0, max(0.0, (u - 0.12) / 0.5)))
-            st = math.sin(math.pi * min(1.0, u / 0.25))
-            p = dict(dy=-0.10 * st, legs={'FL': (6 * st, 0.2 * st), 'HL': (-6 * st, 0.15 * st)})
-        settle = ease(max(0.0, (u - 0.7) / 0.3))
-        legs = dict(p.get('legs', {}))
-        for n in ('FL', 'FR', 'HL', 'HR'):
-            s, f = legs.get(n, (0.0, 0.0))
-            # Lying: the legs stretch and sag a little toward the ground.
-            legs[n] = (s * (1 - settle) + (10 if n[0] == 'F' else -10) * settle, f * (1 - settle) + 0.12 * settle)
-        p.update(roll=88 * over, legs=legs, ground='body' if over > 0.02 else p.get('ground', 'hooves' if how != 'rear' else 'hind'),
-                 neck=p.get('neck', 0) - 22 * over, head=10 * over, tail=-15 * over)
-        if how == 'rear' and over <= 0.02:
-            p['ground'] = 'hind'
+            sink = ease(min(1.0, u / 0.45))
+            over = ease(min(1.0, max(0.0, (u - 0.36) / 0.42)))
+            # His quarters sink on folded hocks, his forefeet braced out before him.
+            p = dict(pitch=12 * sink, pivot=(front_x, H.hip[1]), dz=-0.12 * sink, dy=-0.10 * math.sin(math.pi * min(1.0, u / 0.3)),
+                     neck=10 * sink, head=-8 * sink, tail=45 * sink)
+            for n in ('HL', 'HR'):
+                legs[n] = ('plant', 0.06 * sink)
+            for n in ('FL', 'FR'):
+                legs[n] = ('plant', 0.08 * sink)
+        settle = ease(max(0.0, (u - 0.72) / 0.28))
+        if over > 0:
+            # Going over: each leg from where the fall had it to how it lies; a last kick as he lands.
+            kick = math.sin(math.pi * min(1.0, max(0.0, (u - 0.62) / 0.3))) * (1 - settle)
+            for n in ('FL', 'FR', 'HL', 'HR'):
+                lie = dict(LYING[n][1])
+                if n in ('FL', 'HL'):
+                    lie = {k: v + (14 if n == 'FL' else -12) * kick for k, v in lie.items()}
+                legs[n] = ('blend', legs.get(n, ('plant', 0.0)), ('fk', lie), ease(min(1.0, over * 1.6)))
+            p.update(roll=88 * over, ground='body', pitch=p.get('pitch', 0.0) * (1 - over), dz=p.get('dz', 0.0) * (1 - over),
+                     neck=p.get('neck', 0.0) * (1 - over) - 20 * over + 8 * kick, head=p.get('head', 0.0) * (1 - over) + 12 * over,
+                     tail=p.get('tail', 0.0) * (1 - over) - 8 * over, ears=-20 * over)
+        p['legs'] = legs
         return p
 
-    return {
-        'idle': (4.0, idle), 'walk': (1.1, walk), 'run': (0.52, run), 'attack': (1.0, gather), 'flinch': (0.6, flinch),
+    clips = {
+        # The gaits' seconds are a loop at their own pace (stride over seconds); the game turns the loop by the ground
+        # covered, and shows the gallop above the geometric mean of the two paces: about 2.7 m/s for a horse 2.4 m long
+        # (a march at the foot's pace is walked; his own pace, even through a wood, is galloped).
+        'idle': (4.0, idle), 'walk': (1.25, walk), 'run': (0.5, run), 'attack': (1.0, gather), 'throw': (0.9, check), 'flinch': (0.6, flinch),
         'die_back': (1.6, lambda u: fall(u, 'rear')), 'die_front': (1.5, lambda u: fall(u, 'fore')),
         'die_crumple': (1.5, lambda u: fall(u, 'side')), 'die_burn': (2.25, lambda u: fall(min(1.0, u * 1.1), 'rear')),
         'celebrate': (2.4, rear),
     }
-
-
-STRIDES = {'walk': 1.75, 'run': 5.6}       # metres a cycle, for a horse 2.4 m long
+    return {n: c for n, c in clips.items() if n != 'throw' or 'throw' in more}
 
 
 # ---------------------------------------------------------------------------------------------------- the rider
@@ -458,7 +838,7 @@ def bake_snaps(rig, name, keys, snaps):
     return act
 
 
-def rider_clips(horse_seconds):
+def lancer(horse_seconds):
     """The lancer's poses (hands from his hips' joint, a man's metres) and clips, timed to the horse's."""
     REINS = dict(shield_hand=(0.34, 0.08, 0.20), shield_elbow=(0.0, 0.45, 0.20), shield_face=(0.3, 1, 0))
     UP = dict(REINS, sword_hand=(0.24, -0.40, 0.30), sword_elbow=(-0.15, -0.58, 0.15), blade=(0.06, -0.10, 1), edge=(1, 0, 0),
@@ -509,5 +889,98 @@ def rider_clips(horse_seconds):
     return P, clips
 
 
-FRAMES = {'idle': 10, 'walk': 12, 'run': 10, 'attack': 12, 'flinch': 5, 'die_back': 10, 'die_front': 10, 'die_crumple': 10, 'die_burn': 12, 'celebrate': 14}
-KINDS = {'idle': 'loop', 'walk': 'cycle', 'run': 'cycle', 'celebrate': 'loop', 'attack': 'still', 'flinch': 'still'}
+def sabreur(horse_seconds):
+    """The light horseman's: a sword in his right hand, the reins in his left, and one bottle of oil to throw. A
+    rider cuts on his sword side, never across his horse's neck: the blade goes up behind his right shoulder as he
+    turns to it and rises in the stirrups, comes over and down outside his knee onto the man on foot ahead of his
+    stirrup, and follows through down and back past his heel, his body going over with it."""
+    REINS = dict(shield_hand=(0.34, 0.08, 0.20), shield_elbow=(0.0, 0.45, 0.20), shield_face=(0.3, 1, 0))
+    FIST = {'Right': 70, 'Left': 60}
+    # At the carry: the hand low before his right hip, the blade upright and a little back toward the hollow of
+    # his shoulder, its edge to the front. (A fist holds a blade across the forearm: forearm level and forward,
+    # blade up, is the wrist at rest.)
+    CARRY = dict(REINS, sword_hand=(0.22, -0.38, 0.22), sword_elbow=(-0.12, -0.58, 0.12), blade=(-0.20, 0.03, 1), edge=(1, 0, 0), fist=FIST)
+
+    def gallop(pitch, rise, up):
+        # Forward and out of the saddle, the sword up and forward on his right, clear of the horse's head: from
+        # there it goes straight back for the cut.
+        return dict(REINS, chest=lean(pitch=pitch), head=lean(pitch=-6), rise=rise, fist=FIST, shield_hand=(0.42, 0.08, 0.18),
+                    sword_hand=(0.36, -0.46, 0.50 + up), sword_elbow=(0.02, -0.62, 0.22), blade=(0.50, -0.12, 0.85), edge=(0.85, 0, -0.5))
+
+    # The bottle, in the sword hand (the sword is in its scabbard for the throw).
+    HOLD = dict(REINS, sword_hand=(0.26, -0.34, 0.34), sword_elbow=(-0.10, -0.56, 0.14), blade=(0, 0, 1), edge=(1, 0, 0),
+                fist={'Right': 50, 'Left': 60})
+    P = {'SIT': CARRY,
+         'BREATHE': dict(CARRY, chest=lean(pitch=0), sword_hand=(0.22, -0.38, 0.24)),
+         'LOOK': dict(CARRY, chest=lean(pitch=2, turn=10), head=lean(turn=38)),
+         'SWAY_L': dict(CARRY, chest=lean(pitch=3, roll=3), hips_rot=lean(pitch=-4, roll=-2)),
+         'SWAY_R': dict(CARRY, chest=lean(pitch=3, roll=-3), hips_rot=lean(pitch=-4, roll=2)),
+         'GALLOP': gallop(19, 0.04, 0.0),
+         'GALLOP_UP': gallop(25, 0.11, 0.05),
+         # The cut.
+         'WIND': dict(REINS, chest=lean(pitch=-6, turn=-34, roll=-4), head=lean(pitch=4, turn=-12), rise=0.07, fist=FIST,
+                      shield_hand=(0.36, 0.10, 0.22), sword_hand=(-0.08, -0.40, 0.90), sword_elbow=(0.05, -0.72, 0.55),
+                      blade=(-0.62, 0.05, 0.78), edge=(0.5, 0, 0.85)),
+         'OVER': dict(REINS, chest=lean(pitch=4, turn=-12, roll=-6), head=lean(pitch=8, turn=-14), rise=0.10, fist=FIST,
+                      sword_hand=(0.22, -0.46, 0.84), sword_elbow=(0.10, -0.74, 0.50), blade=(-0.15, -0.10, 0.98), edge=(0.95, 0, 0.2)),
+         'CUT': dict(REINS, chest=lean(pitch=20, turn=10, roll=-14), head=lean(pitch=14, turn=-18, roll=-6), rise=0.10, fist=FIST,
+                     sword_hand=(0.46, -0.62, 0.15), sword_elbow=(0.12, -0.76, 0.32), blade=(0.70, -0.40, -0.59), edge=(0.5, -0.2, -0.84)),
+         'THROUGH': dict(REINS, chest=lean(pitch=24, turn=16, roll=-16), head=lean(pitch=16, turn=-10), rise=0.06, fist=FIST,
+                         sword_hand=(0.26, -0.66, 0.07), sword_elbow=(0.00, -0.78, 0.30), blade=(-0.16, -0.36, -0.92), edge=(-0.9, 0, -0.3)),
+         # Back to the carry round the outside: the point comes up forward of his knee, not in across his thigh.
+         'RECOVER': dict(REINS, chest=lean(pitch=12, turn=4, roll=-6), head=lean(pitch=6, turn=-8), rise=0.03, fist=FIST,
+                         sword_hand=(0.32, -0.56, 0.14), sword_elbow=(0.02, -0.72, 0.22), blade=(0.72, -0.55, 0.12), edge=(0.3, 0, -0.95)),
+         'HIT': dict(CARRY, chest=lean(pitch=-16, turn=-8), head=lean(pitch=-20), sword_hand=(0.05, -0.48, 0.38), blade=(0.25, -0.35, 0.9)),
+         'CLING': dict(CARRY, chest=lean(pitch=22), head=lean(pitch=-10), sword_hand=(0.30, -0.44, 0.22), sword_elbow=(-0.05, -0.62, 0.18),
+                       blade=(0.55, -0.45, 0.70)),
+         'SLUMP': dict(CARRY, chest=lean(pitch=35, roll=-20), head=lean(pitch=40, roll=-15), sword_hand=(0.14, -0.50, -0.22),
+                       sword_elbow=(0.02, -0.56, 0.08), blade=(0.6, -0.3, -0.7), shield_hand=(0.30, 0.25, -0.05), fist={'Right': 20, 'Left': 20}),
+         'CHEER': dict(CARRY, chest=lean(pitch=-8), head=lean(pitch=-15), sword_hand=(0.12, -0.36, 0.96), sword_elbow=(-0.02, -0.62, 0.60),
+                       blade=(0.05, -0.12, 1), rise=0.06),
+         # The throw, overarm from the saddle: he turns his throwing shoulder back, the bottle behind his ear, his rein
+         # hand forward; whips it over as his chest comes round and he rises; lets it go high before him; follows
+         # through down outside the horse's neck.
+         'T_HOLD': HOLD,
+         'T_BACK': dict(HOLD, chest=lean(pitch=-8, turn=-38, roll=-4), head=lean(pitch=-6), rise=0.04, shield_hand=(0.40, 0.10, 0.24),
+                        shield_elbow=(0.05, 0.45, 0.22), sword_hand=(-0.20, -0.40, 0.74), sword_elbow=(-0.02, -0.74, 0.44), blade=(-0.35, 0.0, 0.94)),
+         'T_LOOSE': dict(HOLD, chest=lean(pitch=14, turn=22, roll=-4), head=lean(pitch=-8), rise=0.09, sword_hand=(0.46, -0.26, 0.88),
+                         sword_elbow=(0.20, -0.50, 0.56), blade=(0.75, 0.0, 0.66), fist={'Right': 20, 'Left': 60}),
+         'T_FOLLOW': dict(HOLD, chest=lean(pitch=22, turn=30, roll=-6), head=lean(pitch=-4), rise=0.06, sword_hand=(0.50, -0.34, 0.30),
+                          sword_elbow=(0.22, -0.62, 0.34), blade=(0.9, -0.1, -0.4), fist={'Right': 15, 'Left': 60}),
+         'T_HOME': dict(HOLD, fist={'Right': 25, 'Left': 60})}
+    T = horse_seconds
+    f = 1.0 / FPS
+    clips = {
+        'idle': [(0.0, 'SIT', 'linear'), (1.0, 'BREATHE', 'ease'), (2.0, 'LOOK', 'ease'), (2.8, 'LOOK', 'linear'), (T['idle'], 'SIT', 'ease')],
+        'walk': [(0.0, 'SWAY_L', 'linear'), (T['walk'] / 2, 'SWAY_R', 'ease'), (T['walk'], 'SWAY_L', 'ease')],
+        'run': [(0.0, 'GALLOP', 'linear'), (T['run'] / 2, 'GALLOP_UP', 'ease'), (T['run'], 'GALLOP', 'ease')],
+        'attack': [(0.0, 'SIT', 'linear'), (5 * f, 'WIND', 'ease'), (7 * f, 'OVER', 'linear'), (9 * f, 'CUT', 'in'), (12 * f, 'THROUGH', 'out'),
+                   (13 * f, 'THROUGH', 'linear'), (18 * f, 'RECOVER', 'ease'), (T['attack'], 'SIT', 'ease')],
+        'throw': [(0.0, 'T_HOLD', 'linear'), (6 * f, 'T_BACK', 'ease'), (10 * f, 'T_LOOSE', 'in'), (13 * f, 'T_FOLLOW', 'out'),
+                  (T.get('throw', 0.9), 'T_HOME', 'ease')],
+        'flinch': [(0.0, 'SIT', 'linear'), (0.12, 'HIT', 'out'), (0.25, 'HIT', 'linear'), (T['flinch'], 'SIT', 'ease')],
+        'die_back': [(0.0, 'SIT', 'linear'), (0.25, 'CLING', 'ease'), (0.7, 'HIT', 'ease'), (1.1, 'SLUMP', 'ease'), (T['die_back'], 'SLUMP', 'linear')],
+        'die_front': [(0.0, 'SIT', 'linear'), (0.3, 'HIT', 'out'), (0.9, 'SLUMP', 'ease'), (T['die_front'], 'SLUMP', 'linear')],
+        'die_crumple': [(0.0, 'SIT', 'linear'), (0.2, 'HIT', 'out'), (0.8, 'SLUMP', 'ease'), (T['die_crumple'], 'SLUMP', 'linear')],
+        'die_burn': [(0.0, 'SIT', 'linear'), (0.3, 'CLING', 'ease'), (0.8, 'HIT', 'ease'), (1.4, 'SLUMP', 'ease'), (T['die_burn'], 'SLUMP', 'linear')],
+        'celebrate': [(0.0, 'SIT', 'linear'), (0.5, 'CLING', 'ease'), (1.1, 'CHEER', 'ease'), (1.6, 'CHEER', 'linear'), (T['celebrate'], 'SIT', 'ease')],
+    }
+    return P, clips
+
+
+FRAMES = {'idle': 10, 'walk': 12, 'run': 10, 'attack': 12, 'throw': 10, 'flinch': 5, 'die_back': 10, 'die_front': 10, 'die_crumple': 10,
+          'die_burn': 12, 'celebrate': 14}
+KINDS = {'idle': 'loop', 'walk': 'cycle', 'run': 'cycle', 'celebrate': 'loop', 'attack': 'still', 'throw': 'still', 'flinch': 'still'}
+
+# How a rider fights, named in the unit's config as "rider" (the lancer where it names none): his poses and clips;
+# the clips his mount must have besides the usual (`horse`); what the plan says of a clip (`plan`: the times its
+# frames are taken at, when a thrown thing leaves his hand, when a dying man lets go of his weapon).
+RIDERS = {
+    # Thrown back, he lets the lance go before it swings up across his own shoulder; pitched onto his horse's neck as
+    # its knees give, before its butt comes in across his thigh.
+    'lance': dict(clips=lancer, plan={'die_burn': dict(drop_at=4), 'die_back': dict(drop_at=12), 'die_front': dict(drop_at=17)}),
+    'sabre': dict(clips=sabreur, horse=('throw',),
+                  plan={'attack': dict(times=[0.0, 3 / FPS, 5 / FPS, 7 / FPS, 9 / FPS, 12 / FPS, 17 / FPS, 21 / FPS]),
+                        'throw': dict(times=[0.0, 3 / FPS, 6 / FPS, 8 / FPS, 10 / FPS, 13 / FPS, 17 / FPS], release=10 / FPS, item_gone=10 / FPS),
+                        'die_burn': dict(drop_at=4)}),
+}

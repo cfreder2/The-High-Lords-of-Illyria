@@ -157,7 +157,11 @@ March march(const SiteView& v, double fx, double fy, double tx, double ty, UnitT
     const Vec3 dir = (to - from).flat() / (to - from).flat().length();
     const Vec3 side{-dir.y, dir.x, Fixed::zero()};
     const UnitStats st = unitStats(type);
-    const Fixed spacing = st.radius * 2 + Fixed::fromRatio(1, 2);
+    // The block as the game lays one (formationSpacing, battle_command.cpp: 1.8 m, or 2.6 of a man's radius). (Was two
+    // radii and half a metre, which is the room men of a side have kept between their bodies since 74ea667: a block
+    // drawn at exactly that cannot close up, and its last men were three seconds and more shouldering into their places
+    // among the ranks already standing, which the count of men stuck took for grinding along the stone.)
+    const Fixed spacing = max(Fixed::fromRatio(9, 5), st.radius * 13 / 5);
     std::vector<EntityId> ids;
     std::vector<Command> orders;
     for (int i = 0; i < men; ++i) {

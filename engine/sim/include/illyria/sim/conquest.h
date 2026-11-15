@@ -44,6 +44,9 @@ struct Man {
     // What he still carries of his satchels and his store of missiles (Unit::satchels, Unit::ammo; -1: his full load),
     // kept from fight to fight: made up again only at dawn in a town of his own side (Conquest::resupply).
     int32_t satchels = -1, ammo = -1;
+    // His fire arrows left (Unit::fireArrows; -1: his full load), for an archer of a squad with the fire option: spent
+    // ones are made up only when his lord pays for them in a town of his own (Conquest::refit).
+    int32_t arrows = -1;
     uint32_t struckTick = 0, hurtTick = 0, fightTick = 0;  // when he last struck, was hurt, or fought at all (presentation)
     // The orders waiting behind his own (Unit::queue), kept while he is out of the world (aboard a boat, or in a save). An order
     // against a particular soldier is not kept: the world's ids are made anew when the men are put back.
@@ -64,6 +67,9 @@ struct Army {
     int32_t battles = 0;
     uint32_t foughtTick = 0;
     int32_t blessings = 0;
+    // Raised or refitted with the fire option (units.h fireOption): its riders carry a Molotov each, its archers
+    // kFireArrows fire arrows. Paid for (Conquest::firePrice); a plain squad carries none.
+    bool fire = false;
     std::vector<Man> men;                    // every soldier it was raised with, the fallen among them
     bool seated = false;                     // its men are in the world (false: new, or aboard a boat)
     uint32_t bornDay = 0;
@@ -72,6 +78,11 @@ struct Army {
     std::vector<uint8_t> artifacts;  // heroes: what they carry (Conquest::artifacts())
     bool hero() const { return type == UnitType::Hero; }
 };
+
+// What a computer that raises an army expects fire to be for (Conquest::wantsFire): nothing; timber to burn (a besieger
+// whose mark has outworks: palisade, abatis, watchtowers; not a place with only a watchtower); engines to stop (the keeper of a fortified
+// place, whose light horse sally against the besieger's train).
+enum class FireUse : uint8_t { None, BurnWorks, Sortie };
 
 // The lay of a conquest cell, as in the Warlords movement table.
 enum class Lay : uint8_t { Road, Bridge, Water, Forest, Hill, Mountain, Plain, Marsh, City };
@@ -148,6 +159,7 @@ public:
         std::vector<Option> options;
         int32_t producing = -1;  // index into options, or -1
         int32_t progress = 0;    // days trained so far
+        bool fire = false;       // what it trains is raised with the fire option (paid with it, firePrice; only a type that takes it)
         int32_t cx = 0, cy = 0;  // its cell
         int32_t vectorTo = -1;   // Warlords' LOC: new armies march to this city instead (two days more)
         bool port = false;          // on the coast: builds boats, which put out to its harbour cell
@@ -283,12 +295,14 @@ public:
     // tick, in the order they were submitted, so the same Orders over the same saved game give the same game on
     // every machine (the test in tests/test_conquest_save.cpp). The calls below are what an Order does.
     struct Order {
-        enum class Kind : uint8_t { Move, Produce, VectorProduction, Disband, Embark, Land, Search, Hire, BuildBoat, Command };
+        enum class Kind : uint8_t { Move, Produce, VectorProduction, Disband, Embark, Land, Search, Hire, BuildBoat, Command, Fire, Refit };
         Kind kind = Kind::Move;
         uint8_t side = 0;
         uint32_t tick = 0;     // the tick it takes effect at; 0: the next
         uint32_t stack = 0;    // the stack, if it concerns one
-        int32_t a = 0, b = 0;  // Move: the cell; Produce: city, option; VectorProduction: city, to; Disband: the army; BuildBoat: city; Hire: accept
+        // Move: the cell; Produce: city, option; VectorProduction: city, to; Disband: the army; BuildBoat: city; Hire: accept;
+        // Fire: city, on (what it trains is raised with the fire option, or plain); Refit: the army (of `stack`, in a town of its own).
+        int32_t a = 0, b = 0;
         // Move: only these squads of the stack (empty: all of it); the rest stay, a stack of their own.
         std::vector<uint32_t> armies;
         // Command: an order to a man of the world (his unit), as a skirmish's orders are: the stack he is of is the player's
@@ -440,6 +454,32 @@ public:
     static int32_t upkeep(UnitType t);
     // Gold to train an army of this type (a levy's price for the rare ones).
     static int32_t price(UnitType t);
+    // The fire option (units.h fireOption; docs/BALANCE.md, "Fire is bought"): gold for a squad's whole store, over the
+    // plain squad's price (0: the type takes none): eight riders' bottles, twelve archers' sixty fire arrows. Fire is a
+    // luxury: it is priced against what it burns (an engine train and its crew, a watchtower, a stretch of palisade),
+    // not against the squad's own worth, and the squad with it costs three times the plain one. A squad's upkeep is the
+    // plain squad's: oil and pitch eat nothing.
+    static int32_t firePrice(UnitType t);
+    static int32_t price(UnitType t, bool fire) { return price(t) + (fire ? firePrice(t) : 0); }
+    // Gold to make up `spent` of a squad's fire stores (bottles thrown, fire arrows loosed): each at the price it was
+    // bought at, rounded up (5 gold a bottle, 1 gold a fire arrow).
+    static int32_t refillPrice(UnitType t, int32_t spent);
+    // The computer's judgement of the fire option, the one for a Skirmish's host (game buyArmy) and a Conquest's lord
+    // (ConquestAi): whether a squad of `t` it is about to raise is raised with fire. Only where the return is plain: fire
+    // arrows for a besieger with timber to burn, bottles for the keeper of a fortified place who expects engines (and for
+    // a besieger, after his fire arrows, if he is rich). Never without a use (an open field), never a second squad of a
+    // kind (`have`: squads of `t` with fire it has already), and never more than a fifth of its purse on fire in all
+    // (`spent`: gold on fire already, of that purse).
+    static bool wantsFire(UnitType t, FireUse use, int32_t purse, int32_t spent, int32_t have);
+    // The squads of a type with the fire option a side has: in its stacks, on the road to it, and in training (paid for).
+    int32_t keptFire(uint8_t side, UnitType t) const;
+    // What a squad carries of its fire stores and what its men alive would carry full (0, 0 for a plain squad).
+    static void fireLoad(const Army& a, int32_t& carried, int32_t& full);
+    // Gold for the stack's army to be refitted where it stands, in a town of its own side (Order::Kind::Refit): a plain
+    // squad of a type that takes the option is given it (firePrice, in proportion to its men alive, rounded up); one
+    // that has it has its spent stores made up (refillPrice). 0: nothing to buy here (not in a town of its own, a type
+    // that takes none, a full load).
+    int32_t refitPrice(uint32_t stackId, uint32_t armyId) const;
     static int32_t armyUpkeep(const Army& a) { return a.ally ? 0 : upkeep(a.type); }  // allies serve for nothing
     // How many soldiers a fresh army of this type has.
     static int32_t squadSize(UnitType t);
@@ -551,8 +591,17 @@ private:
     friend struct ConquestOrders;  // the tests' way to ask one of them for its answer (tests/conquest_orders.h)
     bool move(uint32_t stackId, int32_t cx, int32_t cy);
     bool produce(int32_t city, int32_t option);  // -1 stops; refused for a type the realm keeps its fill of (keepCap)
-    // Dawn in a town of their own: satchels, bottles, fireballs and stones made up to the full load.
+    // Whether what the city trains is raised with the fire option (Order::Kind::Fire). It is charged when the training
+    // is paid for, so it changes nothing of a squad already paid for: refused then, and for a town training nothing
+    // that takes it.
+    bool produceFire(int32_t city, bool on);
+    // Order::Kind::Refit: pays refitPrice and does it (false: nothing to buy, or not the gold: all or nothing).
+    bool refit(uint32_t stackId, uint32_t armyId);
+    // Dawn in a town of their own: satchels, the dwarves' bottles, fireballs and stones made up to the full load. Not
+    // the fire option's stores (a rider's bottle, an archer's fire arrows): those are bought again (refit).
     void resupply();
+    // A soldier of the army as he is put in the world: his type's, with the fire option if his squad has it.
+    static UnitStats statsOf(const Army& a) { return unitStats(a.type, a.fire); }
     // Warlords' LOC: send what a city trains to another city of ours (-1 stops); at most four cities may send to one.
     bool vectorProduction(int32_t city, int32_t to);
     // Warlords' DISBAND: send an army home to stop paying for it (never a hero).
@@ -688,6 +737,7 @@ private:
     void station(const Stack& s);
     void release(Army& a);               // takes an army's men out of the world (boarding, disbanded), keeping what they are
     void freshWorld();                   // the world cleared of what is in the air and the men not in it put in (a save, a load)
+    void settleOnRedrawnLand();          // a save of an earlier drawing of the island: its stacks and men put on today's land (conquest_save.cpp)
     void seatNew();                      // seat() for each stack with an army not seated
     void stepWorld();
     void steer(Stack& s, std::vector<Command>& commands, bool think);

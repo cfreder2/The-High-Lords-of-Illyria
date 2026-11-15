@@ -155,8 +155,12 @@ TEST(a_damaged_or_foreign_save_is_refused) {
 
 // Players have saves of the layout before squads had a history (ILC8: the browser's slots, the desktop's
 // campaign.save). They load: the history begins at nothing, the war carries on, and what is saved from it is today's
-// layout. The fixture was written by the game as it was then (tests/fixtures/conquest_ilc8.txt). It is tied to the map,
-// as every save is: if the island is redrawn it is refused as "saved on another map", and so are the players' saves.
+// layout. The fixture was written by the game as it was then (tests/fixtures/conquest_ilc8.txt), on the island as it
+// was then drawn. The island has been redrawn since (Oakhaven Ford made fair ground, its roads moved, ground cleared
+// before the castles: 86 of the Conquest's cells), and the save still loads: its stacks and men are put on the land as
+// it is now (Conquest::settleOnRedrawnLand). (For a day it did not: a save was held to a print of the map and refused
+// as "saved on another map", and this test was red from the merge two hours after it was written. A redrawn island is
+// not another island; only one whose towns, sites or lands differ is refused.)
 extern const char* const kConquestIlc8;
 TEST(a_save_of_the_layout_before_squads_had_a_history_loads_and_plays_on) {
     const std::string old = kConquestIlc8;
@@ -274,10 +278,13 @@ TEST(a_conquest_saved_in_mid_fire_loads_burning_the_same) {
 }
 
 // A save of the layout before fire was kept (layout 8) loads as it was written: nothing burning, nothing burnt; it
-// plays on and is saved in today's layout. The old save is made here from today's of a game with no fire, which differs
-// from it by the layout's number (the first byte) and by the fire's four empty counts before the checksum: so it is
-// byte for byte what the game wrote before, on whatever map the island now is (a kept file would be refused as "saved
-// on another map" the next time the island is redrawn, as the ILC8 one above is).
+// plays on and is saved in today's layout. The old save is made here from today's of a game with no fire and nobody
+// given the fire option, which differs from it by the layout's number (the first byte) and by seven empty counts
+// before the checksum (the fire's four, layout 9; the fire option's three, layout 10): so it is byte for byte what the
+// game wrote before. (A kept file of layout 9, written by the build that was live when fire came, is the next
+// test's.) One thing is not as the game of today that it was made from:
+// a save from before the fire option is of a game in which every rider carried a bottle and every archer fire arrows,
+// so its light cavalry and archers load with the option (tests/test_fire_option.cpp has the test of that).
 namespace {
 const char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 std::vector<uint8_t> unBase64(const std::string& in, size_t from) {
@@ -305,12 +312,14 @@ std::string base64(const std::vector<uint8_t>& in) {
 // Today's save of a game with no fire, as the layout before fire had it ("" if it is not such a save).
 std::string asLayout8(const std::string& today) {
     std::vector<uint8_t> bytes = unBase64(today, 5);
-    if (bytes.size() < 32 || bytes[0] != 9) return {};
+    if (bytes.size() < 32 || bytes[0] != 10) return {};
     bytes.resize(bytes.size() - 8);  // (the seal)
     size_t sum = bytes.size() - 1;   // the checksum's first byte: those before its last all carry on
     while (sum > 0 && (bytes[sum - 1] & 0x80)) --sum;
-    if (sum < 4 || bytes[sum - 1] || bytes[sum - 2] || bytes[sum - 3] || bytes[sum - 4]) return {};
-    bytes.erase(bytes.begin() + static_cast<std::ptrdiff_t>(sum) - 4, bytes.begin() + static_cast<std::ptrdiff_t>(sum));
+    if (sum < 7) return {};
+    for (size_t k = 1; k <= 7; ++k)
+        if (bytes[sum - k]) return {};
+    bytes.erase(bytes.begin() + static_cast<std::ptrdiff_t>(sum) - 7, bytes.begin() + static_cast<std::ptrdiff_t>(sum));
     bytes[0] = 8;
     StateHasher h;
     for (const uint8_t b : bytes) h.addU64(b);
@@ -333,13 +342,20 @@ TEST(a_save_of_the_layout_before_fire_was_kept_loads_with_nothing_burning) {
         std::printf("  the save was refused: %s\n", why.c_str());
         return;
     }
-    CHECK(c->tick() == was.tick() && c->checksum() == was.checksum());
+    // The same game: its day, its gold, its towns, every squad and man of it (and its riders and archers with the fire
+    // option they had before it was one: the one thing its checksum of today differs by).
+    CHECK(c->tick() == was.tick() && c->stacks().size() == was.stacks().size());
+    for (size_t k = 0; k < c->sides().size(); ++k) CHECK(c->sides()[k].gold == was.sides()[k].gold);
+    for (size_t k = 0; k < c->stacks().size() && k < was.stacks().size(); ++k) {
+        const Conquest::Stack &a = c->stacks()[k], &b = was.stacks()[k];
+        CHECK(a.id == b.id && a.owner == b.owner && a.cx == b.cx && a.cy == b.cy && a.armies.size() == b.armies.size());
+        for (size_t j = 0; j < a.armies.size() && j < b.armies.size(); ++j)
+            CHECK(a.armies[j].id == b.armies[j].id && a.armies[j].type == b.armies[j].type && a.armies[j].soldiers == b.armies[j].soldiers && a.armies[j].fire == fireOption(a.armies[j].type) && !b.armies[j].fire);
+    }
     CHECK(c->world() != nullptr && c->world()->fireSum() == 0 && c->world()->fireCells().empty() && c->world()->burntGround().empty());
-    // It plays on as the game that saved it does, and is saved in today's layout.
-    for (int k = 0; k < Conquest::kTicksPerDay / 2; ++k) c->step(), was.step();
-    CHECK(c->checksum() == was.checksum());
+    // It plays on, and is saved in today's layout.
+    for (int k = 0; k < Conquest::kTicksPerDay / 2; ++k) c->step();
     const std::string now = c->save();
-    CHECK(now == was.save());
     std::unique_ptr<Conquest> r = Conquest::load(continent(), now, &why);
     CHECK(r != nullptr);
     if (!r) return;
@@ -347,12 +363,53 @@ TEST(a_save_of_the_layout_before_fire_was_kept_loads_with_nothing_burning) {
     // A layout it does not know is refused in plain words.
     std::vector<uint8_t> next = unBase64(today, 5);
     next.resize(next.size() - 8);
-    next[0] = 10;
+    next[0] = 11;
     StateHasher h;
     for (const uint8_t b : next) h.addU64(b);
     for (int k = 0; k < 8; ++k) next.push_back(static_cast<uint8_t>(h.value() >> (8 * k)));
     CHECK(Conquest::load(continent(), today.substr(0, 5) + base64(next), &why) == nullptr && why == "saved by another version of the game");
     std::printf("  a save of the layout before fire (%zu characters) loaded, played half a day and saved in today's (%zu)\n", old.size(), now.size());
+}
+
+// A save of the build that was live on 15 November (6250d6a), as it lay in players' slots that day. The builds after it
+// must load it, whatever they have changed: the island (a wood and a hill set west of Oakhaven Ford the same day), how
+// a man is stood up in the world, what of him is hashed. It loads, is the game it was, plays on, and is saved in
+// today's layout. (The build of that afternoon refused it as "damaged (its checksum does not match)": the save's last
+// number is the saving build's own checksum of the land and the world, which no later build reckons alike.)
+extern const char* const kConquestLive;
+TEST(a_save_of_the_build_that_was_live_loads_and_plays_on) {
+    const std::string live = kConquestLive;
+    CHECK(live.compare(0, 5, "ILC9.") == 0 && live.size() > 10000);
+    std::string why;
+    std::unique_ptr<Conquest> c = Conquest::load(continent(), live, &why);
+    CHECK(c != nullptr);
+    if (!c) {
+        std::printf("  the live build's save was refused: %s\n", why.c_str());
+        return;
+    }
+    // As it was saved: a day and a half in, seed 77, the Sylvaran Elves (the player) against two lords.
+    CHECK(c->tick() == 5400 && c->day() == 1 && c->seed() == 77 && c->setup().player == 4);
+    int armies = 0, men = 0, placed = 0;
+    for (const Conquest::Stack& s : c->stacks())
+        for (const Army& a : s.armies) {
+            ++armies;
+            men += a.soldiers;
+            for (const Man& m : a.men) placed += m.alive() && m.unit != 0;
+        }
+    CHECK(armies > 20 && men > 200);
+    CHECK(placed >= men);  // every living man stands in the world
+    for (int k = 0; k < Conquest::kTicksPerDay; ++k) c->step();
+    CHECK(c->day() == 2);
+    const std::string now = c->save();
+    std::unique_ptr<Conquest> r = Conquest::load(continent(), now, &why);
+    CHECK(r != nullptr);
+    if (!r) return;
+    CHECK(r->checksum() == c->checksum() && r->save() == now);
+    // Damage to it is still caught, by the bytes' seal.
+    std::string bent = live;
+    bent[bent.size() / 2] = bent[bent.size() / 2] == 'A' ? 'B' : 'A';
+    CHECK(Conquest::load(continent(), bent, &why) == nullptr);
+    std::printf("  the live build's save of %d squads and %d men loaded, played a day and was saved again\n", armies, men);
 }
 
 // Who plays (Conquest::Setup): the chosen faction is side 0, the chosen computer lords are the other sides, and

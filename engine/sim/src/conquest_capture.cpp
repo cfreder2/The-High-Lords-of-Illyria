@@ -146,6 +146,7 @@ void Conquest::handOver(int32_t city, uint8_t side) {
     c.banner = kNeutral;
     c.bannerProgress = 0;
     c.producing = -1;
+    c.fire = false;
     c.progress = 0;
     c.vectorTo = -1;
     holdGates(city);  // its gates are the new lord's now: his men do not hack at them

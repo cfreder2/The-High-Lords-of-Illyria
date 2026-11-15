@@ -528,16 +528,24 @@ TEST(battle_end_a_field_nobody_fights_on_goes_to_the_larger_host_with_the_count_
 
 TEST(battle_end_a_besieger_who_does_nothing_has_his_siege_called_off) {
     // The village besieged and no order given: the engines throw what they have on their own, and then nothing happens.
+    // (Since a catapult throws 90 m, 4a24cc3, the train is set 79 m from the gate, under the walk's bows, and the host
+    // that stands about it with no order is shot at. Men falling are fighting by the rule, 4 in a minute (docs/BALANCE.md,
+    // "Every battle ends"), and with the slopes pass as well (751ea19) they fell at about that rate, 28 of them to arrows, from
+    // 0:57 to 5:54: the count began at 6:01 and ran out at 6:46, after the 400 s this test waited. It was never broken off:
+    // it had not begun. (Either pass alone, the test passed.) What is asked is that the siege is called by the lull, the
+    // count on the screen, and not by the limit's; the time is printed.)
     illyria::game::SkirmishSetup setup;
     setup.budget = 200;
     Battle b(42, illyria::game::Scenario::Siege, setup);
     std::string line;
-    for (int k = 0; k < 400 * kTicksPerSecond && b.outcome() == 0; ++k) {
+    constexpr uint32_t kBeforeTheLimit = LullRule::kLimitTicks - LullRule::kLimitCountTicks;
+    for (uint32_t k = 0; k < kBeforeTheLimit && b.outcome() == 0; ++k) {
         b.advance(1.0 / kTicksPerSecond + 1e-6);
         if (line.empty()) line = b.endingLine();
     }
     std::printf("  \"%s\"; decided at %u s: outcome %d, \"%s\"\n", line.c_str(), b.world().tick() / kTicksPerSecond, b.outcome(), b.siegeResult().c_str());
     CHECK(line.rfind("No fighting. Your siege ends in 0:", 0) == 0);
+    CHECK(b.world().tick() < kBeforeTheLimit);
     CHECK(b.outcome() == 2 && b.siegeCalledOff() && !b.capturePoint().taken());
     CHECK(b.siegeResult() == "The fighting stopped. Your siege is called off.");
 }

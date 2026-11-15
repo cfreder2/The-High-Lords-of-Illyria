@@ -20,8 +20,9 @@
 //                  idle       "idle"           IDLE
 //   COUNTER slot what it has left to throw, as a pip and a number each:
 //                  "sat" of "satMax"    satchels (dwarves; hyena-folk while one carries a satchel: an amber square)
-//                  "ammo" of "ammoMax"  Molotovs, fireballs, any counted store (a red bar); a store over 24 (arrows)
-//                                       is not shown until it is down to a quarter
+//                  "ammo" of "ammoMax"  Molotovs, fireballs, fire arrows, any counted store (a red bar); a store
+//                                       over 24 is not shown until it is down to a quarter, unless it was bought
+//                                       ("bought": the fire option's arrows, sixty to a squad, always shown)
 //                  "holdFire"           two gold bars before them (a pause mark): it is holding its fire
 //   PIPS row     "rank" 1-3 (regulars, veterans, elite): that many gold pips; recruits none
 //   ground tag   "ground" ("high ground", "in the ford", "in woods"): its one word after the count (cardGroundTag);
@@ -41,6 +42,7 @@ struct CardFacts {
     bool guarding = false, guarded = false;  // on guard duty (Command::Guard); a squad that someone guards
     bool lit = false;                         // a man of it runs with a satchel's fuse lit (the satchel run)
     int sat = 0, satMax = 0, ammo = 0, ammoMax = 0;
+    bool bought = false;  // the counted store is the fire option's: always shown
     int rank = 0;
 };
 
@@ -76,7 +78,7 @@ inline std::string cardStatusWord(const CardFacts& f) {
 
 // The counter slot's two numbers: shown at all, and what.
 inline bool cardShowsSatchels(const CardFacts& f) { return f.satMax > 0; }
-inline bool cardShowsAmmo(const CardFacts& f) { return f.ammoMax > 0 && (f.ammoMax <= 24 || f.ammo * 4 <= f.ammoMax); }
+inline bool cardShowsAmmo(const CardFacts& f) { return f.ammoMax > 0 && (f.bought || f.ammoMax <= 24 || f.ammo * 4 <= f.ammoMax); }
 inline int cardRankPips(const CardFacts& f) { return std::clamp(f.rank, 0, 3); }
 
 // "in the ford" -> "ford", "high ground" -> "high", "in woods" -> "woods": the one word that tells.

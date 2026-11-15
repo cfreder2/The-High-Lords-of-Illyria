@@ -129,6 +129,7 @@ uint32_t Conquest::grant(int32_t city, uint8_t side, UnitType type, int32_t armi
     CityState& c = cities_[static_cast<size_t>(city)];
     c.owner = side;
     c.producing = -1;
+    c.fire = false;
     c.progress = 0;
     // Whoever held it is gone.
     stacks_.erase(std::remove_if(stacks_.begin(), stacks_.end(), [&](const Stack& s) { return s.cx == c.cx && s.cy == c.cy && s.owner != side; }),
