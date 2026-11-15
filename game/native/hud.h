@@ -58,6 +58,16 @@ public:
     void toggleMinimap();
     bool drag(float x, float y);  // a press that began on the minimap, moved
     void setMinimapLand(const uint8_t* rgba, int w, int h);  // platform::minimapLand
+    // The Tactics Lab (game/include/illyria/game/mode_lab.h): its list on the menu, a drill begun, and what the keys on
+    // its result card do. `side`: the side commanded (0 or 1), or kLabOwn for the drill's own.
+    static constexpr int kLabOwn = -2;
+    void labOpen();
+    bool labListOpen() const { return menu_ && labPage_; }
+    void labWatchRow();  // W on the list: the drill under the cursor, both sides played by the scenario
+    void labStart(int drill, int side, bool watch);
+    bool labResultOpen() const;  // a drill's fight is over and its card is up
+    enum class LabAfter { Again, Swap, Next, Watch, Back };
+    void labAfter(LabAfter what);
     void saveConquest();  // the conquest being played, to the file
     void tick();           // once a frame, before drawing: a start asked for, now begun
 
@@ -91,6 +101,20 @@ private:
     std::string chosenColour() const;  // "#rrggbb" for the engine, "" when each lord keeps his own
     void activate(int row);
     bool loadSave(std::string& text) const;
+
+    // The Tactics Lab: the list, and the card over a drill (its set-up, its count, its result).
+    void labKey(Key k);
+    void drawLabList(Overlay& o, float w, float h);
+    void drawLabPlay(Overlay& o, const Json& lab, const Json& hud, float w, float h);
+    struct LabDrill {
+        std::string name, shows, you, foe, men;
+        int side = 0;
+    };
+    std::vector<LabDrill> labDrills_;  // the engine's list (illyria_lab_drills), read on first opening
+    std::vector<int> labSides_;        // the side chosen for each on the list
+    bool labPage_ = false, labWatch_ = false;
+    int labRow_ = 0, labDrill_ = 0, labSide_ = kLabOwn;
+    unsigned labSeed_ = 1;  // a new fight each time: the next seed
 
     std::string savePath_, marchPath_, perf_;
     bool marchPage_ = false, skMarch_ = false;  // the March's camp is up; the Skirmish screen is buying a march's army
