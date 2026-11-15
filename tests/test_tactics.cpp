@@ -1078,6 +1078,54 @@ TEST(a_broken_man_falls_back_on_his_lord_and_the_rally_finds_him_there) {
     CHECK(from > m(85));
 }
 
+TEST(a_lord_with_no_order_keeps_within_his_call_of_his_foot_and_a_posted_one_keeps_his_post) {
+    // Twelve foot 100 m before their lord, nobody else on the field. With no order he walks up to within 45 m of their
+    // middle, where his Rally (60 m) covers them; sent to stand where he is (a march that ends: posted) he stays.
+    const auto run = [](bool posted, Fixed& moved, Fixed& left) {
+        World w(WorldConfig{});
+        const EntityId lord = w.spawnUnit(0, {}, kEast, unitStats(UnitType::Hero));
+        for (int i = 0; i < 12; ++i) w.spawnUnit(0, {m(100), m(i * 2 - 11), m(0)}, kEast, unitStats(UnitType::HeavyInfantry));
+        if (posted) w.step(std::vector<Command>{{0, lord, Command::Type::Move, {m(1), m(0), m(0)}}});
+        for (int i = 0; i < 60 * kTicksPerSecond; ++i) w.step({});
+        moved = w.findUnit(lord)->pos.flat().length();
+        left = (Vec3{m(100), m(0), m(0)} - w.findUnit(lord)->pos).flat().length();
+    };
+    Fixed moved, left;
+    run(false, moved, left);
+    std::printf("  no order: the lord walked %.0f m, %.0f m from his foot's middle\n", moved.toDouble(), left.toDouble());
+    CHECK(left <= World::kLordKeep + m(6));
+    CHECK(left >= World::kLordKeep - m(2));
+    run(true, moved, left);
+    std::printf("  posted: the lord walked %.0f m\n", moved.toDouble());
+    CHECK(moved < m(3));
+}
+
+TEST(an_engine_with_no_order_comes_up_into_its_throw_behind_its_own_line) {
+    // A catapult 110 m from a foe, its own foot 60 m from him. With no order it comes up toward the reach at which it
+    // throws of itself (72 m), staying 10 m behind its foot; with no foot of its side before it, it stays where it is.
+    // (An engine mustered in the rear rank with no order sat out the battle beyond its throw: two catapults, one kill.)
+    const auto run = [](bool foot, Fixed& toFoe) {
+        World w(WorldConfig{});
+        const EntityId engine = w.spawnUnit(0, {}, kEast, unitStats(UnitType::Catapult));
+        if (foot)
+            for (int i = 0; i < 6; ++i) w.spawnUnit(0, {m(50), m(i * 2 - 5), m(0)}, kEast, unitStats(UnitType::HeavyInfantry));
+        for (int i = 0; i < 6; ++i) w.spawnUnit(1, {m(110), m(i * 2 - 5), m(0)}, -kEast, dummy());
+        Fixed least = m(1000);
+        for (int i = 0; i < 90 * kTicksPerSecond; ++i) {
+            w.step({});
+            least = min(least, (Vec3{m(110), m(0), m(0)} - w.findUnit(engine)->pos).flat().length());
+        }
+        toFoe = least;
+    };
+    Fixed with, without;
+    run(true, with);
+    run(false, without);
+    std::printf("  engine with no order: nearest the foe %.0f m behind its foot, %.0f m with no foot before it\n", with.toDouble(), without.toDouble());
+    CHECK(with < m(74));
+    CHECK(with >= m(69));  // (its foot 60 m from him, and 10 m before it)
+    CHECK(without > m(109));
+}
+
 TEST(an_answer_by_command_keeps_the_post) {
     World w(WorldConfig{});
     const EntityId caller = w.spawnUnit(0, {m(50), m(0), m(0)}, kEast, dummy());

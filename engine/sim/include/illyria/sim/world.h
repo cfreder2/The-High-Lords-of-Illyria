@@ -470,6 +470,7 @@ struct Unit {
     // is free again, and goes where the support stance takes him).
     bool posted = false;
     Vec3 postAt;
+    Vec3 postFacing;  // the way he faced when his march ended there: he turns back to it once his fight there is done
     // A rider who has charged home wheels away to re-form and come again: ticks of it left, and the way he rides.
     int32_t wheel = 0;
     Vec3 wheelDir;
@@ -1016,6 +1017,12 @@ public:
     static constexpr Fixed kFallBackReach = Fixed::fromInt(150), kFallBackNear = Fixed::fromInt(15);
     bool fallBackOnLord(Unit& u);
     const Unit* lordToFallBackOn(const Unit& u) const;
+    // A lord with no order (none given him at all: not posted, not told to hold) keeps within his call of his host: he
+    // walks up to within kLordKeep of the middle of his side's foot within kFallBackReach of him, and no nearer a foe
+    // than kLordClear (true: he walks). Mustered in the rear rank he stood 75 to 100 m behind a line that had come up,
+    // and the line's broken men were beyond his call when it broke (world_tactics.cpp).
+    static constexpr Fixed kLordKeep = Fixed::fromInt(35), kLordClear = Fixed::fromInt(40);
+    bool lordKeepsUp(Unit& u);
     static constexpr Fixed kRallyLordReach = Fixed::fromInt(20);
     // What soldiers whose targets fell chose during the last step.
     const std::vector<OrderDecision>& orderDecisions() const { return decisions_; }

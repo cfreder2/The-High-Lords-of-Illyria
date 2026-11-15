@@ -1426,7 +1426,11 @@ void Battle::runEnemyAi() {
         // it, piecemeal, with no massing and no falling back (aiFight). (Every squad on the one foe nearest the army's middle,
         // "by one road", was tried: that is a concentration, and it cost a player who gave no orders 86 men for 57.)
         // (Not at Oakhaven Ford, where a flag left alone for a minute is the battle: there only its squads that go round wait. aiIsle.)
-        if (easyMarch && world_->tick() < kEasyWaitTicks && !capture_.neutral()) continue;
+        // (Not past half of the count that calls a quiet field: a player who stood with his bows behind his foot was given
+        // the battle at a minute, the computer still at its wait and quitting the field for fewer men.)
+        const uint32_t lullLeft = lull_.ticksLeft(world_->tick());
+        if (lullLeft != 0 && lullLeft <= sim::LullRule::kCountTicks - kEasyLullTicks) aiEasyGone_ = true;
+        if (easyMarch && world_->tick() < kEasyWaitTicks && !aiEasyGone_ && !capture_.neutral()) continue;
         // ... and its horse are kept behind its foot and sent in where the foot is fighting (the riders alone, a minute
         // ahead of the foot, rode down sixty bowmen who had been given no order: that is the first lesson of Normal, not
         // of Easy. Held to the foot's pace and let go with it, they did the same a minute later).

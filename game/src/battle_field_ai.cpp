@@ -10,7 +10,7 @@
 // - its bowmen walk up once and stand to shoot (a bowman marching looses nothing);
 // - its horse wait behind its own bowmen (their guard: his horse coming at them is met) until there is a flank or a bare
 //   bow squad to ride at, and each ride is told on the strip ("Their Heavy Cavalry ride at Archers 1");
-// - its engines come up until his line is in their throw;
+// - its engines stand beyond his bows and throw from there, and come into their own reach once his bows are busy;
 // - ground: its bowmen take the higher ground within reach of their mark, its shielded foot stands before them in closed
 //   ranks (a shield wall), it goes in on the end of his line that is not up a slope, and its horse do not ride at
 //   bowmen through a wood, a bog or water, nor past the front of standing pikes or closed foot.
@@ -435,19 +435,27 @@ bool Battle::aiFieldSquad(size_t q, const AiField& f) {
     }
     chasing = chasing && !fighting;
     if (answering) return true;  // (gone to a call: left to it)
+    // Riders called off running men ride back 20 m toward its host to re-form: a halt left them at the runners' heels,
+    // and a rider's blow reaches a man on foot who runs (World::meleeTarget lets go only one who is out of reach).
+    const auto reform = [&] {
+        const V3 back = flat2(f.armyAt - c);
+        const float len = back.length();
+        aiSteer(q, len > 1.0f ? c + back * (20.0f / len) : c - flat2(fp - c) * (20.0f / std::max(gap, 0.001f)));
+    };
     // His host has quit the field: it is let go. Nobody is sent after running men, and its riders are called off them.
     if (f.letGo && role != Role::Siege) {
-        if (marching || chasing) aiHalt(q);
+        if (stats.mounted && chasing) reform();
+        else if (marching || chasing) aiHalt(q);
         return true;
     }
 
     if (role == Role::Siege) {
-        // An engine stands where it throws of itself (a little inside that reach of the nearest foe), and beyond his
-        // bowmen's reach while they stand free: it comes into its throw when they are fighting, broken or gone, or the
-        // host has gone in. Never before its own foot: 8 m behind the foremost of it at the nearest. One squad of its
-        // foot is told to guard it, once (pikes before others).
-        const float throws = static_cast<float>(stats.ranged.autoRange.toDouble());
-        if (throws <= 0) return false;
+        // An engine stands beyond his bowmen's reach while they stand free, and throws by order from there; when they are
+        // fighting, broken or gone, or the host has gone in, it comes into the reach at which it throws of itself. Never
+        // before its own foot: 8 m behind the foremost of it at the nearest. One squad of its foot is told to guard it,
+        // once (pikes before others). (It came up to three quarters of its throw: with a throw of 90 m, 67 m from his
+        // line, inside his bows' 70 m.)
+        if (stats.ranged.maxRange <= sim::Fixed::zero()) return false;
         if (aiMemo_.size() < squads_.size()) aiMemo_.resize(squads_.size());
         if (!aiMemo_[q].guardAsked) {
             aiMemo_[q].guardAsked = true;
@@ -469,18 +477,29 @@ bool Battle::aiFieldSquad(size_t q, const AiField& f) {
                     pending_.push_back(cmd);
                 }
         }
-        float stand = throws - kEngineInside;
-        const bool shy = !f.goIn && !f.hisBowsBusy && f.hisReach > 0;
-        if (shy) stand = std::max(stand, f.hisReach + kEngineClear);
+        // Where it stands: a little inside the reach at which it throws of itself (four fifths of its throw), and while
+        // his bowmen stand free beyond their reach, where it throws by order at the nearest of his squads within nine
+        // tenths of its throw (World::pursue keeps that distance).
+        const float full = static_cast<float>(stats.ranged.maxRange.toDouble()) * 0.9f, of = full * 8.0f / 9.0f;
+        const bool shy = !f.goIn && !f.hisBowsBusy && f.hisReach > 0 && f.hisReach + kEngineClear < full;
+        const float stand = shy ? f.hisReach + kEngineClear : of - kEngineInside;
         const V3 fdir = flat2(fp - c) * (1.0f / std::max(gap, 0.001f));
         float advance = gap - stand;  // (forward if positive)
-        float front = 0;
-        if (footFront(kEnemy, s, fdir, front)) advance = std::min(advance, front - kEngineBehindFoot - dot2(c, fdir));
+        // (Its foot, not the squad that guards it: that one walks with it, and the engine waited on it for ever.)
+        float front = -1e30f;
+        for (const Squad& t : squads_)
+            if (t.owner == kEnemy && !t.garrison && aliveCount(t) > 0 && roleOf(t.type) == Role::Melee && t.type != UnitType::Hero && !aiShattered(t) && !onGuard(t))
+                front = std::max(front, dot2(squadCentre(t, false), fdir));
+        if (front > -1e29f) advance = std::min(advance, front - kEngineBehindFoot - dot2(c, fdir));
         if (advance > 4.0f || (shy && gap < stand - 6.0f)) {
             aiSteer(q, c + fdir * (advance > 4.0f ? advance : gap - stand));
             return true;
         }
         if (marching) aiHalt(q);
+        if (shy && gap <= full) {
+            aiAttack(q, near);
+            return true;
+        }
         return false;
     }
     // Far off yet: the march as ever, massed (aiFight).
@@ -624,12 +643,13 @@ bool Battle::aiFieldSquad(size_t q, const AiField& f) {
         if (guard >= 0) {
             const V3 post = squadCentre(squads_[static_cast<size_t>(guard)], false) - f.axis * kHorseBehind;
             if (flat2(post - c).length() > 8.0f) aiSteer(q, post);
-            else if (marching || chasing) aiHalt(q);
+            else if (chasing) reform();
+            else if (marching) aiHalt(q);
             return true;
         }
         // (Riders with only running men before them are called off: they re-form, and the broken are left to run.)
         if (chasing) {
-            aiHalt(q);
+            reform();
             return true;
         }
         const float keep = std::max(60.0f, f.hisReach + 8.0f);

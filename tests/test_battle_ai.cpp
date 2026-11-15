@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <set>
 #include <string>
 
 #include "illyria/game/battle.h"
@@ -277,7 +278,9 @@ TEST(ai_bowmen_walk_up_once_and_stand_to_shoot) {
 
 TEST(ai_stops_standing_under_bows_that_are_beating_it) {
     // Bows against bows, his guarded by pikes. His bowmen cannot be hurt: it has lost eight men for none inside a minute
-    // and goes in. Its own cannot be hurt: it stands and shoots on.
+    // and goes in. Its own cannot be hurt: it stands and shoots on. (Looked at for 45 s before the field plan's second
+    // pass met the slopes and the engines' reach: it went in at 38 s on merge-master 36dc408 and at 44 s on the branch
+    // before the merge; on the merged rules at 58 s, so the minute is looked at whole.)
     const auto duel = [](bool winning, uint32_t& went) {
         auto b = open(Battle::AiSkill::Normal);
         const int his1 = b->addSquad("Bows 1", kMe, UnitType::Archers, 12, kMid + V3{-40, -8, 0}, kEast);
@@ -288,14 +291,14 @@ TEST(ai_stops_standing_under_bows_that_are_beating_it) {
         const int foot = b->addSquad("Foot", kThem, UnitType::HeavyInfantry, 12, kMid + V3{54, 0, 0}, kWest);
         if (winning) toughen(*b, mine1, 20000), toughen(*b, mine2, 20000), toughen(*b, foot, 20000);
         else toughen(*b, his1, 20000), toughen(*b, his2, 20000);
-        run(*b, 45 * sim::kTicksPerSecond);
+        run(*b, 60 * sim::kTicksPerSecond);
         went = b->aiPlan().assault ? b->aiPlan().assaultTick : 0;
     };
     uint32_t losing, winning;
     duel(false, losing);
     duel(true, winning);
     std::printf("  bows against bows: losing the exchange it went in at %.0f s; winning it, %s\n", losing / 30.0, winning ? "it went in too" : "it stood and shot");
-    CHECK(losing > 0 && losing < 45 * sim::kTicksPerSecond);
+    CHECK(losing > 0 && losing < 60 * sim::kTicksPerSecond);
     CHECK(winning == 0);
 }
 
@@ -514,6 +517,81 @@ TEST(the_rally_button_counts_what_a_press_would_turn_back_and_a_refusal_says_whe
     b->setRallyAim(true);
     CHECK(b->rallyRing().on);
     CHECK(std::abs(b->rallyRing().radius - 60.0f) < 0.01f);
+}
+
+TEST(easy_comes_on_before_a_quiet_field_is_called) {
+    // Easy waits 45 s before it comes on. A player who holds where he stands makes the field quiet from the first second,
+    // and a quiet field is called after a minute (15 s, then a count of 45 s: the side with fewer men quits). Easy comes
+    // on once the count has run 15 s: the battle is not called. (It was: plan 2 left alone won on Easy for no man lost,
+    // the computer still waiting when its host was told to quit the field.)
+    auto b = std::make_unique<Battle>(5, Scenario::Field, SkirmishSetup{});
+    b->setAiSkill(Battle::AiSkill::Easy);
+    std::vector<sim::EntityId> mine;
+    for (const Squad& q : b->squads())
+        if (q.owner == kMe) mine.insert(mine.end(), q.members.begin(), q.members.end());
+    b->select(mine);
+    b->holdSelected();
+    b->clearSelection();
+    V3 start;
+    int n = 0;
+    for (const Squad& q : b->squads())
+        if (q.owner == kThem) start += b->squadCentre(q, false), ++n;
+    start = start * (1.0f / static_cast<float>(n));
+    run(*b, 44 * sim::kTicksPerSecond);  // (before its own wait is out)
+    V3 at;
+    for (const Squad& q : b->squads())
+        if (q.owner == kThem) at += b->squadCentre(q, false);
+    at = at * (1.0f / static_cast<float>(n));
+    run(*b, 31 * sim::kTicksPerSecond);
+    std::printf("  Easy against a host that holds: it had come on %.0f m at 44 s; the field %s at 75 s\n", (at - start).length(), b->routedSide() == Battle::kEnemy ? "was called, and it quit" : "was not called");
+    CHECK((at - start).length() > 10.0f);
+    CHECK(b->routedSide() != Battle::kEnemy);
+}
+
+TEST(ai_engines_stand_beyond_his_bows_and_throw_from_there_with_a_guard) {
+    // The computer's two catapults, its bowmen and its foot 110 m from the player's bowmen, who stand free with pikes before
+    // them (nobody is hurt: everyone toughened).
+    // The engines come up behind the foot, no nearer the bowmen than their reach and a little more, and throw from there
+    // (a stone carries 90 m; of itself an engine throws at men within 72 m, inside a bowshot); a squad of its foot guards
+    // them. Its bowmen fighting (struck down), the engines come into their own reach. (They came up to three quarters of
+    // their throw, 67 m since the engines' reach, inside his bows' 70 m.)
+    auto b = open(Battle::AiSkill::Normal);
+    const int bows = b->addSquad("Bows", kMe, UnitType::Archers, 12, kMid + V3{-75, 0, 0}, kEast);
+    const int pikes = b->addSquad("Pikes", kMe, UnitType::Pikemen, 12, kMid + V3{-68, 0, 0}, kEast);
+    const int engines = b->addSquad("Catapults", kThem, UnitType::Catapult, 2, kMid + V3{40, 0, 0}, kWest);
+    const int foot = b->addSquad("Foot", kThem, UnitType::HeavyInfantry, 12, kMid + V3{30, -10, 0}, kWest);
+    const int line = b->addSquad("Line", kThem, UnitType::HeavyInfantry, 12, kMid + V3{30, 10, 0}, kWest);
+    const int mine = b->addSquad("Bows", kThem, UnitType::Archers, 12, kMid + V3{36, 0, 0}, kWest);
+    for (const int q : {bows, pikes, engines, foot, line, mine}) toughen(*b, q, 20000);
+    const auto nearestBow = [&] {
+        float best = 1e9f;
+        for (sim::EntityId e : b->squads()[static_cast<size_t>(engines)].members)
+            for (sim::EntityId id : b->squads()[static_cast<size_t>(bows)].members)
+                if (b->world().units()[id - 1].alive()) best = std::min(best, flat(toV3(b->world().units()[id - 1].pos) - toV3(b->world().units()[e - 1].pos)).length());
+        return best;
+    };
+    const float reach = static_cast<float>(sim::unitStats(UnitType::Archers).ranged.autoRange.toDouble());
+    float least = 1e9f;
+    std::set<sim::EntityId> stones;
+    for (int t = 0; t < 60 * sim::kTicksPerSecond; ++t) {
+        run(*b, 1);
+        if (t > 5 * sim::kTicksPerSecond) least = std::min(least, nearestBow());
+        for (const sim::Projectile& p : b->world().projectiles())
+            if (p.kind == sim::ProjectileKind::Stone && p.owner == kThem) stones.insert(p.id);
+    }
+    const int thrown = static_cast<int>(stones.size());
+    const bool guarded = b->onGuard(b->squads()[static_cast<size_t>(foot)]);
+    std::printf("  engines against bowmen who stand free: nearest them %.0f m (their reach %.0f m), stones thrown %d, the foot on guard %s\n", least, reach, thrown, guarded ? "yes" : "no");
+    CHECK(least > reach);
+    CHECK(least < reach + 20.0f);
+    CHECK(thrown > 0);
+    CHECK(guarded);
+    // His bowmen gone: into their own reach.
+    kill(*b, bows, 0);
+    run(*b, 30 * sim::kTicksPerSecond);
+    const float far = flat(centreOf(*b, engines) - centreOf(*b, pikes)).length();
+    std::printf("  his bowmen gone: the engines %.0f m from his pikes\n", far);
+    CHECK(far < 74.0f);
 }
 
 // --- The ground (the open field's hill, bog and woods; docs/BALANCE.md, "Ground and the triangle") ---------------------

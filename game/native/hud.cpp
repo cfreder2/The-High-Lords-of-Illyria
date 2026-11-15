@@ -1648,6 +1648,7 @@ void Hud::draw(Overlay& o, float w, float h) {
         ig::CardFacts facts;
         facts.rallyIn = static_cast<int>(q.num("rallyIn"));
         facts.calling = q.flag("calling"), facts.answering = q.flag("answering"), facts.hold = q.flag("hold"), facts.idle = q.flag("idle");
+        facts.posted = q.flag("posted");
         facts.holdFire = q.flag("holdFire");
         facts.guarding = !q.str("guards").empty(), facts.guarded = q.flag("guarded");
         facts.lit = q.flag("lit");

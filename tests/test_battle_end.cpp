@@ -223,6 +223,39 @@ TEST(battle_end_the_winners_horse_and_light_foot_ride_the_runners_down_unless_to
         if (b.squads()[i].owner == Battle::kPlayer && b.squads()[i].type == UnitType::HeavyInfantry) CHECK(chasing(static_cast<int>(i)) == 0);  // the heavy foot keep their ground
 }
 
+TEST(battle_end_the_field_computer_lets_a_beaten_host_go) {
+    // The player's host cut to one squad, which quits the field against the Normal computer in the open: nobody of the
+    // computer's is sent after the runners (Battle::aiLetsGo; riding a host down to its edge took 69 of the 156 men one
+    // battle cost). The player's own free horse do ride a beaten host down (the test above).
+    illyria::game::SkirmishSetup setup;
+    setup.budget = 200;
+    setup.army = {{UnitType::LightCavalry, 2}, {UnitType::HeavyInfantry, 2}, {UnitType::Warrior, 1}};
+    Battle b(42, illyria::game::Scenario::Field, setup);
+    b.setAiSkill(Battle::AiSkill::Normal);
+    bool kept = false;
+    for (const illyria::game::Squad& q : b.squads()) {
+        if (q.owner != Battle::kPlayer) continue;
+        if (!kept && q.members.size() >= 8 && q.type != UnitType::Hero) {
+            kept = true;
+            continue;
+        }
+        for (EntityId id : q.members) b.testRemove(id);
+    }
+    CHECK(kept);
+    for (int k = 0; k < 30 && b.routedSide() != Battle::kPlayer; ++k) b.advance(0.1);
+    CHECK(b.routedSide() == Battle::kPlayer);
+    int after = 0;
+    for (int k = 0; k < 40; ++k) {
+        b.advance(0.1);
+        for (const Unit& u : b.world().units()) {
+            const Unit* t = u.owner == Battle::kEnemy && u.alive() ? b.world().findUnit(u.targetUnit) : nullptr;
+            after += t != nullptr && t->owner == Battle::kPlayer && t->routed;
+        }
+    }
+    std::printf("  the player's host quit: men of the computer's sent after a runner, over 4 s of looks: %d\n", after);
+    CHECK(after == 0);
+}
+
 TEST(battle_end_the_pursuit_is_over_when_the_runners_are_away) {
     // On real ground the beaten run for the edge of it; a man within kAwayM of the edge is away, and the battle is
     // called when none of them is left on the field, without waiting out the pursuit.

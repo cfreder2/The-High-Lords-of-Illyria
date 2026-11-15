@@ -29,13 +29,14 @@ namespace {
 struct Played {
     int outcome = 0, seconds = 0, killed = 0, lost = 0;
     int rallies = 0, rallied = 0, rallyRefused = 0;  // presses of Y: that turned men back, the men, and refused
-    // The refusals: the battle was over; nobody of his was broken; broken men, none in his call; men in his call, but he had just called.
+    // The refusals: the battle was over (or his host had quit the field: nobody of it rallies again); nobody of his was broken; broken men, none in his call; men in his call, but he had just called.
     int rallyOver = 0, rallyNone = 0, rallyFar = 0, rallyWait = 0;
     int rallyNoLord = 0;                             // ... or his lord was dead
     int answers = 0, answerNone = 0;                 // presses of the full stop: a squad sent, and nobody calling or free
     int foeIn = 0, foeWing = 0;                      // when the computer's host went in (s; 0: never), and on which wing
     std::vector<std::pair<int, int>> every15;        // the living of each side every 15 s
     int brokenDead[2] = {}, brokenToHorse[2] = {};   // men cut down while broken (mine, the foe's), and of those by riders
+    int engineKills[2] = {};                         // kills credited to engines (mine, the foe's)
 };
 
 // PLAY_DIAG=1: what the battle was made of. Every death by who dealt it and what the dead man was doing, in 15 s bins
@@ -53,6 +54,10 @@ struct Diag {
     std::vector<int> squadBroke;
     std::map<sim::EntityId, sim::PlayerId> arrowOwner;
     std::vector<std::string> lines;
+    // Broken men cut down, by side: [after his host had quit][the killer horse, foot, other][secs since he broke: <5, 5-15, 15+]
+    // and how far from where he broke; the killer on an order of his commander's or of his own.
+    std::map<sim::EntityId, uint32_t> brokeTick;
+    int cut[2][2][3][3] = {}, cutOrdered[2] = {}, cutFar[2][3] = {}, cutLordNear[2] = {};
 
     void observe(const Battle& b) {
         const sim::World& w = b.world();
@@ -72,9 +77,27 @@ struct Diag {
         }
         for (const sim::TacticEvent& e : w.tactics())
             if (e.kind == sim::TacticEvent::Kind::Flanked || e.kind == sim::TacticEvent::Kind::Rear || e.kind == sim::TacticEvent::Kind::Broken) ++flankWords[e.owner == Battle::kPlayer ? 0 : 1];
+        for (const sim::Unit& u : w.units()) {
+            if (u.alive() && u.routed && !brokeTick.count(u.id)) brokeTick[u.id] = w.tick();
+            else if (u.alive() && !u.routed) brokeTick.erase(u.id);
+        }
         for (const sim::DeathEvent& d : w.deathEvents()) {
             const sim::Unit& v = w.units()[d.unit - 1];
             const sim::Unit* k = d.killer != sim::kNoEntity ? w.findUnit(d.killer) : nullptr;
+            if (v.routed && (d.owner == Battle::kPlayer || d.owner == Battle::kEnemy)) {
+                const int side = d.owner == Battle::kPlayer ? 0 : 1;
+                const uint32_t since = brokeTick.count(v.id) ? (w.tick() - brokeTick.at(v.id)) / sim::kTicksPerSecond : 0;
+                const int kind = k == nullptr ? 2 : k->stats.mounted ? 0 : k->stats.ranged.muzzleSpeed > sim::Fixed::zero() ? 2 : 1;
+                ++cut[side][w.sideBroken(d.owner) ? 1 : 0][kind][since < 5 ? 0 : since < 15 ? 1 : 2];
+                cutOrdered[side] += k != nullptr && sim::World::hasOrder(*k);
+                const double far = (v.pos - v.brokeAt).flat().length().toDouble();
+                ++cutFar[side][far < 15 ? 0 : far < 40 ? 1 : 2];
+                for (const sim::Unit& l : w.units())
+                    if (l.alive() && l.owner == d.owner && l.stats.type == static_cast<uint8_t>(sim::UnitType::Hero) && (l.pos - v.pos).flat().length() < sim::Fixed::fromInt(40)) {
+                        ++cutLordNear[side];
+                        break;
+                    }
+            }
             const Killer by = k == nullptr ? Nobody
                               : k->stats.gait == sim::Gait::Wheeled ? Engine
                               : (k->stats.ranged.muzzleSpeed > sim::Fixed::zero() && d.cause == sim::DamageType::Pierce && (k->pos - v.pos).flat().lengthSq() > sim::Fixed::fromInt(25)) ? Bow
@@ -135,7 +158,12 @@ struct Diag {
             for (int bin = 0; bin < kBins; ++bin)
                 if (bowSeconds[side][bin][0] + bowSeconds[side][bin][1] + bowSeconds[side][bin][2] + bowSeconds[side][bin][3])
                     std::printf(" %d:%d/%d/%d/%d", bin * kBin, bowSeconds[side][bin][0] / kBin, bowSeconds[side][bin][1] / kBin, bowSeconds[side][bin][2] / kBin, bowSeconds[side][bin][3] / kBin);
-            std::printf("\n");
+            std::printf("\n    broken men cut down (by horse/foot/other, <5 s/5-15 s/15+ s since they broke): in the battle");
+            for (int q = 0; q < 2; ++q) {
+                if (q == 1) std::printf("; after the host quit");
+                for (int kk = 0; kk < 3; ++kk) std::printf(" %d/%d/%d", cut[side][q][kk][0], cut[side][q][kk][1], cut[side][q][kk][2]);
+            }
+            std::printf("; the killer on an order %d; from where he broke <15/15-40/40+ m %d/%d/%d; within 40 m of his lord %d\n", cutOrdered[side], cutFar[side][0], cutFar[side][1], cutFar[side][2], cutLordNear[side]);
         }
         for (size_t i = 0; i < b.squads().size(); ++i) {
             const Squad& q = b.squads()[i];
@@ -339,7 +367,7 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
                     lordLives = lord != nullptr;
                 }
                 if (b->orderRally()) ++out.rallies, out.rallied += heard;
-                else ++out.rallyRefused, ++(b->decided() ? out.rallyOver : !lordLives ? out.rallyNoLord : broken == 0 ? out.rallyNone : inCall == 0 ? out.rallyFar : out.rallyWait);
+                else ++out.rallyRefused, ++(b->decided() || b->world().sideBroken(Battle::kPlayer) ? out.rallyOver : !lordLives ? out.rallyNoLord : broken == 0 ? out.rallyNone : inCall == 0 ? out.rallyFar : out.rallyWait);
             } else if (key == "z") {
                 b->setOrderMode(b->orderMode() == Battle::OrderMode::Attack ? Battle::OrderMode::Normal : Battle::OrderMode::Attack);
             } else if (key == "b") {
@@ -369,6 +397,8 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
     out.outcome = b->outcome();
     out.seconds = b->result().seconds;
     out.killed = startFoe - foe, out.lost = startMine - mine;
+    for (const Squad& q : b->squads())
+        if (roleOf(q.type) == Role::Siege && (q.owner == Battle::kPlayer || q.owner == Battle::kEnemy)) out.engineKills[q.owner == Battle::kPlayer ? 0 : 1] += b->standing(q).kills;
     out.foeIn = static_cast<int>(b->aiPlan().assaultTick / sim::kTicksPerSecond), out.foeWing = b->aiPlan().wing;
     if (diagOn) diag.print(*b);
     return out;
@@ -391,6 +421,7 @@ void playScripts(const char* path, const std::vector<uint64_t>& seeds, int shift
                 std::printf("; Rally pressed %d: %d turned men back (%d men), %d refused (battle over %d, nobody broken %d, none in his call %d, he had just called %d, his lord dead %d)",
                             p.rallies + p.rallyRefused, p.rallies, p.rallied, p.rallyRefused, p.rallyOver, p.rallyNone, p.rallyFar, p.rallyWait, p.rallyNoLord);
             if (p.answers + p.answerNone > 0) std::printf("; full stop %d: %d sent", p.answers + p.answerNone, p.answers);
+            std::printf("; engines killed: mine %d, the foe's %d", p.engineKills[0], p.engineKills[1]);
             std::printf("; cut down broken: mine %d (%d by horse), the foe's %d (%d by horse)", p.brokenDead[0], p.brokenToHorse[0], p.brokenDead[1], p.brokenToHorse[1]);
             std::printf("; the foe went in at %d s, wing %d\n", p.foeIn, p.foeWing);
             if (std::getenv("PLAY_TRACK")) {

@@ -650,12 +650,13 @@ void World::applyCommand(const Command& cmd) {
         u->queue.clear();
         // (A posted man keeps his post through it: he goes back when the answer is done. returnToPost.)
         const bool posted = u->posted;
-        const Vec3 postAt = u->postAt;
+        const Vec3 postAt = u->postAt, postFacing = u->postFacing;
         Command stop = cmd;
         stop.type = Command::Type::Stop;
         startOrder(*u, stop);
         u->posted = posted;
         u->postAt = postAt;
+        u->postFacing = postFacing;
         answerCall(*u, *caller, true);  // (commanded: horse ride for the flank)
         return;
     }
@@ -1651,6 +1652,7 @@ void World::updateUnit(Unit& u) {
             u.helping = kNoEntity;
             u.helpSince = 0;
             if (u.arriveFacing != Vec3{}) u.facing = u.arriveFacing;
+            if (u.posted) u.postFacing = u.facing;
             // Sent to take up a satchel: here (world_scavenge.cpp).
             if (u.scav.fetching) takeUp(u);
             // Sent to lay a satchel: here, the way he came (world_satchels.cpp).
@@ -1731,6 +1733,8 @@ void World::updateUnit(Unit& u) {
         // Turned back from a rout: to his squad's place (world_tactics.cpp).
     } else if (returnToPost(u)) {
         // Back to the ground he was posted on (world_tactics.cpp).
+    } else if (lordKeepsUp(u)) {
+        // A lord with no order keeps within his call of his host's foot (world_tactics.cpp).
     } else if (seekWounded(u)) {
         // A healer: to the wounded (world_help.cpp).
     } else if (Unit* t = shieldTarget(u, enemy)) {
@@ -3121,7 +3125,7 @@ uint64_t World::checksum() const {
             h.addI64(u.wheel);
             hashVec(h, u.wheelDir);
         }
-        if (u.posted) hashVec(h, u.postAt);
+        if (u.posted) hashVec(h, u.postAt), hashVec(h, u.postFacing);
         if (u.helpFlank) h.addU64(0xF1A);
         h.addU64(u.hasMoveTarget);
         hashVec(h, u.moveTarget);

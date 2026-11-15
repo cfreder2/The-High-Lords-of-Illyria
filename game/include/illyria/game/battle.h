@@ -545,6 +545,7 @@ public:
     // ground it stands on, in a word or two ("high ground", "in the ford", "in woods"; "" on plain ground).
     struct SquadState {
         bool idle = false, hold = false;
+        bool posted = false;  // every man of it keeps a post (where an order's march ended), none told to hold
         int rally = 0;
         bool calling = false, answering = false;
         const char* ground = "";
@@ -891,6 +892,7 @@ public:
     static constexpr int kOpenHardPursePct = 125;
     // Easy comes late: it stands this long before it marches (unless the player comes to it).
     static constexpr uint32_t kEasyWaitTicks = 45 * sim::kTicksPerSecond;
+    static constexpr uint32_t kEasyLullTicks = 15 * sim::kTicksPerSecond;  // ... less once a quiet field's count has run this long
     // How well the computer plays (decision quality, never stats). Easy: the
     // nearest foe, marching piecemeal, archers wherever they like, the
     // broken fighting on. Normal: weak and exposed foes first (healers,
@@ -994,6 +996,9 @@ public:
     int pursuitSeconds() const;
     static bool pursues(sim::UnitType type);
     static constexpr uint32_t kPursueLookTicks = sim::kTicksPerSecond;  // how often a pursuer with nobody in hand picks a runner
+    // The field computer (Normal and Hard, in the open) lets a host that has quit the field go: it sends nobody after it
+    // and calls its riders off (aiFieldSquad). Riding the rout down to its edge took 69 of the 156 men one battle cost.
+    bool aiLetsGo() const { return local_ != kEnemy && aiSkill_ != AiSkill::Easy && !conquest_ && !mode_ && !capture_.active(); }
     // Decided: the clock runs slow over the last blow (kLastBlowTicks at kLastBlowPace), then the fight stops for good.
     // The ticks are the world's, so every peer stops on the same one; the slowing is the clock's alone.
     static constexpr uint32_t kLastBlowTicks = 8;
@@ -1604,6 +1609,7 @@ private:
     int aiWing_ = 0;              // the wing of the foe's line it goes in on (-1, 1; 0: not chosen)
     int aiStandKind_ = 0;         // the ground it has taken (aiGround; -1: given up, 0: none yet)
     V3 aiStand_;                  // ... and where
+    bool aiEasyGone_ = false;     // Easy's wait is over early (a quiet field's count has run kEasyLullTicks)
     int aiBowsFirst_ = 0;         // the most bowmen he has been seen to have (his bows are "busy" when half of that stand free no more)
     int aiStandIdle_ = 0;         // looks at which that ground did nothing for it
     bool aiReceive_ = false, aiCharge_ = false;  // its last reading of his blades (aiPlan)

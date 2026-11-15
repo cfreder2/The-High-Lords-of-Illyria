@@ -251,7 +251,13 @@ void World::callForHelp() {
 }
 
 bool World::returnToPost(Unit& u) {
-    if (!u.posted || u.hold || (u.postAt - u.pos).flat().lengthSq() < Fixed::fromInt(4)) return false;
+    if (!u.posted || u.hold) return false;
+    if ((u.postAt - u.pos).flat().lengthSq() < Fixed::fromInt(4)) {
+        // Back at his post with nothing to fight: to his order's front again. (A posted man who had turned to help the
+        // man beside him stood turned for good: a line that had helped once faced every way.)
+        if (u.postFacing != Vec3{} && u.facing != u.postFacing) turnToward(u, u.postFacing);
+        return false;
+    }
     walk(u, u.postAt);
     return true;
 }

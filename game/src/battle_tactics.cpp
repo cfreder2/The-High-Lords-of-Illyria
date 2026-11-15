@@ -368,7 +368,7 @@ bool Battle::answerCall(V3& at) {
 
 Battle::SquadState Battle::squadState(const Squad& s, bool ground) const {
     SquadState st;
-    int alive = 0, idle = 0, hold = 0, broken = 0, longest = 0;
+    int alive = 0, idle = 0, hold = 0, posted = 0, broken = 0, longest = 0;
     bool pressed = false;
     for (sim::EntityId id : s.members) {
         const sim::Unit& u = world_->units()[id - 1];
@@ -376,6 +376,7 @@ Battle::SquadState Battle::squadState(const Squad& s, bool ground) const {
         ++alive;
         idle += sim::World::standsIdle(u);
         hold += u.hold;
+        posted += u.posted;
         if (u.routed) {
             ++broken;
             const int32_t t = world_->rallyTicks(u);
@@ -386,6 +387,7 @@ Battle::SquadState Battle::squadState(const Squad& s, bool ground) const {
     // (Not a garrison at its stations, nor the lord, who is kept out of the front rank and goes to nobody's help.)
     st.idle = alive > 0 && idle == alive && !s.garrison && s.type != sim::UnitType::Hero;
     st.hold = alive > 0 && hold == alive;
+    st.posted = alive > 0 && posted == alive && hold == 0;
     const uint32_t now = world_->tick();
     for (sim::EntityId id : s.members) {
         const sim::Unit& u = world_->units()[id - 1];

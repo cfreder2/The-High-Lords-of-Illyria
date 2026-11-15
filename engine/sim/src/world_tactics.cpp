@@ -468,6 +468,36 @@ bool World::fallBackOnLord(Unit& u) {
     return (u.pos - from).flat().lengthSq() != Fixed::zero();
 }
 
+bool World::lordKeepsUp(Unit& u) {
+    if (!isHero(u) || u.routed || u.hold || u.posted || u.stationed || u.occupying || u.guard != kNoEntity || hasOrder(u) || !u.queue.empty() || u.inAir() ||
+        u.engaged || u.foe != kNoEntity || sideBroken(u.owner))
+        return false;
+    Vec3 sum;
+    int32_t n = 0;
+    for (const Unit& o : units_) {
+        if (o.owner != u.owner || !o.alive() || o.routed || o.inAir() || isHero(o) || o.stats.mounted || missileTroop(o.stats) || o.stats.melee.damage <= 0 ||
+            o.stats.gait == Gait::Wheeled || o.stationed || o.occupying)
+            continue;
+        if ((o.pos - u.pos).flat().lengthSq() > kFallBackReach * kFallBackReach) continue;
+        sum += o.pos, ++n;
+    }
+    if (n == 0) return false;
+    const Vec3 middle = sum / Fixed::fromInt(n);
+    const Vec3 to = (middle - u.pos).flat();
+    const Fixed far = to.length();
+    if (far <= kLordKeep + Fixed::fromInt(5)) return false;
+    const Vec3 step = u.pos + to / far * min(far - kLordKeep, u.stats.moveSpeed);
+    if (isWater(step.x, step.y) || !standable(step)) return false;
+    bool near = false;
+    nearbyNotOf(u.owner, step.x, step.y, kLordClear, [&](uint32_t i) {
+        const Unit& o = units_[i];
+        near = near || (o.alive() && !o.routed && !o.inAir() && (o.pos - step).flat().lengthSq() <= kLordClear * kLordClear);
+    });
+    if (near) return false;
+    walk(u, step);
+    return true;
+}
+
 bool World::returnFromRout(Unit& u) {
     // The men of his squad who stand (not broken, not on their own way back): their middle is the squad's place.
     Vec3 sum;
