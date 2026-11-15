@@ -30,6 +30,7 @@ add_library(illyria_sim
     src/terrain.cpp
     src/units.cpp
     src/region.cpp
+    src/made_ground.cpp
     src/nav.cpp
     src/gait.cpp
     src/continent.cpp

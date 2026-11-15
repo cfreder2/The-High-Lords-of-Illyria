@@ -230,7 +230,15 @@ void sendAttack(const World& w, std::vector<Command>& out, Fight::Squad& s, Enti
     }
 }
 
-Field fieldOf(const Scenario& sc, uint64_t seed) { return sc.field ? sc.field(seed) : Field{}; }
+Field fieldOf(const Scenario& sc, uint64_t seed) {
+    if (sc.field) return sc.field(seed);
+    Field f;
+    if (sc.ground.flat() && sc.middle == 0) return f;  // flat open ground, A at each end in turn
+    f.config.region = sim::makeGround(sc.ground);
+    f.cx = sc.ground.metres / 2.0 + sc.middle, f.cy = sc.ground.metres / 2.0;
+    f.mirror = false;
+    return f;
+}
 
 }  // namespace
 

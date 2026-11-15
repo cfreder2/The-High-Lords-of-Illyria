@@ -45,8 +45,8 @@ TEST(the_lab_table_is_whole_and_reads_as_it_is) {
         std::set<std::string> names;
         for (const lab::Scenario& s : g.scenarios) {
             ++scenarios;
-            CHECK(!s.name.empty() && s.name.size() <= 48);
-            CHECK(!s.shows.empty() && s.shows.size() <= 48);
+            CHECK(!s.name.empty() && s.name.size() <= 72);
+            CHECK(!s.shows.empty() && s.shows.size() <= 72);
             CHECK(names.insert(s.name).second);  // (one of a name in a group)
             CHECK(!s.a.squads.empty() && !s.b.squads.empty() && !s.a.label.empty() && !s.b.label.empty());
         }

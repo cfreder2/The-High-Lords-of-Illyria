@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "illyria/game/battle.h"
+#include "illyria/sim/made_ground.h"
 #include "illyria/sim/units.h"
 #include "illyria/sim/world.h"
 
@@ -89,7 +90,13 @@ struct Scenario {
     SideSpec a, b;
     double apart = 30;  // metres between the two sides' lines at the start
     int secs = 150;     // undecided by then: a draw
-    std::function<Field(uint64_t seed)> field;  // none: flat open ground
+    // The ground, as data (sim::MadeGround: boxes of wood, mud or water and slopes, in metres from its middle; nothing: flat
+    // open grass), and where along its x the middle between the two lines lies (metres from the ground's middle). On made
+    // ground side A always stands at the near end (the ground is not the same from both ends).
+    sim::MadeGround ground;
+    double middle = 0;
+    // Any other field (a region of the game's own): it outranks `ground`.
+    std::function<Field(uint64_t seed)> field;
 };
 
 struct Group {

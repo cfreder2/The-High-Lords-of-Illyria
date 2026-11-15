@@ -318,6 +318,22 @@ public:
     };
     const FairGround& fairGround() const { return fair_; }
 
+    // Ground set for a battle to use (docs/BALANCE.md, "Ground on the fields"): a hill worth holding, a wood that hides men
+    // and stops arrows, a bog that slows a wing. Each lies `off` east and west of the line x = axis (two of it, one the
+    // other's image; off 0: one, on the line), its middle at y, an ellipse rx by ry with a ragged edge that is the same on
+    // both sides: so the two hosts that form up east and west of the line have the same ground.
+    struct SetGround {
+        enum class Kind : uint8_t { Hill, Wood, Bog };
+        Kind kind = Kind::Hill;
+        Fixed axis, off, y, rx, ry;
+        Fixed rise = {};  // a hill's height over the land it stands on
+        std::string name = {};
+    };
+    const std::vector<SetGround>& setGround() const { return setGround_; }
+    // The open field of a Skirmish (Battle: Scenario::Field): its middle. The hosts form up west and east of it. North of
+    // it Crow Hill, on the line between them, a bog at its foot and a wood on each of its shoulders.
+    Vec3 field() const { return field_; }
+
     // Where the land's shape comes from: the relief baked offline by
     // tools/terrainbake (hydraulic erosion and drainage, stored as data, so
     // identical everywhere), or the procedural design it was baked from.
@@ -468,6 +484,11 @@ private:
 
     uint64_t seed_;
     FairGround fair_;
+    Vec3 field_;
+    std::vector<SetGround> setGround_;
+    // What the set ground adds to the height at a point, and the ground it makes there (false: none).
+    Fixed setRise(Fixed x, Fixed y) const;
+    bool setGroundAt(Fixed x, Fixed y, Ground& g) const;
     // One sample of the land as it lies (sample: with the fair ground's mirror).
     Sample sampleAsIs(Fixed x, Fixed y) const;
     std::vector<River> rivers_, streams_;

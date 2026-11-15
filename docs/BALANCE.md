@@ -496,7 +496,7 @@ The owner: "We need this to be a tactical game ... Imagine smaller battles ... 6
 
 ### The lab
 
-`illyria_tacticslab` fights named small battles through the sim's own World: two sides of squads (type, count, formation, place, orders), flat ground unless the scenario brings its own, 40 seeds, both ways round (player 0 and 1 swapped; on level ground side A stands at each end in turn). A side wins when the other has no man standing (dead or broken); undecided in 150 s is a draw. One CSV row a fight. The scenario table is the game library's (`game/include/illyria/game/lab.h`, `game/src/lab/*.cpp`): `lab::Fight` sets a scenario out in any World from a seed with either side under the scenario's orders or under a human, so the same table can start a battle in the game. The report is `tools/audit/tactics.html` (under the audit hub, or the copy `python3 tools/audit/build_tactics.py` writes beside the data): wins of N, men left, every fight a dot on the spread (A's men left less B's) with median and quartiles, the formation matrix, the rock-paper-scissors check and diagram, and each formation's right choice and mistake. Data: `~/Desktop/tactics-lab/before` (merge-master's engine, 6250d6a, under the final lab) and `after`.
+`illyria_tacticslab` fights named small battles through the sim's own World: two sides of squads (type, count, formation, place, orders), flat ground unless the scenario brings its own, 40 seeds, both ways round (player 0 and 1 swapped; on level ground side A stands at each end in turn). A side wins when the other has no man standing (dead or broken); undecided in 150 s is a draw. One CSV row a fight. The scenario table is the game library's (`game/include/illyria/game/lab.h`, `game/src/lab/*.cpp`): `lab::Fight` sets a scenario out in any World from a seed with either side under the scenario's orders or under a human, so the same table can start a battle in the game. The report is `tools/audit/tactics.html` (under the audit hub, or the copy `python3 tools/audit/build_tactics.py` writes beside the data): wins of N, men left, every fight a dot on the spread (A's men left less B's) with median and quartiles, the formation matrix, the rock-paper-scissors check and diagram, and each formation's right choice and mistake. Data: `~/Desktop/tactics-lab/before` (merge-master's engine as this pass began, 6250d6a, under the final lab) and `after` (this branch with merge-master dd9e811 merged in: the rules that ship); `ground-merged` is `tactics-ground`'s nine groups fought on the same merged rules.
 
 Groups: `mirror-N` (seven foot types, three orders), `forms-N-T-meet` and `-hold` (formation against formation; T light, heavy, pikes), `purpose-N`, `clash-N`; N = 6, 12, and 24 as two squads of 12 abreast (a squad of 24 in a line is two ranks of 12 by the game's own block rule, the same shape as its double line). 80 fights a scenario: one scenario's share has a standard deviation of about 5.6 points from the dice alone.
 
@@ -534,11 +534,11 @@ Groups: `mirror-N` (seven foot types, three orders), `forms-N-T-meet` and `-hold
 
 Before, a formation's result reversed with the size of the fight (a line beat two ranks 70% at 6 and never at 12 or 24) and the wedge beat almost nothing. A decisive edge at 6 a side is typically won by four men (median margin +4 of 6, quartiles +3 to +5); the losing quarter of fights are lost by about three.
 
-**The square** (pikemen holding, as many heavy horse, half before them and half behind, charging together): box 100 / 95 / 100%, double line 28 / 8 / 84%, line 16 / 0 / 61%. Under arrows (light foot crossing 70 m at as many bowmen): loose order 100 / 99 / 24%, double line 81 / 59 / 6%, box 1 / 0 / 0%.
+**The square** (pikemen holding, as many heavy horse, half before them and half behind, charging together; after `tactics-ground`'s rules were merged, riders running onto braced points): box 100 / 100 / 100%, double line 96 / 96 / 100%, line 36 / 16 / 90%. Before that merge two ranks of pikes lost (28 / 8 / 84%): with it they stand as the square does, and the square's edge over them is that it has no flank to find, not that it wins more often here. Under arrows (light foot crossing 70 m at as many bowmen, merged rules): loose order 80 / 36 / 14% (34 of 80 undecided at 12), double line 11 / 0 / 0%, box 0 / 0 / 0%.
 
 **Mirrors.** The first measurement, with the two sides set out exactly mirrored, found fights that were the same fight every time, won by the player number: pikes 80 of 80 as player 0 (both march on, both stand), berserkers 80 of 80 as player 1, warriors 72 of 80; and by the end of the field stood on (pikes ordered at one man: 80 of 80 for the far end). The cause was the men acting in turn by the tick's number (two lines that met on an even tick were always the same fight) and ties in the arithmetic of an exactly mirrored set-out. Now the turn is a coin's each tick, the time between blows sways an eighth either way, a man cut down in the tick his own blow was due still strikes, and the lab sets no two fights out the same to the inch. Pooled over the 21 mirror scenarios after: side A wins 51.5% of all fights at 6 a side (player 0 wins 50.6% of those decided, the near end of the field 52.1%; 0.2% undecided), 49.4% at 12 (49.8%, 47.9%; 0.2%), and at 24 48.6% of those decided (50.7%, 49.3%) with 15.7% undecided. Single scenarios of 80 fights run from about 39 to 61% (the dice alone give a standard deviation of 5.6 points).
 
-**Holding.** Before, a body in the hold stance was cut down a man at a time (only the men within 3 m of a foe fought): the attacker's share against the same formation holding was 97 to 100% for the double line, the box, the wedge and the V at every size (the line 43 / 50 / 28%). Now the rank behind steps up to a foe fighting a squad-mate within 7 m, and at 6 / 12 / 24 a side the attacker's share is: line 53 / 48 / 36%, double line 42 / 8 / 1%, box 26 / 16 / 6%. A wedge or a V that holds still loses to the same marching on it at 12 and 24 (wedge 15 / 77 / 57%, V 1 / 91 / 91%): their men stand too far apart to step up. A line marching on a line that holds wins 43 to 36 of 80 at 6 a side; on one that stands with no order 48 to 32.
+**Holding.** Before, a body in the hold stance was cut down a man at a time (only the men within 3 m of a foe fought): the attacker's share against the same formation holding was 97 to 100% for the double line, the box, the wedge and the V at every size (the line 43 / 50 / 28%). Now the rank behind steps up to a foe fighting a squad-mate within 7 m, and at 6 / 12 / 24 a side the attacker's share is: line 53 / 48 / 36%, double line 42 / 8 / 1%, box 26 / 16 / 6%. A wedge or a V that holds still loses to the same marching on it at 12 and 24 (wedge 15 / 77 / 57%, V 1 / 91 / 91%): their men stand too far apart to step up. A line marching on a line that holds wins 43 to 36 of 80 at 6 a side; on one that stands with no order 48 to 32. On the merged rules `tactics-ground`'s own scenario (6 light foot attack 6 posted, level ground) goes to the posted side 53 to 27, where it measured 8 of 80 for them before.
 
 **How they clash** (6 light foot against one line of 6; side A's share of 80, before / after; at 12 in brackets, after):
 
@@ -585,11 +585,240 @@ From `tactics-ground`, cherry-picked as they are: "Riders charge" (d9c157a) and 
 - **The purposes are not on screen.** `formationPurpose` holds them; the picker's list (`illyria_formations` in game/app/app.cpp, and the web picker) does not show them yet: the app is not built in this pass.
 - **A flank attack by part of an equal force does not pay.** Half in front and half on the flank, landing together, won 70 of 80 before and wins 38 now at 6 a side: closed ranks hold man to man, the held line turns on the smaller part in front of it, and lapping shocks are softer. With a second body in addition it still pays (the full 160 / 260 is kept for a second squad). A reserve or a march round the end never paid.
 - **Draws at 24 a side.** About 15% of mirrors at 24 a side are undecided at 150 s: both sides break in part, men rally apart, and with no order they stand. A broken man with a foe within 25 m does not rally and is not finished off (see below).
-- **Loose order under arrows at 24 a side** wins only 24% against 24 bowmen (the double line 6%): the crossing is `tactics-ground`'s to settle.
+- **Loose order under arrows at 24 a side** wins only 14% against 24 bowmen (the double line none): it is the better way across at every size, and enough to win only at 6. The crossing is `tactics-ground`'s group ("Loose order under arrows").
+- **The square is not better than two ranks of pikes against horse** on the merged rules (100 against 96 to 100%): both stand. It is still the formation with no flank or back.
+- **Bowmen in a mirror lean to side A** by about five points at every size (55% of 720 fights), with seats and ends level; `tactics-ground` sees the same in its bow duel (51 to 24). The lean follows the side, not the player number or the end of the field; its cause is not found.
 - **Single mirrors** are within 50 +/- 7 in 11 of 21 scenarios at 6 a side and 18 of 21 at 12 (80 fights each; pooled they are level, and neither seat nor end is favoured).
 - **In other agents' areas** (not changed here): light horse threw their one bottle of oil at foot that held, who stood in the flames and burned (met before `tactics-ground`'s riders fix; a man in the hold stance still does not step out of a fire); a broken man with a foe within 25 m never rallies and nobody finishes him, so small fights can hang with the remnants standing side by side (how battles end); a spark thrown over a friend's head at a laid satchel finds it in about one world in five (test_friendly_fire's scene); six bowmen's first volley into the back of a standing warrior at 40 m can kill him outright.
 
 Tests: tests/test_lab.cpp pins the claims (the cycle at 6 and 12, the V, loose order and the ring in a melee, the square of pikes, a held line, the mirror's seats, the re-form time, the table whole and playable by hand). Goldens re-pinned once for this pass: Ford, Melee, Siege, Oakhaven, boats, Crossing, Raid, the queue, the conquest, and the catapult's twelve worlds.
+
+## Ground and the triangle (2026-11-15)
+
+The owner: "We need this to be a tactical game. If there is not enough variation in the map for tactics to matter, as well as how units move and fight and their spacing, we need to work on that. Imagine smaller battles... Would a formation of a shield wall with units behind it help them approach a line of archers? Do faster units beat ranged units, where even a few faster units must be feared... Does high ground help? Does the terrain matter (forest ground with tree cover make archers less effective than footmen, etc)." And: "it's got to be a bit of rock paper scissors", "loose order may be better in a march towards archers", "only 1 Molotov, ever".
+
+### How it was measured
+
+Small battles in the tactics lab (`illyria_tacticslab`, the table of `game/include/illyria/game/lab.h`), through the game's own orders: 40 seeds, both ways round, 80 fights a scenario. The scenarios are `game/src/lab/ground.cpp`: groups `fast-ranged`, `braced`, `ranged-foot`, `shield-wall`, `loose-order`, `high-ground`, `woods`, `soft-ground`, `scale-24`. Their ground is data (`sim::MadeGround`: boxes of wood, mud, swamp or shallows and slopes), built by `sim::makeGround`. Before is the lab's runner on merge-master's rules (331ff63) with the same scenarios; after is this branch. Every fight is in `~/Desktop/tactics-lab/ground-before` and `ground-after` (the lab page reads both).
+
+In the tables a cell is **A's wins - B's wins - draws** of 80, then the men each side has standing at the end: mean (10th to 90th percentile). A is the side named first. A side wins when the other has nobody standing (dead or broken). Riders are ordered at the foe (an attack click); foot march on in formation; bowmen stand in loose order and shoot.
+
+### The triangle as it stands
+
+| Edge | Holds at | Does not hold at |
+|---|---|---|
+| **Horse over bowmen** (unguarded, open ground, 60 m) | 3 light horse v 6 bowmen 80 of 80; 6 v 6 (equal gold) 80 of 80 with no rider lost; 24 v 24 80 of 80. 2 riders v 6 win 56 of 80 and leave 0.8 bowmen of 6 on average, win or lose | 8 v 24: 17 of 80 (they kill 7 of 24). Pikes posted in front: 0 of 80. A wood's edge: 3 riders 17 of 80. 30 m of mud or water before the bowmen: 3 riders 0 of 80 |
+| **Bowmen over foot** (no shields, open ground, room to fall back) | 6 bowmen v 6 light foot from 60 m: 73 of 80 (90 m: 76); v 6 pikes: 80 of 80 from 60 m and from 30 m; v 10 pikes (equal gold): 60 of 80; 24 v 24 light foot: 77 of 80 | From 30 m: light foot win 52 of 80. In loose order: light foot win 71. 8 light foot: even (36 to 44). 10 or more: foot (79; equal gold, 13: 80). Among trees: foot 80 of 80. A shield wall: below |
+| **Foot that stands over horse** (from the front) | 6 pikes standing v 6 light horse: 80 of 80, no pikeman lost (24 v 24: 80). 6 heavy foot in two closed ranks: 67 of 80; in a square 69; 10 heavy foot (equal gold) 80; 10 light foot closed (equal gold) 70; 24 heavy foot v 14 horse (equal gold) 78 | One rank: horse 62 of 80. Loose order: horse 80. Foot on the march: horse 75. 24 heavy foot in two ranks v 24 horse sent at one point: 39 of 80 |
+| **The shield wall over bowmen** | 6 heavy foot in closed ranks v 6 bowmen from 60 m: 80 of 80, none lost; 11 (equal gold) 80; 24 v 24: 80. It walks through the arrows and drives the bowmen off | In loose order: 44 of 80 (27 drawn). From the flank: 2.9 of 6 standing after 48 m past 8 bowmen. In 30 m of mud: bowmen win 51; in water 80 |
+
+No arm beats everything: horse dies on pikes and breaks on closed ranks, bowmen are ridden down and walked over by shields, the shield wall is slow, is shot from its flank and is ridden down on the march or in loose order, pikes have no shields. None loses to everything.
+
+### Fast against ranged
+
+| Scenario | Before | After |
+|---|---|---|
+| 2 light horse at 6 bowmen | 0-63-17; 0.2 (0-1) v 4.5 (3-5) | 56-24-0; 1.0 (0-2) v 0.8 (0-3) |
+| 3 light horse at 6 bowmen | 3-31-46; 0.8 (0-2) v 3.6 (3-5) | 80-0-0; 3.0 (3-3) v 0.0 |
+| 6 light horse at 6 bowmen (equal gold) | 77-2-1; 4.1 (2-5) v 0.1 | 80-0-0; 6.0 (6-6) v 0.0 |
+| 2 wolf riders at 6 bowmen | 66-14-0; 1.5 (0-2) v 0.5 (0-3) | 54-26-0; 1.1 (0-2) v 1.2 (0-4) |
+| 2 heavy horse at 6 bowmen | 80-0-0; 1.8 v 0.0 | 80-0-0; 1.9 v 0.0 |
+| 6 hyena-folk at 6 bowmen | 71-9-0; 3.4 (0-5) v 0.3 | 63-17-0; 2.6 (0-4) v 0.7 (0-3) |
+| 3 light horse at 6 bowmen, 3 pikes posted in front | 0-69-11; 0.2 v 6.4 (5-8) of 9 | 0-80-0; 0.0 v 9.0 (9-9) of 9 |
+| 6 light horse at 6 bowmen, 3 pikes posted in front | 37-9-34; 1.9 (0-3) v 2.5 (0-5) | 0-80-0; 0.0 v 9.0 (9-9) |
+| 3 light horse, 3 pikes beside one end | 0-80-0; 0.0 v 7.2 (7-8) | 0-80-0; 0.0 v 5.6 (4-7) |
+| 6 light horse, 3 pikes beside one end | 6-39-35; 1.2 (0-4) v 5.8 (4-8) | 13-67-0; 0.6 (0-3) v 2.5 (0-3) |
+| 3 light horse, 3 heavy foot posted in front | 0-74-6; 0.1 v 6.8 (6-8) | 0-80-0; 0.0 v 8.7 (8-9) |
+| 6 light horse, 3 heavy foot posted in front | 43-10-27; 1.9 (0-3) v 2.2 (0-5) | 75-5-0; 4.1 (2-5) v 0.5 |
+
+Before, light horse did not charge: with one bottle of oil in his saddle a rider was classed a missile troop, halted 17 m off, threw it and stood (the first two rows; "Riders charge", below). Now 6 riders ride 6 bowmen down without loss, 3 are enough, and 2 leave less than one bowman of six standing whichever side wins. Pikes in front stop every rider and lose nobody; beside the line they save the fight but not the bowmen under the charge (2.5 of 9 left against 6 riders); three heavy foot in front stop three riders and not six. Target met: unguarded bowmen lose at equal gold, two riders must be feared, a guard of pikes placed in front wins.
+
+### Horse against foot that stands
+
+| Scenario | Before | After |
+|---|---|---|
+| 6 light horse at 6 pikes standing | 80-0-0; 6.0 v 0.0 | 0-80-0; 0.0 v 6.0 |
+| 6 light horse at 10 pikes standing (equal gold) | 80-0-0 | 0-80-0; 0.0 v 10.0 |
+| 6 light horse at 6 heavy foot, two closed ranks | 80-0-0; 6.0 v 0.0 | 13-67-0; 0.7 (0-4) v 4.3 (0-6) |
+| ... in one rank | 80-0-0 | 62-18-0; 3.8 (0-6) v 1.0 (0-5) |
+| ... in a square | 80-0-0 | 11-69-0; 0.6 (0-4) v 4.5 (0-6) |
+| 6 light horse at 10 heavy foot, closed (equal gold) | 80-0-0 | 0-80-0; 0.0 v 9.5 (9-10) |
+| 6 light horse at 6 heavy foot, loose order | 78-0-2; 4.7 v 0.1 | 80-0-0; 6.0 v 0.0 |
+| 6 light horse at 6 light foot on the march | 80-0-0 | 75-5-0; 5.1 (4-6) v 0.3 |
+| 6 light horse at 10 light foot, closed (equal gold) | 80-0-0 | 10-70-0; 0.5 (0-2) v 7.8 (0-10) |
+| 24 light horse at 24 pikes standing | 80-0-0 | 0-80-0; 0.0 v 24.0 |
+| 24 light horse at 24 heavy foot, two ranks | 80-0-0 | 41-39-0; 7.2 (0-19) v 8.3 (0-20) |
+| 14 light horse at 24 heavy foot (equal gold) | 80-0-0 | 2-78-0; 0.3 v 21.4 (16-24) |
+
+Before, the horse won every one of these without a charge (the bottle, and the fire it lit under men standing in ranks). After "Riders charge" alone the pikes won 80 of 80: the pike brace was sound. Closed heavy foot still lost 80 of 80 though braced, for three reasons in the melee and morale code ("Braced foot stand to horse", commit d077cf2, in the tactics lab's area; its message has the traces). Not met: 24 v 24 in two ranks is even, not the foot's.
+
+### Ranged against foot
+
+| Scenario | Before | After |
+|---|---|---|
+| 6 light foot at 6 bowmen, 60 m | 59-21-0; 3.2 (0-6) v 1.2 (0-5) | 7-73-0; 0.2 (0-0) v 4.5 (2-6) |
+| ... 90 m | 62-18-0 | 4-76-0; 0.2 v 4.7 (2-6) |
+| ... 30 m | 79-1-0; 5.3 (4-6) v 0.1 | 52-27-1; 3.2 (0-6) v 1.1 (0-4) |
+| ... 60 m, in loose order | 80-0-0; 5.9 v 0.0 | 71-7-2; 4.7 (3-6) v 0.4 (0-1) |
+| 8 light foot at 6 bowmen, 60 m | 80-0-0 | 36-44-0; 2.8 (0-8) v 2.0 (0-5) |
+| 10 light foot | 80-0-0; 8.8 v 0.0 | 79-1-0; 8.4 (7-10) v 0.1 |
+| 13 light foot (equal gold) | 80-0-0; 11.7 v 0.0 | 80-0-0; 11.9 (11-13) v 0.0 |
+| 6 pikes at 6 bowmen, 60 m | 0-80-0 | 0-80-0; 0.0 v 6.0 |
+| 10 pikes (equal gold) | 34-46-0; 3.2 (0-9) v 3.4 (0-6) | 20-60-0; 1.9 (0-8) v 3.5 (0-6) |
+| 6 heavy foot at 6 bowmen, 60 m | 30-50-0; 1.8 (0-6) v 3.7 (0-6) | 80-0-0; 6.0 (6-6) v 0.0 |
+| ... 30 m | 65-15-0 | 65-15-0; 4.9 (0-6) v 1.1 (0-6) |
+| ... 60 m, loose order | 3-56-21; 0.9 v 5.8 | 44-9-27; 4.5 (0-6) v 2.1 (0-5) |
+| 11 heavy foot (equal gold) | 80-0-0 | 80-0-0; 11.0 v 0.0 |
+| 6 berserkers at 6 bowmen, 60 m | 80-0-0 | 80-0-0; 6.0 v 0.0 |
+| 24 light foot at 24 bowmen | 23-57-0; 5.4 (0-20) v 16.1 (0-24) | 3-77-0; 0.7 v 22.4 (22-24) |
+| 24 heavy foot at 24 bowmen | 0-80-0 | 80-0-0; 24.0 v 0.0 |
+
+Before, six bowmen lost to six light foot from any range (the cheapest foot beat the dearest), and beat six heavy foot. Now they beat foot without shields given room: from 60 m, man for man and up to four foot to three bowmen; from 30 m the foot get there more often than not; ten foot to six bowmen run them down, and at equal gold (thirteen light foot to six bowmen) the foot win every time. Equal gold bowmen beat pikes (60 of 80). Heavy foot in closed ranks walk through the arrows: the shield wall. The open item "archers lose to foot at equal gold" is decided so: bowmen alone do lose to equal gold of foot in the open; what they do first is the measure (6 of 6 light foot from 60 m), and a screen is what makes them win.
+
+### The shield wall
+
+Men walk 48 m at 8 bowmen who stand and shoot; the row is the men standing as they arrive (of those who set out).
+
+| Scenario | Before | After |
+|---|---|---|
+| 6 bowmen, nobody in front | 0.3 (0-1) of 6 | 0.1 (0-0) of 6 |
+| 6 bowmen behind 6 heavy foot, closed | 10.6 (9-12) of 12 | 11.7 (11-12) of 12 |
+| 6 bowmen behind 6 heavy foot, loose | 11.7 (11-12) of 12 | 11.7 (11-12) of 12 |
+| 6 bowmen in front of 6 heavy foot | 6.3 (6-7) of 12 | 6.2 (6-7) of 12 |
+| 6 heavy foot, closed | 6.0 of 6 | 6.0 of 6 |
+| 6 light foot, closed (no wall: bucklers) | 3.0 (0-6) of 6 | 1.8 (0-5) of 6 |
+| 6 pikes, closed | 3.2 (1-5) of 6 | 2.6 (0-4) of 6 |
+| 6 heavy foot, closed, 16 bowmen | 5.0 (4-6) of 6 | 6.0 (6-6) of 6 |
+| 6 heavy foot, loose, 16 bowmen | 3.6 (3-4) of 6 | 3.3 (2-4) of 6 |
+| 6 heavy foot, closed, 8 bowmen on their flank | 2.7 (2-3) of 6 | 2.9 (2-4) of 6 |
+| 6 heavy foot, loose, 8 bowmen on their flank | 4.6 (4-6) of 6 | 4.8 (4-6) of 6 |
+
+Shields in front get the men behind them there: 6 of 6 against none of 6 (before and after: bowmen shoot the nearest man, and a body in front stops what flies at the men behind). What the rule adds is the wall itself: under 16 bowmen closed heavy foot arrive whole (5.0 before) where loose order loses nearly half; and closed heavy foot now beat bowmen outright (above). The price: no wall against the flank (2.9 of 6 arrive; loose order does better there, 4.8), none in mud, water or woods, none at more than a walk, and closed ranks are a blast's best mark.
+
+### Loose order under arrows
+
+| Scenario | Before | After |
+|---|---|---|
+| crossing 48 m at 8 bowmen: 6 light foot closed / loose | 5.2 (4-6) / 5.9 (5-6) of 6 | 4.9 (4-6) / 5.7 (5-6) of 6 |
+| crossing: 6 pikes closed / loose | 4.4 (3-6) / 5.8 (5-6) | 4.0 (3-5) / 5.4 (5-6) |
+| crossing: 6 heavy foot closed / loose | 6.0 / 6.0 | 6.0 / 6.0 |
+| crossing: 6 warriors closed / loose | 6.0 / 6.0 | 6.0 / 6.0 |
+| melee, no bowmen: 6 light foot loose v 6 closed | 0-80-0 | 0-80-0; 0.0 v 5.1 |
+| melee: 6 heavy foot loose v 6 closed | 3-77-0 | 3-77-0; 0.1 v 4.7 |
+| melee: 6 pikes loose v 6 closed | 31-49-0 | 31-49-0; 0.7 v 1.4 |
+| 6 light foot at 6 bowmen, 60 m: closed / loose | 59-21 / 80-0 | 7-73 / 71-7 |
+| 12 light foot at 6 bowmen and 6 light foot: closed all the way | 76-4-0 | 49-31-0; 5.1 (0-10) v 1.9 (0-6) |
+| ... loose all the way | 4-76-0 | 9-66-5; 1.5 (0-9) v 8.4 (0-12) |
+| ... loose for 40 m, then closed up | 70-10-0 | 44-36-0; 4.7 (0-10) v 2.4 (0-6) |
+| 12 heavy foot at 6 bowmen and 6 heavy foot: closed all the way | 67-6-7 | 78-1-1; 11.0 (10-12) v 0.1 |
+| ... loose all the way | 18-17-45 | 18-19-43; 4.8 (0-11) v 5.1 (0-8) |
+| ... loose, then closed up | 62-13-5 | 73-0-7; 10.6 (10-12) v 0.6 |
+
+The crossing: men with no shields lose a quarter to a third as many in loose order (light foot 0.3 of 6 against 1.1; pikes 0.6 against 2.0). Against bowmen alone that decides the fight: six light foot in closed ranks lose 73 of 80 from 60 m, in loose order they win 71. The melee after: loose order loses to the same men in closed ranks (80 and 77 of 80; pikes 49). The whole: with foot standing behind the bowmen, loose all the way loses (9 of 80); closed all the way and loose-then-closed are level for light foot (49 and 44), and for heavy foot the wall is the answer (78, against 18 loose). Why loose order hurt heavy foot before: not the arrows (their crossing was whole either way) but the melee and the nerve of loose order against bowmen who fell back from them and shot (3 wins, 21 draws); it still does (44, 27 draws), and closed is right for them. Not met: closing up before contact is not yet better than staying closed for light foot (the re-forming is done at 20 m, under the heaviest arrows).
+
+### High ground
+
+| Scenario | Before and after (no rule changed) |
+|---|---|
+| 6 light foot attack 6 posted, level | 72-8-0; 4.8 (2-6) v 0.3 |
+| ... up a 1 in 50 slope | 71-9-0 |
+| ... 1 in 25 | 69-11-0 |
+| ... 1 in 12 | 31-49-0; 1.6 (0-5) v 2.0 (0-4) |
+| ... 1 in 8 | 2-78-0; 0.1 v 4.4 (4-6) |
+| ... 1 in 5 | 0-80-0; 0.0 v 5.1 (4-6) |
+| 6 heavy foot attack 6 up a 1 in 8 slope | 7-73-0; 0.3 v 3.9 (2-5) |
+| 6 light foot meet 6 coming down a 1 in 8 slope | 0-80-0; 0.0 v 5.8 (5-6) |
+| 24 light foot attack 24 up a 1 in 8 slope | 0-80-0; 0.0 v 20.6 (18-23) |
+| 6 bowmen v 6 bowmen, level, 50 m | 37-39-4 |
+| 6 bowmen v 6 bowmen 6 m above, 50 m | 0-80-0; 0.0 v 5.3 (4-6) |
+| 6 bowmen v 6 bowmen 3 m above, 40 m | 40-40-0 |
+| 6 light foot at 6 bowmen up a 1 in 8 slope, 60 m | before 9-71-0; after 0-80-0 |
+
+High ground is big enough to plan round from 1 in 12 (a man posted on a level loses to one who marches on him 9 times in 10; on a 1 in 12 slope he wins 6 in 10; on 1 in 8, 98 in 100) and decisive from 1 in 8, at 6 and at 24. The numbers of the last pass (3% a hundredth of grade, 40% and 35% at most, a quarter slower striking up) were tried at half and put back: at half, 24 v 24 on a 1 in 8 slope fell to 50 of 80. For bowmen the height is reach: 6 m up outranges 6 m down at 50 m and kills them unanswered; 3 m up inside both reaches is nothing.
+
+### Woods
+
+| Scenario | Before | After |
+|---|---|---|
+| 6 light foot at 6 bowmen, all woods | 78-2-0 | 80-0-0; 5.8 (5-6) v 0.0 |
+| 6 heavy foot at 6 bowmen, all woods | 80-0-0 | 80-0-0 |
+| 6 pikes at 6 bowmen, all woods | 0-80-0 | 80-0-0; 5.5 (4-6) v 0.0 |
+| 24 light foot at 24 bowmen, all woods | 71-9-0 | 80-0-0; 23.6 (23-24) v 0.0 |
+| 6 light foot at 6 bowmen through a wood that ends 6 m short | 80-0-0 | 15-58-7; 1.2 (0-5) v 2.6 (0-4) |
+| 6 light foot at 6 bowmen standing in a wood's edge | 51-29-0 | 36-44-0 |
+| 6 bowmen in the open v 6 in a wood's edge, 40 m | 0-78-2 | 0-78-2; 0.1 v 6.0 |
+| 3 light horse at 6 bowmen in a wood's edge | 1-75-4 | 17-63-0; 0.6 (0-3) v 3.7 (0-5) |
+| 6 light horse at 6 bowmen, all woods | 80-0-0 | 80-0-0 |
+| 6 light horse at 6 light foot, open / woods | 80-0 / 80-0 | 77-3 / 28-52 |
+| 6 light horse at 10 light foot (equal gold), open / woods | 80-0 / 80-0 | 48-32 / 0-80 |
+
+The owner's test holds: among trees foot beat bowmen who beat them in the open (light foot 73 of 80 lost in the open, 80 of 80 won in woods; pikes the same), at 6 and at 24. Bowmen in a wood's edge shoot unseen (78 of 80 against bowmen in the open) and are safe from a few riders (63 of 80). Horse among trees loses to foot it rides down in the open (28 of 80 man for man, none of 80 at equal gold; before it won all by its weight in the census). Not met: a wood that covers the approach but ends short of the bowmen does not get the foot there (15 of 80): once they come out the bowmen fall back and shoot.
+
+### Soft ground and water
+
+| Scenario | Before | After |
+|---|---|---|
+| 6 light foot attack 6 holding, firm ground | 80-0-0 | 80-0-0 |
+| ... through 16 m of mud, the holders at its edge | 70-10-0 | 17-63-0; 0.7 (0-4) v 3.5 (0-6) |
+| ... through swamp | 72-8-0 | 20-60-0; 0.8 (0-4) v 3.4 (0-6) |
+| ... through shallows | 0-80-0 | 0-80-0; 0.0 v 5.8 (5-6) |
+| 24 light foot through mud at 24 holding | 9-69-2 | 5-74-1; 1.1 v 21.0 (16-24) |
+| 24 light foot through shallows at 24 holding | 0-80-0 | 0-80-0; 0.0 v 24.0 |
+| 3 light horse at 6 bowmen over 30 m of mud | 0-80-0 | 0-80-0; 0.0 v 5.7 (5-6) |
+| 6 light horse at 6 bowmen over 30 m of mud | 5-45-30 | 79-1-0; 2.9 (2-3) v 0.1 |
+| 3 light horse at 6 bowmen over 30 m of water | 0-80-0 | 0-80-0 |
+| 6 heavy foot at 6 bowmen over 30 m of mud | 3-77-0 | 28-51-1; 1.9 (0-6) v 3.5 (0-6) |
+| 6 heavy foot at 6 bowmen over 30 m of water | 0-80-0 | 0-80-0; 0.0 v 6.0 |
+
+Water was decisive already and is. Mud and swamp were not at 6 v 6: the men holding the firm ground stepped into the mud to meet the attack and fought mired too. They now keep the firm ground (as they kept a bank) and win 63 and 60 of 80, from none on firm ground. Mud before bowmen costs six riders half their number and stops three; it takes the wall from heavy foot.
+
+### What was changed
+
+| Rule | Was | Now | Where |
+|---|---|---|---|
+| Riders charge (commit d9c157a) | a rider with a bottle of oil was a missile troop: halted a bowshot off, threw it at men, did not charge, did not take the initiative | a rider with a blade goes in with it; the one bottle is for an engine, for ground or timber he is ordered to throw it at, and a sortie's; spent, he is a swordsman (no order to throw taken or kept, no reload) | `missileTroop` (units.h), `World::bladeFirst`, `pursue`, `shootsInstead`, `support`, `takesInitiative`, `applyCommand` |
+| Braced foot stand to horse (commit d077cf2, the tactics lab's area) | a rider 2.5 men in the census to everyone; the man who stopped a charge shaken 150; a charge read one man's facing | to foot that stands to horse a rider is one man; no shock to the man who stood, the stopped rider out of order 8 s; a charge into closed ranks reads the front of the line | `World::standsToHorse`, `charge`, `sideStruck`, `updateMorale` |
+| Pikes that guard | a rider sent at bowmen rode past pikes at arm's length | at the gallop within the reach of braced foot, to their front, he has run onto them | `World::ontoPoints` |
+| A charge home among bowmen | wheeled out 14 m and came again, shot in the back | stays and cuts them down | `World::charge` |
+| The shield wall | a shield's own chance (55%) from the front, the same in any formation | a real shield (30% or better) in closed ranks on firm ground, at a walk or standing: 85 in 100 of the arrows it let by are caught, and those bound for a friend within 3 m behind; not from flank or back, not a plunging arrow; told "Shield wall" | `World::shieldWall`, `wallCatches` |
+| A man walking at the bow | led and spread as any moving mark: hit half as often as a man standing | only what he moves across the shot widens the circle; hits per arrow at 20 m 25% to 51% (35 m and 50 m as before; runners and riders as before) | `World::leadMark` |
+| A fast mark | 14% of arrows spared for each m/s over 2.5, from any range | the same from 24 m or more, none from 8 m or nearer: a rider among the bowmen is a big mark | `World::arrowSpared`, `arrowRange` |
+| Bowmen falling back | only before foot a tenth slower than themselves, at full pace, in woods too | before any foot no quicker than themselves, at three quarters pace, not among trees | `World::kite` |
+| Woods | 40 in 100 arrows stopped; horse slow and out of order, 2.5 men in the census | 60 in 100; horse strikes a quarter weaker and is struck a quarter harder; a rider among trees, in mud or in water is one man in the census | `kWoodsSparePct`, `positionPct`, `updateMorale` |
+| Mud and swamp | a man on firm ground walked in to meet a foe | he keeps the firm ground unless ordered | `World::miry`, `support` |
+
+Tried and taken out: half again an arrow's hurt to a man with no shield or armour. With it bowmen beat six light foot from 30 m as well and loose order was no answer; without it the range, the count and loose order each tip the fight.
+
+Arrows, hits per arrow (`illyria_ordersdiag arrows 6`), before and after: foot walking at them 25 / 30 / 29% at 20 / 35 / 50 m to 51 / 29 / 31%; every other row the same (horse galloping at them 22% at 50 m).
+
+### Ground on the fields
+
+`illyria_fieldaudit` (tools/fieldaudit.cpp) draws each Skirmish field's ground and heights and lists what each host finds within 130 m of the middle of its line.
+
+**Before.** The open field (middle at 1472, 2488 of the continent, 180 m west of the Ford): level grass, a road, a 4 m swell north of the middle, a rocky ridge 110 m to the south, the Aldwater 170 m behind the eastern host. Wood: none. Soft ground: none. Nothing a plan could use but the ridge's foot. The Ford: the river, its ford and isle, two bridges, mud at the ford, the valley's sides rising 1 in 6 behind each camp; wood: none.
+
+**Now** (`Continent::setGround`, three pieces of ground set on the open field, each the same for both hosts: a piece on the line between them, or one each side of it with the same ragged edge):
+
+| Ground | Where, from the field's middle | From each host's middle | For |
+|---|---|---|---|
+| Crow Hill | 84 m north, on the line between the hosts; 192 by 140 m, 6.5 m over the land (5.7 m over the middle at its top, 8 to 9 m at its crest a little west); 1 in 8 toward each host, 1 in 6 to the south | 90 m | the high ground: foot on it beat equal foot coming up (98 in 100 at 1 in 8); bowmen on it outrange bowmen below |
+| The Sump | a bog at the hill's foot, 30 m north of the middle on the line between the hosts; 36 by 22 m | 44 m (its edge 31 m) | slows whoever crosses between the hosts' northern wings by half; men in it lose to men on firm ground at its edge; no shield wall, no brace, no charge through it |
+| Crowfoot Wood | one on each shoulder of the hill, 102 m east and west and 57 m north, behind each host's northern flank; 56 by 48 m | 90 m (its edge 62 m) | hides men from the foe beyond 25 m; stops six arrows in ten; horse loses in it; bowmen in its edge are safe from a few riders |
+
+Measured for the west and the east host: wood 2,528 and 2,544 sq m within 130 m, nearest 62 m; soft ground 608 sq m each, nearest 31 m; the hill's top 90 m from each. Nobody of either host starts among trees or in the bog (the hosts stand 29 to 105 m from the line between them, 170 m from end to end). The south of the field is left open: its eastern half is the Ford's west camp, 180 m away. The Ford has the eastern wood 125 m north of its west camp (its edge 102 m, beyond the upper bridge) and, by its mirror, the same on the east bank: 1,248 sq m each; its camps and green are untouched. The sieges' fields were not changed.
+
+What the computer should do with it (for the battle-level computer player, which this pass did not touch): take Crow Hill's crest with foot before the player does, or do not attack up its south face; put bowmen on its top (they outrange bowmen below) or in the edge of Crowfoot Wood on its own side, behind its northern flank (unseen beyond 25 m, safe from a few riders), never in the open with horse about and no pikes in front; send horse at bowmen by the open centre or the south, never through a wood or the Sump, and never past the front of standing pikes or closed foot within 3 m; march heavy foot in closed ranks at bowmen (not loose), and light foot and pikes in loose order under arrows; keep its own line out of the Sump and receive an attack across it at its edge; do not march foot across the Sump at a held edge; the south of the field is open plain, the way round all three.
+
+### Not met, and why
+
+- **24 heavy foot in two ranks against 24 horse sent at one point** is even (39 of 80), where 6 v 6 is the foot's (67). At equal gold it holds (78).
+- **A third their number in horse against bowmen** wins at 2 v 6 (56 of 80) and not at 8 v 24 (17 of 80, killing 7).
+- **Closing up before contact** is no better than staying closed for light foot (44 against 49 of 80).
+- **A wood that ends short of the bowmen** does not get foot to them (15 of 80).
+- **The edges are harder than "65 to 80%"** where one arm has no answer at all: horse on unguarded bowmen (80 of 80), bowmen on pikes man for man (80), pikes on horse from the front (80). The softer ones: bowmen on light foot from 60 m (73), closed heavy foot on horse (67), bowmen on equal gold of pikes (60).
+- **A body that stands loses to the same body marching on it** on level ground (posted 8 of 80, holding 0 of 80): the tactics lab's area, and the base every "hold the hill" row starts from.
+- **A mirror bow duel at 40 m** goes to side A 51 to 24 (even at 50 m: 37 to 39), before and after.
+- The new ground was not measured in whole battles: one was run as a check that it plays (`illyria_balance tactics 0 1`, no orders, Normal, 450 gold: lost, 120 for 133, in 155 s). Nothing was looked at on screen.
 
 ## What changed, and why
 

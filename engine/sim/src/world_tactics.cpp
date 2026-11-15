@@ -22,6 +22,8 @@ namespace {
 constexpr int32_t kWadeBlowPct = 50, kWadeStruckPct = 50, kWadeShotPct = 75, kWadeLoosePct = 40;
 // Mired (mud, swamp): the same, less.
 constexpr int32_t kMireBlowPct = 25, kMireStruckPct = 25, kMireShotPct = 30;
+// A rider among trees: his blows this much weaker, and he is struck this much harder (by anyone).
+constexpr int32_t kWoodsHorseBlowPct = 25, kWoodsHorseStruckPct = 25;
 // The high ground in a melee: for each 0.01 of grade between the two, 3% more striking down (at most kHighMaxPct) and
 // 3% less striking up (at most kLowMaxPct). A 1 in 8 slope is the whole of it. (2%, +30 and -20 before.)
 constexpr int32_t kHighPctPerGrade = 300, kHighMaxPct = 40, kLowMaxPct = 35;
@@ -75,6 +77,12 @@ bool World::wading(const Unit& u) const {
     return !familiarGround(u.stats.gait, Ground::Shallows);
 }
 
+bool World::miry(const Unit& u, const Vec3& at) const {
+    if (!config_.region || u.inAir()) return false;
+    const Ground g = groundAt(at.x, at.y);
+    return (g == Ground::Swamp || g == Ground::Mud) && !familiarGround(u.stats.gait, g);
+}
+
 int32_t World::positionPct(const Unit& u, const Unit& enemy, Fixed dist, Fixed dz) const {
     int32_t pct = 0;
     const Footing mine = footing(u), his = footing(enemy);
@@ -82,6 +90,9 @@ int32_t World::positionPct(const Unit& u, const Unit& enemy, Fixed dist, Fixed d
     else if (mine == Footing::Mire) pct -= kMireBlowPct;
     else if (his == Footing::Ford) pct += kWadeStruckPct;
     else if (his == Footing::Mire) pct += kMireStruckPct;
+    // Horse among trees: no room to swing or to turn.
+    if (mine == Footing::Woods && u.stats.mounted) pct -= kWoodsHorseBlowPct;
+    if (his == Footing::Woods && enemy.stats.mounted) pct += kWoodsHorseStruckPct;
     if (dist > Fixed::zero() && !u.inAir() && !enemy.inAir()) {
         const int32_t grade = static_cast<int32_t>((-dz * kHighPctPerGrade / dist).floorToInt());
         pct += std::clamp(grade, -kLowMaxPct, kHighMaxPct);
@@ -214,13 +225,15 @@ void World::flankedInMelee(Unit& struck, HitSide side, const Unit& by) {
 }
 
 bool World::kite(Unit& u) {
-    constexpr Fixed kKiteReach = Fixed::fromInt(12), kKiteLeash = Fixed::fromInt(15);
-    if (!armed(u) || u.hold || u.holdFire || u.stats.ranged.autoRange <= Fixed::zero() || u.reloadRemaining == 0 || u.stats.mounted) return false;
+    constexpr Fixed kKiteReach = Fixed::fromInt(12), kKiteLeash = Fixed::fromInt(15), kKitePace = Fixed::fromRatio(3, 4);
+    // (Not among trees: there is no falling back in order through a wood, and no seeing the foe to loose at him as he goes.)
+    if (!armed(u) || u.hold || u.holdFire || u.stats.ranged.autoRange <= Fixed::zero() || u.reloadRemaining == 0 || u.stats.mounted || inWoods(u)) return false;
     const Unit* near = nullptr;
     Fixed best = kKiteReach * kKiteReach;
     nearbyNotOf(u.owner, u.pos.x, u.pos.y, kKiteReach, [&](uint32_t i) {
         const Unit& o = units_[i];
-        if (!o.alive() || o.routed || o.inAir() || o.stats.melee.damage <= 0 || o.stats.moveSpeed * 10 > u.stats.moveSpeed * 9) return;
+        // (From foot no faster than himself: a man as quick gains on him only while he draws; a quicker one rides him down.)
+        if (!o.alive() || o.routed || o.inAir() || o.stats.melee.damage <= 0 || o.stats.moveSpeed > u.stats.moveSpeed) return;
         const Fixed d = (o.pos - u.pos).flat().lengthSq();
         if (d < best) best = d, near = &o;
     });
@@ -231,7 +244,7 @@ bool World::kite(Unit& u) {
     const Vec3 to = u.pos + away / len * u.stats.moveSpeed;
     if (u.posted && (to - u.postAt).flat().lengthSq() > kKiteLeash * kKiteLeash) return false;
     if (!standable(to) || isWater(to.x, to.y)) return false;
-    walk(u, to);
+    walk(u, to, kKitePace);  // (backing away with his eye on them: slower than a march, so even slow foot gain on him)
     u.facing = -away / len;  // (looking at them, to loose again)
     return true;
 }
@@ -294,12 +307,13 @@ void World::support(Unit& u, Unit& foe) {
             }
         }
     }
-    // On his own he does not wade in after a foe: he keeps the dry ground and lets him come (an order takes him across).
+    // On his own he does not wade in after a foe, nor step off firm ground into mud or swamp to meet him: he keeps the good
+    // ground and lets him come (an order takes him across).
     const Vec3 to = (foe.pos - u.pos).flat();
     const Fixed dist = to.length();
     if (dist - u.stats.radius - foe.stats.radius > u.stats.melee.reach && !isWater(u.pos.x, u.pos.y)) {
         const Vec3 step = u.pos + to / dist * kBankProbe;
-        if (isWater(step.x, step.y)) {
+        if (isWater(step.x, step.y) || (footing(u) == Footing::Firm && miry(u, step))) {
             turnToward(u, to / dist);
             return;
         }

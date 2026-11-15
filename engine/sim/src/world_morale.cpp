@@ -136,8 +136,9 @@ void World::updateMorale() {
                 }
                 // (A broken man is no help to his friends and no threat to his foes: he is running.)
                 if (d2 >= kCensusReach * kCensusReach || o.routed) return;
-                // (To foot that stands to him a rider is a man: they take him on their points and shields, world_combat.cpp.)
-                const bool asAMan = o.stats.mounted && o.owner != u.owner && braced;
+                // (To foot braced for him a rider is a man: they stand to take him on their points and shields, world_combat.cpp.)
+                // And a rider among trees, in mud or in water is a man on a floundering horse to anyone.
+                const bool asAMan = o.stats.mounted && ((o.owner != u.owner && braced) || footing(o) != Footing::Firm);
                 (o.owner == u.owner ? friends : foes) += asAMan ? kWeightOfAMan : censusWeight(o);
                 if (dry && o.owner != u.owner && wet_[i]) wetFoes += censusWeight(o);
             });

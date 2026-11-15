@@ -65,52 +65,11 @@ V3 conqBefore(const sim::Region& rg, const sim::World& w, V3 gate, V3 out, float
     return gate + out * want;
 }
 
-// The field of the open-ground skirmish: the first place the continent offers (mode.h) that is open grass, not in a forest or a
-// swamp and not within a castle's reach (else the first of them, else the ford).
+// The field of the open-ground skirmish: the continent's own (sim::Continent::field), open grass west of Oakhaven Ford with
+// a hill, a wood by each host's flank and a bog set on it, the same for both hosts (Continent::setGround).
 sim::Vec3 fieldCentre(const sim::Continent& c) {
-    const auto inArea = [](const std::vector<sim::Continent::Area>& areas, const sim::Vec3& p) {
-        for (const sim::Continent::Area& a : areas) {
-            const double dx = (p.x - a.centre.x).toDouble() / a.rx.toDouble(), dy = (p.y - a.centre.y).toDouble() / a.ry.toDouble();
-            if (dx * dx + dy * dy < 2.5) return true;
-        }
-        return false;
-    };
-    // Open: no water, bog or wood anywhere the two hosts stand or between them (the hosts muster 70 m either side of the
-    // middle, a hundred metres wide). A river between them would make it the Ford, and one side's map.
-    const auto open = [&](const sim::Vec3& p) {
-        int rock = 0;
-        for (int dy = -112; dy <= 112; dy += 14)
-            for (int dx = -154; dx <= 154; dx += 14) {
-                const sim::Ground g = c.groundAt(p.x + sim::Fixed::fromInt(dx), p.y + sim::Fixed::fromInt(dy));
-                sim::Fixed surface;
-                if (g == sim::Ground::Shallows || g == sim::Ground::DeepWater || g == sim::Ground::Swamp || g == sim::Ground::Mud || c.waterSurface(p.x + sim::Fixed::fromInt(dx), p.y + sim::Fixed::fromInt(dy), surface)) return false;
-                if (g == sim::Ground::Rock && ++rock > 12) return false;  // (an outcrop or two, no more: 3% of the ground)
-            }
-        return true;
-    };
-    const std::vector<Place> places = battlePlaces(c);
-    for (const Place& p : places) {
-        if (p.kind != Place::Kind::Hill) continue;
-        bool near = false;
-        for (const sim::Continent::City& city : c.cities()) near = near || (city.pos - p.pos).flat().lengthSq() < sim::Fixed::fromInt(300 * 300);
-        if (!near && !inArea(c.forests(), p.pos) && !inArea(c.swamps(), p.pos) && open(p.pos)) return p.pos;
-    }
-    // No hill is open: the open ground nearest the ford, clear of the towns.
-    const sim::Vec3 ford = c.crossings().front().pos;
-    sim::Vec3 best = ford;
-    sim::Fixed bestD;
-    bool found = false;
-    for (int64_t y = 400; y < sim::Continent::kHeight - 400; y += 29)
-        for (int64_t x = 400; x < sim::Continent::kWidth - 400; x += 29) {
-            const sim::Vec3 p{sim::Fixed::fromInt(x), sim::Fixed::fromInt(y), sim::Fixed::zero()};
-            const sim::Fixed d = (p - ford).flat().lengthSq();
-            if (found && d >= bestD) continue;
-            bool near = false;
-            for (const sim::Continent::City& city : c.cities()) near = near || (city.pos - p).flat().lengthSq() < sim::Fixed::fromInt(200 * 200);
-            if (near || !open(p)) continue;
-            best = {p.x, p.y, c.heightAt(p.x, p.y)}, bestD = d, found = true;
-        }
-    return best;
+    const sim::Vec3 p = c.field();
+    return {p.x, p.y, c.heightAt(p.x, p.y)};
 }
 
 constexpr int kDefaultBudget = 300;  // gold a side raises when the page says nothing
