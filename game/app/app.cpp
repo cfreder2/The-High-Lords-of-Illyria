@@ -2927,7 +2927,8 @@ ILLYRIA_API const char* illyria_conquest_state() {
             s += buf;
             if (illyria::sim::fireOption(op.type)) {  // (the fire option: its price over the squad's, and the screen's line for it)
                 s.pop_back();
-                std::snprintf(buf, sizeof buf, ",\"fire\":%d,\"fireLine\":\"%s\"}", C::firePrice(op.type), fireLine(op.type, C::firePrice(op.type)).c_str());
+                std::snprintf(buf, sizeof buf, ",\"fire\":%d,\"fireName\":\"%s\",\"fireLine\":\"%s\"}", C::firePrice(op.type), illyria::sim::fireStoreName(op.type),
+                              fireLine(op.type, C::firePrice(op.type)).c_str());
                 s += buf;
             }
         }

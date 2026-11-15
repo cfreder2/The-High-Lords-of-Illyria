@@ -856,7 +856,7 @@ void Hud::drawMarch(Overlay& o, float w, float h) {
         head.push_back(buf);
     }
     if (plain) {
-        std::snprintf(buf, sizeof buf, "Purse: %d gold. Enter on a squad fills its gaps with recruits.", purse);
+        std::snprintf(buf, sizeof buf, "Purse: %d gold. Enter on a squad fills its gaps; on the line under it, buys that.", purse);
         head.push_back(buf);
     }
     std::string goneLine;
@@ -1143,8 +1143,11 @@ void Hud::drawTown(Overlay& o, const Json& city, int gold, float w) {
         const int producing = static_cast<int>(city.num("producing"));
         const std::vector<Json>& options = city.list("options");
         if (producing >= 0 && producing < static_cast<int>(options.size())) {
-            std::snprintf(buf, sizeof buf, "Training %s%s: day %d of %d", options[static_cast<size_t>(producing)].str("type").c_str(),
-                          city.flag("fire") && options[static_cast<size_t>(producing)].num("fire") > 0 ? " with fire" : "", static_cast<int>(city.num("progress")),
+            // ("Training Light Cavalry with Molotovs", "Training Archers with fire arrows".)
+            std::string with = city.flag("fire") && options[static_cast<size_t>(producing)].num("fire") > 0 ? options[static_cast<size_t>(producing)].str("fireName") : std::string();
+            if (with == "Fire arrows") with = "fire arrows";
+            if (!with.empty()) with = " with " + with;
+            std::snprintf(buf, sizeof buf, "Training %s%s: day %d of %d", options[static_cast<size_t>(producing)].str("type").c_str(), with.c_str(), static_cast<int>(city.num("progress")),
                           static_cast<int>(options[static_cast<size_t>(producing)].num("days")));
             text(buf, kSeal);
         } else {

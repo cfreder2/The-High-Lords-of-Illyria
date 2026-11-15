@@ -1,0 +1,27 @@
+# The fire option in a Conquest town (docs/GAME_DESIGN.md, "Fire is bought"). You lead the Sylvaran Elves, whose towns
+# train archers and light cavalry. The capital's sheet is opened (a click on its square): under Archers the line "Fire
+# arrows: 5 each, +60 gold", under Light Cavalry "Molotovs: 1 each, +40 gold", and under the Guard of Sylvaris, the archers
+# standing in the town, the same line with "buy". A click on the Molotovs line trains light cavalry with them (paid with
+# the squad at dawn: 60 gold); a click on the Guard's line gives it fire arrows at once (60 gold), and the line then
+# counts them.
+#
+#   Illyria --play tools/playtest/fire-option-town.txt --play-out out/fire-option
+#
+# Coordinates: window points at 1600 x 900 after the wheel turns; with another lord the capital is elsewhere.
+
+size 1600 900
+start conquest lord 4
+wait_ticks 30
+wheel -4
+wait 1.5
+click left 889 400
+wait 1
+shot town-01-sheet
+click left 200 435
+wait 1
+shot town-02-light-cavalry-with-molotovs
+click left 200 253
+wait 1
+shot town-03-guard-with-fire-arrows
+stats
+quit

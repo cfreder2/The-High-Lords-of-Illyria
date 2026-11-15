@@ -1483,7 +1483,7 @@
         conqCityKey = key;
         const prod = c.producing >= 0 ? c.options[c.producing] : null;
         panel.innerHTML = `<h3>${c.name}</h3><div class="meta">Walls ${c.defense} · ${c.income} gold a day` +
-          (prod ? ` · training ${prod.type}${c.fire && prod.fire ? " with fire" : ""}, day ${c.progress} of ${prod.days}` : " · idle") + `</div>` + bannerLine +
+          (prod ? ` · training ${prod.type}${c.fire && prod.fire ? ` with ${prod.fireName === "Fire arrows" ? "fire arrows" : prod.fireName}` : ""}, day ${c.progress} of ${prod.days}` : " · idle") + `</div>` + bannerLine +
           // Who stands in the town: pick a stack to send it out (then right-click where it should go).
           // (Under a stack, the fire option of each of its squads that takes it: given to a plain one, or what one with it
           // has left and what making that up costs.)

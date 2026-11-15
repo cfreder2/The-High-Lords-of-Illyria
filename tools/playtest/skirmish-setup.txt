@@ -25,9 +25,12 @@ key down
 key right
 wait 0.2
 shot setup-02-capital-defend
-# Difficulty: Easy (one press), then down the squad rows to Catapults (row 13), one more of them, and on to Start (row 14).
+# Difficulty: Easy (one press), then down the squad rows to Catapults (row 15: the rows of the fire option under Archers and
+# Light Cavalry are passed on the way), one more of them, and on to Start (row 16).
 key down
 key right
+key down
+key down
 key down
 key down
 key down
