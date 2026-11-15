@@ -241,7 +241,13 @@ TEST(leaving_the_town_abandons_the_banner) {
     const uint32_t id = raiseNear(c, town, {hc, hc, hc}, &fx, &fy);
     CHECK(ConquestOrders::move(c, id, t.cx, t.cy));
     // (the men funnel in through the gate: the banner goes up when the first are in the courtyard, before the middle of them)
-    for (int k = 0; k < Conquest::kTicksPerDay && t.bannerProgress == 0; ++k) c.step();
+    // (They must first get in. Was within a day: the doors of an emptied seat were a plain gate's, 2000 points, down in
+    // 3000 ticks under three squads of horse. A seat has outworks since 616a04c, which bar horse from everything but the
+    // causeway, and its outer doors are iron-bound since c83658c, three times a plain gate's: 6000 points, down after
+    // 9660 ticks, two days and two thirds, with nobody on the walls. Four days are allowed.)
+    int32_t in = 0;
+    for (; in < 4 * Conquest::kTicksPerDay && t.bannerProgress == 0; ++in) c.step();
+    std::printf("  the banner began to climb after %d ticks (a day is %d)\n", in, Conquest::kTicksPerDay);
     CHECK(t.bannerProgress > 0);
     CHECK(ConquestOrders::move(c, id, fx, fy));
     for (int k = 0; k < Conquest::kTicksPerDay && (c.findStack(id)->cx != fx || c.findStack(id)->cy != fy); ++k) c.step();
