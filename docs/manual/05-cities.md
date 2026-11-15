@@ -91,19 +91,19 @@ Nothing limits how many armies may stand in a city. A city in which an enemy is 
 
 The beasts and monsters of Illyria, the allies of the old powers and the specialists of the old wars are **rare troops**, and no city in the land can train them. Each one lost is gone for good.
 
-The rare troops are the **heroes**; the beasts and monsters (**giants, minotaurs, giant spiders, griffins, pegasi, elephants, unicorns**); the allies (**wizards, dragons, devils, demons, the undead, archons**); and the specialists (**journeymen, berserkers**). The grey card of one you look at says so, and disbanding one warns you that it cannot be replaced. A city's panel folds out the full list of rare kinds and where each can be had. They come from:
+The rare troops are the **heroes**; the beasts and monsters (**giants, minotaurs, giant spiders, elephants, unicorns**); the allies (**wizards, devils, demons, the undead**); and the specialists (**journeymen, berserkers**). (**Fliers are out of the game for now**: no griffins, pegasi, dragons or archons are raised or offered anywhere, and where one was, ground troops of the same strength are: chapter [](#realms). A Conquest saved before this keeps the fliers it has.) The grey card of one you look at says so, and disbanding one warns you that it cannot be replaced. A city's panel folds out the full list of rare kinds and where each can be had. They come from:
 
-- **The realms' own.** Each lord's hero stands in his capital on the first day with a company of light infantry, the capital's guard of archers and heavy infantry, and rare troops of the realm, all in one stack: the Throne a flight of pegasi; the Giants two giants; the Dwarves two flights of griffins; the Orcs a minotaur and berserkers; the Elves unicorns and pegasi; the Riders elephants; the Order wizards and journeymen; Malvoren giant spiders and a minotaur.
-- **Levies.** Every capital holds a **one-off levy** of its realm's rare troops, and so do a few towns and villages (about one in twelve: giants, griffins or minotaurs in the hills; spiders, unicorns or berserkers in the woods; elephants, pegasi or unicorns on the plains). A levy is shown in violet in the city's panel with how many are left. Each army of it takes **3 days** to muster (2 in a capital) and **5 gold for every point of strength** (giants, strength 6: 30 gold), once; whoever holds the city may muster it. A town's or village's levy is two armies, or one of elephants.
+- **The realms' own.** Each lord's hero stands in his capital on the first day with a company of light infantry, the capital's guard of archers and heavy infantry, and rare troops of the realm, all in one stack: the Throne a band of unicorns; the Giants two giants; the Dwarves two bands of minotaurs; the Orcs a minotaur and berserkers; the Elves two bands of unicorns; the Riders elephants; the Order wizards and journeymen; Malvoren giant spiders and a minotaur.
+- **Levies.** Every capital holds a **one-off levy** of its realm's rare troops, and so do a few towns and villages (about one in twelve: giants or minotaurs in the hills; spiders, unicorns or berserkers in the woods; elephants or unicorns on the plains). A levy is shown in violet in the city's panel with how many are left. Each army of it takes **3 days** to muster (2 in a capital) and **5 gold for every point of strength** (giants, strength 6: 30 gold), once; whoever holds the city may muster it. A town's or village's levy is two armies, or one of elephants.
 - **The temples.** The first hero to kneel at each temple is followed by its guard, blessed there and serving for no pay (chapter [](#temples)).
 - **Heroes for hire.** One hero in three who offers his sword brings a band of rare troops with him (chapter [](#hire)).
-- **The ruins.** A hero who beats a ruin's guardian may find allies waiting: undead, wizards, devils, archons, dragons or demons (chapter [](#ruins)).
+- **The ruins.** A hero who beats a ruin's guardian may find allies waiting: undead, wizards, devils or demons (chapter [](#ruins)).
 
 | Levy (capital) | Armies | Gold each |
 |---|---|---|
-| Kingshold | 1 pegasi | 30 |
+| Kingshold | 1 unicorns | 30 |
 | Highcrag | 1 giants | 30 |
-| Deepforge | 1 griffins | 30 |
+| Deepforge | 1 minotaurs | 30 |
 | Grathmaw | 2 berserkers | 25 |
 | Sylvaris | 1 unicorns | 30 |
 | Sunreach | 1 elephants | 35 |
@@ -112,7 +112,7 @@ The rare troops are the **heroes**; the beasts and monsters (**giants, minotaurs
 
 Minotaurs, where a hill town has them to muster, cost 30 gold each.
 
-**Siege engines and grenadiers are the exceptions.** Dwarven grenadiers are trained, one pair at a time, in Deepforge and the hill towns: dear (60 gold), slow, and a realm keeps two pairs at most, as it keeps three catapult trains, one wizard and one dragon at most. A city set to train one more waits until there is a place. Catapults are trained, at the three capitals that keep the craft, because walls are worth more than any army: without engines no capital would ever fall.
+**Siege engines and grenadiers are the exceptions.** Dwarven grenadiers are trained, one pair at a time, in Deepforge and the hill towns: dear (60 gold), slow, and a realm keeps two pairs at most, as it keeps three catapult trains and one wizard at most. A city set to train one more waits until there is a place. Catapults are trained, at the three capitals that keep the craft, because walls are worth more than any army: without engines no capital would ever fall.
 
 ## Upkeep {#upkeep}
 
@@ -124,8 +124,7 @@ Every army costs gold every day it lives, however few of its men are left. A tra
 | Giants, minotaurs | 4 |
 | Elephants | 6 |
 | Unicorns | 7 |
-| Griffins, pegasi | 8 |
-| Others (wizards, devils, demons, undead, archons, dragons) | 10 |
+| Others (wizards, devils, demons, undead) | 10 |
 
 **Allies serve for nothing:** the guards of the temples, the companions of hired heroes and the allies of the ruins draw no pay at all. **Heroes** draw no pay either; you paid them once, when you hired them. An army on the road to another city (see [](#loc)) is paid like any other. A **boat** costs 2 gold a day.
 

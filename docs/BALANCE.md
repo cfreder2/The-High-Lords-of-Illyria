@@ -1927,3 +1927,40 @@ All Easy lords, sixty days, seeds 1 and 2 (no person in the war, so no council s
 - The page and the desktop app were not built or looked at: the news lines for a fallen realm and a council, and the *Illyria is lost* overlay when the player's seat falls, go through paths that exist (`deeds`, `winner`), but nobody has seen them on the screen. Nothing on the screen yet warns that a seat is a realm, or that a council is coming.
 - The before table is two seeds stopped at day 95, not five at 120 (the machine was shared and each war costs twenty to sixty minutes).
 - The wars above were run before the last two edits (the council told to every lord as news; a Knight yielding only to a person). Neither is on the path of an all-Hard war, and the pins, which do not reach day 30, were read after them.
+
+## Fliers out of the game for now (2026-11-15)
+
+The owner: "Let's leave flying units out of the game for now until we can balance them better." Griffins, pegasi, dragons
+and archons (every type with a flight gait) appear in no game a player can start, on either side, until they are brought
+back. The one switch is `kFliersInPlay` in `engine/sim/include/illyria/sim/units.h`; `unitAvailable(type)` and
+`fielded(type[, ground])` are what every roster asks. Setting it true brings each flier back where it was.
+
+Where a slot or a purchase was a flier, a ground squad of the same strength (so the same levy price, and the same men to a
+squad where the ground has one) stands in its place. The default stand-ins (`groundStandIn`): griffins by minotaurs,
+pegasi by unicorns, archons by devils, a dragon by demons (no ground type is 9: demons are 8).
+
+| Where | Was | Now |
+|---|---|---|
+| The Aurelian Throne: its lord's rare troops, Kingshold's levy | pegasi | unicorns (the knights' white beasts) |
+| The Ironhold Dwarves: two with the lord, Deepforge's levy | griffins | minotaurs (of their deep halls) |
+| The Sylvaran Elves: with the lord | unicorns, pegasi | unicorns, twice |
+| Hill towns' levies | giants, griffins or minotaurs | giants or minotaurs (two picks in three minotaurs) |
+| Plain towns' levies | elephants, pegasi or unicorns | elephants or unicorns |
+| Heroes for hire's bands | griffins, pegasi, unicorns, wizards, berserkers, journeymen | minotaurs, unicorns (twice), wizards, berserkers, journeymen |
+| The Temple of the Dawn's guard | archons | its white elephants (strength 7: archons' stand-in from the pit would not keep a temple) |
+| The Temple of the Oak's guard | pegasi | unicorns |
+| A ruin's allies behind the minotaur | devils or archons | devils (one band where the archons were, two half the time as before) |
+| A ruin's allies behind the demon | a dragon or demons | demons (one army where the dragon was one) |
+| The classic Oakhaven host (the title's backdrop) | Sky Lancers (4 pegasi), Eyrie Griffins (3), Host of Archons (3) | Silverhorn Unicorns (4), Eyrie Minotaurs (3), White Elephants of the Temple (2) |
+| The Red Hand (the same field) | the Ashen Wyrm (a dragon) | Vashgar of the Rift (a demon) |
+| The classic village siege | Eyrie Griffins (3) | Eyrie Minotaurs (3) |
+| Horde, King of the Hill and capture the flag's squads on offer | griffins, 2 for 6 points | minotaurs, 2 for 6 points |
+| Horde's every tenth wave | the Ashen Wyrm leads | a demon leads, as every fifth; the dragon's share of the wave's threat goes to its other groups |
+| The Skirmish and the March | (bought only what a town trains: no fliers) | a flier sent by a page is fielded as its stand-in |
+| The sandbox | every type in the picker | no flier in the picker; a click with one sets down its stand-in (the script's hook still sets any type) |
+| The Tactics Lab | no drill had fliers | the menu offers only drills of what is in the game (`lab::offered`); the runner fights the slopes' wings only when named |
+
+Old saves load with what they had: a Conquest's armies of fliers keep their wings and fight with them (they are the player's
+men, and a stack of wings alone may stand over water or a peak where no walker could be put down), and what its towns and
+heroes offered of them (a levy not yet raised, a hero's band) is offered as the stand-in. A March save is of trained
+troops and never held a flier. The fliers' rules, sprites, sheets and tests stay in the tree; the tests build fliers directly.

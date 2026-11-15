@@ -15,6 +15,13 @@ Scale: metres and seconds. A man is 1.8 m tall; a steady run is about 2.2 m/s an
 
 Retired, no longer raised anywhere (the type number is kept for old saves and sprite sheets; old saves' armies of it load as grenadiers): Dwarven Legion.
 
+**Out of the game for now:** Griffins, Pegasi, Dragons, Archons. The fliers are left out until they can be balanced better (`kFliersInPlay` in
+`engine/sim/include/illyria/sim/units.h`, the one switch). No game a player can start raises one, on either side: no
+buying list, muster, levy, reward, wave or drill offers one, and where one stood a ground squad of the same strength
+stands in its place (by default Griffins by Minotaurs, Pegasi by Unicorns, Dragons by Demons, Archons by Devils; a realm may name its own, docs/manual/02-realms.md).
+An old Conquest save's fliers keep their wings and fight with them; what a save's towns and heroes offered of them
+is offered as the ground squad. Their rows below, their rules, sprites and tests are kept for when they return.
+
 | Unit | Strength | HP | Height | Radius | Mass | Speed | Melee dmg | Blow | Every | Reach | Knockback | Shield | Morale | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Light Infantry | 3 | 60 | 1.80 | 0.40 | 1.0 | 2.4 | 11 | slash | 1.30 s | 0.6 | 0 | 25% | 110% |  |
@@ -27,16 +34,16 @@ Retired, no longer raised anywhere (the type number is kept for old saves and sp
 | Giants | 6 | 350 | 5.50 | 1.20 | 8.0 | 3.0 | 45 | blunt | 2.20 s | 1.6 | 12 |  | 60% |  |
 | Minotaurs | 6 | 230 | 3.00 | 0.90 | 4.0 | 3.0 | 32 | cleave | 1.70 s | 1.0 | 8 |  | 60% |  |
 | Giant Spiders | 5 | 120 | 1.30 | 1.10 | 2.0 | 5.0 | 18 | pierce | 1.00 s | 0.6 | 0 |  | 70% |  |
-| Griffins | 6 | 150 | 2.20 | 1.20 | 3.0 | 3.0 | 24 | slash | 1.20 s | 0.8 | 4 |  | 70% |  |
-| Pegasi | 6 | 95 | 2.30 | 1.10 | 2.5 | 4.5 | 14 | slash | 1.20 s | 0.8 | 0 |  | 90% | mounted;  |
+| Griffins | 6 | 150 | 2.20 | 1.20 | 3.0 | 3.0 | 24 | slash | 1.20 s | 0.8 | 4 |  | 70% | out of the game for now;  |
+| Pegasi | 6 | 95 | 2.30 | 1.10 | 2.5 | 4.5 | 14 | slash | 1.20 s | 0.8 | 0 |  | 90% | out of the game for now; mounted;  |
 | Elephants | 7 | 450 | 4.00 | 1.80 | 12.0 | 3.2 | 38 | blunt | 2.20 s | 1.2 | 14 |  | 120% | mounted;  |
 | Unicorns | 6 | 115 | 2.20 | 0.90 | 3.0 | 7.0 | 24 | pierce | 1.30 s | 1.0 | 3 |  | 70% |  |
 | Wizards | 7 | 40 | 1.90 | 0.40 | 1.0 | 2.0 | 4 | blunt | 1.20 s | 0.5 | 0 |  | 100% |  |
-| Dragons | 9 | 650 | 4.50 | 2.50 | 15.0 | 2.5 | 40 | cleave | 1.80 s | 1.2 | 10 |  | 25% |  |
+| Dragons | 9 | 650 | 4.50 | 2.50 | 15.0 | 2.5 | 40 | cleave | 1.80 s | 1.2 | 10 |  | 25% | out of the game for now;  |
 | Devils | 8 | 270 | 3.00 | 1.00 | 4.0 | 3.2 | 36 | cleave | 1.50 s | 1.0 | 6 |  | 20% |  |
 | Demons | 8 | 320 | 3.60 | 1.10 | 5.0 | 3.4 | 40 | cleave | 1.60 s | 1.2 | 8 |  | 30% |  |
 | Undead | 5 | 70 | 1.80 | 0.40 | 1.0 | 1.8 | 11 | slash | 1.40 s | 0.6 | 0 |  | never | no blood;  |
-| Archons | 8 | 170 | 2.40 | 0.80 | 2.0 | 2.8 | 26 | slash | 1.20 s | 0.8 | 3 |  | 30% |  |
+| Archons | 8 | 170 | 2.40 | 0.80 | 2.0 | 2.8 | 26 | slash | 1.20 s | 0.8 | 3 |  | 30% | out of the game for now;  |
 | Hero | 4 | 260 | 2.00 | 0.50 | 2.0 | 2.8 | 30 | slash | 1.10 s | 0.8 | 3 | 55% | never |  |
 | Dwarven Grenadiers | 4 | 70 | 1.30 | 0.45 | 1.0 | 1.6 | 5 | blunt | 1.20 s | 0.5 | 0 |  | 60% |  |
 | Journeymen | 2 | 50 | 1.80 | 0.40 | 1.0 | 2.3 | 6 | blunt | 1.20 s | 0.5 | 0 |  | 120% | heals 35 every 2.5 s, 6 charges;  |
@@ -77,7 +84,7 @@ themselves, grenadiers do not throw at men in a ford, and wizards weigh them by 
 
 **Rare.** Those who throw a blast come few (two dwarves, one wizard, one dragon to a squad; two engines to a
 train, with eight stones between them), and an army has
-few: at most 2 Dwarven Grenadiers, 1 Wizards, 1 Dragons, 3 Catapults (a Conquest realm keeps no more, and a
+few: at most 2 Dwarven Grenadiers, 1 Wizards, 3 Catapults (a Conquest realm keeps no more, and a
 Skirmish host buys no more). A grenadier or a wizard with no order gives ground before a foe within 10 m,
 to behind the nearest of his side's fighting men (who go to his help); told to hold, he stands. One bowman in
 three picks out a foe's grenadier or wizard within 30 m before anyone else. A squad ordered to guard them
@@ -174,6 +181,9 @@ On plains, thrown 100 m along a slope (metres of rise in a hundred, the way it i
 (On grass a slope steeper than about 28 in a hundred pulls it harder than the ground holds it: it gathers speed, to 32 m/s at most.)
 
 ## Fliers
+
+**Fliers are out of the game for now** (see Body and melee above): no game a player can start has them. Their rules
+are kept, as they stand, for old saves' fliers and for when they return.
 
 Fliers walk by default. Moves longer than the minimum flight take a ground run, then they cruise at
 altitude over the terrain, tire, and must land to recover (rest restores stamina at half the rate

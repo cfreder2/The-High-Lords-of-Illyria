@@ -60,6 +60,22 @@ int main() {
     if (!gone.empty())
         std::printf("Retired, no longer raised anywhere (the type number is kept for old saves and sprite sheets; old saves' armies of it load as grenadiers): %s.\n\n",
                     gone.c_str());
+    // The fliers, out of the game for now (units.h kFliersInPlay): their rows are kept, marked.
+    std::string out, standIns;
+    for (int t = 0; t < kUnitTypeCount; ++t) {
+        const auto type = static_cast<UnitType>(t);
+        if (retired(type) || unitAvailable(type)) continue;
+        out += std::string(out.empty() ? "" : ", ") + unitTypeName(type);
+        standIns += std::string(standIns.empty() ? "" : ", ") + unitTypeName(type) + " by " + unitTypeName(groundStandIn(type));
+    }
+    if (!out.empty())
+        std::printf("**Out of the game for now:** %s. The fliers are left out until they can be balanced better (`kFliersInPlay` in\n"
+                    "`engine/sim/include/illyria/sim/units.h`, the one switch). No game a player can start raises one, on either side: no\n"
+                    "buying list, muster, levy, reward, wave or drill offers one, and where one stood a ground squad of the same strength\n"
+                    "stands in its place (by default %s; a realm may name its own, docs/manual/02-realms.md).\n"
+                    "An old Conquest save's fliers keep their wings and fight with them; what a save's towns and heroes offered of them\n"
+                    "is offered as the ground squad. Their rows below, their rules, sprites and tests are kept for when they return.\n\n",
+                    out.c_str(), standIns.c_str());
     std::printf("| Unit | Strength | HP | Height | Radius | Mass | Speed | Melee dmg | Blow | Every | Reach | Knockback | Shield | Morale | Notes |\n");
     std::printf("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
     for (int t = 0; t < kUnitTypeCount; ++t) {
@@ -67,6 +83,7 @@ int main() {
         const UnitStats s = unitStats(static_cast<UnitType>(t));
         char notes[160] = "";
         int n = 0;
+        if (!unitAvailable(static_cast<UnitType>(t))) n += std::snprintf(notes + n, sizeof notes - n, "out of the game for now; ");
         if (s.mounted) n += std::snprintf(notes + n, sizeof notes - n, "mounted; ");
         if (!s.bleeds) n += std::snprintf(notes + n, sizeof notes - n, "no blood; ");
         if (s.melee.bonusVsMountedPct) n += std::snprintf(notes + n, sizeof notes - n, "+%d%% vs mounted; ", s.melee.bonusVsMountedPct);
@@ -83,6 +100,9 @@ int main() {
                     morale.c_str(), notes);
     }
 
+    std::string caps;  // (of those in the game: units.h unitAvailable)
+    for (UnitType t : {UnitType::DwarfGrenadier, UnitType::Wizards, UnitType::Dragons, UnitType::Catapult})
+        if (unitAvailable(t)) caps += std::string(caps.empty() ? "" : ", ") + std::to_string(Conquest::keepCap(t)) + " " + unitTypeName(t);
     std::printf("\n## Missile troops\n\n");
     std::printf("Targets beyond **max range** are approached on foot first. Idle units fire on their own inside **auto range**,\n"
                 "but never at targets inside **min range**. A catapult's boulder flies a fixed 53 degree arc, smashes what it lands on\n"
@@ -111,14 +131,13 @@ int main() {
                 "themselves, grenadiers do not throw at men in a ford, and wizards weigh them by the smaller blast.\n\n"
                 "**Rare.** Those who throw a blast come few (two dwarves, one wizard, one dragon to a squad; two engines to a\n"
                 "train, with eight stones between them), and an army has\n"
-                "few: at most %d Dwarven Grenadiers, %d Wizards, %d Dragons, %d Catapults (a Conquest realm keeps no more, and a\n"
+                "few: at most %s (a Conquest realm keeps no more, and a\n"
                 "Skirmish host buys no more). A grenadier or a wizard with no order gives ground before a foe within 10 m,\n"
                 "to behind the nearest of his side's fighting men (who go to his help); told to hold, he stands. One bowman in\n"
                 "three picks out a foe's grenadier or wizard within 30 m before anyone else. A squad ordered to guard them\n"
                 "(comma, then click them) rings them and strikes what comes to the ring. An engine's stones go unasked only\n"
                 "at a gate, at four or more men in the lane a stone rolls down, or at three in its blast on a wall-walk.\n\n",
-                Conquest::keepCap(UnitType::DwarfGrenadier), Conquest::keepCap(UnitType::Wizards), Conquest::keepCap(UnitType::Dragons),
-                Conquest::keepCap(UnitType::Catapult));
+                caps.c_str());
     std::printf("| Unit | Missile | Wounds | Carried | Muzzle speed | Reload | Draw | Max range | Auto range | Damage | Spread at 100 m | Min range | Blast radius | Blast damage | Fuse |\n");
     std::printf("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
     for (int t = 0; t < kUnitTypeCount; ++t) {
@@ -222,6 +241,9 @@ int main() {
     std::printf("\n(On grass a slope steeper than about 28 in a hundred pulls it harder than the ground holds it: it gathers speed, to 32 m/s at most.)\n");
 
     std::printf("\n## Fliers\n\n");
+    if (!kFliersInPlay)
+        std::printf("**Fliers are out of the game for now** (see Body and melee above): no game a player can start has them. Their rules\n"
+                    "are kept, as they stand, for old saves' fliers and for when they return.\n\n");
     std::printf("Fliers walk by default. Moves longer than the minimum flight take a ground run, then they cruise at\n"
                 "altitude over the terrain, tire, and must land to recover (rest restores stamina at half the rate\n"
                 "flight spends it). They never attack from the air. Cruise heights are within a giant's reach, and\n"

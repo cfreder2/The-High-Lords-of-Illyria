@@ -747,8 +747,8 @@ place he takes gets his). Each team keeps its colour whoever sits on it.
 - Waves come from the edges of the field (150 m out, from one compass edge at first, up to four),
   each heavier than the last ordinary wave (24 threat, +12 a wave; ×0.7 / ×1.4 easy / hard; +60%
   for each further seat): the dead first, then men, beasts, brutes, fiends and sorcerers; every third
-  wave an elite one (a rank up), every fifth a boss wave led by a demon (every tenth by the Ashen
-  Wyrm), ranks rising every four waves. The herald and the war horn announce each.
+  wave an elite one (a rank up), every fifth a boss wave led by a demon (every tenth was the Ashen
+  Wyrm's, while there were fliers: units.h kFliersInPlay), ranks rising every four waves. The herald and the war horn announce each.
 - A wave is beaten when none of it is left standing (dead or fled). Then a break (45 s, or until
   every person is Ready): the wounded mend half their wounds, veterans keep their ranks (they were
   earned by kills), each standing hero rises a level, and each seat gets 10 points (+1 every second

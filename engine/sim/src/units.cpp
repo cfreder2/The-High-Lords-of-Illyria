@@ -135,8 +135,6 @@ Gait gaitOf(UnitType type) {
     }
 }
 
-bool retired(UnitType type) { return type == UnitType::Dwarves; }
-
 bool bearsBlade(UnitType type) {
     using T = UnitType;
     switch (type) {

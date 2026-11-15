@@ -138,7 +138,7 @@
     let h = `<div class="table small"><table><thead><tr><th>Unit</th><th>Str</th><th>HP</th><th>Speed</th><th>Blow</th><th>Shield</th><th>Morale</th></tr></thead><tbody>`;
     for (const [name, u] of Object.entries(units)) {
       const b = u["Body and melee"];
-      if (!b) continue;
+      if (!b || /out of the game/.test(b.Notes || "")) continue;  // (the fliers, out for now: units.h kFliersInPlay)
       const blow = b["Melee dmg"] !== "0" ? `${b["Melee dmg"]} ${b.Blow} / ${b.Every.replace(" s", "s")}` : "–";
       h += `<tr><td>${MD.esc(name)}</td><td>${b.Strength}</td><td>${b.HP}</td><td>${b.Speed}</td><td>${blow}</td><td>${b.Shield || "–"}</td><td>${b.Morale}</td></tr>`;
     }

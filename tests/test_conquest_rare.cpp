@@ -65,7 +65,8 @@ TEST(cities_train_only_common_troops) {
 TEST(every_rare_type_can_be_had_somewhere) {
     for (int k = 0; k < kUnitTypeCount; ++k) {
         const UnitType t = static_cast<UnitType>(k);
-        if (Conquest::rare(t)) {
+        // (A flier is rare still, his rules kept, but has no source while fliers are out: units.h kFliersInPlay.)
+        if (Conquest::rare(t) && unitAvailable(t)) {
             if (Conquest::sources(t) == 0) std::printf("  %s: no source\n", unitTypeName(t));
             CHECK(Conquest::sources(t) != 0);
         } else {
@@ -73,7 +74,8 @@ TEST(every_rare_type_can_be_had_somewhere) {
         }
     }
     int32_t n = 0;
-    CHECK(Conquest::templeGuard(1, n) == UnitType::Archons && n == 1);
+    // (The archons' temple: its white elephants while fliers are out, conquest_rare.cpp.)
+    CHECK(Conquest::templeGuard(1, n) == fielded(UnitType::Archons, UnitType::Elephants) && n == 1);
 }
 
 TEST(each_realm_starts_with_its_rare_troops) {

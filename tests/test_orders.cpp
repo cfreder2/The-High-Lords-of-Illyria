@@ -385,7 +385,9 @@ TEST(the_catapults_boulder_forecast_is_shown_for_the_ground_they_are_ordered_to_
 }
 
 TEST(tapping_an_enemy_sends_the_selection_after_him) {
-    Battle b(42);
+    // (Seed 11, 42 before fliers were out of the game: the classic muster has no dragon now to fall on the Watch as it
+    // goes, and at 42 the berserker it is sent at comes to meet it and falls before any man's march is over.)
+    Battle b(11);
     const int watch = squadNamed(b, "The Grey Watch");
     b.selectSquad(watch);
     // The enemy soldier nearest them.

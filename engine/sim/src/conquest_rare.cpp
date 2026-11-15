@@ -16,7 +16,10 @@ namespace {
 using T = UnitType;
 
 // Each realm's rare troops: those beside its hero at the start, and the levy
-// its capital holds (that many armies, mustered once each).
+// its capital holds (that many armies, mustered once each). While fliers are out of the game (units.h kFliersInPlay) a
+// realm's wings are the ground troops named beside them (fielded), at the same strength and levy price: the Aurelian
+// Throne's knights ride unicorns, the Ironhold Dwarves keep minotaurs in their deep halls, the Sylvaran Elves ride
+// unicorns only. Every other table of this file names a flier with fielded() and its stand-in (units.h groundStandIn).
 struct RealmRare {
     std::vector<UnitType> start;
     UnitType levy;
@@ -24,11 +27,13 @@ struct RealmRare {
 };
 const RealmRare& realmRare(uint8_t side) {
     static const RealmRare kRealms[] = {
-        {{T::Pegasi}, T::Pegasi, 1},                      // Aurelian Throne: knights on winged horses
-        {{T::Giants, T::Giants}, T::Giants, 1},           // Highcrag Giants
-        {{T::Griffins, T::Griffins}, T::Griffins, 1},     // Ironhold Dwarves: griffin riders (their grenadiers are trained)
-        {{T::Minotaurs, T::Berserker}, T::Berserker, 2},  // Orcs of Grath
-        {{T::Unicorns, T::Pegasi}, T::Unicorns, 1},       // Sylvaran Elves
+        // Aurelian Throne: knights on winged horses (on unicorns, while fliers are out)
+        {{fielded(T::Pegasi, T::Unicorns)}, fielded(T::Pegasi, T::Unicorns), 1},
+        {{T::Giants, T::Giants}, T::Giants, 1},  // Highcrag Giants
+        // Ironhold Dwarves: griffin riders (the minotaurs of their deep halls, while fliers are out; their grenadiers are trained)
+        {{fielded(T::Griffins, T::Minotaurs), fielded(T::Griffins, T::Minotaurs)}, fielded(T::Griffins, T::Minotaurs), 1},
+        {{T::Minotaurs, T::Berserker}, T::Berserker, 2},                      // Orcs of Grath
+        {{T::Unicorns, fielded(T::Pegasi, T::Unicorns)}, T::Unicorns, 1},  // Sylvaran Elves (two of unicorns, while fliers are out)
         {{T::Elephants}, T::Elephants, 1},                // Sunreach Riders
         {{T::Wizards, T::Journeyman}, T::Journeyman, 2},  // Moonward Order: mages and healers
         {{T::Spiders, T::Minotaurs}, T::Spiders, 2},      // Lord Malvoren
@@ -37,21 +42,23 @@ const RealmRare& realmRare(uint8_t side) {
 }
 
 // The levies a town may hold, after the land around it; about one town in twelve has one.
-constexpr UnitType kHillLevies[] = {T::Giants, T::Griffins, T::Minotaurs};
+constexpr UnitType kHillLevies[] = {T::Giants, fielded(T::Griffins), T::Minotaurs};
 constexpr UnitType kWoodLevies[] = {T::Spiders, T::Unicorns, T::Berserker};
-constexpr UnitType kPlainLevies[] = {T::Elephants, T::Pegasi, T::Unicorns};
+constexpr UnitType kPlainLevies[] = {T::Elephants, fielded(T::Pegasi), T::Unicorns};
 constexpr int32_t kLevyOdds = 12;
 
 // Who rides with a hero for hire (one time in three), and the temples' guards.
-constexpr UnitType kCompanions[] = {T::Griffins, T::Pegasi, T::Unicorns, T::Wizards, T::Berserker, T::Journeyman};
+constexpr UnitType kCompanions[] = {fielded(T::Griffins), fielded(T::Pegasi), T::Unicorns, T::Wizards, T::Berserker, T::Journeyman};
 constexpr int32_t kCompanionCount = static_cast<int32_t>(sizeof kCompanions / sizeof kCompanions[0]);
 struct Guard {
     UnitType type;
     int32_t count;
 };
-constexpr Guard kTempleGuards[] = {{T::Archons, 1}, {T::Journeyman, 2}, {T::Unicorns, 1}, {T::Pegasi, 1}};
+// (While fliers are out, the archons' temple is kept by its white elephants, strength 7, not by the archons' stand-in from
+// the pit; the pegasi's by unicorns.)
+constexpr Guard kTempleGuards[] = {{fielded(T::Archons, T::Elephants), 1}, {T::Journeyman, 2}, {T::Unicorns, 1}, {fielded(T::Pegasi), 1}};
 // The allies found in ruins (Conquest::search), for sources().
-constexpr UnitType kRuinAllies[] = {T::Undead, T::Wizards, T::Devils, T::Archons, T::Dragons, T::Demons};
+constexpr UnitType kRuinAllies[] = {T::Undead, T::Wizards, T::Devils, fielded(T::Archons), fielded(T::Dragons), T::Demons};
 
 Conquest::Option levy(UnitType t, int32_t count) {
     // Three days and five gold a point of strength to muster each army.

@@ -96,7 +96,10 @@ TEST(horde_waves_escalate_deterministically) {
     // More kinds as it goes: the dead alone at first.
     CHECK(distinctKinds(w1) == 1 && w1.groups.front().type == UnitType::Undead);
     CHECK(distinctKinds(w10) > distinctKinds(w5) - 1 && distinctKinds(w10) >= 4);
-    CHECK(w10.groups.front().type == UnitType::Dragons && w5.groups.front().type == UnitType::Demons);
+    // (Every tenth wave's champion was the dragon; while fliers are out, units.h kFliersInPlay, he is a demon as every
+    // fifth's is, and the dragon's share of the threat goes to the wave's other groups.)
+    CHECK(w10.groups.front().type == illyria::sim::fielded(UnitType::Dragons) && w5.groups.front().type == UnitType::Demons);
+    CHECK(w10.groups.front().boss && !illyria::sim::winged(w10.groups.front().type));
     // Seasoned later, from more edges.
     CHECK(w1.groups.front().rank == 0 && w15.groups.back().rank >= 2);
     std::vector<uint8_t> edges;

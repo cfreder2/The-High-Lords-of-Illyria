@@ -2,7 +2,7 @@
 
 ## Every army in the Conquest {#Conquest-table}
 
-Strength, soldiers in a fresh army, speed on open ground in metres a second (fliers: flying on their own in the long run, and walking), the training (a town's days, and gold) or where a rare army comes from, and the upkeep a day (allies serve for nothing).
+Strength, soldiers in a fresh army, speed on open ground in metres a second, the training (a town's days, and gold) or where a rare army comes from, and the upkeep a day (allies serve for nothing).
 
 | Army | Str | Men | Speed | Training or source | Upkeep |
 |---|---|---|---|---|---|
@@ -17,21 +17,19 @@ Strength, soldiers in a fresh army, speed on open ground in metres a second (fli
 | Warriors | 5 | 12 | 2.2 | 4 d, 24 g | 6 |
 | Catapults | 3 | 2 | 0.8 | 6 d, 40 g (three capitals) | 10 |
 | Giants | 6 | 3 | 2.4 | realm, levy | 4 |
-| Minotaurs | 6 | 4 | 3.0 | realm, levy | 4 |
+| Minotaurs | 6 | 4 | 3.0 | realm, levy, hire | 4 |
 | Giant Spiders | 5 | 6 | 5.0 | realm, levy | 3 |
-| Griffins | 6 | 4 | 4.0 (3.0) | realm, levy, hire | 8 |
-| Pegasi | 6 | 4 | 4.7 (4.5) | realm, levy, temple, hire | 8 |
-| Elephants | 7 | 2 | 3.2 | realm, levy | 6 |
+| Elephants | 7 | 2 | 3.2 | realm, levy, temple | 6 |
 | Unicorns | 6 | 4 | 7.0 | realm, levy, temple, hire | 7 |
 | Wizards | 7 | 1 | 2.0 | realm, ruins, hire (one kept at most) | 10 |
-| Dragons | 9 | 1 | 4.9 (2.5) | ruins | 10 |
 | Devils | 8 | 3 | 3.2 | ruins | 10 |
 | Demons | 8 | 2 | 3.4 | ruins | 10 |
 | Undead | 5 | 12 | 1.6 | ruins | 10 |
-| Archons | 8 | 3 | 3.7 (2.8) | ruins, temple | 10 |
 | Journeymen | 2 | 4 | 2.3 | realm, levy, temple, hire | 3 |
 | Berserkers | 5 | 10 | 3.6 | realm, levy, hire | 3 |
 | Hero | 3 + level | 1 | 2.8 | the start, hire | 0 |
+
+Fliers (griffins, pegasi, dragons, archons) are out of the game for now and are raised nowhere; where they were, the ground troops above stand in their place (chapter [](#realms)).
 
 A levy takes 3 days (2 in a capital) and 5 gold a point of strength to muster, once.
 
@@ -60,10 +58,8 @@ The levies of rare troops (chapter [](#rare-troops)): 3 days each in a town or v
 | Berserkers | 10 | 25 | 3 | Grathmaw (2); woodland places (2) |
 | Giant Spiders | 6 | 25 | 3 | Dreadspire (2); woodland places (2) |
 | Giants | 3 | 30 | 4 | Highcrag (1); hill places (2) |
-| Minotaurs | 4 | 30 | 4 | hill places (2) |
-| Griffins | 4 | 30 | 8 | Deepforge (1); hill places (2) |
-| Pegasi | 4 | 30 | 8 | Kingshold (1); places of the plain (2) |
-| Unicorns | 4 | 30 | 7 | Sylvaris (1); woodland places and places of the plain (2) |
+| Minotaurs | 4 | 30 | 4 | Deepforge (1); hill places (2) |
+| Unicorns | 4 | 30 | 7 | Kingshold (1); Sylvaris (1); woodland places and places of the plain (2) |
 | Elephants | 2 | 35 | 6 | Sunreach (1); places of the plain (1) |
 
 ## Places and gold {#places-table}
@@ -110,7 +106,7 @@ Each gait's pace on the Conquest map's ground, as a share of the army's speed on
 
 | Gait | Road | Plain | Forest | Marsh | Climb | Armies |
 |---|---|---|---|---|---|---|
-| Foot | 2 | 1 | 0.70 | 0.50 | 100% | infantry, pikes, warriors, berserkers, wizards, journeymen, heroes; fliers on foot |
+| Foot | 2 | 1 | 0.70 | 0.50 | 100% | infantry, pikes, warriors, berserkers, wizards, journeymen, heroes |
 | Horse | 2 | 1 | 0.50 | 0.30 | 0% | light and heavy cavalry, unicorns |
 | Wolf | 2 | 1 | 0.85 | 0.35 | 0% | wolf riders |
 | Dwarf | 2 | 1 | 0.70 | 0.50 | 50% | grenadiers |
@@ -119,7 +115,7 @@ Each gait's pace on the Conquest map's ground, as a share of the army's speed on
 | Undead | 2 | 1 | 0.70 | 1.00 | 100% | undead |
 | Wheeled | 2 | 1 | 0.40 | 0.25 | 150% | catapults |
 
-A stack of fliers alone flies over anything at its pace. A boat sails at 6 m/s. A realm's armies march 15% quicker on foot over its own kind of country (chapter [](#own-country)); the Winged Sandals make a stack a third quicker.
+A boat sails at 6 m/s. A realm's armies march 15% quicker on foot over its own kind of country (chapter [](#own-country)); the Winged Sandals make a stack a third quicker.
 
 ## Ranks and levels {#ranks-table}
 
@@ -142,7 +138,7 @@ A stack of fliers alone flies over anything at its pace. A boat sails at 6 m/s. 
 
 | Force modifier (whole points) | |
 |---|---|
-| A flier in the stack | +1 |
+| A flier in the stack (a game saved while there were fliers) | +1 |
 | A special army in the stack | +1 |
 | Command artifacts | +1 to +3 each |
 | City walls 2-6 / 7-8 / 9 (defenders) | +1 / +2 / +3 |

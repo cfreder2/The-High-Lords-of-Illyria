@@ -16,19 +16,19 @@ An **army** is a company of soldiers of one kind, raised together, named togethe
 | 10 | berserkers |
 | 8 | light and heavy cavalry, wolf riders |
 | 6 | giant spiders |
-| 4 | griffins, pegasi, minotaurs, unicorns, journeymen |
-| 3 | giants, archons, devils |
+| 4 | minotaurs, unicorns, journeymen |
+| 3 | giants, devils |
 | 2 | elephants, demons, catapults |
-| 1 | a hero; a dragon; a wizard; a dwarven grenadier (those who throw a blast come alone, and an army has few: chapter [](#blasts)) |
+| 1 | a hero; a wizard; a dwarven grenadier (those who throw a blast come alone, and an army has few: chapter [](#blasts)) |
 
 Losses are real. An army that comes out of a battle with five men left is an army of five, until it is gone; nothing in the game refills it. Its card shows how many still stand, and a bar how many that is of its full number.
 
 ## Strength: the one number {#strength}
 
-Every army shows a single **strength from 1 to 9** on its badge, as in *Warlords*: light infantry 3, heavy cavalry 6, a dragon 9. It is all you need to read to know what an army is worth in the dice. Every **blessing** adds one, a **hero's level** adds one a level, and a hero's **battle artifacts** add theirs, never past 9. The full list of strengths is in the compendium (chapter [](#compendium)) and the tables at the back.
+Every army shows a single **strength from 1 to 9** on its badge, as in *Warlords*: light infantry 3, heavy cavalry 6, a demon 8. It is all you need to read to know what an army is worth in the dice. Every **blessing** adds one, a **hero's level** adds one a level, and a hero's **battle artifacts** add theirs, never past 9. The full list of strengths is in the compendium (chapter [](#compendium)) and the tables at the back.
 
 ::: tip
-The dice favour quality over quantity: four heavy infantry of strength 4 will find it hard going against one dragon of strength 9. But the weakest light infantryman can still kill a dragon. Just don't count on it.
+The dice favour quality over quantity: four heavy infantry of strength 4 will find it hard going against one army of demons of strength 8. But the weakest light infantryman can still kill a demon. Just don't count on it.
 :::
 
 ## Ranks: veterans {#ranks}
@@ -56,7 +56,7 @@ A **hero** is an army of one: a named champion who fights, leads, and above all 
 - **Leadership.** The best hero in a stack leads every army beside him: strength 4 to 6, **+2%**; 7 or 8, **+4%**; 9, **+6%** (chapter [](#edges)). His command artifacts add whole points to every army in the stack (chapter [](#artifacts)).
 - **In battle** a hero is a mighty fighter, worth a squad on his own, who never breaks and steadies everyone near him; when he falls, those near him may break at once (chapter [](#heroes-in-battle)).
 
-A hero goes where his stack goes, on foot: a hero among fliers keeps them on the ground. A hero who dies is gone, with everything he carried dropped where he fell.
+A hero goes where his stack goes, on foot (a hero among fliers, in a game saved while there were fliers, keeps them on the ground). A hero who dies is gone, with everything he carried dropped where he fell.
 
 ## The cards {#army-cards}
 
