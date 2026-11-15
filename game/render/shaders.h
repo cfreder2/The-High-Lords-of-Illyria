@@ -1229,51 +1229,60 @@ void main() {
         color = vec4(mix(straw, earth, rut), ends * max(rut * 0.8, pressed * 0.42) * mix(1.0, 0.2, heal));
     } else if (type > 15.5 && type < 16.5) {
         // The fire's ground, a piece of it (renderer_fire.cpp): read from the fire's map through the bend that makes
-        // its squares a running shape. Burnt ground is black char, singed brown at its ragged edge, flecked with grey
-        // ash, a few embers in it while it is still warm. Ground alight is dark too: soot and oil, wet-looking, with
-        // only the dull shifting sheen of the flames over it; the fire is the tongues that stand on it (particles),
-        // not the earth. Where its edge is advancing over fresh ground (B: how lately the square caught) a thin
-        // bright line runs, broken and flickering, and here and there a low lick. Round the fire lies the light its
-        // flames throw on the earth.
+        // its squares a running shape. Burnt ground is char, not one black: soot and scorched earth in patches, drifts
+        // of pale ash, a fine grain of stubble and cinders, and outside it a fringe of grass singed straw-brown; a few
+        // embers in it while it is still warm. Ground alight is dark and sooty too, with only pin-points of glowing
+        // stubble in it: the fire is the tongues that stand on it (particles), and its light is theirs, not the
+        // earth's. Where its edge is advancing over fresh ground (B: how lately the square caught) a thin bright line
+        // runs, broken and flickering, and here and there a low lick.
         vec2 w = vGround;
         float size = uCells * uCellSize;
         vec4 f = textureLod(uBurn, burnWarp(w) / size, 0.0);
         float glowAround = (textureLod(uBurn, (w + vec2(1.7, 0.0)) / size, 0.0).g + textureLod(uBurn, (w - vec2(1.7, 0.0)) / size, 0.0).g +
                             textureLod(uBurn, (w + vec2(0.0, 1.7)) / size, 0.0).g + textureLod(uBurn, (w - vec2(0.0, 1.7)) / size, 0.0).g + textureLod(uBurn, w / size, 0.0).g) * 0.2;
-        if (f.r + f.g + f.b + glowAround < 0.004) discard;  // (most of a quad at a fire's edge: nothing here)
+        // (Char a metre and a half about: the singed fringe reaches that far past the black.)
+        float nearR = (textureLod(uBurn, (w + vec2(1.6, 0.4)) / size, 0.0).r + textureLod(uBurn, (w - vec2(1.6, 0.4)) / size, 0.0).r +
+                       textureLod(uBurn, (w + vec2(-0.4, 1.6)) / size, 0.0).r + textureLod(uBurn, (w - vec2(-0.4, 1.6)) / size, 0.0).r) * 0.25;
+        if (f.r + f.g + f.b + glowAround + nearR < 0.004) discard;  // (most of a quad at a fire's edge: nothing here)
         float alight = smoothstep(0.02, 0.16, f.g);
-        float n2 = valueNoise2(w * 3.3 + 5.0), n3 = hash12(floor(w * 22.0));
+        float n1 = valueNoise2(w * 0.8 + 11.0), n2 = valueNoise2(w * 3.3 + 5.0), n3 = hash12(floor(w * 22.0)), grain = hash12(floor(w * 9.0) + 3.0);
         float black = max(f.r, alight) + (n2 - 0.5) * 0.28;
         float cover = smoothstep(0.3, 0.56, black);
         float deep = smoothstep(0.48, 0.8, black);
-        // Not one black: soot and bare scorched earth in patches, drifts of pale ash, a brown singed fringe.
-        vec3 burnt = mix(vec3(0.028, 0.025, 0.024), vec3(0.085, 0.072, 0.06), smoothstep(0.35, 0.75, valueNoise2(w * 0.8 + 11.0)));
-        burnt = mix(burnt, vec3(0.17, 0.165, 0.16), smoothstep(0.62, 0.82, valueNoise2(w * 2.3 + 40.0)) * 0.45);
-        vec3 c = mix(vec3(0.15, 0.1, 0.045), burnt, deep);
-        c = mix(c, vec3(0.2, 0.195, 0.19), step(0.95, n3) * deep * 0.35);  // flecks of ash
+        float singe = smoothstep(0.03, 0.45, max(black, nearR + max(glowAround, 0.0) * 0.6) + 0.15 * (n2 - 0.5)) * (1.0 - cover);
+        vec3 burnt = mix(vec3(0.05, 0.045, 0.042), vec3(0.13, 0.105, 0.08), smoothstep(0.3, 0.8, n1));
+        burnt = mix(burnt, vec3(0.25, 0.245, 0.235), smoothstep(0.6, 0.85, valueNoise2(w * 2.3 + 40.0)) * 0.55);
+        burnt *= 0.78 + 0.44 * grain;  // stubble and cinders
+        vec3 c = mix(vec3(0.17, 0.115, 0.05), burnt, deep);
+        c = mix(c, vec3(0.3, 0.29, 0.28), step(0.94, n3) * deep * 0.45);  // flecks of white ash
         float out_ = smoothstep(0.3, 0.8, f.r);  // burnt out here (B is then its warmth; while alight, how lately it caught)
         if (f.b > 0.0 && out_ > 0.0) {
-            float ember = smoothstep(0.78, 0.9, valueNoise2(w * 9.0 + vec2(0.0, uTime * 0.04))) * smoothstep(0.0, 0.6, f.b) * deep * out_;
-            c = mix(c, vec3(0.9, 0.33, 0.05), clamp(ember * (0.5 + 0.3 * sin(uTime * 4.0 + n2 * 30.0)), 0.0, 1.0));
+            float ember = smoothstep(0.87, 0.94, valueNoise2(w * 9.0 + vec2(0.0, uTime * 0.04))) * smoothstep(0.35, 0.95, f.b) * deep * out_;
+            c = mix(c, vec3(0.85, 0.3, 0.05), clamp(ember * (0.45 + 0.3 * sin(uTime * 4.0 + n2 * 30.0)), 0.0, 1.0));
         }
-        float a = cover * 0.9;
+        float a = cover * 0.92;
+        // The singed fringe: grass dried and browned, thinning out.
+        c = mix(vec3(0.3, 0.22, 0.1) * (0.8 + 0.4 * grain), c, a / max(a + singe * 0.55, 1e-3));
+        a = max(a, singe * 0.55);
         float t = uTime;
         float flick = 0.82 + 0.18 * sin(t * 11.0 + w.x * 0.7) * sin(t * 7.3 + w.y * 0.9);
         if (alight > 0.0) {
-            float sheen = valueNoise2(w * 2.1 + vec2(t * 0.6, -t * 0.4)) * valueNoise2(w * 5.3 - vec2(t * 0.3, t * 0.7));
-            vec3 wet = vec3(0.022, 0.019, 0.018) + vec3(0.36, 0.15, 0.035) * sheen * (0.3 + 0.7 * f.g) * flick;
-            float under = alight * 0.92 * (1.0 - out_);
-            c = mix(c, wet, under);
+            float under = alight * 0.94 * (1.0 - out_);
+            vec3 soot = mix(vec3(0.045, 0.038, 0.033), vec3(0.1, 0.085, 0.07), smoothstep(0.35, 0.8, n1)) * (0.6 + 0.8 * grain);
+            c = mix(c, soot, under);
             a = max(a, under);
+            // Pin-points of stubble glowing in it, winking.
+            float pin = step(0.975, hash12(floor(w * 7.0) + floor(t * 3.0 + n3 * 5.0))) * under * (0.3 + 0.7 * f.g);
+            c = mix(c, vec3(0.9, 0.34, 0.05), pin * 0.65);
             float fresh = smoothstep(0.15, 0.7, f.b) * (1.0 - out_);
-            float front = smoothstep(0.01, 0.05, f.g) * (1.0 - smoothstep(0.16, 0.32, f.g)) * fresh;
-            front *= smoothstep(0.2, 0.55, valueNoise2(w * 4.5 + vec2(t * 1.3, -t * 0.9)));
-            float lick = smoothstep(0.86, 0.96, valueNoise2(w * 9.0 + vec2(0.0, -t * 2.2))) * alight * f.g * (1.0 - out_) * 0.55;
-            float bright = clamp(front * 0.95 + lick, 0.0, 1.0);
-            c = mix(c, mix(vec3(0.8, 0.22, 0.02), vec3(1.0, 0.66, 0.15), front), bright);
+            float front = smoothstep(0.01, 0.05, f.g) * (1.0 - smoothstep(0.12, 0.26, f.g)) * fresh;
+            front *= smoothstep(0.25, 0.6, valueNoise2(w * 4.5 + vec2(t * 1.3, -t * 0.9)));
+            float lick = smoothstep(0.9, 0.97, valueNoise2(w * 9.0 + vec2(0.0, -t * 2.2))) * alight * f.g * (1.0 - out_) * 0.45;
+            float bright = clamp(front * 0.9 + lick, 0.0, 1.0);
+            c = mix(c, mix(vec3(0.75, 0.2, 0.02), vec3(1.0, 0.62, 0.14), front), bright);
             a = max(a, bright);
         }
-        float light = smoothstep(0.0, 0.5, glowAround) * 0.24 * flick * (1.0 - a);
+        float light = smoothstep(0.0, 0.5, glowAround) * 0.13 * flick * (1.0 - a);
         color = vec4(mix(vec3(1.0, 0.55, 0.2), c, a / max(a + light, 1e-3)), a + light);
     } else {
         // Body part on the ground: extra.x = kind (2 head, 3 arm, 4 leg, 5 bone), extra.y = owner.
@@ -3017,13 +3026,17 @@ void main() {
         float burnt = -vTint.g;
         float axis = abs(vCard.x);
         float ragged = valueNoise2(vCard * vec2(4.0, 11.0) + vWorld.xy * 0.13) * 0.7 + valueNoise2(vCard * vec2(11.0, 27.0)) * 0.3;
-        float keep = max(1.12 - burnt * 1.25 + (ragged - 0.5) * 0.5, 0.075 + 0.03 * ragged);
+        float keep = max(1.2 - burnt * 1.1 + (ragged - 0.5) * 0.5, 0.075 + 0.03 * ragged);
         if (axis > keep) discard;
-        float edge = smoothstep(keep - 0.2, keep - 0.02, axis) * step(0.11, axis) * smoothstep(0.02, 0.12, burnt) * (1.0 - smoothstep(0.92, 1.0, burnt));
-        float charred = clamp(smoothstep(keep - 0.6, keep - 0.12, axis) + smoothstep(0.25, 0.8, burnt), 0.0, 1.0);
+        float alive = smoothstep(0.02, 0.12, burnt) * (1.0 - smoothstep(0.92, 1.0, burnt));
+        float edge = smoothstep(keep - 0.26, keep - 0.02, axis) * step(0.11, axis) * alive;
+        float charred = clamp(smoothstep(keep - 0.6, keep - 0.12, axis) + smoothstep(0.35, 0.9, burnt), 0.0, 1.0);
         oColor = sceneryColor(mix(t.rgb * vTint.r, vec3(0.03, 0.027, 0.025), charred), n, vWorld);
         float flicker = 0.75 + 0.25 * sin(uTime * 9.0 + vCard.y * 23.0 + vWorld.x);
-        oColor.rgb = mix(oColor.rgb, mix(vec3(0.95, 0.3, 0.03), vec3(1.0, 0.72, 0.2), edge), edge * flicker);
+        // Fire through the whole of what is left of the crown: boughs glowing in patches that shift as they burn.
+        float spots = smoothstep(0.62, 0.8, valueNoise2(vCard * vec2(7.0, 19.0) + vec2(vWorld.x * 0.3, -uTime * 0.6))) * step(0.1, axis) * charred * alive;
+        float glow = max(edge, spots * 0.85);
+        oColor.rgb = mix(oColor.rgb, mix(vec3(0.9, 0.26, 0.03), vec3(1.0, 0.7, 0.2), edge), glow * flicker);
         return;
     }
     oColor = sceneryColor(t.rgb * vTint, n, vWorld);
@@ -3593,6 +3606,7 @@ void main() {
         // Each its own: how tall for its width, which way it leans (and all of them a little with the air).
         float lean = (valueNoise2(vec2(uTime * 0.7 + iInfo.w * 9.0, iInfo.w * 31.0)) - 0.35) * 0.5 + (fract(iInfo.w * 3.71) - 0.5) * 0.9;
         float tall = mix(3.3, 7.2, fract(iInfo.w * 7.31));
+        if (fract(iInfo.w * 4.31) < 0.3) { hw *= 1.55; tall *= 0.42; }  // a wide low lick, not a tongue
         float y = corner.y * 0.5 + 0.5;
         world = iPos + uCamRight * (corner.x * hw * 1.3 + lean * hw * y * y * 2.0) + stand * (y * hw * tall);
         world += normalize(uEye - world) * min(0.45, dist * 0.3);  // before the man it burns on, as his picture is drawn (uLift)
@@ -3639,17 +3653,23 @@ void main() {
             core = max(core, core2);
         }
         if (core <= 0.0) discard;
-        float heat = clamp(core * 1.5, 0.0, 1.0) * (1.0 - 0.35 * h) * (0.45 + 0.55 * smoothstep(0.0, 0.25, h)) * (1.0 - 0.45 * smoothstep(0.55, 1.0, age));
-        float a = smoothstep(0.0, 0.07, core) * (1.0 - smoothstep(0.82, 1.0, age)) * smoothstep(0.0, 0.1, h);  // (its foot melts into the ground)
-        oColor = vec4(fireRamp(heat * 1.25) * a, a * 0.82);
+        float heat = clamp(core * 1.5, 0.0, 1.0) * (1.0 - 0.4 * h) * (0.45 + 0.55 * smoothstep(0.0, 0.25, h)) * (1.0 - 0.45 * smoothstep(0.55, 1.0, age));
+        float a = smoothstep(0.0, 0.14, core) * (1.0 - smoothstep(0.82, 1.0, age)) * smoothstep(0.0, 0.1, h);  // (its foot melts into the ground)
+        // Orange in the body, yellow only in its heart, dark red at its edges, and its tip going to soot as it tears
+        // away; it glows more than it covers (what is behind it shows through its thin parts).
+        vec3 col = fireRamp(heat * 1.08);
+        float sooty = smoothstep(0.62, 0.95, h) * (1.0 - smoothstep(0.18, 0.45, heat));
+        col = mix(col, vec3(0.1, 0.045, 0.03), sooty * 0.75);
+        oColor = vec4(col * a, a * (0.28 + 0.5 * clamp(heat * 1.3, 0.0, 1.0) + 0.3 * sooty));
         return;
     }
     float r = length(vUv);
     if (r > 1.0) discard;
     float soft = 1.0 - smoothstep(0.4, 1.0, r);
-    if (kind < 0.5) {         // fire
-        vec3 c = mix(vec3(1.0, 0.9, 0.45), vec3(0.9, 0.2, 0.02), age);
-        float a = soft * (1.0 - age);
+    if (kind < 0.5) {         // fire (a big one is a glow about a fire, softer, redder and dimmer for its size)
+        float big = smoothstep(0.6, 2.5, vInfo.z);
+        vec3 c = mix(mix(vec3(1.0, 0.9, 0.45), vec3(1.0, 0.45, 0.1), big), vec3(0.9, 0.2, 0.02), age);
+        float a = soft * soft * (1.0 - age) * mix(1.0, 0.22, big);
         oColor = vec4(c * a * 1.4, 0.0);
     } else if (kind < 1.5) {  // smoke
         float a = soft * 0.55 * (1.0 - age) * smoothstep(0.0, 0.1, age);
@@ -3695,12 +3715,12 @@ void main() {
         if (kind > 12.5) {
             // A tree's heavy smoke: black-brown where it leaves the fire (lit orange from beneath at first), greying
             // and thinning as it goes up.
-            c = mix(vec3(0.06, 0.052, 0.046), vec3(0.34, 0.33, 0.32), smoothstep(0.08, 0.9, age)) * lit;
+            c = mix(vec3(0.06, 0.052, 0.046), vec3(0.42, 0.41, 0.4), smoothstep(0.06, 0.8, age)) * lit;
             c += vec3(0.5, 0.2, 0.04) * (1.0 - smoothstep(0.0, 0.12, age)) * clamp(0.6 - vUv.y, 0.0, 1.0) * 0.6;
-            a = cover * 0.66 * (1.0 - smoothstep(0.45, 1.0, age)) * smoothstep(0.0, 0.05, age);
+            a = cover * 0.7 * (1.0 - smoothstep(0.55, 1.0, age)) * smoothstep(0.0, 0.05, age);
         } else if (kind < 10.5) {
-            c = mix(vec3(0.085, 0.078, 0.072), vec3(0.3, 0.29, 0.28), smoothstep(0.1, 1.0, age)) * lit;
-            a = cover * 0.52 * (1.0 - smoothstep(0.3, 1.0, age)) * smoothstep(0.0, 0.08, age);
+            c = mix(vec3(0.12, 0.108, 0.098), vec3(0.34, 0.33, 0.32), smoothstep(0.05, 0.8, age)) * lit;
+            a = cover * 0.42 * (1.0 - smoothstep(0.3, 1.0, age)) * smoothstep(0.0, 0.08, age);
         } else if (kind < 11.5) {
             // Fire at its heart for the first third of its life, then the smoke it made (seed below zero: a fireball's,
             // which is fire for most of it and leaves thinner smoke).
@@ -3720,8 +3740,8 @@ void main() {
             a = cover * mix(fiery ? 0.5 : 0.8, 1.0, smoothstep(0.08, 0.26, heat)) * (1.0 - smoothstep(0.55, 1.0, age));
         } else {
             // Dark earth thrown; or (seed below zero) the pale dust a shock kicks up, thin and soon gone.
-            c = (seed < 0.0 ? vec3(0.5, 0.45, 0.36) : vec3(0.2, 0.15, 0.1)) * (0.7 + 0.6 * lump) * lit;
-            a = cover * (seed < 0.0 ? 0.42 : 0.82) * (1.0 - smoothstep(seed < 0.0 ? 0.15 : 0.35, 1.0, age));
+            c = (seed < 0.0 ? vec3(0.52, 0.46, 0.36) : vec3(0.2, 0.15, 0.1)) * (0.7 + 0.6 * lump) * lit;
+            a = cover * (seed < 0.0 ? 0.55 : 0.82) * (1.0 - smoothstep(seed < 0.0 ? 0.2 : 0.35, 1.0, age));
         }
         oColor = vec4(c * a, a);
     }
