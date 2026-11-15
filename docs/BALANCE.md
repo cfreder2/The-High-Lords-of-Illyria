@@ -23,47 +23,69 @@ Fights are decided by morale in seconds (a side that loses a few men breaks whol
 ## King of the Hill (2026-11-15)
 
 The match that replaced capture the flag on the title menu (docs/GAME_DESIGN.md §4.5.2): hold a 13 m circle alone to
-run your clock, first to **3:00** of hold, or the longest hold at **12:00**; a host that breaks is out. Measured with
-`KOTH_SEEDS=16 build-native/tests/illyria_tests koth_computer_teams_play_to_a_winner`: the computer on every team,
-36 points each, every team's army alike, still air (no start shoots down the wind), 16 seeds a line.
+run your clock, first to **2:00** of hold, or the longest hold at **12:00**; a team with no man left alive is out.
+Measured with `KOTH_HOLD=120 KOTH_SEEDS=16 build-native/tests/illyria_tests koth_computer_teams_play_to_a_winner`: the
+computer on every team, 36 points each, every team's army alike and set out within a metre by the seed, still air.
 
-| Site | Teams | Mean length | Ended by hold / rout / time | Wins by start |
-|---|---|---|---|---|
-| Oakhaven Ford | 2 | 1:44 | 0 / 16 / 0 | W 9, E 7 |
-| Hill | 2 | 1:26 | 0 / 16 / 0 | W 2, E 14 |
-| Hill | 4 | 2:34 | 1 / 15 / 0 | SW 3, NE 2, NW 6, SE 5 |
-| Mere | 2 | 2:06 | 0 / 16 / 0 | W 13, E 3 |
-| Mere | 4 | 3:01 | 1 / 15 / 0 | SW 3, NE 8, NW 1, SE 4 |
-| Ruin | 2 | 1:48 | 0 / 16 / 0 | W 8, E 8 |
-| Ruin | 4 | 2:55 | 1 / 15 / 0 | SW 5, NE 3, NW 8, SE 0 |
-| Vale | 2 | 1:34 | 0 / 16 / 0 | W 7, E 9 |
-| Vale | 4 | 3:23 | 1 / 15 / 0 | SW 9, NE 0, NW 3, SE 4 |
-| Bridge | 2 | 3:03 | 1 / 15 / 0 | W 10, E 6 |
-| Bridge | 4 | 3:16 | 3 / 13 / 0 | SW 4, NE 0, NW 4, SE 8 |
-| Glade | 2 | 1:28 | 0 / 16 / 0 | W 6, E 10 |
-| Glade | 4 | 2:44 | 1 / 15 / 0 | SW 8, NE 3, NW 4, SE 1 |
+### A hold, not a brawl
 
-### Reading it
+First built, every computer team sent all its foot into the circle and a host that broke was out (the skirmish's
+rule): the two hosts met in the circle and one broke in the first fight there, before anyone had held a minute. **10 of
+208 matches ended by the hold** (198 by a host breaking), 1:26 to 3:23 long. Then, measured on the Hill and the Ruin
+(12 seeds, two and four teams):
 
-- **Every match ends, and none by the limit**: 208 matches, 1:26 to 3:23 on average, 10 by the hold and 198 by a host
-  breaking. No lull rule is needed (none is applied to a match: the time limit is its own end). The computer's teams all
-  go for the circle at once and the fight there breaks one host within two or three minutes, usually before anyone has
-  held a minute; the hold decides when no host breaks (four teams, the Bridge's deck). A person who keeps his army
-  whole and holds with a few will see the clock matter more than the computer does.
-- **Two teams, all sites: west 55, east 57 of 112.** Even. But two sites lean hard one way (the Hill east 14 of 16, the
-  Mere west 13 of 16), and with the teams' starts swapped (`KOTH_SHIFT=1`) the Hill's east start still won 14 of 16:
-  it is the place, not the team. Not the ground: under a half turn every height, cell, tree, wall and the armies'
-  places are each other's exact image (`koth_sites_fair_on_foot` measures the ways alike to 0.0-0.3%). Not the wind
-  (taken away: with it the four-team Bridge went SW 0, NE 0, NW 7, SE 5). The lean is left in the brawl itself: two
-  equal hosts meeting head on at a point are decided by the first few men to break, and something in the world's step
-  (the order men are dealt with in, a route's tie-breaking) favours one direction of approach at some places. With
-  sixteen seeds a 9-7 is noise and a 14-2 is not; this is open.
-- **Four teams** lean too (Vale SW 9 of 16, Ruin SE 0, Bridge SE 8): in a four-way brawl whoever two neighbours fight
-  first loses, and that falls the same way seed after seed at a given site.
-- **The target and the limit.** 3:00 is about twice the time the computer's matches take; it is a target a player
-  reaches by holding the circle after he has won the fight for it, or by holding it with a few while others fight. At
-  12:00 the limit is four times the longest mean; 15 and none are offered. 2:00 and 5:00 are offered for the hold.
+| Change | Ended by the hold | Longest hold (mean) | Length |
+|---|---|---|---|
+| as first built (all sites, 16 seeds: the Hill and the Ruin 2 of 64) | 10 of 208 | not counted | 1:26-3:23 |
+| the computer plays the ring (two squads in the circle on Hold, the rest on Hold outside) | 0 of 48 | 7-18 s | 1:28-2:01 |
+| ... out only under a tenth of its men alive, not when it breaks (hold 2:00) | 1 of 48 | 15-39 s | 1:48-2:51 |
+| ... outmatched at the circle, one squad contests and the rest keep back | 1 of 48 | 51-101 s | 2:54-4:02 |
+| ... out only with no man alive | 26 of 48 | 98-176 s | 4:42-7:06 |
+| ... and the hold to win 2:00 | 36 of 48 | 92-120 s | 3:38-5:46 |
 
+The circle is contested whenever both hosts are in it, and two equal hosts fighting in it are settled in about a
+minute and a half: the fight is lethal enough that whoever loses it is near gone. So the hold decides only when the
+side losing the fight for the circle stops feeding its host into it (and keeps contesting with a few), and when losing
+that fight is not the end of the match. The 13 m circle is kept: a wider one is more contested, not less.
+
+| Site | Teams | Mean length | Longest hold (mean) | Ended by hold / last army / time | Wins by start |
+|---|---|---|---|---|---|
+| Oakhaven Ford | 2 | 4:39 | 1:54 | 27 / 5 / 0 of 32 | W 17, E 15 |
+| Hill | 2 | 3:47 | 1:56 | 14 / 2 / 0 | W 8, E 8 |
+| Hill | 4 | 5:04 | 1:23 | 3 / 13 / 0 | SW 4, NE 2, NW 7, SE 3 |
+| Mere | 2 | 4:27 | 2:00 | 16 / 0 / 0 | W 7, E 9 |
+| Mere | 4 | 6:00 | 1:51 | 9 / 7 / 0 | SW 4, NE 3, NW 4, SE 5 |
+| Ruin | 2 | 4:20 | 1:53 | 14 / 2 / 0 | W 9, E 7 |
+| Ruin | 4 | 5:46 | 2:00 | 16 / 0 / 0 | SW 6, NE 3, NW 4, SE 3 |
+| Vale | 2 | 3:42 | 1:42 | 12 / 4 / 0 | W 10, E 6 |
+| Vale | 4 | 4:59 | 1:49 | 12 / 4 / 0 | SW 1, NE 4, NW 4, SE 7 |
+| Bridge | 2 | 5:16 | 1:40 | 11 / 4 / 1 | W 6, E 10 |
+| Bridge | 4 | 6:27 | 1:44 | 9 / 7 / 0 | SW 6, NE 2, NW 4, SE 4 |
+| Glade | 2 | 4:26 | 1:55 | 15 / 1 / 0 | W 11, E 5 |
+| Glade | 4 | 4:42 | 1:20 | 5 / 11 / 0 | SW 3, NE 1, NW 8, SE 4 |
+
+(16 seeds a line, the Ford 32, after its east start was made the west's mirror image.) **Two teams: 109 of 128
+matches by the hold (85%).** Four teams: 54 of 96 (56%): in a four-way the losers of the first fights are more often
+wiped out between two others than kept back. None ran to the limit but one.
+
+### The lean, found
+
+As first measured the Hill's east start won 14 of 16 (and with the teams' starts swapped, still 14), the Mere's west
+13 of 16, and with four teams the south-west start of a site laid flat won 2, 3 and 5 of 64 wherever each team stood
+(`KOTH_SHIFT`). The world's step was not the cause: the lab's mirrors (light foot and pikes, 6 and 24 a side, 40 seeds
+both ways round) met along all eight ways of the compass at 40 to 60% (`a_mirror_is_even_along_every_axis`), and a step
+rounded the same for either sign changed nothing. Three things in how a match was set out were:
+
+- every squad was set at the corner of the 4 m cell its place fell in (`firmGround`): the low corner's host stood 5 m
+  farther from the flag;
+- a shape in the site's middle was laid once for each image that did not carry its axis onto itself: a Hill three
+  times as high for three teams, edges alike under a half turn but not a quarter for four;
+- on the mirrored sites a team at a mirror-image start stood as the first's turned copy, not its mirror (the Ford's east,
+  the long sites' north-west and south-east for four).
+
+What was left is the lab's own finding: exact images are settled by the way the arithmetic's ties fall; the armies are
+now set out within a metre by the seed. Two teams then: west 68, east 60 of 128; four: the
+north-west and south-east starts 57 of 96 (59%), within what sixteen seeds a line can tell.
 
 ## The siege (2026-11-14, review2 issues 1 and 12)
 

@@ -782,11 +782,16 @@ from it on foot.
   differs). The circle is **13 m** about the flag. Each tick a team has men in it (alive, on their feet, not broken:
   `standsGround`) and no other team has any, that team scores a tick of **hold**; one man of another team in it
   **contests** it and no clock runs. Broken men neither hold nor contest. The first team to the **hold target** wins
-  (3:00 by default; 2:00 or 5:00); at the **time limit** (12 minutes by default; 15, or none) the team that has held
+  (2:00 by default; 3:00 or 5:00); at the **time limit** (12 minutes by default; 15, or none) the team that has held
   longest wins (on a tie for it the stronger host, the hit points of its men standing; a tie again is a draw). A team
-  whose host is beaten (`sim::hostBeaten`, as a skirmish's: every squad spent, or under a third left and outnumbered
-  three to two) is **out**: its army breaks and flees for good (`World::breakSide`), its clock stops where it was, and
-  it neither holds nor contests; the last team in wins. The air is still (no start shoots down the wind), the field's
+  with **no man left alive is out** (its clock stops where it was); the last team in wins. Not, as in a skirmish, a host
+  that breaks and runs: here the circle is the battle, broken men rally and come back to it, and a host losing the fight
+  for it keeps out of it with all but a few (below). (With the skirmish's rule a host broke in the first fight at the
+  circle, before anyone had held a minute: 198 of 208 computer matches ended so, 10 by the hold.) Each army is set out
+  within a metre of its place by the seed, as the lab sets its lines out (`lab.cpp` `Fight`): two hosts that are each
+  other's exact image are otherwise settled by the way the arithmetic's ties fall, the same way every time; and a team
+  whose start is another's mirror image (the long sites' north-west and south-east starts for four, the Ford's east)
+  stands and moves left for right (`kothMirrored`, `raiseTeam`'s hand). The air is still (no start shoots down the wind), the field's
   stakes stand 40 m beyond the starts, and when the match is decided the battle ends as any battle does (the last blow,
   the results sheet: `BattleMode::endsBattle`). Fixed point and integers, in the seats' inputs and the simulation's
   state only: replays and lockstep as the other modes (`KothMode::checksum`).
@@ -797,12 +802,12 @@ from it on foot.
   ring of large dots on the ground (`pushModeRing`): the holder's colour while it scores, pale when empty, red, broken
   and pulsing while contested.
 - **On screen** (desktop `game/native/hud_koth.cpp`, page `game/web/modes.js`): the status line *King of the Hill:
-  <site>   Objective: hold the flag 3:00*; beside the minimap a bar for every team, its colour, *Blue (you)  1:12 of
-  3:00  holds* (or *3 in*, or *broke*), and under them the local team's line: **Hold the flag**, **You hold: 1:12 of
-  3:00**, **Contested**, **Red holds: 0:40 of 3:00**. When a foe comes into the circle the local team holds, the alarm
+  <site>   Objective: hold the flag 2:00*; beside the minimap a bar for every team, its colour, *Blue (you)  1:12 of
+  2:00  holds* (or *3 in*, or *broke*), and under them the local team's line: **Hold the flag**, **You hold: 1:12 of
+  2:00**, **Contested**, **Red holds: 0:40 of 2:00**. When a foe comes into the circle the local team holds, the alarm
   and the herald (*Situation::HillContested*) and the banner **Contested: an enemy is in the circle**. The results
-  sheet's line is the mode's (`BattleMode::resultLine`): *Blue held the flag 3:00.*, *Time is up. Red held longest,
-  2:10.*, *Gold is the last host on the field.*
+  sheet's line is the mode's (`BattleMode::resultLine`): *Blue held the flag 2:00.*, *Time is up. Red held longest,
+  2:10.*, *Gold is the last army on the field.*
 - **The sites.** Each a named place with its own ground, laid alike for every team (`sim::SiteGround`,
   `engine/sim/src/site_ground.cpp`): within 140 m of the flag the window's own land is folded onto itself under the
   site's turns (a half turn for two teams, a third for three, a quarter for four) or, for the long sites, the mirrors
@@ -829,13 +834,17 @@ from it on foot.
   every start's way to the flag is the same within 0.4% in time for two teams on the made sites, within 1.8% for four
   (the Vale's corners 3.1%: over a ridge or round its end, the pathfinder's tie-breaking), within 3% for three (a third
   of a turn is not exact on the grid), and the Ford's within 0.3% (its lengths, 101 to 108 m, differ by the tie-breaking).
-- **The computer** (`KothMode::think`, any team it plays, the field computer's own `aiFight`, `aiAttack`, `aiSteer`):
-  its foot, its lord and its fliers go into the circle, each squad on its own part of it; its bowmen and casters go to
-  their team's three highest open, dry places 45 to 65 m from the flag on its own side and shoot into the circle; its
-  bombers stand at the circle's edge; its horse ride at the foe's bowmen, casters and bombers within 140 m of the
-  flag, and at men wading beside it; outmatched at the circle (the strongest foe there half again its whole strength),
-  only two squads go in to contest it and the rest wait 40 m out by the bowmen; leading with nobody in the circle, or
-  with no foot left, every squad it has (bowmen and horse too) force-marches in. Bowmen with no arrows left are foot.
+- **The computer** (`KothMode::think`, any team it plays, the field computer's own `aiFight`, `aiAttack`, `aiPost`)
+  plays the ring, not the foe's host. Of its foot (its lord and fliers with them) the first squads, two and more while
+  those have under ten men standing, stand in the circle on **Hold**, each on its own part of it: they strike whoever
+  comes into it and chase nobody out. The rest stand on Hold 10 m outside it on its own side, a squad to either hand,
+  and step in as the holders fall. **Outmatched** at the circle (the strongest foe within 6 m of its edge half again its
+  own strength there) it sends in **one** squad to contest and keeps the rest 40 m back, out of a fight it is losing,
+  until the balance turns. Its bowmen and casters shoot into the circle from their team's three highest open, dry places
+  45 to 65 m out on its side; its bombers stand at the circle's edge; its horse ride at the foe's bowmen, casters and
+  bombers within 100 m of the flag and at men wading by the circle, and otherwise wait on Hold behind the circle; leading
+  with nobody in it, or with no foot left, and not outmatched, every squad it has goes in. Bowmen with no arrows left
+  are foot.
 - **Setup** (desktop: the menu's **King of the Hill** row; page: the title's *King of the Hill*, `IllyriaModes.koth`):
   the site (or any fair site that takes that many teams, at random), the teams, your colour, your start, you alone or
   with a computer ally, the points, the time limit, the hold that wins, and (page) your army. Options (`makeMatch`

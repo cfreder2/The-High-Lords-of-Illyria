@@ -376,7 +376,9 @@ KothLayout kothLayout(const KothSite& s, int teams, const sim::Region& r) {
 }
 
 bool kothMirrored(const KothSite& s, int teams, int start) {
-    // (mirrors(): across and along take the first start, south-west, to the south-east and the north-west.)
+    // (mirrors(): across and along take the first start, south-west, to the south-east and the north-west. The Ford's
+    // fair ground is the continent's own mirror across the river: its east start is the west's image.)
+    if (s.kind == KothSite::Kind::Ford) return start == 1;
     return teams == 4 && (s.kind == KothSite::Kind::Vale || s.kind == KothSite::Kind::Bridge) && (start == 2 || start == 3);
 }
 

@@ -901,6 +901,8 @@ public:
     static constexpr float kIsleCampM = 80.0f;
     void aiSteer(size_t squad, const V3& to);
     void aiForceMarch(size_t squad, const V3& to);
+    // A squad to a post, facing `face`, and standing there on Hold.
+    void aiPost(size_t squad, const V3& post, const V3& face);
     void aiAttack(size_t squad, sim::EntityId target);
     void aiHalt(size_t squad);
     // A computer's lord calls the Rally when enough of his broken men hear him: the player's own command (Command::Rally).
@@ -1234,8 +1236,6 @@ private:
     bool aiStorm(size_t squad);
     // Oakhaven Ford as the computer plays it (battle_isle.cpp): true when the squad has its orders from it.
     bool aiIsle(size_t squad);
-    // A squad to a post, facing `face`, and standing there on Hold.
-    void aiPost(size_t squad, const V3& post, const V3& face);
     // Where the army's foot stands against `foe`: how far toward it the front reaches (metres along `dir`), false with no foot.
     bool footFront(sim::PlayerId owner, const Squad& except, const V3& dir, float& front) const;
     // A squad of the owner's well behind this one (aiFight's massing): it would arrive piecemeal, ahead of the rest.

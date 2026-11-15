@@ -133,7 +133,7 @@ private:
     };
     std::vector<KothSite> kothSites_;
     bool kothPage_ = false, kothAlly_ = false;
-    int kothRow_ = 0, kothSite_ = -1, kothTeams_ = 2, kothColour_ = 0, kothStart_ = 0, kothPoints_ = 1, kothTime_ = 0, kothHold_ = 1;
+    int kothRow_ = 0, kothSite_ = -1, kothTeams_ = 2, kothColour_ = 0, kothStart_ = 0, kothPoints_ = 1, kothTime_ = 0, kothHold_ = 0;
     unsigned kothSeed_ = 1;
 
     std::string savePath_, marchPath_, perf_;
