@@ -28,6 +28,14 @@ Battle::Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim
     finish();
 }
 
+Battle::Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim::Continent> continent, float farReachM, const sim::SiteGround& site)
+    : scenario_(Scenario::Mode) {
+    continent_ = continent ? std::move(continent) : std::make_shared<const sim::Continent>(kRegionSeed);
+    foeName_.clear();
+    build(seed, centre, farReachM, nullptr, &site);
+    finish();
+}
+
 void Battle::setZone(V3 centre, float radius, int32_t pctPerSecond) {
     zoneCentre_ = {centre.x, centre.y, 0};
     zoneRadius_ = std::max(0.0f, radius);

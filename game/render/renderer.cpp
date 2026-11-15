@@ -8,6 +8,7 @@
 #include <cstdio>
 
 #include "illyria/game/factions.h"
+#include "illyria/game/mode.h"
 #include "illyria/game/river_ribbons.h"
 #include "shaders.h"
 #include "unit_deeds.h"
@@ -1185,10 +1186,18 @@ void Renderer::uploadContinent(const Battle& battle) {
     for (const sim::Continent::Crossing& cr : cont.crossings()) {
         if (!cr.bridged()) continue;
         const V3 c = toV3(cr.pos) - V3{o.x, o.y, 0};
+        if (battle.siteCovers(c.x, c.y)) continue;  // (a match's site is laid over it)
         meshes::bridge(bridges, c, toV3(cr.dir), static_cast<float>(cr.halfSpan.toDouble()), static_cast<float>(cr.halfWidth.toDouble()),
                        static_cast<float>(cr.deck.toDouble()), static_cast<float>(cr.rampA.toDouble()), static_cast<float>(cr.rampB.toDouble()),
                        static_cast<float>(cr.endA.toDouble()), static_cast<float>(cr.endB.toDouble()), cr.kind == sim::Continent::Crossing::Kind::Footbridge,
                        [&](float x, float y) { return battle.heightAt(x, y); });
+    }
+    // ... and a match's site's own (sim::SiteGround::Bridge): stone, level over the water, a ramp down at each end.
+    for (size_t i = battle.siteDecksFrom(); i < battle.region().decks().size(); ++i) {
+        const sim::Deck& d = battle.region().decks()[i];
+        meshes::bridge(bridges, toV3(d.centre), toV3(d.dir), static_cast<float>((d.halfSpan - d.rampLo).toDouble()), static_cast<float>(d.halfWidth.toDouble()),
+                       static_cast<float>(d.centre.z.toDouble()), static_cast<float>(d.rampLo.toDouble()), static_cast<float>(d.rampHi.toDouble()),
+                       static_cast<float>(d.endLo.toDouble()), static_cast<float>(d.endHi.toDouble()), false, [&](float x, float y) { return battle.heightAt(x, y); });
     }
     makeMeshBatch(bridges_, bridges, 0);
     bridges_.masonry = MeshBatch::Masonry::Ashlar;
@@ -1581,6 +1590,7 @@ void Renderer::uploadSettlements(const Battle& battle) {
     for (size_t si = 0; si < cont.sites().size(); ++si) {
         const sim::Continent::Site& st = cont.sites()[si];
         const V3 p = toV3(st.pos) - V3{o.x, o.y, 0};
+        if (battle.siteCovers(p.x, p.y)) continue;  // (a match's site is laid over it)
         // Turned and sized as the battle lays out its stones (Region).
         float q[4];
         yawQuat(static_cast<float>(sim::Continent::Site::turns(si)) * 1.5707963f, q);
@@ -1596,6 +1606,33 @@ void Renderer::uploadSettlements(const Battle& battle) {
                 pushInstance(sages, p, q, {s, s, s}, {1, 1, 1});
                 shadeAt(p, 0, 0, 0, 0.29f * s);
                 break;
+        }
+    }
+    // A match's site (King of the Hill: sim::SiteGround): its walls, a ruin's broken stone, drawn as the castles' are; and
+    // the worn earth of the ring round its flag.
+    {
+        const std::vector<sim::WallSeg>& laid = battle.region().walls();
+        for (size_t i = battle.siteWallsFrom(); i < laid.size(); ++i) {
+            const sim::WallSeg& w = laid[i];
+            const V3 a = toV3(w.a), b = toV3(w.b);
+            const V3 along{b.x - a.x, b.y - a.y, 0};
+            const float yaw = std::atan2(along.y, along.x), half = along.length() / 2, thick = static_cast<float>(w.halfThick.toDouble());
+            float q[4];
+            yawQuat(yaw, q);
+            const V3 mid{(a.x + b.x) / 2, (a.y + b.y) / 2, a.z};
+            const float tint = 0.86f + 0.08f * hash01(static_cast<uint32_t>(i) * 2246822519u);
+            pushInstance(walls, mid, q, {half, thick, static_cast<float>(w.top.toDouble()) - a.z}, {tint, tint * 0.98f, tint * 0.94f});
+            shadeAt(mid, yaw, half, thick, 0);
+        }
+        if (const BattleMode* mode = battle.mode()) {
+            const ModeRing ring = mode->ring();
+            const int steps = ring.on ? std::max(16, static_cast<int>(6.2831853f * ring.radius / 2.5f)) : 0;
+            for (int k = 0; k < steps; ++k) {
+                const float a = 6.2831853f * static_cast<float>(k) / static_cast<float>(steps);
+                V3 at{ring.centre.x + std::cos(a) * ring.radius, ring.centre.y + std::sin(a) * ring.radius, 0};
+                at.z = battle.heightAt(at.x, at.y);
+                wornAt(at, 2.2f, hash01(static_cast<uint32_t>(k) * 7919u + 3u));
+            }
         }
     }
     uploadMeshInstances(walls_, walls);

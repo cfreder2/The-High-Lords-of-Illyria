@@ -87,6 +87,48 @@ private:
     std::vector<Flag> flags_;
 };
 
+// King of the Hill (docs/GAME_DESIGN.md §4.5.2): one flag in a circle kRadiusM wide, two to four sides. Each tick one
+// side alone has men in the circle (standsGround: alive, on their feet, not broken) and no other side has any, that side
+// holds it and its hold clock runs a tick; a man of any other side in it contests it and no clock runs. The first side to
+// `target` ticks of hold wins. A side that is out (its host beaten: setOut) neither holds nor contests, and its clock
+// stops where it was.
+class HoldRule {
+public:
+    static constexpr int32_t kRadiusM = 13;
+    static constexpr int32_t kMaxSides = 4;
+    static constexpr PlayerId kNobody = 255;
+
+    void place(const Vec3& at, int32_t sides, int32_t targetTicks, int32_t radiusM = kRadiusM);
+    // After each step of the world.
+    void step(const World& world);
+    void setOut(PlayerId side);
+
+    const Vec3& at() const { return at_; }
+    int32_t radiusM() const { return radiusM_; }
+    int32_t sides() const { return sides_; }
+    int32_t targetTicks() const { return target_; }
+    // At the last step: the side whose clock ran (kNobody: none), whether two or more sides were in the circle, and how
+    // many men of a side were in it.
+    PlayerId holder() const { return holder_; }
+    bool contested() const { return contested_; }
+    int32_t menIn(PlayerId side) const { return side < kMaxSides ? in_[side] : 0; }
+    int32_t heldTicks(PlayerId side) const { return side < kMaxSides ? held_[side] : 0; }
+    bool out(PlayerId side) const { return side < kMaxSides && out_[side]; }
+    // The first side to the target (kNobody until one is).
+    PlayerId winner() const { return winner_; }
+    // Of the sides still in, the one that has held longest; kNobody on a tie for the most (or none still in).
+    PlayerId leader() const;
+    void hash(StateHasher& h) const;
+
+private:
+    Vec3 at_;
+    int32_t sides_ = 2, target_ = 1, radiusM_ = kRadiusM;
+    std::array<int32_t, kMaxSides> in_{}, held_{};
+    std::array<bool, kMaxSides> out_{};
+    PlayerId holder_ = kNobody, winner_ = kNobody;
+    bool contested_ = false;
+};
+
 // A host quits the field (docs/GAME_DESIGN.md §4.5.1). A squad is spent when none of it is left, when it is under a
 // fifth of its full strength, or when every man left of it is broken. A host whose every squad is spent has lost; so
 // has one with under a third of its men left alive that the unbroken men against it outnumber three to two (it

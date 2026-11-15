@@ -57,6 +57,7 @@ add_executable(illyria_tests
     test_garrison_keep.cpp
     test_two_gates.cpp
     test_battle_end.cpp
+    test_koth.cpp
     test_march.cpp
     test_skirmish.cpp
     test_isle.cpp
