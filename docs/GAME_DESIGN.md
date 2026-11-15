@@ -108,9 +108,9 @@ The battle simulation's rules for the tactical guide (`engine/sim/src/world_comb
   | Line | the widest front: it wraps a narrower one; frontal blows on it **-25%** | one rank deep: a wedge goes through it; a flank or back shakes it **+25%** |
   | Double line | it holds: shocks **-30%**, frontal blows on it **-35%**, a wedge's edge blunted on it | half the front, so it is wrapped; a flank or back shakes it **+75%**; missiles **+15%** |
   | Box (square) | **no flank or rear**: every blow and charge meets a front, braced all round; shocks -15%, frontal blows -25% | its blows **-40%**; missiles **+40%**; marches at 0.7 pace |
-  | Wedge | its blows and charges **+25%**; its blow from the front **breaks the order** of a man formed one rank deep (5 s) and shakes his squad (200) | no edge against two ranks or a square; struck in the flank or back **+30%** damage, **+50%** shock |
-  | Loose | **half** the arrows miss; a blast does **half** its hurt | no rank covers a man; its blows **-20%**; shocks **+30%** |
-  | Encircle | its blows into a flank or back **+25%**; 20% of arrows miss | no rank covers a man; shocks **+30%** |
+  | Wedge | its blows and charges **+25%**; its blow from the front **breaks the order** of a man formed one rank deep (5 s) and shakes his squad (300) | no edge against two ranks or a square; struck in the flank or back **+30%** damage, **+50%** shock |
+  | Loose | **half** the arrows miss; a blast does **half** its hurt | no rank covers a man; its blows **-20%** |
+  | Encircle (not offered: it lost every melee and has no purpose; kept for saves) | its blows into a flank or back **+25%**; 20% of arrows miss | no rank covers a man; shocks **+30%** |
   | V | its blows into a flank or back **+25%**: it closes on a wedge | frontal blows on it only -15% |
 
   **Closed ranks cover each other** (`World::coveredFrom`, world_combat.cpp): a man formed in a closed formation (all but Loose and Encircle) can be come at only face to face (within about 25 degrees of his facing), at his back, or from a side where no formed squad-mate stands within 1.7 m of his body: one man fights him, the second finds a place only at an open shoulder (the end of a rank, a gap where a man fell or lost his order). A man with no place waits a stride off, or takes the nearest foe who has one. Nobody stands inside a foe's rank. The purposes these rules give each formation, measured, are in docs/BALANCE.md, "The tactics lab".
@@ -268,7 +268,7 @@ As in Myth, every soldier is worth commanding on his own (`game/src/battle_comma
 
 The **⚔ Attack** button sits in the selection's action row: one tap lights it red and a line above it says what the next tap does ("Attack: tap a soldier (ours too), a gate, a wall, house or tree, or the ground"); held, it turns gold for a force march. Either lasts one order; tap the button again (or Esc) to cancel. On the desktop the cursor always shows what a click would do (`Battle::intentAt`): a hand over your own soldiers, a sword over an enemy (or over a friend with Ctrl), a target over a gate, wall, house or tree in attack mode, a crosshair on the ground in attack mode, a double chevron for a force march.
 
-**Formations** (the Formation button opens a picker of seven, each sketched as it stands, and **As they stand** last, sketched as a face drawn in men; desktop keypad 1-7 or shift + 1-7; a line turned side on is the column, so there is none of its own):
+**Formations** (the Formation button opens a picker of six, each sketched as it stands with a line of what it is for, and **As they stand** last, sketched as a face drawn in men; desktop keypad 1-6 or shift + 1-6, 7 for As they stand; a line turned side on is the column, so there is none of its own):
 
 | Key | Formation | Layout | Pace | Use |
 |---|---|---|---|---|
@@ -277,8 +277,7 @@ The **⚔ Attack** button sits in the selection's action row: one tap lights it 
 | 3 | Box | a hollow square: `ceil(n/4)` gaps to a side, a man at each corner, front and flanks filled first, every side facing out (a corner man out across it); under four men, abreast | 85% | all round: nothing takes it in the flank or back; slowest |
 | 4 | Wedge | one at the point, two behind, three behind them | 90% | horse and wolf riders (their default) |
 | 5 | Loose | a wide, ragged skirmish line, nobody within 1.4 gaps of another | 100% | missile troops, grenadiers, wizards, healers, fliers, berserkers (their default): one stray bomb or fireball takes one man |
-| 6 | Encircle | a wide crescent (220 degrees) around the point itself, every man facing outward | 90% | pinning a lone champion, or ringing a hero |
-| 7 | V | a V with its point at the back and its arms reaching forward at 45 degrees (each man 0.8 gaps forward and out of the last, 1.13 gaps apart): the opposite of the Wedge | 90% | drawing a charge onto the point and closing on its flanks; a wide front from few men |
+| 6 | V | a V with its point at the back and its arms reaching forward at 45 degrees (each man 0.8 gaps forward and out of the last, 1.13 gaps apart): the opposite of the Wedge | 90% | drawing a charge onto the point and closing on its flanks; a wide front from few men |
 | 0 | **Scatter** | not a formation: everyone selected runs flat out 7-10 m directly away from the group's centre (the man at the centre picks his own way); they march on scattered so | full speed | the moment a bomb, stone or fireball is in the air |
 | | **As they stand** | not a formation: whatever arrangement they were last sent in, kept as they march (what every selection starts in) | the slowest of their squads' formations | squads placed beside each other, a screen, any shape you have drawn them into |
 

@@ -44,6 +44,11 @@ constexpr int kFormationCount = 7;
 // The picker's order, which is also the desktop keys 1-7 (0 is Scatter).
 constexpr Formation kFormationOrder[kFormationCount] = {Formation::Line,  Formation::DoubleLine, Formation::Box,  Formation::Wedge,
                                                         Formation::Loose, Formation::Encircle,   Formation::Vee};
+// What the player is offered (the picker and the cycle key): the six that have a purpose. Encircle is not among them: it
+// lost every melee and did no better than a line round a giant (docs/BALANCE.md, "The tactics lab"). Its place in the
+// enum, its shape and its rules stay, so that saves, replays and a squad already in it are as they were.
+constexpr int kPickerCount = 6;
+constexpr Formation kPickerOrder[kPickerCount] = {Formation::Line, Formation::DoubleLine, Formation::Box, Formation::Wedge, Formation::Loose, Formation::Vee};
 const char* formationName(Formation f);
 // What it is for, in six words or fewer, as the tactics lab proves it (docs/BALANCE.md, "The tactics lab").
 const char* formationPurpose(Formation f);
