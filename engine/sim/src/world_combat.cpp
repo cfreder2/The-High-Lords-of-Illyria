@@ -58,6 +58,10 @@ constexpr Fixed kChargeKnock = Fixed::fromRatio(1, 3);
 constexpr int32_t kBracedPct = 150, kBracedShock = 250;
 // Any other foot standing formed (bracedFoot) and met head on: this share of the impact lands, and of the pike's shock on the rider.
 constexpr int32_t kBracedFootImpactPct = 25;
+// ... and the rider whose charge broke on them is out of order this long (kChargeDisorder after any other charge).
+constexpr int32_t kStuckDisorder = 8 * kTicksPerSecond;
+// The front of closed ranks, to a charge: the way the man's squad-mates within this of him face together.
+constexpr Fixed kLineReach = Fixed::fromInt(6);
 // A blow from this much above (hundredths of grade: 0.06, about 1 in 16) is told as the high ground's.
 constexpr int32_t kHighToldGrade = 6;
 // A man wading, struck by a man on dry ground: what each such blow does to his nerve.
@@ -93,6 +97,7 @@ constexpr int32_t kPlungePctMax = 25;
 // while it flies; never more than kMaxLead ahead. A stone flies its steep arc, a third longer than a bowshot's time.
 constexpr int32_t kLeadLowPct = 60, kLeadHighPct = 110, kMovingSpreadPct = 30;
 constexpr Fixed kMaxLead = Fixed::fromInt(15);
+constexpr Fixed kWalkPace = Fixed::fromRatio(5, 2);  // (m/s: foot at a march; above it a mark is a runner or a rider)
 
 int32_t floorPct(Fixed v) { return static_cast<int32_t>(v.floorToInt()); }
 
@@ -157,7 +162,12 @@ Vec3 World::leadMark(const Unit& u, const Unit& t, Fixed& spread) {
     const int32_t judged = kLeadLowPct + static_cast<int32_t>(rng_.nextBelow(static_cast<uint32_t>(kLeadHighPct - kLeadLowPct + 1)));
     Vec3 lead = vel * (flight * judged / 100);
     if (lead.length() > kMaxLead) lead = lead / lead.length() * kMaxLead;
-    spread = speed * flight * kMovingSpreadPct / 100;
+    // (A man at a walk: only what he moves across the line of the shot widens the circle. Coming straight on, or going
+    // straight away, he is as easy as a man standing; misjudging his pace puts the arrow in him a moment sooner or later. A
+    // runner or a horse is hard to judge whichever way he goes.)
+    const Vec3 line = (t.pos - u.pos).flat();
+    const Fixed across = dist > Fixed::zero() && speed <= kWalkPace ? abs(vel.x * line.y - vel.y * line.x) / dist : speed;
+    spread = across * flight * kMovingSpreadPct / 100;
     return t.pos + lead;
 }
 
@@ -203,9 +213,17 @@ HitSide World::sideStruck(Unit& target, const Vec3& dir, EntityId by, bool& busy
         // A square has no flank.
         side = HitSide::Front;
         tell(TacticEvent::Kind::Square, target);
-    } else if (side == HitSide::Flank && closed && target.facing.dot(dir) <= Fixed::zero()) {
-        // A charge into closed ranks from anywhere ahead of the line meets its front: the men at his shoulder cover him.
-        side = HitSide::Front;
+    } else if (side != HitSide::Front && closed) {
+        // A charge into closed ranks from anywhere ahead of the line meets its front: the men at his shoulder cover him. The
+        // line's front is the way its men face together (his squad-mates in his ranks, he among them): one man turned to
+        // strike at a rider who got past is not the line turned about.
+        Vec3 front = target.facing;
+        nearby(target.pos.x, target.pos.y, kLineReach, [&](uint32_t i) {
+            const Unit& o = units_[i];
+            if (o.id == target.id || o.owner != target.owner || o.squad != target.squad || !o.alive() || o.routed || !formed(o)) return;
+            if ((o.pos - target.pos).flat().lengthSq() < kLineReach * kLineReach) front += o.facing;
+        });
+        if (front.dot(dir) < Fixed::zero()) side = HitSide::Front;
     }
     behind = side == HitSide::Rear;  // truly at his back
     // Busy with someone else, he is off guard: a flank is as open as his back (a rider's charge excepted into closed ranks).
@@ -407,6 +425,16 @@ bool World::bracedFoot(const Unit& u) const {
            (!u.hasMoveTarget || u.engageFoe != kNoEntity) && u.stride.lengthSq() * 4 < Fixed::fromRatio(1, 100);
 }
 
+bool World::standsToHorse(const Unit& u) const {
+    // Closed foot standing formed, or pikes in order on firm ground and not on the march (as charge() takes them): men who
+    // meet horse on their points and shields. In a melee they are still such: the ranks that stood.
+    if (u.stats.mounted || u.stats.melee.damage <= 0 || !u.alive() || u.inAir() || u.routed) return false;
+    if (bracedFoot(u)) return true;
+    const bool standing = !u.hasMoveTarget || u.engageFoe != kNoEntity;
+    if (u.stats.melee.bonusVsMountedPct > 0 && u.disorder == 0 && footing(u) == Footing::Firm && standing) return true;
+    return u.engaged && formed(u) && formationRule(u.formation).tight && footing(u) == Footing::Firm;
+}
+
 bool World::chargeReady(const Unit& u) const {
     return u.stats.mounted && u.momentum >= max(kChargeMinSpeed, u.stats.moveSpeed * kChargeSpeedShare);
 }
@@ -433,7 +461,9 @@ void World::charge(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) 
     // hold). Only a front that stood braced for him (below) holds him there, where he has made his bed.
     disorder(u, kChargeDisorder);
     const bool braced = side == HitSide::Front && bracedFoot(enemy);
-    if (!u.hold && !braced) {
+    // Among bowmen he stays and cuts them down: wheeling out and back is a ride under their arrows for nothing.
+    const bool amongBows = enemy.stats.ranged.autoRange > Fixed::zero() && !enemy.stats.mounted;
+    if (!u.hold && !braced && !amongBows) {
         u.wheel = kWheelTicks;
         u.wheelDir = -dir;
     }
@@ -464,9 +494,11 @@ void World::charge(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) 
         const bool caught = shieldBlocks(enemy, dir, kMeleeBlockScale);
         const int32_t amount = (caught ? 0 : scaledDamage(u.stats.melee.damage, blowPct(u, enemy, dist, dz))) + impact * kBracedFootImpactPct / 100;
         const bool killed = damage(enemy, amount, &u, {u.stats.melee.damageType, dir, at});
-        chargeShock(enemy, side, false);
+        // (No shock to the man who stood: he has stopped a charge. The rider is in the press, his horse standing among
+        // closed ranks: out of order for as long as that fight is likely to last.)
         knock(u, -dir, weight * kChargeKnock / 2);  // (thrown back off the shields: he does not ride through)
         shakeMorale(u, kBracedShock);
+        disorder(u, kStuckDisorder);
         impacts_.push_back({caught ? ImpactEvent::Kind::Blocked : ImpactEvent::Kind::Hit, at, dir, kNoEntity, enemy.id, killed, {}, -1, u.stats.melee.damageType});
         return;
     }
@@ -498,6 +530,34 @@ void World::trackMomentum(Unit& u, const Vec3& before) {
     else u.momentum = max(speed, u.momentum - kMomentumShed * kTickDt);
     u.momentum = min(u.momentum, u.stats.moveSpeed * Fixed::fromRatio(6, 5));
     u.chargeGrade += ((u.pos.z - before.z) / moved - u.chargeGrade) * kMomentumGain;
+    if (chargeReady(u)) ontoPoints(u, u.pos - before);
+}
+
+void World::ontoPoints(Unit& u, const Vec3& going) {
+    // A rider at the gallop who comes within the reach of foot standing braced for horse, to their front, has run onto them,
+    // whomever he meant to strike: pikes posted before bowmen are not ridden past at a pike's length. The nearest such man
+    // (of equals the lowest id); the charge is then as if made at him (charge: stopped cold on pikes, broken on closed ranks).
+    Unit* met = nullptr;
+    Fixed best;
+    nearbyNotOf(u.owner, u.pos.x, u.pos.y, Fixed::fromInt(5), [&](uint32_t i) {
+        Unit& o = units_[i];
+        if (!o.alive() || o.inAir() || o.routed || o.owner == u.owner || o.stats.mounted) return;
+        const bool pikes = o.stats.melee.bonusVsMountedPct > 0 && o.stats.melee.damage > 0 && o.disorder == 0 && footing(o) == Footing::Firm &&
+                           (!o.hasMoveTarget || o.engageFoe != kNoEntity);
+        if (!pikes && !bracedFoot(o)) return;
+        const Vec3 rel = (u.pos - o.pos).flat();
+        const Fixed dist = rel.length();
+        if (dist == Fixed::zero() || dist - u.stats.radius - o.stats.radius > o.stats.melee.reach) return;
+        if (o.facing.dot(rel) < dist * kFrontCos) return;  // (only to their front: round the end of the line he rides free)
+        if (going.dot(rel) > Fixed::zero()) return;        // (riding away from them)
+        if (met == nullptr || dist < best || (dist == best && o.id < met->id)) met = &o, best = dist;
+    });
+    if (met == nullptr) return;
+    const Vec3 delta = (met->pos - u.pos).flat();
+    u.engaged = true;
+    u.foe = met->id;
+    noteAttack(*met, u);
+    charge(u, *met, delta / best, best, met->pos.z - u.pos.z);
 }
 
 }  // namespace illyria::sim
