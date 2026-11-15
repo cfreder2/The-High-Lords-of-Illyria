@@ -68,6 +68,9 @@ bool bearsBlade(UnitType type);
 // Armoured, or too big and strong for a scavenger to stand up to in melee:
 // he throws at them but keeps out of their reach (world_scavenge.cpp).
 bool armoured(const UnitStats& s);
+// What a slope does to him, in percent of what it does to a man on foot (docs/BALANCE.md, "Slopes"): 0 for a flier, in the
+// air or on the ground (wings), a rider's share for a horse's gait or a wolf's (gait.h), 100 for everyone else.
+int32_t slopePct(const UnitStats& s);
 // Whether he fights with his missile (a bowman, a wizard, a dwarf with his bottles, an engine): not a rider with a blade, whose
 // one bottle of oil is for an engine, for timber or for the ground he is ordered to throw it at (World::bladeFirst). Riders
 // charge, keep the initiative on a march and answer calls as horse do.

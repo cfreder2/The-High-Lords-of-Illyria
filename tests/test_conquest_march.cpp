@@ -112,7 +112,7 @@ TEST(a_step_takes_its_distance_over_the_speed_and_a_road_halves_it) {
 
 TEST(climbing_slows_a_march_as_it_slows_a_soldier) {
     const int32_t level = Conquest::effort(Gait::Foot, Ground::Plains, Ground::Plains, 0, false);
-    // Up a one in ten: 1 + 0.1 x 2.5 times as long for a man (nav.h's kClimbCost).
+    // Up a one in ten: 1 + 0.1 x 1.875 times as long for a man (nav.h's kClimbCost).
     const int32_t rise = Conquest::kCell / 10;
     const Fixed grade = Fixed::fromInt(rise) / Fixed::fromInt(Conquest::kCell);
     const int32_t up = Conquest::effort(Gait::Foot, Ground::Plains, Ground::Plains, rise, false);
@@ -124,6 +124,9 @@ TEST(climbing_slows_a_march_as_it_slows_a_soldier) {
     // Dwarves climb at half a man's cost; wheels at half again.
     CHECK(Conquest::effort(Gait::Dwarf, Ground::Plains, Ground::Plains, rise, false) < up);
     CHECK(Conquest::effort(Gait::Wheeled, Ground::Plains, Ground::Plains, rise, false) > up);
+    // A climb is nothing to horse or to wolf riders (gait.h kRiderSlopePct).
+    CHECK(Conquest::effort(Gait::Horse, Ground::Plains, Ground::Plains, rise, false) == Conquest::effort(Gait::Horse, Ground::Plains, Ground::Plains, 0, false));
+    CHECK(Conquest::effort(Gait::Wolf, Ground::Plains, Ground::Plains, rise, false) == Conquest::effort(Gait::Wolf, Ground::Plains, Ground::Plains, 0, false));
     // Steeper than the battle's steep slope: a further 20% slower, either way.
     const int32_t steep = Conquest::kCell * 2 / 5;
     CHECK(Conquest::effort(Gait::Foot, Ground::Plains, Ground::Plains, -steep, false) > down);

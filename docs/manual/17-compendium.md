@@ -70,7 +70,7 @@ Knights in plate on barded horses, with lances: the hammer of the Throne and the
 
 **Conquest.** 8 knights. 5.5 m/s on open ground. Trained in plain towns, at Kingshold and Sunreach: 6 days, 36 gold, 9 a day.
 
-**On the field.** Give them room to gather speed, flat or downhill, and a target that is not facing them. Uphill their charge is a quarter of itself; into braced pikes it is a disaster. Once in a melee they are strong but not special; pull them out with a force march, wheel, and charge again. Best in the open (+5%).
+**On the field.** Give them room to gather speed, flat or downhill, and a target that is not facing them. A slope does not slow them or blunt the charge; into braced pikes it is a disaster. Once in a melee they are strong but not special; pull them out with a force march, wheel, and charge again. Best in the open (+5%).
 :::
 
 ::: unit Wolf Riders | wolf_riders
