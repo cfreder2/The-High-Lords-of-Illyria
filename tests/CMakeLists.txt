@@ -41,6 +41,7 @@ add_executable(illyria_tests
     test_ballistics.cpp
     test_world.cpp
     test_tactics.cpp
+    test_lab.cpp
     test_terrain_combat.cpp
     test_combat.cpp
     test_game.cpp

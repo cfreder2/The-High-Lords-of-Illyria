@@ -33,11 +33,12 @@ namespace illyria::game::lab {
 //   Attack   a click on a foe (Battle::orderAttackUnit): beyond 60 m a march in formation at his place and then after him;
 //            nearer, every man after him at his own pace
 //   Advance  a march in formation to a place (Battle::moveGroup), fighting whom they meet on the way; `force`: deaf to them
+//   Reform   a formation key (Battle::setFormation): they form `form` where they stand, keeping their front
 struct Step {
     // Contact: the first blow of the fight, by anyone. Done: the step before it is over (its march arrived, its quarry down:
     // no man of the squad marching, hunting or striking).
     enum class When : uint8_t { Start, Contact, Time, Done };
-    enum class Do : uint8_t { Stand, Hold, Attack, Advance };
+    enum class Do : uint8_t { Stand, Hold, Attack, Advance, Reform };
     When when = When::Start;
     double after = 0;    // seconds after `when`
     Do what = Do::Stand;
@@ -50,7 +51,7 @@ struct Step {
     double turn = 0;     // the front there, degrees from the side's own forward (anticlockwise seen from above)
     bool force = false;
     bool keepFormation = true;  // (false with `form`: re-form as they go)
-    Formation form = Formation::Line;
+    Formation form = Formation::Line;  // Reform: the formation to take
     // The last of a squad's steps, given again every `again` seconds while the squad stands idle with a foe still on the
     // field (0: never): the player who orders his men on when they stop.
     double again = 0;
@@ -120,6 +121,8 @@ Step stand();
 Step advance(double x, double y, double turn = 0, Step::When when = Step::When::Start, double after = 0, bool force = false);
 // A march to a place reckoned from a squad of the foe's (see Step).
 Step advanceOn(int foe, double x, double y, double turn = 0, Step::When when = Step::When::Start, double after = 0, bool force = false);
+// A formation key: form `form` where they stand.
+Step reform(Formation form, Step::When when = Step::When::Start, double after = 0);
 // The march on the foe: in formation at the middle of his nearest squad, fighting whom they meet, given again when they stop.
 Step marchOn();
 const char* formationWord(Formation f);

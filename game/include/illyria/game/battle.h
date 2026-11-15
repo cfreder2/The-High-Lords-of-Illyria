@@ -45,6 +45,8 @@ constexpr int kFormationCount = 7;
 constexpr Formation kFormationOrder[kFormationCount] = {Formation::Line,  Formation::DoubleLine, Formation::Box,  Formation::Wedge,
                                                         Formation::Loose, Formation::Encircle,   Formation::Vee};
 const char* formationName(Formation f);
+// What it is for, in six words or fewer, as the tactics lab proves it (docs/BALANCE.md, "The tactics lab").
+const char* formationPurpose(Formation f);
 // The world's name for it (sim::FormationKind has one more, None, first).
 constexpr sim::FormationKind simFormation(Formation f) { return static_cast<sim::FormationKind>(static_cast<int>(f) + 1); }
 // The picker's tenth entry, after the nine: the selection as it stands

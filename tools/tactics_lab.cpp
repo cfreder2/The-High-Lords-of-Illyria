@@ -1,7 +1,7 @@
 // The tactics lab's runner (game/include/illyria/game/lab.h; docs/BALANCE.md, "The tactics lab"): every scenario of the
 // game's table (game/src/lab/*.cpp) fought over N seeds, both ways round, one CSV row a fight.
 //   illyria_tacticslab [--seeds N] [--out DIR] [--threads N] [--list] [group | group/scenario ...]
-//   illyria_tacticslab --trace group/scenario [seed] [swapped]     one fight, every man once a second (nothing written)
+//   illyria_tacticslab --trace group/scenario [seed] [swapped] [ticks]   one fight, every man once a second or every so many ticks (nothing written)
 // Writes, for each group fought, into DIR (default: the working directory):
 //   <group>.csv         group,scenario,side_a,side_b,seed,swapped,winner,a_start,a_left,b_start,b_left,seconds
 //   <group>.detail.csv  group,scenario,seed,swapped,contact_s,a_striking,b_striking,a_shape_m,b_shape_m,a_shape_s,b_shape_s,a_aside,b_aside
@@ -68,12 +68,14 @@ int main(int argc, char** argv) {
         // One fight, told: each second every man's side, place, hit points, nerve and what he is at.
         const int seed = wanted.size() > 1 ? std::atoi(wanted[1].c_str()) : 1;
         const bool swapped = wanted.size() > 2 && std::atoi(wanted[2].c_str()) != 0;
+        const int every = wanted.size() > 3 ? std::max(1, std::atoi(wanted[3].c_str())) : lab::kTicksPerSecond;  // (ticks between lines)
         for (const lab::Group& g : all.groups)
             for (const lab::Scenario& s : g.scenarios) {
                 if (wanted.empty() || wanted[0] != g.name + "/" + s.name) continue;
-                const lab::Result r = lab::fight(s, static_cast<uint64_t>(seed), swapped, [](const lab::World& w, int tick, lab::PlayerId a) {
-                    if (tick % lab::kTicksPerSecond != 0) return;
-                    std::printf("t=%3d s\n", tick / lab::kTicksPerSecond);
+                const lab::Result r = lab::fight(s, static_cast<uint64_t>(seed), swapped, [every](const lab::World& w, int tick, lab::PlayerId a) {
+                    if (tick % every != 0) return;
+                    if (every == lab::kTicksPerSecond) std::printf("t=%3d s\n", tick / lab::kTicksPerSecond);
+                    else std::printf("t=%3d s (tick %d)\n", tick / lab::kTicksPerSecond, tick);
                     for (const lab::Unit& u : w.units())
                         std::printf("   %c%-2u (%6.1f,%6.1f) face (%5.2f,%5.2f) hp %3d nerve %4d %s%s%s%s formed %d ranked %d backed %d disorder %d foe %u\n", u.owner == a ? 'A' : 'B', u.id,
                                     lab::D(u.pos.x), lab::D(u.pos.y), lab::D(u.facing.x), lab::D(u.facing.y), u.hp, u.morale, !u.alive() ? "dead " : "", u.routed ? "broken " : "",

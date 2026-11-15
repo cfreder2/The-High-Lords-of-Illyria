@@ -68,6 +68,12 @@ Step advanceOn(int foe, double x, double y, double turn, Step::When when, double
     return s;
 }
 
+Step reform(Formation form, Step::When when, double after) {
+    Step s;
+    s.what = Step::Do::Reform, s.form = form, s.when = when, s.after = after;
+    return s;
+}
+
 Step marchOn() {
     Step s = advanceOn(-1, 0, 0);
     s.again = 3;  // (a march ends where it was sent: given again when they stop with a foe still standing)
@@ -357,7 +363,7 @@ std::vector<Command> Fight::orders() {
                 const int wait = static_cast<int>(st.after * kTicksPerSecond);
                 const int due = st.when == Step::When::Start ? 0
                                 : st.when == Step::When::Time ? wait
-                                : st.when == Step::When::Done ? (idle(s) ? std::max(t, s.issued + wait) : ticks_ + 1)
+                                : st.when == Step::When::Done ? (t > s.issued + 1 && idle(s) ? std::max(t, s.issued + wait) : ticks_ + 1)  // (not in the tick the last was given: it has not begun)
                                 : contact_ < 0 ? ticks_ + 1 : contact_ + wait;
                 if (t < due) break;
                 ++s.step;
@@ -376,13 +382,24 @@ std::vector<Command> Fight::orders() {
                     case Step::Do::Attack:
                         if (const Squad* f = foeSquad(s, st.foe)) sendAttack(w_, now, s, middleMan(*f));
                         break;
+                    case Step::Do::Reform: sendMarch(w_, now, s, men, st.form, centreOf(w_, men), {s.fx, s.fy}, false); break;
                     case Step::Do::Advance: {
                         P2 to = base + rightOf(fwd) * st.x + fwd * st.y;
                         if (!st.own) {
                             const Squad* f = foeSquad(s, st.foe);
                             if (f == nullptr) break;
                             const P2 ff{f->fx, f->fy};
-                            to = centreOf(w_, standing(w_, *f)) + rightOf(ff) * st.x + ff * st.y;
+                            // Its middle; or, when it is scattered (men rallied apart after a rout), its man nearest them.
+                            const std::vector<EntityId> his = standing(w_, *f);
+                            P2 aim = centreOf(w_, his);
+                            double spread = 0, nearest = 1e18;
+                            for (EntityId id : his) spread = std::max(spread, len(posOf(*w_.findUnit(id)) - aim));
+                            if (spread > 15) {
+                                const P2 me = centreOf(w_, men);
+                                for (EntityId id : his)
+                                    if (const double d = len(posOf(*w_.findUnit(id)) - me); d < nearest) nearest = d, aim = posOf(*w_.findUnit(id));
+                            }
+                            to = aim + rightOf(ff) * st.x + ff * st.y;
                         }
                         sendMarch(w_, now, s, men, st.keepFormation ? s.form : st.form, to, turned(fwd, st.turn), st.force);
                         break;
