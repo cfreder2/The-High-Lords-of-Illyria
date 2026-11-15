@@ -219,6 +219,14 @@ int Battle::aiGround(const AiField& f, float myReach, V3& at) const {
     return bestKind;
 }
 
+int Battle::aiGroundAt(const V3& army, const V3& foe, bool charge, float myReach, V3& at) const {
+    AiField f;
+    f.on = true, f.armyAt = army, f.foeAt = foe, f.receive = f.charge = charge;
+    f.axis = flat2(foe - army).length() > 0.001f ? flat2(foe - army).normalized() : V3{1, 0, 0};
+    f.across = {-f.axis.y, f.axis.x, 0};
+    return aiGround(f, myReach, at);
+}
+
 Battle::AiField Battle::aiReadField(bool siege) {
     AiField f;
     if (aiSkill_ == AiSkill::Easy || siege || capture_.active()) return f;
@@ -304,6 +312,7 @@ Battle::AiField Battle::aiReadField(bool siege) {
         if (!f.receive) aiHeadSeen_ = false;
         else if (!aiHeadSeen_) aiHeadSeen_ = true, aiHeadFirst_ = headAt;
         f.charge = f.receive && aiHeadFirst_ - headAt >= kChargeCome;
+        aiReceive_ = f.receive, aiCharge_ = f.charge;
     }
     f.letGo = world_->sideBroken(kPlayer);
 
@@ -620,7 +629,9 @@ bool Battle::aiFieldSquad(size_t q, const AiField& f) {
             // arrows: World::shieldWall, aiFormation); its pikes level with the bows (their guard against horse); the rest
             // behind them, out of the arrows. All of it before the bows when his blades come on.
             const bool pikes = stats.melee.bonusVsMountedPct > 0, wall = stats.shield.blockChance >= sim::Fixed::fromRatio(3, 10);
-            const float want = f.bowFront + (f.foeComes ? kFootBefore : wall ? kWallBefore : pikes ? 0.0f : -kFootBehind), at = dot2(c, f.axis);
+            // (On ground it has taken, its pikes stand before the bowmen with the shields: horse come up a slope as fast
+            // as over the level.)
+            const float want = f.bowFront + (f.foeComes ? kFootBefore : wall || (pikes && f.stand) ? kWallBefore : pikes ? 0.0f : -kFootBehind), at = dot2(c, f.axis);
             if (std::fabs(want - at) > 4.0f) aiSteer(q, c + f.axis * (want - at));
             else if (marching) aiHalt(q);
             return true;

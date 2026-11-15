@@ -22,6 +22,10 @@ namespace {
 
 constexpr uint32_t kCallLook = kTicksPerSecond;          // squads are looked over once a second
 constexpr uint32_t kSideCallGap = 4 * kTicksPerSecond;   // a side's calls are this far apart at least
+// ... its calls about a blade (flanked, outnumbered, wavering, hunted, the lord down) this far apart, and not held up by
+// a call about arrows. (One gap of 4 s for every call: a line of four squads struck together got one call out in four
+// seconds, a squad shot at took the turn of a squad flanked, and the line broke in ten with its reserve unasked.)
+constexpr uint32_t kSideBladeGap = 2 * kTicksPerSecond;
 constexpr uint32_t kRecent = 3 * kTicksPerSecond;        // "lately" struck in the flank, or shot
 // How far a free squad comes from: foot, bowmen, horse (and anything as quick).
 // (70, 90 and 160 at first, with horse riding for the flank of themselves: an army nobody commanded then fought as well
@@ -91,7 +95,7 @@ void World::callForHelp() {
     if (tick_ % kCallLook != 0 && heroDeaths_.empty()) return;
     // The squads, in the order of their side and number (a map by key: the same on every machine).
     std::map<std::pair<PlayerId, uint32_t>, SquadSum> squads;
-    std::map<PlayerId, uint32_t> sideCalled;
+    std::map<PlayerId, uint32_t> sideCalled, sideBlade;  // when each side last called at all, and about a blade
     for (const Unit& u : units_) {
         if (!u.alive() || u.squad == 0) continue;
         SquadSum& s = squads[{u.owner, u.squad}];
@@ -101,6 +105,7 @@ void World::callForHelp() {
         s.called = std::max(s.called, u.called);
         uint32_t& side = sideCalled[u.owner];
         side = std::max(side, u.called);
+        if (!u.calledShot) sideBlade[u.owner] = std::max(sideBlade[u.owner], u.called);
         if (s.man == kNoEntity) s.man = u.id;
         s.hero = s.hero || isHero(u);
         s.shooters = s.shooters || shooter(u);
@@ -132,6 +137,8 @@ void World::callForHelp() {
             s.pressed += foes > friends;
         }
     }
+    // The calls about a blade first, then those about arrows.
+    for (const bool shotPass : {false, true})
     for (auto& [key, s] : squads) {
         const PlayerId owner = key.first;
         if (s.alive == 0 || s.routed == s.alive || sideBroken(owner)) continue;
@@ -152,9 +159,11 @@ void World::callForHelp() {
         // squad's voice for a blade: a line that called "under arrows" and was struck in the flank five seconds later
         // stood mute for twenty more, and its reserve, 45 m behind it, never heard.)
         const bool shotCall = why == HelpCall::Why::Shot;
+        if (shotCall != shotPass) continue;
         if (s.called != 0 && tick_ + 1 - s.called < kCallAgainTicks && !(s.calledShot && !shotCall)) continue;
-        if (const uint32_t side = sideCalled[owner]; side != 0 && tick_ + 1 - side < kSideCallGap) continue;
+        if (const uint32_t side = shotCall ? sideCalled[owner] : sideBlade[owner]; side != 0 && tick_ + 1 - side < (shotCall ? kSideCallGap : kSideBladeGap)) continue;
         sideCalled[owner] = tick_ + 1;
+        if (!shotCall) sideBlade[owner] = tick_ + 1;
         // The longer the side has been fighting, the farther the word has gone: a metre a second on every reach, so that
         // the far wing comes late (an army nobody commands is slow, and arrives piecemeal) but nobody sits a battle out.
         if (owner < firstCall_.size() && firstCall_[owner] == 0) firstCall_[owner] = tick_ + 1;
@@ -263,7 +272,7 @@ void World::answerCall(Unit& u, const Unit& caller, bool flank) {
         }
     }
     if (foe == nullptr || !foe->alive() || foe->owner == u.owner) foe = nearestEnemy(caller, kFoeNear);
-    if (foe == nullptr && flank && caller.shotTick != 0) {
+    if (foe == nullptr && (flank || shooter(u)) && caller.shotTick != 0) {
         // Shot at, and nobody of his squad hurt yet to say by whom (the arrows caught on shields): the bowmen nearest him
         // within two bowshots are the ones.
         Fixed best = kShootersWithin * kShootersWithin;
@@ -273,7 +282,9 @@ void World::answerCall(Unit& u, const Unit& caller, bool flank) {
             if (d < best) best = d, foe = &o;
         }
     }
-    Vec3 spot = caller.pos;
+    // (A bowman with no foe to shoot at stays where he is: sent to the caller's own place, a squad of them crowded on
+    // the one point, could not reach it for the men standing there, and stood on the march 22 to 24 s without loosing.)
+    Vec3 spot = foe == nullptr && shooter(u) ? u.pos : caller.pos;
     const auto dry = [&](const Vec3& p) { return standable(p) && !isWater(p.x, p.y); };
     if (foe != nullptr) {
         const Vec3 along = (foe->pos - caller.pos).flat();

@@ -893,12 +893,20 @@ public:
     AiSkill aiSkill() const { return aiSkill_; }
     // What the computer's host is about in the open (runEnemyAi), for the tests and the balance harness: whether it has
     // gone in and when (the world's tick; 0: not yet), and the wing of the foe's line it goes in on (-1, 1; 0: none chosen).
+    // `receive`, `charge`: at its last look his blades were coming on in a body, and had come on 25 m (it stands to
+    // receive them). `ground`: the ground it has taken (1 a crest, 2 behind soft ground, 3 a wood's edge; 0 none, -1 given up).
     struct AiPlan {
         bool assault = false;
         uint32_t assaultTick = 0;
         int wing = 0;
+        bool receive = false, charge = false;
+        int ground = 0;
     };
-    AiPlan aiPlan() const { return {aiAssault_, aiAssaultTick_, aiWing_}; }
+    AiPlan aiPlan() const { return {aiAssault_, aiAssaultTick_, aiWing_, aiReceive_, aiCharge_, aiStandKind_}; }
+    // Ground worth a walk for a host at `army` facing a foe at `foe` (aiGround, by the same weighing): 0 none, 1 a crest,
+    // 2 firm ground behind soft, 3 a wood's edge; `at`: where. `charge`: he is coming on; `myReach`: its bows' reach (0:
+    // they are shooting already, or it has none).
+    int aiGroundAt(const V3& army, const V3& foe, bool charge, float myReach, V3& at) const;
     // A squad of bowmen as a commander across the field reads it (battle_field_ai.cpp): guarded when foot of its side
     // stands beside it or before it (`toward`: the way to whoever would ride at it), when pikes or horse of its side are
     // within a charge of it, or when it stands in a wood. Bowmen nobody guards are ridden at.
@@ -1586,6 +1594,7 @@ private:
     int aiStandKind_ = 0;         // the ground it has taken (aiGround; -1: given up, 0: none yet)
     V3 aiStand_;                  // ... and where
     int aiStandIdle_ = 0;         // looks at which that ground did nothing for it
+    bool aiReceive_ = false, aiCharge_ = false;  // its last reading of his blades (aiPlan)
     bool aiHeadSeen_ = false;     // a body of his is coming on, and where along the field its head was when first seen
     float aiHeadFirst_ = 0;
     std::vector<AiMemo> aiMemo_;

@@ -165,13 +165,19 @@ Unit* World::supportFoe(Unit& u) {
             // A broken friend with a blade at his back this moment is one too: men ridden down are not left to it. And a
             // friend who is struck and fights nobody (a bowman at his bow with a rider among his squad: sixty bowmen were
             // ridden down with their own foot standing fifteen metres behind them).
-            const bool cutDown = (o.routed || o.foe == kNoEntity) && o.struckBy != kNoEntity && tick_ - o.struckTick <= kCutDownTicks;
+            // (His `foe` may be the mark he is shooting at, fifty metres off: the man who struck him is the one.)
+            const bool cutDown = (o.routed || o.foe != o.struckBy) && o.struckBy != kNoEntity && tick_ - o.struckTick <= kCutDownTicks;
             const EntityId against = cutDown ? o.struckBy : o.foe != kNoEntity ? o.foe : o.menacedBy;
             if (o.owner != u.owner || o.id == u.id || !o.alive() || (o.routed && !cutDown) || against == kNoEntity) return;
             if ((o.pos - u.pos).flat().lengthSq() > kSupportReach * kSupportReach) return;
             const Unit* f = findUnit(against);
             if (f == nullptr || !f->alive() || f->inAir() || f->owner == u.owner || f->fleeing()) return;
-            if (cutDown && (f->pos - o.pos).flat().lengthSq() > kCutDownReach * kCutDownReach) return;  // (an arrow in his back is not a blade)
+            if (cutDown && (f->pos - o.pos).flat().lengthSq() > kCutDownReach * kCutDownReach) {
+                // (An arrow in his back is not a blade: the man he fights, if any, as before.)
+                if (o.routed || o.foe == kNoEntity) return;
+                f = findUnit(o.foe);
+                if (f == nullptr || !f->alive() || f->inAir() || f->owner == u.owner || f->fleeing()) return;
+            }
             // Posted: only against a foe within his post's tether, or one who has this friend in the flank or back.
             if (u.posted && !withinTether(u, *f) && !(o.flankShock != 0 && tick_ + 1 - o.flankShock < kFlankedEvery)) return;
             const Fixed d = (f->pos - u.pos).flat().lengthSq();

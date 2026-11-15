@@ -96,27 +96,26 @@ TEST(ai_shattered_squad_falls_back_on_its_friends) {
     CHECK(!b->aiShattered(b->squads()[static_cast<size_t>(lone)]));
 }
 
-TEST(ai_masses_before_it_engages) {
-    // A fast squad of horse and a slow body of foot, the foe far off: the
-    // easy computer (once it marches: it stands the first 45 s, Battle::kEasyWaitTicks) lets the horse arrive alone; the
-    // normal one keeps the army together.
-    const auto spread = [](Battle::AiSkill skill) {
-        auto b = field(skill);
-        const V3 o = V3{Battle::kWorldSize / 2, Battle::kWorldSize / 2, 0};
-        b->addSquad("Foe", kMe, UnitType::Warrior, 12, o + V3{-200, 0, 0}, kEast);
-        const int horse = b->addSquad("Horse", kThem, UnitType::LightCavalry, 8, o + V3{60, 0, 0}, kWest);
-        const int foot = b->addSquad("Foot", kThem, UnitType::Pikemen, 12, o + V3{110, 0, 0}, kWest);
-        float worst = 0;
-        for (int t = 0; t < 36; ++t) {
-            run(*b, 60);
-            if (t == 20 && skill == Battle::AiSkill::Easy) CHECK(std::abs(centreOf(*b, foot).x - centreOf(*b, horse).x - 50.0f) < 2.0f);  // (40 s in: Easy has not stirred)
-            worst = std::max(worst, centreOf(*b, foot).x - centreOf(*b, horse).x);
-        }
-        return worst;
-    };
-    const float easy = spread(Battle::AiSkill::Easy), normal = spread(Battle::AiSkill::Normal);
-    std::printf("  horse ahead of the foot at worst: easy %.1f m, normal %.1f m\n", easy, normal);
-    CHECK(normal < easy - 15.0f);
+TEST(easy_keeps_its_horse_behind_its_foot) {
+    // A fast squad of horse and a slow body of foot, the foe far off. The easy computer (once it marches: it stands the
+    // first 45 s, Battle::kEasyWaitTicks) keeps its horse behind its foot until the foot is fighting. (Its riders alone, a
+    // minute ahead of the foot, rode down sixty bowmen who had no order: the second pass of the field plan. Before that
+    // this test held the opposite: Easy let its horse arrive alone.)
+    auto b = field(Battle::AiSkill::Easy);
+    const V3 o = V3{Battle::kWorldSize / 2, Battle::kWorldSize / 2, 0};
+    b->addSquad("Foe", kMe, UnitType::Warrior, 12, o + V3{-200, 0, 0}, kEast);
+    const int horse = b->addSquad("Horse", kThem, UnitType::LightCavalry, 8, o + V3{60, 0, 0}, kWest);
+    const int foot = b->addSquad("Foot", kThem, UnitType::Pikemen, 12, o + V3{110, 0, 0}, kWest);
+    float worst = 0;
+    for (int t = 0; t < 60; ++t) {
+        run(*b, 60);
+        if (t == 20) CHECK(std::abs(centreOf(*b, foot).x - centreOf(*b, horse).x - 50.0f) < 2.0f);  // (40 s in: Easy has not stirred)
+        worst = std::max(worst, centreOf(*b, foot).x - centreOf(*b, horse).x);
+    }
+    const float last = centreOf(*b, foot).x - centreOf(*b, horse).x;
+    std::printf("  horse ahead of the foot: at worst %.1f m (mustered 50 m ahead); after two minutes %.1f m\n", worst, last);
+    CHECK(worst < 55.0f);   // (never farther ahead than it was mustered)
+    CHECK(last < -10.0f);   // ... and behind its foot once the foot has come up
 }
 
 TEST(ai_goes_for_the_healer_and_the_archers_before_the_nearest_shield) {
@@ -342,6 +341,81 @@ TEST(ai_bowmen_shoot_from_the_higher_ground_when_there_is_some) {
     CHECK(higher > 0);
 }
 
+TEST(ai_stands_to_receive_a_charge_and_does_not_go_to_meet_it) {
+    // Two squads of the player's foot stand 90 m off: nothing is coming. Sent at the computer's middle, they are read as
+    // a body coming on (at once) and as a charge (once its head has come on 25 m); while they come the computer does not
+    // go in, and its middle squad is no nearer them than its bowmen let it be (5 m before its bow line), where it stood.
+    auto b = open(Battle::AiSkill::Normal);
+    const int one = b->addSquad("Charge 1", kMe, UnitType::HeavyInfantry, 12, kMid + V3{-50, -7, 0}, kEast);
+    const int two = b->addSquad("Charge 2", kMe, UnitType::HeavyInfantry, 12, kMid + V3{-50, 7, 0}, kEast);
+    const int mid = b->addSquad("Foot", kThem, UnitType::HeavyInfantry, 12, kMid + V3{40, 0, 0}, kWest);
+    b->addSquad("Foot up", kThem, UnitType::HeavyInfantry, 12, kMid + V3{40, 30, 0}, kWest);
+    b->addSquad("Foot down", kThem, UnitType::HeavyInfantry, 12, kMid + V3{40, -30, 0}, kWest);
+    const int bows = b->addSquad("Bows", kThem, UnitType::Archers, 12, kMid + V3{48, 0, 0}, kWest);
+    // (His own bowmen behind him: with none it would go in at once, as against any host with no bows.)
+    const int hisBows = b->addSquad("Bows", kMe, UnitType::Archers, 12, kMid + V3{-58, 0, 0}, kEast);
+    for (const int q : {one, two, hisBows, mid, bows}) toughen(*b, q, 20000);
+    run(*b, 4 * sim::kTicksPerSecond);
+    CHECK(!b->aiPlan().receive);
+    CHECK(!b->aiPlan().assault);
+    std::vector<sim::EntityId> both = b->squads()[static_cast<size_t>(one)].members;
+    both.insert(both.end(), b->squads()[static_cast<size_t>(two)].members.begin(), b->squads()[static_cast<size_t>(two)].members.end());
+    b->select(both);
+    b->orderMove(kMid + V3{44, 0, 0});
+    run(*b, 5 * sim::kTicksPerSecond);
+    CHECK(b->aiPlan().receive);
+    bool charge = false, went = false;
+    float lead = -1e9f;
+    for (int t = 0; t < 40 && (centreOf(*b, mid) - centreOf(*b, one)).length() > 16.0f; ++t) {
+        run(*b, sim::kTicksPerSecond);
+        charge = charge || b->aiPlan().charge;
+        went = went || b->aiPlan().assault;
+        lead = std::max(lead, centreOf(*b, bows).x - centreOf(*b, mid).x);
+    }
+    std::printf("  a charge at its middle: read as one %s; it %s; its middle squad at most %.1f m before its bowmen\n", charge ? "yes" : "no", went ? "went in" : "stood", lead);
+    CHECK(charge);
+    CHECK(!went);
+    CHECK(lead < 12.0f);
+}
+
+TEST(ai_takes_ground_only_when_it_is_of_use_and_nearer_to_it_than_to_the_foe) {
+    // Asked across the land of the open field, a foe 90 m west of the host each time. With bows that are not yet
+    // shooting: any ground it names is nearer to it than to him and within its bows' reach of him, and is what it says
+    // (a crest two metres above the ground 25 m before it; a wood's edge that is wooded). With bows already shooting and
+    // nobody coming, it names none. Soft ground is named only against a charge.
+    auto b = open(Battle::AiSkill::Normal);
+    const int his = b->addSquad("Foe", kMe, UnitType::HeavyInfantry, 12, kMid + V3{-45, 0, 0}, kEast);
+    const V3 foe = centreOf(*b, his);
+    int asked = 0, crests = 0, woods = 0, bogs = 0, idle = 0;
+    for (float dy = -150; dy <= 150; dy += 15)
+        for (float dx = 40; dx <= 150; dx += 10) {
+            const V3 army = foe + V3{dx, dy, 0};
+            ++asked;
+            V3 at;
+            if (b->aiGroundAt(army, foe, false, 0.0f, at) != 0) ++idle;
+            for (const bool charge : {false, true}) {
+                const int kind = b->aiGroundAt(army, foe, charge, 55.0f, at);
+                if (kind == 0) continue;
+                const V3 to{foe.x - at.x, foe.y - at.y, 0};
+                const float far = to.length();
+                CHECK((at - army).length() < far);
+                if (!charge) CHECK(far <= 55.0f * 0.94f + 12.0f);  // (of his squad's middle; its men stand a few metres about it)
+                if (!charge) CHECK(kind != 2);
+                const V3 below = at + to * (25.0f / far);
+                if (kind == 1) {
+                    CHECK(b->heightAt(at.x, at.y) - b->heightAt(below.x, below.y) >= 2.0f - 0.001f);
+                    ++crests;
+                }
+                if (kind == 3) ++woods;
+                if (kind == 2) ++bogs;
+            }
+        }
+    std::printf("  ground asked for %d times about a foe on the open field: a crest %d times, a wood's edge %d, behind soft ground %d (against a charge only); with bows already shooting and nobody coming %d\n",
+                asked, crests, woods, bogs, idle);
+    CHECK(idle == 0);
+    CHECK(crests + woods + bogs > 0);
+}
+
 TEST(the_answer_key_sends_no_bowmen_who_are_shooting_and_no_horse_at_guarded_bowmen) {
     // The player's foot under arrows from bowmen 45 m off (a third side's, so that nobody commands them), his own bowmen
     // behind the foot shooting back, his horse free on the wing. The bowmen guarded by their pikes: the key sends
@@ -399,9 +473,16 @@ TEST(the_rally_button_counts_what_a_press_would_turn_back_and_a_refusal_says_whe
     // The squad of foot farthest from the lord.
     for (size_t i = 0; i < b->squads().size(); ++i) {
         const Squad& s = b->squads()[i];
-        if (s.owner == kMe && s.type != UnitType::Hero && roleOf(s.type) == Role::Melee &&
+        if (s.owner == kMe && s.type != UnitType::Hero && (roleOf(s.type) == Role::Melee || roleOf(s.type) == Role::Ranged) &&
             (centreOf(*b, static_cast<int>(i)) - centreOf(*b, lord)).length() > (centreOf(*b, foot) - centreOf(*b, lord)).length())
             foot = static_cast<int>(i);
+    }
+    // (The lord is walked 40 m farther back first: his call carries 60 m now, and the line is mustered 64 m before him.)
+    {
+        const V3 back = centreOf(*b, lord) - centreOf(*b, foot);
+        b->selectSquad(lord);
+        b->orderMove(centreOf(*b, lord) + back * (40.0f / back.length()));
+        run(*b, 25 * sim::kTicksPerSecond);
     }
     const float far = (centreOf(*b, foot) - centreOf(*b, lord)).length();
     const auto breakThem = [&] {
@@ -409,12 +490,12 @@ TEST(the_rally_button_counts_what_a_press_would_turn_back_and_a_refusal_says_whe
     };
     breakThem();
     run(*b, 2);
-    CHECK(far > 45.0f);
+    CHECK(far > 68.0f);  // (his call carries 60 m; 40 m before the second pass)
     CHECK(b->rallyState().heard == 0);
     CHECK(!b->orderRally());
     std::printf("  broken %.0f m from the lord: \"%s\"\n", far, b->notice().c_str());
     CHECK(b->notice().find("broken, the nearest") != std::string::npos);
-    CHECK(b->notice().find("His call carries 40 m") != std::string::npos);
+    CHECK(b->notice().find("His call carries 60 m") != std::string::npos);
     int heard = 0;
     for (int t = 0; t < 60 * sim::kTicksPerSecond && heard == 0; ++t) {
         breakThem();  // (kept broken: this is about where they go)
@@ -432,7 +513,7 @@ TEST(the_rally_button_counts_what_a_press_would_turn_back_and_a_refusal_says_whe
     CHECK(!b->rallyRing().on);
     b->setRallyAim(true);
     CHECK(b->rallyRing().on);
-    CHECK(std::abs(b->rallyRing().radius - 40.0f) < 0.01f);
+    CHECK(std::abs(b->rallyRing().radius - 60.0f) < 0.01f);
 }
 
 // --- The ground (the open field's hill, bog and woods; docs/BALANCE.md, "Ground and the triangle") ---------------------

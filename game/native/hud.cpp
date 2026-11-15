@@ -1839,7 +1839,7 @@ void Hud::draw(Overlay& o, float w, float h) {
               {"M", "show or hide the map (click or drag it to look)"},
               {"Z, V", "attack mode, force march (one order)"},
               {"Space, B", "stop the march (halt)"},
-              {"K", "hold: keep their place (again: support friends near)"},
+              {"K", "hold: stand fast (again: posted, they meet a foe within 20 m)"},
               {"J", "the next squad standing idle"},
               {". (full stop)", "send the nearest free squad to a call for help"},
               {"Y", "the lord rallies broken men within 60 m"},

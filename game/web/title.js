@@ -634,7 +634,7 @@
     `<tr><td>${k("Shift")} + ${k("K")}</td><td>Hold fire (again: fire at will).</td></tr>` +
     `<tr><td>${k("X")}, ${k("Shift")}+${k("0")}, keypad ${k("0")}</td><td>Scatter.</td></tr>` +
     `<tr><td>${k("Space")}, ${k("B")}</td><td>Halt: stop the march.</td></tr>` +
-    `<tr><td>${k("K")}</td><td>Hold: the selection keeps its place. Again: back to support, where men with no order go to the help of friends fighting within 40 m.</td></tr>` +
+    `<tr><td>${k("K")}</td><td>Hold: the selection stands fast and strikes only what reaches it. Again: back to what it was. A squad you marched somewhere is posted there: it goes out 20 m to meet a foe, helps the squad beside it, and comes back. Men with no order go to the help of friends fighting within 40 m.</td></tr>` +
     `<tr><td>${k("J")}</td><td>Select the next squad standing idle.</td></tr>` +
     `<tr><td>${k("Y")}</td><td>Rally: your lord calls back every broken man within 60 m, and they go back to their squad. Then he waits a quarter of a minute. Hold the key to see how far his call carries. Broken men fall back on him.</td></tr>` +
     `<tr><td>${k("H")}</td><td>Select the heroes.</td></tr>` +

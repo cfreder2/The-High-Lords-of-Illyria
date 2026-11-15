@@ -104,7 +104,13 @@ void Battle::holdSelected() {
         pending_.push_back(c);
     }
     sfx_.ui(Sound::Toggle);
-    say(hold ? "Hold: they keep their place" : "Support: they go to the help of friends fighting near them");
+    // The three stances, in what each does when a foe comes (a held line stands to be struck; a posted one goes out to
+    // meet him and can be drawn; men with no order go wherever friends are fighting).
+    bool posted = false;
+    for (sim::EntityId id : alive) posted = posted || world_->units()[id - 1].posted;
+    say(hold ? "Hold: they stand fast and strike only what reaches them"
+             : posted ? "Posted: they go out 20 m to meet a foe, help the squad beside them, and come back"
+                      : "Support: they go to the help of friends fighting within 40 m");
 }
 
 const char* Battle::groundTag(const Squad& s) const {
