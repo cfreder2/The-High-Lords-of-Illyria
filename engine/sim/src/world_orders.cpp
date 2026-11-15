@@ -60,7 +60,7 @@ Fixed gapBetween(const Unit& a, const Unit& b) { return (b.pos - a.pos).flat().l
 // Real fighters take the initiative; missile troops, wizards and healers only
 // defend themselves.
 bool takesInitiative(const UnitStats& s) {
-    return s.melee.damage > 0 && s.ranged.muzzleSpeed == Fixed::zero() && s.healing.amount == 0;
+    return s.melee.damage > 0 && !missileTroop(s) && s.healing.amount == 0;
 }
 
 // The flat distance from p to the segment a-b.
@@ -439,7 +439,7 @@ bool World::marchInitiative(Unit& u) {
 }
 
 void World::targetDown(Unit& u, bool marching) {
-    const bool ranged = !marching && u.stats.ranged.muzzleSpeed > Fixed::zero();
+    const bool ranged = !marching && missileTroop(u.stats);
     const Fixed reach = marching ? kRetaliateReach : ranged ? max(u.stats.ranged.autoRange, kPressReach) : kPressReach;
     // The nearest foe still standing (a fighter on the march: within his leash).
     Unit* cand = nullptr;
@@ -539,8 +539,9 @@ void World::pursue(Unit& u) {
         }
         if (followPath(u, Fixed::one())) u.path.clear();  // there, and he has moved on: plan afresh
     };
-    if (u.stats.ranged.muzzleSpeed > Fixed::zero()) {
-        // Missile troops keep to a good bowshot and loose at him.
+    if (u.stats.ranged.muzzleSpeed > Fixed::zero() && !bladeFirst(u, *t)) {
+        // Missile troops keep to a good bowshot and loose at him (not a rider with a blade, nor a man with nothing left to
+        // throw: they close, world_tactics.cpp).
         const Fixed range = shotRange(u, u.stats.ranged.maxRange, t->pos) * kKeepRangePct / 100;
         if (dist > range) {
             approach();

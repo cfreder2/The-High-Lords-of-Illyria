@@ -39,7 +39,7 @@ constexpr Fixed kGallop = Fixed::fromRatio(5, 2);
 constexpr Fixed kWoundedReach = Fixed::fromInt(40);
 
 bool isHero(const Unit& u) { return u.stats.type == static_cast<uint8_t>(UnitType::Hero); }
-bool shooter(const Unit& u) { return u.stats.ranged.muzzleSpeed > Fixed::zero(); }
+bool shooter(const Unit& u) { return missileTroop(u.stats); }
 bool quick(const Unit& u) { return u.stats.mounted || u.stats.flyAltitude > Fixed::zero(); }
 bool recent(uint32_t when, uint32_t now) { return when != 0 && now + 1 - when <= kRecent; }
 

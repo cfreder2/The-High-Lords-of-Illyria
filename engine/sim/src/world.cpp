@@ -767,7 +767,7 @@ void World::startOrder(Unit& unit, const Command& cmd) {
         }
         case Command::Type::AttackGate:
         case Command::Type::AttackGround:
-            if (u->stats.ranged.muzzleSpeed == Fixed::zero()) return;
+            if (!armed(*u)) return;  // (nothing to throw, or nothing left: a rider whose one bottle is gone is a swordsman)
             u->hasAttackTarget = true;
             u->hasMoveTarget = false;
             u->attackGate = -1;
@@ -1617,6 +1617,11 @@ void World::updateUnit(Unit& u) {
                 laySatchel(u, u.pos + u.facing);
             }
         }
+    } else if (u.hasAttackTarget && !armed(u)) {
+        // His store is spent: the order to throw is over (he does not stand at the mark with empty hands).
+        u.hasAttackTarget = false;
+        u.attackGate = -1;
+        u.detonate = false;
     } else if (u.hasAttackTarget && u.detonate) {
         if (detonateStep(u)) {
             u.hasAttackTarget = false;

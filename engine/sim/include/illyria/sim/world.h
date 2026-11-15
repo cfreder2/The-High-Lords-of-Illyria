@@ -1675,6 +1675,9 @@ private:
     // A bowman (any shooter with a reach of his own) with a foe near but not yet on him: he shoots, he does not stand to
     // meet him (world_tactics.cpp). Within kHoldStride of his reach he fights hand to hand.
     bool shootsInstead(const Unit& u, const Unit& foe) const;
+    // Whether he goes at `foe` with his blade though he carries a missile: a rider (his bottle of oil is for engines, timber
+    // and the ground he is ordered to throw it at), or a man whose store is spent.
+    static bool bladeFirst(const Unit& u, const Unit& foe);
     void support(Unit& u, Unit& foe);
     // A charge's shock, by where it lands, to the man struck and (less) the friends at his shoulder.
     void chargeShock(Unit& enemy, HitSide side, bool busy);
