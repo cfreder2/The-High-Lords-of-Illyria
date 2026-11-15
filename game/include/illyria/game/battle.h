@@ -15,6 +15,7 @@
 #include "illyria/game/path_lines.h"
 #include "illyria/game/sfx.h"
 #include "illyria/game/voice.h"
+#include "illyria/sim/made_ground.h"
 #include "illyria/sim/conquest.h"
 #include "illyria/sim/continent.h"
 #include "illyria/sim/mode_rules.h"
@@ -313,6 +314,10 @@ public:
     // field, setZone), else all of it.
     Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim::Continent> continent = {},
            float farReachM = 0);
+    // The same, for a set piece (the tactics lab: mode_lab.h): `ground` is laid over the middle of the field
+    // (sim::laidGround: level but for its slopes, bare but for its patches) and there is no wind, as where it was measured.
+    Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim::Continent> continent, float farReachM,
+           const sim::MadeGround& ground);
     ~Battle();
     // For a conquest battle: what became of every army.
     Scenario scenario() const { return scenario_; }
@@ -820,6 +825,10 @@ public:
     // A squad raised during the battle (a wave, reinforcements); its index.
     int addSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, int count, V3 centre, V3 facing,
                  int rank = 0);
+    // A squad of men already standing in the world (raised by whoever set them out: the tactics lab's Fight): they are
+    // numbered as this battle's squads are and carded, selected and ordered as any. Its index.
+    int adoptSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, const std::vector<sim::EntityId>& men,
+                   Formation formation, V3 facing);
     // Where such a squad can stand: `centre` if every man of its formation
     // can, else the nearest place within `reachM` where they all can (a ruin,
     // a house or a pond in the way), else `centre`.
@@ -1141,7 +1150,7 @@ private:
                 const std::vector<CarriedSquad>* roster = nullptr, bool skirmishers = false, float bowsAhead = 0, bool mirrored = false);
     // The last squad made takes a carried squad's men: each his health, rank and kills, and the squad its full strength.
     void seatCarried(const CarriedSquad& c);
-    void build(uint64_t seed, const sim::Vec3& centre, float farReachM = 0);
+    void build(uint64_t seed, const sim::Vec3& centre, float farReachM = 0, const sim::MadeGround* ground = nullptr);
     void finish();
     void spawnSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, int count, V3 centre,
                     V3 facing);

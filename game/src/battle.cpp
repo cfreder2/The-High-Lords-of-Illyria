@@ -123,12 +123,17 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     finish();
 }
 
-void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM) {
+void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM, const sim::MadeGround* ground) {
     sim::WorldConfig cfg;
     cfg.seed = seed;
     cfg.wind = {sim::Fixed::fromRatio(1, 2), -sim::Fixed::fromRatio(1, 2), sim::Fixed::zero()};
     cfg.maxRemains = kMaxRemains;
     region_ = std::make_shared<const sim::Region>(sim::Region::fromContinent(*continent_, centre, kTerrainCells));
+    // A set piece: its own ground over the middle of the field, and still air (the tactics lab measures with none).
+    if (ground != nullptr) {
+        region_ = sim::laidGround(*region_, *ground);
+        cfg.wind = {};
+    }
     // The continent around the battlefield: all of it every 16 m (a match:
     // only within farReachM of the field), and a ring a kilometre wide around
     // the battlefield every 16 m.
