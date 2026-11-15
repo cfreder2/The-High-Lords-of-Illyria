@@ -12,7 +12,10 @@ tools/sprites/tripo_unit.sh UNIT runs build, render and the import in one go. WO
 ~/Downloads/tripo_work (models are large and not in the repository); ART to the repository's art/3d (gitignored).
 
 The model keeps Tripo's Mixamo-named skeleton; the clips are keyed, not downloaded (styles.py, poses.py, keyer.py),
-and fitted to the body (fit.py). Items are separate objects in a hand, dropped by physics when he dies. The team
+and fitted to the body (fit.py). Items are separate objects in a hand, dropped by physics when he dies. An item
+may say which clips it is in ("only": [...], "except": [...]) and that it is "spent" once thrown (none taken up
+after it: a rider's one bottle). A mounted unit ("mount") names how its rider fights as "rider" (cavalry.RIDERS:
+the lancer by default, "sabre" the light horseman with a sword and a bottle). The team
 mask is the texture's key blue. Cells are drawn as tools/sprites/import.py wants them: the 'man' canvas, 1024
 square at 192 px a metre, the feet on (512, 560), which the importer reduces to the sheet (48) and the close-up (96)."""
 import json
@@ -140,6 +143,12 @@ def attach_item(it, cfg, scene, arm, rig, upright):
     print('item %s: %.2f m, in the %s hand' % (it['name'], it['size_m'], side.lower()), flush=True)
 
 
+def item_in(it, clip):
+    """Whether an item (its config) is in a clip at all: "only" names the clips it is in, "except" those it is not
+    (a rider's bottle is in his hand only for the throw, and his sword is in its scabbard then)."""
+    return clip in it['only'] if 'only' in it else clip not in it.get('except', ())
+
+
 def swing_items(scene, e):
     """In a clip marked `swing` (a throw) a thing that hangs from the fist goes with the hand instead: swung, it
     stands out from the hand like more of the arm; hanging plumb it would lie through the arm that swings it."""
@@ -172,6 +181,9 @@ def clear_weapons(cfg, scene, rig, arm, bodies, plan, ref_bone=None, stand_arm=N
             for it in items:
                 if json.loads(it['tripo_item']).get('hold', 'hang') != 'strap':
                     until[it.name] = int(e['item_gone'] * FPS)
+        for it in items:
+            if not item_in(json.loads(it['tripo_item']), e['clip']):
+                until[it.name] = a - 1        # not in this clip: nothing of it to check
         if e['kind'] == 'death':
             # As the render lets go of what he holds: his hips a fifth below standing, or the clip's drop_at.
             for o in [o for o in scene.objects if o.type == 'ARMATURE']:
@@ -187,7 +199,7 @@ def clear_weapons(cfg, scene, rig, arm, bodies, plan, ref_bone=None, stand_arm=N
             release = release or int(a + (b - a) // 3)
             for it in items:
                 if json.loads(it['tripo_item']).get('drop', json.loads(it['tripo_item']).get('hold') != 'strap'):
-                    until[it.name] = release - 1
+                    until[it.name] = min(release - 1, until.get(it.name, release - 1))
         else:
             for o in [o for o in scene.objects if o.type == 'ARMATURE']:
                 assign(o, bpy.data.actions.get(o.get('clip_prefix', '') + e['action']))
@@ -351,8 +363,9 @@ def build(cfg):
     print('saved', cfg['blend'], flush=True)
 
 
-def build_mounted(cfg):
-    """A rider on a horse (cavalry.py): two models, two rigs, two sets of actions, one scene."""
+def stand_mount(cfg):
+    """The mount's model opened and stood: facing +x by where its head is, its length as the config says, its hooves
+    on the ground about the origin, its skeleton read and repaired. (scene, armature, skin, cavalry.Horse)."""
     import cavalry
     m = cfg['mount']
     bpy.ops.wm.open_mainfile(filepath=os.path.join(cfg['work'], 'models', m['body'] + '.blend'))
@@ -365,7 +378,6 @@ def build_mounted(cfg):
         pb.matrix_basis = Matrix()
     root.matrix_world = Matrix()
     bpy.context.view_layer.update()
-    # Facing +x by where its head is, its length as the config says, its hooves on the ground about the origin.
     pts = fitting.body_points(hbody)
     high = pts[pts[:, 2] > pts[:, 2].min() + 0.9 * (pts[:, 2].max() - pts[:, 2].min())]
     d = high.mean(0) - pts.mean(0)
@@ -384,7 +396,16 @@ def build_mounted(cfg):
     print('%s: horse %s, %.2f m long; %s' % (cfg['unit'], m['body'], m['length_m'], H.describe()), flush=True)
     for line in H.repair():
         print('  repaired', line, flush=True)
-    clips = cavalry.horse_clips()
+    return scene, harm, hbody, H
+
+
+def build_mounted(cfg):
+    """A rider on a horse (cavalry.py): two models, two rigs, two sets of actions, one scene."""
+    import cavalry
+    m = cfg['mount']
+    scene, harm, hbody, H = stand_mount(cfg)
+    style = cavalry.RIDERS[cfg.get('rider', 'lance')]
+    clips = cavalry.horse_clips(H, more=style.get('horse', ()) if cfg.get('body') else ())
     seconds = {}
     for name, (sec, fn) in clips.items():
         H.bake(name, sec, fn)
@@ -428,10 +449,10 @@ def build_mounted(cfg):
         scene.collection.objects.link(upright)
         for it in cfg.get('items', []):
             attach_item(it, cfg, scene, rarm, rig, upright)
-        P, rclips = cavalry.rider_clips(seconds)
+        P, rclips = style['clips'](seconds)
         snaps = {n: cavalry.seated(rig, seat, half, pp) for n, pp in P.items()}
-        for name, keys in rclips.items():
-            cavalry.bake_snaps(rig, 'rider|' + name, keys, snaps)
+        for name in seconds:
+            cavalry.bake_snaps(rig, 'rider|' + name, rclips[name], snaps)
         rig.apply(snaps['SIT'])
         world = rarm.matrix_world.copy()
         rarm.parent, rarm.parent_type, rarm.parent_bone = harm, 'BONE', seat_bone
@@ -443,18 +464,20 @@ def build_mounted(cfg):
         kind = cavalry.KINDS.get(name, 'death')
         n = cavalry.FRAMES[name]
         e = {'clip': name, 'action': name, 'kind': kind, 'seconds': sec}
+        said = dict(style.get('plan', {}).get(name, {})) if cfg.get('body') else {}
+        times = said.pop('times', None)
         if kind in ('loop', 'cycle'):
             e['frames'] = [1 + sec * FPS * i / n for i in range(n)]
             e['loop'] = True
-            if name in cavalry.STRIDES:
-                e['stride'] = round(cavalry.STRIDES[name] * m['length_m'] / 2.4, 3)
+            if name in H.strides:
+                e['stride'] = round(H.strides[name], 3)     # what the hooves on the ground cover in a loop
+        elif times:
+            e['frames'] = [1 + round(t * FPS) for t in times]
         else:
             e['frames'] = sorted({round(1 + sec * FPS * i / (n - 1)) for i in range(n)})
-        if name == 'die_burn':
-            e['drop_at'] = 4
-        elif name == 'die_back':
-            e['drop_at'] = 12      # thrown back, he lets the lance go before it swings up across his own shoulder
-        thin(e, cfg.get('frames', {}).get(name), sec)
+        e.update(said)
+        if not times:
+            thin(e, cfg.get('frames', {}).get(name), sec)
         plan.append(e)
     with open(cfg['plan'], 'w') as fh:
         json.dump(plan, fh, indent=1)
@@ -613,7 +636,7 @@ def render(cfg, look=False):
         masks[o.name] = masks[it.name]
         twins[it.name] = o
     drawn = bodies + items + list(twins.values())
-    droppers = [it for it in items if json.loads(it['tripo_item']).get('drop', json.loads(it['tripo_item']).get('hold') != 'strap')]
+    all_droppers = [it for it in items if json.loads(it['tripo_item']).get('drop', json.loads(it['tripo_item']).get('hold') != 'strap')]
     saved = {o.name: [sl.material for sl in o.material_slots] for o in drawn}
 
     def masked(on):
@@ -682,6 +705,9 @@ def render(cfg, look=False):
         h0 = hips()
         release = None
         gone_at = 1 + e['item_gone'] * FPS if 'item_gone' in e else None
+        here = {it.name: item_in(json.loads(it['tripo_item']), clip) for it in items}
+        spent = {it.name: json.loads(it['tripo_item']).get('spent', False) for it in items}   # thrown, and no other taken up
+        droppers = [it for it in all_droppers if here[it.name]]
         if kind == 'death' and items:
             rbw.enabled = True
             stand = h0.z
@@ -718,7 +744,8 @@ def render(cfg, look=False):
             dropped = release is not None and f >= release
             for it in items:
                 falls = it in droppers
-                it.hide_render = (dropped and falls) or (falls and gone_at is not None and f >= gone_at - 1e-6 and f < b - 0.5)
+                gone = falls and gone_at is not None and f >= gone_at - 1e-6 and (f < b - 0.5 or spent[it.name])
+                it.hide_render = not here[it.name] or (dropped and falls) or gone
                 twins[it.name].hide_render = not (dropped and falls)
             hit = [k for k, x in enumerate(frames) if abs(f - x) < 1e-6]
             if hit:
