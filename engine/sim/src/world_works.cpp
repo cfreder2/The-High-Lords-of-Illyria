@@ -520,7 +520,10 @@ bool World::worksTick(Unit& u) {
         if (u.stats.melee.damage > 0 && !canBatter(u.stats)) return hackWork(u);
         return false;  // (engines and bombers: their standing attack on its place)
     }
-    if (u.hasMoveTarget && u.stats.melee.damage > 0 && hackWork(u)) return true;
+    // (A flier on the wing passes over the works: a barrier on a causeway below him is in nobody's way up there. Before
+    // the barriers, c83658c, only works that bar everything were struck in passing, and none stood where he flew; after
+    // them a griffin bound beyond a foe's or nobody's door stopped over its barrier and struck at it from the air.)
+    if (u.hasMoveTarget && u.stats.melee.damage > 0 && !u.inAir() && hackWork(u)) return true;
     // A bowman with fire arrows and nothing in hand takes a foe's engine, or his timber, in his reach.
     if (u.fireArrows > 0 && !hasOrder(u) && u.foe == kNoEntity && fireAtTimber(u)) return true;
     return false;
