@@ -477,11 +477,10 @@ TEST(tapping_an_enemy_sends_the_selection_after_him) {
         if (d < best) best = d, near = u.id;
     }
     CHECK(best < Battle::kGatherMetres);
-    const V3 np = b.unitPosition(near - 1);
-    cam.lookAt(np.x, np.y, 60);
-    CHECK(cam.project(np + V3{0, 0, 0.9f}, px, py));
-    CHECK(b.pickAt(cam, px, py, 1.0f).kind == Battle::Pick::Kind::Enemy);
-    b.tap(cam, px, py, 1.0f);
+    // (The order itself, not a tap: by now the Watch may be hand to hand with him, and a tap on a man in a melee lands on
+    // whichever man's picture is nearest the finger, one of our own as often as not. The tap is tested above, on a foe
+    // who stands apart. With the field plan's changes the Ford's first minute brings them together sooner.)
+    b.orderAttackUnit(near);
     b.advance(0.05);
     const EntityId picked = b.world().units()[left.front() - 1].targetUnit;
     CHECK(picked != kNoEntity && picked != foe && b.world().units()[picked - 1].owner == Battle::kEnemy);

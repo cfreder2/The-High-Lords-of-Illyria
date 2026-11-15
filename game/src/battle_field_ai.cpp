@@ -2,8 +2,9 @@
 // it (docs/BALANCE.md, "The field plan"). It reads what a commander across the field would see, never a map's name or a
 // tuned place: whose bows reach whom and how the exchange of arrows is going, which of the foe's bowmen have nobody
 // before them, which end of his line no horse keeps, where the ground is higher. From that:
-// - it shoots first while shooting pays (its bows up to a bowshot, standing; its foot behind them out of the arrows, in
-//   front of them the moment the foe comes on), and stops standing under his bows the moment it is losing the exchange;
+// - it shoots first while shooting pays (its bows up to a bowshot, standing; its shielded foot a wall before them, the
+//   rest behind them out of the arrows, all of it in front the moment the foe comes on), and stops standing under his
+//   bows the moment it is losing the exchange;
 // - it rides at bowmen nobody guards and comes on behind its horse, every squad of foot together on one end of his line,
 //   the end his horse does not keep;
 // - its bowmen walk up once and stand to shoot (a bowman marching looses nothing);
