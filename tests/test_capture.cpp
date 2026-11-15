@@ -188,28 +188,48 @@ TEST(more_troops_raise_the_banner_faster) {
 }
 
 TEST(a_banner_does_not_rise_while_the_towns_men_stand_in_it) {
-    // Storm a neutral town: at every look, its banner is up only while none of the garrison's men are in the courtyard.
+    // Storm a neutral town: from one look to the next, with a man of the garrison standing in it at both, the banner
+    // neither goes up nor climbs.
     Conquest c = still(3);
     const int32_t town = nearTown(c);
     const Conquest::CityState& t = c.cities()[static_cast<size_t>(town)];
     const Continent::City& city = continent().cities()[static_cast<size_t>(town)];
     const uint32_t id = besiege(c, town, {UnitType::HeavyInfantry, UnitType::HeavyInfantry, UnitType::HeavyInfantry, UnitType::HeavyInfantry, UnitType::HeavyInfantry});
     CHECK(id != 0);
+    CHECK(!city.walled);  // (Silverdale, a village: "in it" is its pad and the ten metres about it, conquest_capture.cpp)
+    // (Was: at every look with the banner up and a man of the garrison alive within 40 m of the middle, its progress is
+    // nothing. That is the rule only while the garrison never leaves. Its broken men run out of the village and come
+    // back, and the rule for men who come into a town under a banner is that it stops climbing, or comes down, not that
+    // it falls to nothing (bannerStep): here three of them walk back to the pad's edge with the banner at 945 and it
+    // stands at 945. Whether any does is the battle's dice, and the test was red in about half of the builds since
+    // 11-15 00:06 with no change to the banner. And 40 m is the edge itself: a man there is in the town by one measure
+    // and out of it by the other. A man within five metres inside the edge at two looks running was in it for the
+    // banner's own look between them.)
+    const float in = static_cast<float>(city.radius.toDouble()) + 5.0f;
     std::vector<Conquest::Soldier> men;
-    bool raised = false, never = true;
+    bool raised = false, never = true, wasIn = false;
+    uint8_t wasBanner = t.banner;
+    int32_t wasProgress = t.bannerProgress, looksHeld = 0;
     for (int k = 0; k < Conquest::kTicksPerDay * 4 && t.owner != 0; ++k) {
         c.step();
         if (k % Conquest::kThinkTicks) continue;
         raised = raised || t.banner == 0;
-        if (t.banner != 0) continue;
+        bool isIn = false;
         c.soldiers(0, men);
         for (const Conquest::Soldier& m : men) {
-            const float dx = m.x - static_cast<float>(city.castle.courtyard.x.toDouble()), dy = m.y - static_cast<float>(city.castle.courtyard.y.toDouble());
-            if (m.owner == Conquest::kNeutral && m.alive && dx * dx + dy * dy < 40.0f * 40.0f) never = never && t.bannerProgress == 0;
+            const float dx = m.x - static_cast<float>(city.pos.x.toDouble()), dy = m.y - static_cast<float>(city.pos.y.toDouble());
+            isIn = isIn || (m.owner == Conquest::kNeutral && m.alive && dx * dx + dy * dy < in * in);
         }
+        if (wasIn && isIn) {
+            ++looksHeld;
+            never = never && !(wasBanner != 0 && t.banner == 0);  // it did not go up
+            never = never && !(wasBanner == 0 && t.banner == 0 && t.bannerProgress > wasProgress);  // nor climb
+        }
+        wasIn = isIn, wasBanner = t.banner, wasProgress = t.bannerProgress;
     }
     CHECK(never);
-    std::printf("  banner rose over %s: %s, owner %d\n", city.name.c_str(), raised ? "yes" : "no", t.owner);
+    CHECK(looksHeld > 10);  // (the garrison did stand in it: the test measured something)
+    std::printf("  banner rose over %s: %s, owner %d; %d looks with the garrison in it\n", city.name.c_str(), raised ? "yes" : "no", t.owner, looksHeld);
 }
 
 TEST(leaving_the_town_abandons_the_banner) {
