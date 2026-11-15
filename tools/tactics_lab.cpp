@@ -1,11 +1,11 @@
-// The tactics lab's runner (tools/lab.h; docs/BALANCE.md, "The tactics lab"): every registered scenario fought over N
-// seeds, both ways round, one CSV row a fight.
+// The tactics lab's runner (game/include/illyria/game/lab.h; docs/BALANCE.md, "The tactics lab"): every scenario of the
+// game's table (game/src/lab/*.cpp) fought over N seeds, both ways round, one CSV row a fight.
 //   illyria_tacticslab [--seeds N] [--out DIR] [--threads N] [--list] [group | group/scenario ...]
 //   illyria_tacticslab --trace group/scenario [seed] [swapped]     one fight, every man once a second (nothing written)
 // Writes, for each group fought, into DIR (default: the working directory):
 //   <group>.csv         group,scenario,side_a,side_b,seed,swapped,winner,a_start,a_left,b_start,b_left,seconds
 //   <group>.detail.csv  group,scenario,seed,swapped,contact_s,a_striking,b_striking,a_shape_m,b_shape_m,a_shape_s,b_shape_s,a_aside,b_aside
-//   <group>.meta.csv    scenario,expect,note   (the row "*": the group's own: matrix or list, and its title and note)
+//   <group>.meta.csv    scenario,expect,note,shows   (the row "*": the group's own: matrix or list, and its title and note)
 // and DIR/index.json, the groups whose CSVs are in DIR (whoever wrote them), which tools/audit/tactics.html reads.
 // `winner` is a, b or draw: a side wins when the other has no man standing (dead or broken); a fight not decided in the
 // scenario's time is a draw. `swapped`: 0, side A is player 0 (raised first); 1, player 1. On open level ground A stands at
@@ -61,7 +61,8 @@ int main(int argc, char** argv) {
         else if (a == "--trace") trace = true;
         else wanted.push_back(a);
     }
-    lab::Lab all;
+    // The game's table (game/src/lab), and any group a tool file still adds its own way.
+    lab::Lab all = lab::table();
     for (const auto& fill : lab::registry()) fill(all);
     if (trace) {
         // One fight, told: each second every man's side, place, hit points, nerve and what he is at.
@@ -145,8 +146,8 @@ int main(int argc, char** argv) {
         std::ofstream csv(base + ".csv"), det(base + ".detail.csv"), meta(base + ".meta.csv");
         csv << "group,scenario,side_a,side_b,seed,swapped,winner,a_start,a_left,b_start,b_left,seconds\n";
         det << "group,scenario,seed,swapped,contact_s,a_striking,b_striking,a_shape_m,b_shape_m,a_shape_s,b_shape_s,a_aside,b_aside\n";
-        meta << "scenario,expect,note\n";
-        meta << "*," << (g.matrix ? "matrix" : "list") << "," << field(g.title + (g.note.empty() ? "" : " | " + g.note)) << "\n";
+        meta << "scenario,expect,note,shows\n";
+        meta << "*," << (g.matrix ? "matrix" : "list") << "," << field(g.title + (g.note.empty() ? "" : " | " + g.note)) << ",\n";
         for (const std::string& row : oldRows) csv << row << "\n";
         for (const std::string& row : oldDetail) det << row << "\n";
         for (const std::string& row : oldMeta)
@@ -155,7 +156,7 @@ int main(int argc, char** argv) {
         std::printf("%s: %s\n", g.name.c_str(), g.title.c_str());
         for (size_t i = 0; i < run.size(); ++i) {
             const lab::Scenario& s = *run[i];
-            meta << field(s.name) << "," << field(s.expect) << "," << field(s.note) << "\n";
+            meta << field(s.name) << "," << field(s.expect) << "," << field(s.note) << "," << field(s.shows) << "\n";
             int aWins = 0, bWins = 0, draws = 0;
             double aLeft = 0, bLeft = 0;
             for (size_t j = 0; j < per; ++j) {

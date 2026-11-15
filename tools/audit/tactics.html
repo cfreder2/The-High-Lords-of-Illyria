@@ -141,7 +141,7 @@ h1 { margin: 16px 0 2px; }
   const sets = [];
   function buildGroup(name, csv, detail, meta) {
     const g = { name, title: name, note: "", matrix: false, scenarios: [], by: new Map() };
-    const scen = (n) => { if (!g.by.has(n)) { const s = { name: n, a: "A", b: "B", expect: "", note: "", runs: [], detail: [] }; g.by.set(n, s); g.scenarios.push(s); } return g.by.get(n); };
+    const scen = (n) => { if (!g.by.has(n)) { const s = { name: n, a: "A", b: "B", expect: "", note: "", shows: "", runs: [], detail: [] }; g.by.set(n, s); g.scenarios.push(s); } return g.by.get(n); };
     for (const r of parseCsv(csv || "")) {
       const s = scen(r.scenario);
       s.a = r.side_a; s.b = r.side_b;
@@ -150,7 +150,7 @@ h1 { margin: 16px 0 2px; }
     for (const r of parseCsv(detail || "")) if (g.by.has(r.scenario)) g.by.get(r.scenario).detail.push(r);
     for (const r of parseCsv(meta || "")) {
       if (r.scenario === "*") { g.matrix = r.expect === "matrix"; const [t, ...rest] = r.note.split(" | "); g.title = t || name; g.note = rest.join(" | "); }
-      else if (g.by.has(r.scenario)) { g.by.get(r.scenario).expect = r.expect; g.by.get(r.scenario).note = r.note; }
+      else if (g.by.has(r.scenario)) { const sc = g.by.get(r.scenario); sc.expect = r.expect; sc.note = r.note; sc.shows = r.shows || ""; }
     }
     return g;
   }
@@ -276,6 +276,7 @@ h1 { margin: 16px 0 2px; }
     const box = el("div", "detail");
     const h = el("h3", null, `${s.name}${sets.length > 1 ? " (" + set.name + ")" : ""}`);
     box.append(h);
+    if (s.shows) box.append(el("p", "note", s.shows));
     if (s.note) box.append(el("p", "note", s.note));
     const kv = el("div", "kv");
     const add = (k, v) => { const sp = el("span"); sp.append(k + " ", el("b", null, v)); kv.append(sp); };
@@ -387,7 +388,7 @@ h1 { margin: 16px 0 2px; }
         cells[3].append(strip(s, st, set.name));
         const v = verdict(s, st);
         if (v) { const d = el("div"); d.append(el("span", v.ok === null ? "" : v.ok ? "tick" : "cross", v.ok === null ? "" : v.ok ? "met " : "not met "), el("span", "lab", v.text)); cells[4].append(d); }
-        if (!cells[0].querySelector(".lab") && s.note) cells[0].append(el("div", "lab", s.note));
+        if (!cells[0].querySelector(".lab") && (s.shows || s.note)) cells[0].append(el("div", "lab", s.shows || s.note));
         opened.push([s, st, set]);
       }
       tr.append(...cells);
