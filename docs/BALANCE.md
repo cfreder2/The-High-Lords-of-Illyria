@@ -173,21 +173,22 @@ deposit, paid once; at the same price a bottle thrown is 5 gold spent, every tim
 
 ### Measured: what a squad's store burns
 
-`tests/test_fire_option.cpp` (`fire_option_measured_...`), level open ground, one run each. An engine has 380 hit
+`tests/test_fire_option.cpp` (`fire_option_measured_...`), level open ground, one run each, on merge-master 36dc408 (after
+the tactics lab, the slopes pass and the engines' reach of 90 m). An engine has 380 hit
 points, a watchtower 280, a 6 m run of palisade 500, of abatis 400.
 
 | Set piece | With fire | Plain |
 |---|---|---|
 | Eight riders at a bare train of two engines, 130 m off | both burnt at 34 s and 35 s; 8 of 8 riders unhurt | **swords: both cut down at 24 s; 8 of 8 unhurt** |
-| The same train with 16 pikes before it, the riders sent round the flank | 8 with bottles (60 gold): both engines burnt at 24 s; **4 of 8 riders alive** (340 of 680 hit points) | 8 plain (20 gold): both down at 11 s, **0 of 8 alive**; 24 plain (60 gold): both down at 9 s, **4 of 24 alive** (111 of 2,040 hit points). No pike fell in any of the three |
+| The same train with 16 pikes before it, the riders sent round the flank | 8 with bottles (60 gold): both engines burnt at 25 s; **5 of 8 riders alive** (395 of 680 hit points) | 8 plain (20 gold): both down at 12 s, **0 of 8 alive**; 24 plain (60 gold): both down at 9 s, **6 of 24 alive** (130 of 2,040 hit points). No pike fell in any of the three |
 | Eight bottles along 48 m of palisade (eight runs) | **all eight runs down by 48 s** (the first at 47 s) | 24 heavy infantry (34 gold) marched through it: none down in 150 s (foot climb it; horse and wheels cannot) |
 | Twelve archers at a watchtower | down at 26 s | plain arrows: standing after 150 s |
 | ... at 30 m of abatis (five runs) | first down at 36 s, all five at 40 s | standing |
 | ... at 48 m of palisade (eight runs) | first down at 44 s, all eight at 64 s | standing |
 | ... at a train of two engines 50 m off, no order | both wrecked at 22 s and 26 s **by plain arrows; no fire arrow loosed** (60 of 60 left) | the same: 22 s and 26 s |
-| A watchtower with two bowmen up it, from 60 m, 90 s | 12 with fire arrows (90 gold): tower down at 27 s, one of its bowmen dead and one left; 8 of 12 ours alive (280 of 540 hit points) | 12 plain (30 gold): the tower stands, one of its bowmen dead and one left; 12 of 12 alive (413 of 540). 36 plain (90 gold): both shot off it by 15 s, 36 of 36 alive (1,578 of 1,620) |
-| The computer besieging the capital with its one squad of fire archers (`fire_option_the_computers_besiegers_...`), 150 s | all 60 fire arrows loosed in the first 20 s, two bowmen a work; **68 of the keeper's 287 runs and towers burnt**, 23 more alight (the fire spreads along the line) | |
-| The computer besieging the village, 150 s | one watchtower burnt (the village has no palisade); 22 fire arrows loosed, 38 kept | |
+| A watchtower with two bowmen up it, from 60 m, 90 s | 12 with fire arrows (90 gold): tower down at 27 s, one of its bowmen dead and one left; 8 of 12 ours alive (280 of 540 hit points) | 12 plain (30 gold): the tower stands, both its bowmen shot off it by 13 s; 12 of 12 unhurt. 36 plain (90 gold): both shot off it by 10 s, 36 of 36 alive (1,599 of 1,620) |
+| The computer besieging the capital with its one squad of fire archers (`fire_option_the_computers_besiegers_...`), 150 s | all 60 fire arrows loosed in the first 20 s, two bowmen a work; **78 of the keeper's 287 runs and towers down** in 150 s (24 runs of palisade, 48 of abatis, two towers; 31 alight at the most, at 40 s: the fire spreads along the line) | |
+| The computer besieging the village | buys none (no outworks). When it did, on the first figure of this rule: one watchtower burnt in 150 s, 22 fire arrows loosed and 38 kept, and its host, a company of foot the less, quit the field 80 s after the door fell (`the_computer_attacker_batters_from_range...`) | |
 
 From "Fire on the ground" (below, measured there): one bottle among twelve light foot costs them 120 hit points on grass
 and 280 in a wood, with a man dead in the wood as often as not.
@@ -198,12 +199,13 @@ and 280 in a wood, with a man dead in the wood as often as not.
   and engines stop at it, plain arrows do nothing. Eight bottles clear 48 m of it in under a minute; sixty fire arrows,
   two a work, light more works than a castle shows to one side, and the fire runs on from each.
 - **Against an engine it buys men, not the engine.** Swords cut a bare engine down as fast as oil burns it, and plain
-  arrows wreck one inside a bowshot. With a guard in the way, the riders with bottles lose four men of eight where the
-  same squad plain is lost to a man, and three plain squads lose twenty of twenty-four: the bottle is thrown from 16 to
+  arrows wreck one inside a bowshot. With a guard in the way, the riders with bottles lose three men of eight where the
+  same squad plain is lost to a man, and three plain squads lose eighteen of twenty-four: the bottle is thrown from 16 to
   19 m and the rider rides off. So a keeper's sortie with plain
   riders still makes sense (they ride at a bare engine with their swords); the bottles are for the guarded one.
 - **It is not worth its gold in a plain fight.** 60 gold of plain riders or 90 gold of plain archers beat the squad with
-  fire at everything that is not timber (the manned tower: 36 plain bowmen clear it in 15 s without loss). That is the
+  fire at everything that is not timber (the manned tower: twelve plain bowmen clear it in 13 s unhurt, where the twelve
+  with fire arrows burn it and lose four men to its bowmen while it burns). That is the
   intent: a player who ticks it on every squad has a third of the army he could have had.
 - **Why three times, and not two or four.** The owner's range was two to three times the plain squad. At twice (+20,
   +30) a 300 gold army gives up one squad of foot for each: cheap enough to take both without thought. At three times,
@@ -213,12 +215,13 @@ and 280 in a wood, with a man dead in the wood as often as not.
 ### The computer
 
 One judgement for a Skirmish's host and a Conquest's lord (`Conquest::wantsFire`, `tests`: `fire_option_the_computer_buys_...`,
-`fire_option_a_conquest_lord_...`): fire arrows for a besieger whose mark has timber works; bottles for the light horse
+`fire_option_a_conquest_lord_...`): fire arrows for a besieger whose mark has outworks (a palisade and abatis to burn: a village's or a plain town's one watchtower
+by its road is no mark for 60 gold, whose plain arrows shoot its two bowmen off it in 13 s); bottles for the light horse
 of a fortified place it keeps when the besieger brings engines, and for a besieger after his fire arrows; none on an open
 field; one squad of a kind at most; a fifth of the purse at most. By purse (a Skirmish; a besieger has half as much gold
 again as the keeper):
 
-| Purse | Open field | Besieger | Keeper of a fortified place |
+| Purse | Open field | Besieger of a place with outworks | Keeper of a fortified place |
 |---|---|---|---|
 | under 200 | none | none | none |
 | 200 to 299 | none | none | riders with bottles |
@@ -226,7 +229,7 @@ again as the keeper):
 | 500 and over | none | archers with fire arrows, riders with bottles | riders with bottles |
 
 In the Conquest a lord raises such a squad on purpose, as he does engines: bottles in a fortified seat once a foe keeps a
-siege train, fire arrows in a town with a walled place not his within a march, from the fortieth day (when he builds
+siege train, fire arrows in a town with a fortified place not his within a march, from the fortieth day (when he builds
 engines for the walled towns: the first weeks are the villages'); he refills a squad standing in a town of
 his when his chest holds five times the price. It uses what it buys (`Battle::aiBurn`).
 
@@ -238,7 +241,11 @@ his when his chest holds five times the price. It uses what it buys (`Battle::ai
   with fire arrows are the whole army). The computer keeps one of a kind.
 - Fire arrows are not loosed at an engine a bowman can already shoot with plain arrows (he takes it as any foe first);
   left as it is: what a fire arrow does was not this work's to change.
-- The page's three screens (title.js, index.html) were not seen in a browser; the desktop's were.
+- Seen on screen: the desktop's muster and town (`tools/playtest/fire-option-muster.txt`, `fire-option-town.txt`), and the
+  page's muster, town and camp in headless Chrome (the muster's two rows charge 60 and 40 gold and count the squads with
+  it; the town's line under Archers trains them "with fire arrows"; the camp offers "Molotovs: 1 each, +40 gold" under a
+  plain squad of light cavalry and counts "60 of 60 fire arrows" beside archers bought with them). Not seen: the
+  desktop's camp between battles (the scripted march lost its first battle), a refill bought on any screen (the tests buy them).
 
 ## Every battle ends; outworks that cost (2026-11-15, review 6: R6-4, R6-6, R6-8, R6-10)
 
@@ -480,7 +487,7 @@ after.
 
 ### Not done
 
-- The besieger's bowmen do not pick out the men up the watchtowers before others, and towers burn only by an order (fire arrows at a tower): both exist as orders, neither is the computer's habit.
+- The besieger's bowmen do not pick out the men up the watchtowers before others, and towers burn only by an order (fire arrows at a tower): both exist as orders, neither is the computer's habit (but a besieger who has bought fire arrows sends two bowmen at each work near them: "Fire is bought", `Battle::aiBurn`).
 - The mantlet is the escort's own doing, for men with no order within 80 m of engines at work. The planned storm forms its host up 120 m out and its engines have no escort: what killed 15 of 18 of them (the towers' bows, the tower engines) was not split out.
 - No play build was made: the range ring and the stone's forecast read the engine's own figures and were not looked at on the screen.
 
