@@ -392,6 +392,7 @@ void World::removeUnit(EntityId id) {
         forget(o.scav.mark);
         forget(o.scav.shotBy);
     }
+    forgetFireHand(id);  // (world_fire.cpp: the pools he lit)
     for (Projectile& p : projectiles_) forget(p.shooter);
     for (Projectile& p : spawned_) forget(p.shooter);
     freeSlots_.insert(std::lower_bound(freeSlots_.begin(), freeSlots_.end(), id, std::greater<EntityId>()), id);
@@ -1536,6 +1537,7 @@ void World::updateUnit(Unit& u) {
     if (flier && u.stamina < u.stats.staminaTicks && tick_ % kFlierRestTicks == 0) ++u.stamina;
 
     // In burning ground with no order taking him through it: out of it first (world_fire.cpp).
+    if (u.fireAway && (hasOrder(u) || u.routed)) u.fireAway = false;
     if (!fireCells_.empty() && leaveFire(u)) {
         u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
         return;
@@ -1703,6 +1705,8 @@ void World::updateUnit(Unit& u) {
     } else if (Unit* helped = supportFoe(u)) {
         // No spectators: to the help of a friend fighting near him (world_tactics.cpp).
         support(u, *helped);
+    } else if (u.fireAway && returnFromFire(u)) {
+        // Back to where fire drove him from, now it is out there (world_fire.cpp).
     } else if (returnToPost(u)) {
         // Back to the ground he was posted on (world_tactics.cpp).
     } else if (seekWounded(u)) {
@@ -2580,14 +2584,14 @@ void World::updateProjectiles() {
             bounce(p, p.explosive.bounce, kBombFriction);
             // Hurled by a scavenger, it bursts where it strikes: a man, or the ground.
             if (p.thrown && (debrisHit(prev, p.pos, p.shooter) != nullptr || p.pos.z <= surfaceBelow(p.pos.x, p.pos.y, p.pos.z))) {
-                pendingExplosions_.push_back({p.pos, p.explosive, p.owner, p.kind, p.cause});
+                pendingExplosions_.push_back({p.pos, p.explosive, p.owner, p.kind, p.cause, p.shooter});
                 p.fuse = -1;  // going off: no blast sets it off again
                 removed[i] = 1;
                 continue;
             }
             // Laid, with no fuse burning, it waits for a blast or fire (explode).
             if (p.fuse > 0 && --p.fuse <= 0) {
-                pendingExplosions_.push_back({p.pos, p.explosive, p.owner, p.kind, p.cause});
+                pendingExplosions_.push_back({p.pos, p.explosive, p.owner, p.kind, p.cause, p.shooter});
                 p.fuse = -1;
                 removed[i] = 1;
             }
@@ -2729,7 +2733,7 @@ void World::updateProjectiles() {
         const Fixed obstacleT = obstacleHit(prev, p.pos, hitT, false, &stone, &what);
         // What bursts is spent where it strikes; a boulder smashes there and goes on (false: it is gone too).
         const auto burst = [&](const Vec3& at, StoneFall how) {
-            pendingExplosions_.push_back({at, p.explosive, p.owner, p.kind, p.cause});
+            pendingExplosions_.push_back({at, p.explosive, p.owner, p.kind, p.cause, p.shooter});
             return p.kind != ProjectileKind::Stone || !landStone(p, at, how, what);
         };
         bool spent = true;
@@ -2804,7 +2808,7 @@ void World::updateProjectiles() {
     // By index: a blast may set off another (a satchel in a man's hands).
     for (size_t k = 0; k < pendingExplosions_.size(); ++k) {
         const PendingExplosion e = pendingExplosions_[k];
-        explode(e.at, e.ex, e.owner, e.kind, e.cause);
+        explode(e.at, e.ex, e.owner, e.kind, e.cause, e.by);
     }
 
     size_t keep = 0;
@@ -2816,7 +2820,7 @@ void World::updateProjectiles() {
     spawned_.clear();
 }
 
-void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, ProjectileKind kind, DamageType cause) {
+void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, ProjectileKind kind, DamageType cause, EntityId by) {
     // In water a Molotov goes out and a satchel is dead: no fire, no blast, nothing set off. A fireball there
     // goes up in steam, a third as wide and a third as hard.
     Explosive ex = burst;
@@ -2827,7 +2831,7 @@ void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, Proj
     }
     // A Molotov has no blast: burning ground (world_fire.cpp).
     if (kind == ProjectileKind::Molotov) {
-        kindle(at, ex, owner);
+        kindle(at, ex, owner, by);
         return;
     }
     const bool steam = wet && kind == ProjectileKind::Fireball;
@@ -2906,7 +2910,7 @@ void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, Proj
         p.fuse = p.fuse > 0 ? std::min(p.fuse, fuse) : fuse;
     }
     // A fireball's flash sets dry grass or woods alight where it bursts: a small pool (world_fire.cpp). On water, steam and no more.
-    if (kind == ProjectileKind::Fireball && !steam) flashGround(at, owner);
+    if (kind == ProjectileKind::Fireball && !steam) flashGround(at, owner, by);
 }
 
 void World::spawnGibs(Unit& victim, const Vec3& from, Fixed strength) {
@@ -3128,6 +3132,10 @@ uint64_t World::checksum() const {
         }
         if (u.burning != 0) h.addI64(u.burning);
         if (u.burnedTick != 0) h.addU64(u.burnedTick);  // (only once fire has burned him)
+        if (u.fireAway) {
+            h.addU64(0xF12E);
+            hashVec(h, u.fireHome);
+        }
         // The works and sorties (world_works.cpp, world_sortie.cpp): only once a man has them, so battles without hash as before.
         if (u.stats.fireArrows > 0) h.addI64(u.fireArrows);
         if (u.perch != -1 || u.climb != 0 || u.attackWork != -1) {

@@ -352,6 +352,7 @@ struct FirePool {
     std::array<Fixed, kSpokes> reach{};   // how far it runs along each spoke
     std::array<int32_t, kSpokes> grow{};  // ticks it takes to get there
     uint32_t seed = 0;    // each square's own unevenness
+    EntityId by = kNoEntity;  // whose hand lit it (the thrower; a fallen tree's pool: who lit the fire that caught the tree): his kills
     int32_t alight = 0;   // squares of it burning now
     Fixed extent;         // its furthest burning square from `at`, now
     std::array<uint8_t, kSpan * kSpan> reached{};  // the squares it has lit (1), row by row from (x0 - kHalf, y0 - kHalf)
@@ -370,6 +371,7 @@ struct SceneryFire {
     int32_t out = 0;        // the tick a fallen tree's trunk goes out (trees only)
     Vec3 dir;               // a tree: the way it falls (flat, unit), known from the moment it catches
     bool rekindled = false; // a fallen tree: it set the ground alight where it came down
+    EntityId by = kNoEntity; // whose fire caught it (FirePool::by): the men its fall kills, and its pool's, are his kills
     // How far burnt at `tick`, 0 to 100, while it stands burning.
     int32_t burntPct(int32_t tick) const { return falls <= lit ? 100 : std::clamp((tick - lit) * 100 / (falls - lit), 0, 100); }
 };
@@ -566,6 +568,10 @@ struct Unit {
     // on and each second he stays in it; once burned he is wary of it for a while: he gets out, and keeps clear of where
     // it spreads (world_fire.cpp).
     uint32_t burnedTick = 0;
+    // Driven from his place by fire with no order in hand: where he stood (fireHome). He goes back when it is out there;
+    // an order, or breaking, ends it.
+    bool fireAway = false;
+    Vec3 fireHome;
     // A blast thrower holding his fire for a friend in the way (world_aoe.cpp): ticks held so far in this wait, and the
     // tick he last held. Both rest at zero once he fires (or is left alone for a while).
     int32_t aoeHeld = 0;
@@ -1044,8 +1050,9 @@ public:
     // that near. Woods there hide no one and stop no arrow (World::inWoods): a burning or fallen tree is no cover.
     static constexpr Fixed kCoverTrees = Fixed::fromInt(6);
     bool woodsBurnt(const Vec3& p) const;
-    // Lights a pool of oil at `at` as a Molotov does (tests and tools); its id, or 0 if the place is under water.
-    uint32_t lightFire(const Vec3& at, PlayerId owner = 0);
+    // Lights a pool of oil at `at` as a Molotov does (tests and tools); its id, or 0 if the place is under water. `by`:
+    // whose hand it is to count as (FirePool::by).
+    uint32_t lightFire(const Vec3& at, PlayerId owner = 0, EntityId by = kNoEntity);
     // Sets the region's obstacle `i` alight if it is a tree, a shrub or a log not burnt already, as fire touching it does (tests).
     void igniteObstacle(size_t obstacle);
     // The fire as it is, put back as it was (a saved Conquest): pools, squares alight, burnt ground, scenery.
@@ -1710,24 +1717,30 @@ private:
     bool guardStep(Unit& u);
     // Fire (world_fire.cpp): a Molotov's pool lit at `at`; a tick of the fire and of timber alight; a fire thrower
     // with nothing better to do throws at a foe's gate in his reach not burning already (true: he is about it).
-    void kindle(const Vec3& at, const Explosive& ex, PlayerId owner);
+    void kindle(const Vec3& at, const Explosive& ex, PlayerId owner, EntityId by = kNoEntity);
     void updateFires();
     bool burnGate(Unit& u);
-    void flashGround(const Vec3& at, PlayerId owner);  // a fireball burst here: the grass or the woods under it catch
+    void flashGround(const Vec3& at, PlayerId owner, EntityId by = kNoEntity);  // a fireball burst here: the grass or the woods under it catch
+    // A man the fire killed (in a pool, under a tree it felled) is counted a kill of the hand that lit it, if he was of
+    // another side: counted and no more, as a blast's are (World::explode).
+    void creditFire(EntityId by, PlayerId victimSide);
+    // The man leaves the world (World::removeUnit): no fire is his any more.
+    void forgetFireHand(EntityId id);
     // A pool lit at `at` (0: nothing could burn there). Its squares lit as its front reaches them; a square lit; a
     // square gone out. Scenery within reach of a square catches; a tree comes down.
-    uint32_t lightPool(const Vec3& at, FirePool::Source source, PlayerId owner, int32_t burn, int32_t burnTicks);
+    uint32_t lightPool(const Vec3& at, FirePool::Source source, PlayerId owner, int32_t burn, int32_t burnTicks, EntityId by = kNoEntity);
     void spreadPool(FirePool& pool);
     bool lightCell(FirePool& pool, int32_t x, int32_t y, bool oil);
-    void catchScenery(const Vec3& at, Fixed reach);
-    void igniteScenery(uint32_t obstacle);
+    void catchScenery(const Vec3& at, Fixed reach, EntityId by);
+    void igniteScenery(uint32_t obstacle, EntityId by);
     void updateScenery();
     void fellTree(SceneryFire& s);
     void rebuildFireIndex();
     // The clock set back by `by` ticks (World::clearFight): what burns goes on burning.
     void rebaseFires(int32_t by);
     static uint64_t fireKey(int32_t x, int32_t y) { return (static_cast<uint64_t>(static_cast<uint32_t>(y)) << 32) | static_cast<uint32_t>(x); }
-    // What the ground at a square is to the fire: 0 untouched, > 0 alight (hit points a second), kBurnt burnt out.
+    // What the ground at a square is to the fire: 0 untouched, > 0 alight (hit points a second in its low byte, its
+    // pool's id above), kBurnt burnt out.
     static constexpr int32_t kBurnt = -1;
     int32_t groundFire(int32_t x, int32_t y) const {
         const auto it = fireGround_.find(fireKey(x, y));
@@ -1740,6 +1753,8 @@ private:
     // out by the nearest way before anything else (true: that was his tick).
     static bool shunsFire(const Unit& u);
     bool leaveFire(Unit& u);
+    // Back to where he stood when the fire drove him off (Unit::fireAway), once it is out there (true: he is walking).
+    bool returnFromFire(Unit& u);
     // A satchel's blast shakes those it leaves standing near it (twice its reach), of every side.
     void blastShock(const Vec3& at, const Explosive& ex);
     // Idle with satchels left and the enemy coming: lays one in their path (true).
@@ -1840,6 +1855,9 @@ private:
     // Whether he goes at `foe` with his blade though he carries a missile: a rider (his bottle of oil is for engines, timber
     // and the ground he is ordered to throw it at), or a man whose store is spent.
     static bool bladeFirst(const Unit& u, const Unit& foe);
+    // A rider with a blade and a bottle of oil (one, ever): he does not spend it of his own accord, at men, at an engine
+    // or at a gate. It is thrown when he is ordered to (at an engine, the ground, a gate, timber) and by a sortie at its mark.
+    static bool keepsBottle(const Unit& u);
     void support(Unit& u, Unit& foe);
     // A charge's shock, by where it lands, to the man struck and (less) the friends at his shoulder.
     void chargeShock(Unit& enemy, HitSide side, bool busy);
@@ -2036,8 +2054,10 @@ private:
     bool aimHigh(const Unit& shooter, Vec3& aim, Fixed height) const;
     // A gate breaking lets the arrows stuck in it fall.
     void dropGateArrows(int gate);
+    // `by`: whose hand it was. The men of other sides it kills are counted his kills (Unit::kills, the results sheet's
+    // row); he earns no rank by them, and nobody is told who struck him (a blast is not a foe to turn on).
     void explode(const Vec3& at, const Explosive& ex, PlayerId owner, ProjectileKind kind = ProjectileKind::Bomb,
-                 DamageType cause = DamageType::Explosive);
+                 DamageType cause = DamageType::Explosive, EntityId by = kNoEntity);
     void spawnGibs(Unit& victim, const Vec3& from, Fixed strength);
     // A part skidding on a slope too steep to grip rolls and slides on down it (world_death.cpp).
     // Returns true while it is rolling.
@@ -2113,6 +2133,7 @@ private:
         PlayerId owner;
         ProjectileKind kind;
         DamageType cause;
+        EntityId by = kNoEntity;  // whose hand it was (the engine that threw the stone, the man who laid or lit the charge): his kills
     };
     std::vector<PendingExplosion> pendingExplosions_;
     std::vector<GroundFire> fires_;  // (derived from pools_ each tick)

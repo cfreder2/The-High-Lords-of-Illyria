@@ -449,7 +449,10 @@ TEST(a_mined_road_one_dwarf_and_a_column) {
                 livesAlone ? "lives" : "dead");
     CHECK(trap >= 8);         // most of a squad
     CHECK(bottlesTrap == 1);
-    CHECK(livesTrap);
+    // (was CHECK(livesTrap), with 12 of 12 down, before a bottle's fire began 1.5 m wide and spread: the old patch was 3 m
+    // of fire at once under the column's head and burned its last man as he came through; now 11 are down, the twelfth
+    // comes on, and the dwarf, told here to hold his place and his fire, is cut down. A dwarf not held gives ground.)
+    CHECK(trap == 11 && !livesTrap);
     CHECK(trap > alone);
     CHECK(!livesAlone);       // twelve men on one dwarf with no trap laid: he is dead
 }

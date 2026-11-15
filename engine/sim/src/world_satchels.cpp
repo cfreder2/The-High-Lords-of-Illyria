@@ -262,6 +262,8 @@ bool World::detonateStep(Unit& u) {
 
 bool World::worthAShot(const Unit& u, const Unit& target) const {
     if (target.routed) return false;
+    // A rider's one bottle is not spent of his own accord at all (world_tactics.cpp, keepsBottle).
+    if (keepsBottle(u)) return false;
     const RangedWeapon& w = u.stats.ranged;
     // The last bottle is for his satchels.
     if (u.stats.satchels.count > 0 && sparks(u.stats) && u.ammo <= 1) return false;
