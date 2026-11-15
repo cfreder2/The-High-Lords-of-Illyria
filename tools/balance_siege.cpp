@@ -130,6 +130,7 @@ struct Run {
     int outcome = 0, seconds = 0, killed = 0, lost = 0;
     int worstWindow = -1;   // the fewest deaths (both sides) in any 4 minutes of the battle (-1: shorter than that)
     int firstGate = -1;     // the second the first gate of the siege fell (-1: none did)
+    int engines = 0, enginesLost = 0;  // the besiegers' engines at the start, and those lost when the first gate fell (or at the end)
     std::string how, works;
 };
 
@@ -139,6 +140,12 @@ Run play(Battle& b, int limit, Orders&& orders, bool print) {
     const bool verbose = std::getenv("END_DIAG") != nullptr;
     const Count start = living(b);
     Run r;
+    const auto enginesAlive = [&] {
+        int n = 0;
+        for (const sim::Unit& u : b.world().units()) n += u.present() && u.alive() && u.stats.ranged.kind == sim::ProjectileKind::Stone;
+        return n;
+    };
+    r.engines = enginesAlive();
     std::vector<int> deaths;  // per second
     Count prev = start;
     int binLost = 0, binKilled = 0;
@@ -153,7 +160,7 @@ Run play(Battle& b, int limit, Orders&& orders, bool print) {
             const int second = (tick + 1) / kTps;
             if (r.firstGate < 0)
                 for (const Battle::SiegeGate& g : b.siegeGates())
-                    if (g.hpPct == 0) r.firstGate = second;
+                    if (g.hpPct == 0 && r.firstGate < 0) r.firstGate = second, r.enginesLost = r.engines - enginesAlive();
             if (second % 30 == 0) {
                 if (print) std::printf("    %3d-%3d s  lost %3d killed %3d   %s%s%s\n", second - 30, second, binLost, binKilled, b.siegeLine().c_str(), b.endingLine().empty() ? "" : "  |  ", b.endingLine().c_str());
                 binLost = binKilled = 0;
@@ -164,6 +171,7 @@ Run play(Battle& b, int limit, Orders&& orders, bool print) {
         if (b.outcome() != 0) break;
     }
     const Count end = living(b);
+    if (r.firstGate < 0) r.enginesLost = r.engines - enginesAlive();
     r.outcome = b.outcome();
     r.killed = start.foe - end.foe, r.lost = start.mine - end.mine;
     const Battle::Result res = b.result();
@@ -181,10 +189,12 @@ Run play(Battle& b, int limit, Orders&& orders, bool print) {
         for (size_t k = i; k < i + 240; ++k) sum += deaths[k];
         if (r.worstWindow < 0 || sum < r.worstWindow) r.worstWindow = sum;
     }
-    if (print)
+    if (print) {
+        std::printf("  engines lost before the first door fell (or at the end): %d of %d\n", r.enginesLost, r.engines);
         std::printf("  => %s at %d:%02d, lost %d of %d, killed %d of %d. %s  quietest 4 min: %s deaths. first gate down: %s. works: %s\n", r.outcome == 1 ? "WON" : r.outcome == 2 ? "LOST" : "UNDECIDED",
                     r.seconds / 60, r.seconds % 60, r.lost, start.mine, r.killed, start.foe, r.how.c_str(), r.worstWindow < 0 ? "n/a" : std::to_string(r.worstWindow).c_str(),
                     r.firstGate < 0 ? "never" : (std::to_string(r.firstGate) + " s").c_str(), r.works.c_str());
+    }
     return r;
 }
 
@@ -388,7 +398,7 @@ void sieges(int seeds) {
         for (const bool even : {true, false})
             for (const bool playerAttacks : {true, false}) {
                 if ((only[0] >= 0 && &p - places != only[0]) || (only[1] >= 0 && even != (only[1] == 0)) || (only[2] >= 0 && playerAttacks != (only[2] == 0))) continue;
-                int won = 0, lost = 0, undecided = 0, aLost = 0, kLost = 0, secs = 0, aMen = 0, kMen = 0;
+                int won = 0, lost = 0, undecided = 0, aLost = 0, kLost = 0, secs = 0, aMen = 0, kMen = 0, eng = 0, engLost = 0, doors = 0, doorSecs = 0;
                 for (int s = 0; s < seeds; ++s) {
                     SkirmishSetup setup;
                     setup.budget = kPurse;
@@ -406,9 +416,12 @@ void sieges(int seeds) {
                     aLost += playerAttacks ? r.lost : r.killed, kLost += playerAttacks ? r.killed : r.lost;
                     aMen += playerAttacks ? start.mine : start.foe, kMen += playerAttacks ? start.foe : start.mine;
                     secs += r.seconds;
+                    eng += r.engines, engLost += r.enginesLost;
+                    if (r.firstGate >= 0) ++doors, doorSecs += r.firstGate;
                 }
-                std::printf("  %-26s %-11s %-18s attacker won %d of %d (undecided %d)  attackers lost %3d of %3d  keepers lost %3d of %3d  %3d s\n", p.name, even ? "even purse" : "150% purse",
-                            playerAttacks ? "player storms" : "computer besieges", won, seeds, undecided, aLost / seeds, aMen / seeds, kLost / seeds, kMen / seeds, secs / seeds);
+                std::printf("  %-26s %-11s %-18s attacker won %d of %d (undecided %d)  attackers lost %3d of %3d  keepers lost %3d of %3d  %3d s;  engines lost before a door fell %d of %d;  a door fell in %d of %d, at %d s\n",
+                            p.name, even ? "even purse" : "150% purse", playerAttacks ? (std::getenv("SIEGE_PLAN") ? "player, a plan" : "player storms") : "computer besieges", won, seeds, undecided,
+                            aLost / seeds, aMen / seeds, kLost / seeds, kMen / seeds, secs / seeds, engLost, eng, doors, seeds, doors ? doorSecs / doors : 0);
                 std::fflush(stdout);
             }
 }
