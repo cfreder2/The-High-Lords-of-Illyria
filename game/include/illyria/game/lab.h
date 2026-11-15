@@ -158,10 +158,17 @@ inline constexpr int kQuietTicks = 20 * sim::kTicksPerSecond, kSpentPct = 30;
 //     f.result();
 // `swapped`: side A is player 1 (raised second) instead of player 0. `human`: the side (0 A, 1 B) that takes no orders
 // from the scenario (a player gives them); -1, both sides are under the scenario's orders.
+// Where a fight is set on ground that is not of its own making (a battle's field, with the scenario's ground laid over its
+// middle: mode_lab.h): the middle of that ground, and the way from side A's end to side B's. A stands at the near end.
+struct Placement {
+    double cx = 0, cy = 0;
+    double ax = 1, ay = 0;  // unit length
+};
+
 class Fight {
 public:
     static sim::WorldConfig config(const Scenario& sc, uint64_t seed);
-    Fight(const Scenario& sc, sim::World& world, uint64_t seed, bool swapped = false, int human = -1);
+    Fight(const Scenario& sc, sim::World& world, uint64_t seed, bool swapped = false, int human = -1, const Placement* at = nullptr);
 
     // The orders due this tick for the sides under orders: once before each World::step.
     std::vector<sim::Command> orders();
@@ -202,6 +209,39 @@ private:
     bool idle(const Squad& s) const;
     double shapeError(int side) const;
 };
+
+// --- The drills: the scenarios a player is offered (the title menu's Tactics Lab; game/src/lab_drills.cpp) ---
+
+// One of them: a scenario of the table, the side he commands, and what he is shown. In the order they are listed, from
+// simple to hard. `choose`: the lesson is his choice of formation, made before the clock starts (his men stand in a wrong
+// one). `ref`: the scenario and side whose measured results his own is set beside (the right way played by the scenario's
+// own orders); the drill's own scenario and side when none is named.
+struct Drill {
+    std::string group, scenario;
+    std::string name;   // on the list: short and literal
+    std::string shows;  // the lesson, in a line
+    std::string brief;  // what he is to do, in a line
+    int side = 0;       // 0 A, 1 B
+    bool choose = false;
+    std::string refGroup, refScenario;
+    int refSide = 0;
+};
+const std::vector<Drill>& drills();
+// A side of a scenario in words a player can read: its label, or where that is only a formation's name, its men, their
+// kind and the formation ("6 light infantry, wedge").
+std::string sideWords(const Scenario& sc, int side);
+
+// What the runner measured for a scenario (illyria_tacticslab --spread writes game/src/lab_spread.inc: 40 seeds, both
+// seats): the fights, who won them, the quartiles of side A's margin in men (A's standing less B's at the end), each
+// side's median men left and the median time. Null: not measured.
+struct Spread {
+    const char* group;
+    const char* scenario;
+    int fights, a, b, draws;
+    int q1, q2, q3;
+    int aLeft, bLeft, secs;
+};
+const Spread* spreadOf(const std::string& group, const std::string& scenario);
 
 // One fight, headless, in a world of its own. `watch`, if given, is shown the world after every tick (side A's player
 // number with it): a trace, a picture, a count of one's own.
