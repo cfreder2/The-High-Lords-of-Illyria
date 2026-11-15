@@ -857,7 +857,7 @@ The owner: "We need this to be a tactical game ... you are having to protect, de
 
 ### How it was measured
 
-`illyria_balance play SCRIPT [seeds] [shifts]` (tools/balance_play.cpp) runs a play script of the desktop harness headless through the game's own `Battle`, its camera and its taps. It repeats the review's desktop runs to the man: `f0-none` 55 lost for 166 at tick 4914, `f1-plan` 109 for 157 at tick 6803, `f4-charge` 80 for 162, and the five other seeds of each. Waits are exact; `shifts` plays the script again with every input after Enter 1, 2, 3, 4 ticks late, which is what the desktop's frame timing does to it. `PLAY_DIAG=1` prints every death by who dealt it and what the dead man was doing, the arrows loosed and landed, what each side's bowmen did each second and when each squad broke. Six seeds throughout: the menu's (20261027) and 11, 22, 33, 44, 55. Three builds: **review** (merge-master 6250d6a, the build reviewed, on the bare field), **merged** (merge-master dd9e811: the same computer on the new ground and rules of `tactics-ground` and `tactics-lab`: Crow Hill, the Sump and Crowfoot Wood on the field, riders that charge, the shield wall, braced foot), and **after** (this branch on dd9e811). Every run is in `~/Desktop/field-plan/` (`before`, `merged`, `after`, `decomposition`, `tables.md`; `before-riders` is the review build with only the riders' fix under it).
+`illyria_balance play SCRIPT [seeds] [shifts]` (tools/balance_play.cpp) runs a play script of the desktop harness headless through the game's own `Battle`, its camera and its taps. It repeats the review's desktop runs to the man: `f0-none` 55 lost for 166 at tick 4914, `f1-plan` 109 for 157 at tick 6803, `f4-charge` 80 for 162, and the five other seeds of each. Waits are exact; `shifts` plays the script again with every input after Enter 1, 2, 3, 4 ticks late, which is what the desktop's frame timing does to it. `PLAY_DIAG=1` prints every death by who dealt it and what the dead man was doing, the arrows loosed and landed, what each side's bowmen did each second and when each squad broke. Six seeds throughout: the menu's (20261027) and 11, 22, 33, 44, 55. Three builds: **review** (merge-master 6250d6a, the build reviewed, on the bare field), **merged** (merge-master f14c7a4: the same computer on the new ground and rules of `tactics-ground`, `tactics-lab` and `endings-works`: Crow Hill, the Sump and Crowfoot Wood on the field, riders that charge, the shield wall, braced foot, the lull rule), and **after** (this branch on f14c7a4). Every run is in `~/Desktop/field-plan/` (`before`, `merged`, `after`, `decomposition`, `tables.md`; `before-riders` is the review build with only the riders' fix under it).
 
 ### Why doing nothing won, and where the plan's 54 men died (review build, the menu's seed)
 
@@ -931,21 +931,21 @@ No number of any unit changed, no side has a bonus, and the computer reads only 
 
 ### After, on the new field
 
-Open field, 450 gold a side, six seeds; men lost (L: the battle lost), mean, battles won. Scripts with input after Enter: five timings a seed, lowest to highest, and the widest spread on one seed. **merged** is merge-master dd9e811 with the computer as it was; **after** is this branch on it. The review build's rows, the Hard and Easy rows seed by seed and every run are in `~/Desktop/field-plan/tables.md`.
+Open field, 450 gold a side, six seeds; men lost (L: the battle lost), mean, battles won. Scripts with input after Enter: five timings a seed, lowest to highest, and the widest spread on one seed. **merged** is merge-master f14c7a4 with the computer as it was; **after** is this branch on it. The review build's rows, the Hard and Easy rows seed by seed and every run are in `~/Desktop/field-plan/tables.md`.
 
 | The player | merged: lost, won | after: lost, won | Widest spread on a seed: merged, after |
 |---|---|---|---|
-| no orders | 126, 1 of 6 | 120, 3 of 6 | (no input after Enter) |
-| the line plan | 122, 4 of 6 | 122, 5 of 6 | |
-| plan 2 (bows behind the foot, nobody forward) | 84, 6 of 6 | 122, 2 of 6 | |
-| reckless charge | 140, 3 of 6 | 124, 3 of 6 | |
+| no orders | 127, 1 of 6 | 119, 3 of 6 | (no input after Enter) |
+| the line plan | 123, 4 of 6 | 122, 5 of 6 | |
+| plan 2 (bows behind the foot, nobody forward) | 84, 6 of 6 | 123, 2 of 6 | |
+| reckless charge | 140, 3 of 6 | 123, 3 of 6 | |
 | plan + micro | 133, 6 of 30 | **85, 29 of 30** | 74, 104 |
-| plan 2 + micro | 130, 8 of 30 | 137, 10 of 30 | 74, 92 |
+| plan 2 + micro | 130, 8 of 30 | 137, 9 of 30 | 74, 92 |
 | counter plan (horse straight at the ends of their bow line) | 110, 21 of 30 | 122, 17 of 30 | 78, 90 |
 
-Seed by seed, after (menu, 11, 22, 33, 44, 55): no orders 158 L, 106, 137 L, 155 L, 108, 54; the line plan 150 L, 105, 126, 108, 130, 114.
+Seed by seed, after (menu, 11, 22, 33, 44, 55): no orders 156 L, 106, 137 L, 155 L, 108, 54; the line plan 150 L, 105, 126, 108, 130, 114.
 
-What one part of the micro adds to the line plan (three timings a seed):
+What one part of the micro adds to the line plan (three timings a seed; run one merge earlier, on dd9e811, before the endings work, which moved the rows above by a man or two):
 
 | Added to the line plan | merged: lost, won | after: lost, won |
 |---|---|---|
@@ -955,27 +955,27 @@ What one part of the micro adds to the line plan (three timings a seed):
 
 | | merged: lost, won | after: lost, won |
 |---|---|---|
-| Hard: no orders / line plan / plan 2 / charge / plan + micro / counter | 145, 125, 122, 139, 146, 138; won 3 of 36 | 132, 148, 148, 135, 135, 143; won 4 of 36 |
+| Hard: no orders / line plan / plan 2 / charge / plan + micro / counter | 146, 126, 121, 138, 145, 137; won 3 of 36 | 133, 147, 147, 135, 135, 143; won 4 of 36 |
 | Easy: no orders | 142, 1 of 6 | 140, 2 of 6 |
-| Easy: line plan / plan 2 / charge | 55, 64, 66; won 18 of 18 | 48, 64, 69; won 18 of 18 |
+| Easy: line plan / plan 2 / charge | 55, 65, 66; won 18 of 18 | 48, 64, 69; won 18 of 18 |
 
 The Rally in `f5` (30 runs of 11 presses): 38 presses of 330 turned men back (1.3 of 11 a run; 7 runs of 30 with two that did, one with three); merged 26 of 330 (one run with two), review 28 of 330. A run's eleven presses now: 1.3 turn back 10.7 men; 2.6 fall after the battle is over, 4.4 when nobody is broken, 1.8 find broken men but none within his call, 1.0 find him waiting out his last call.
 
 Reading it:
 
 - **The plan commanded wins.** The line plan with its micro (the catapult ordered, the horse round the ends, the reserve sent in, calls answered, the Rally) lost 24 battles of 30 against the merged build's computer and wins 29 of 30 now, for 85 men where it cost 133: the largest change, and the one the review asked for (orders that add). The full stop key alone no longer loses the battle: the line plan with the key every 5 s and nothing else won 2 battles of 18 against the merged computer and wins 9 of 18 now.
-- **Doing nothing loses as often as it wins, and the posted plan wins five in six**, for the same men (120 and 122). On the merged build the idle army already lost five in six: the rules that landed under this branch (riders that charge, bowmen that fall back) had ended the free win before the computer changed.
-- **The computer is harder on a plan that is set and left.** Plan 2 (bows behind the foot, nobody forward), which won six of six for 84 against a computer that stood its foot in loose order under 60 bows and a catapult, wins two of six for 122 against one that stands a shield wall there, reads the exchange and goes in on one end.
-- **Horse near their bowmen is met, and the strip says so.** The computer keeps its horse behind its bowmen and its pikes level with them, by the same reading it makes of the player, and rides at horse that comes within 45 m of them: "Their Heavy Cavalry ride at Light Cavalry". Horse straight at the ends of their bow line wins 17 of 30 (21 before). The two flank charges alone, which won 15 of 18 for 105 against a computer whose horse waited to be called, win 7 of 18 for 135: the script takes the horse round to stand 30 m from the ends of the computer's bow line for 25 s, where they are shot at and ridden at before they are sent in. Whoever keeps his horse wins on this field: on the menu's seed, with no orders, 71 of the 158 men lost died to the computer's 16 riders, and 86 of the 158 died running.
+- **Doing nothing loses as often as it wins, and the posted plan wins five in six**, for the same men (119 and 122). On the merged build the idle army already lost five in six: the rules that landed under this branch (riders that charge, bowmen that fall back) had ended the free win before the computer changed.
+- **The computer is harder on a plan that is set and left.** Plan 2 (bows behind the foot, nobody forward), which won six of six for 84 against a computer that stood its foot in loose order under 60 bows and a catapult, wins two of six for 123 against one that stands a shield wall there, reads the exchange and goes in on one end.
+- **Horse near their bowmen is met, and the strip says so.** The computer keeps its horse behind its bowmen and its pikes level with them, by the same reading it makes of the player, and rides at horse that comes within 45 m of them: "Their Heavy Cavalry ride at Light Cavalry". Horse straight at the ends of their bow line wins 17 of 30 (21 before). The two flank charges alone, which won 15 of 18 for 105 against a computer whose horse waited to be called, win 7 of 18 for 135: the script takes the horse round to stand 30 m from the ends of the computer's bow line for 25 s, where they are shot at and ridden at before they are sent in. Whoever keeps his horse wins on this field: on the menu's seed, with no orders, 69 of the 156 men lost died to the computer's 16 riders, and 84 of the 156 died running.
 
 ### Not met, and why
 
-- **The line plan does not lose fewer men than no orders**: 122 against 120 on the mean; on the menu's seed 150 against 158 (both lost); fewer on three of the other five seeds, not four. It wins more battles (5 of 6 against 3). On the new field arrows are no longer what the plan pays (the shield wall: on the menu's seed 17 posted men die to arrows, where 47 did); it is the line itself, which breaks within 18 s of the first blow (53, 59, 60, 64, 71 s) and is then ridden down (56 dead to horse, 70 of the 150 killed running). A body that stands posted loses hand to hand to the same body marching on it (the tactics lab: posted 8 fights of 80, holding 0 of 80; listed as not met in "Ground and the triangle"), so on this ground the side that comes on wins the melee whoever commands it, and nothing in the stance or the computer can make a posted line hold. To be measured again when that rule is mended.
+- **The line plan does not lose fewer men than no orders**: 122 against 119 on the mean; on the menu's seed 150 against 156 (both lost); fewer on three of the other five seeds, not four. It wins more battles (5 of 6 against 3). On the new field arrows are no longer what the plan pays (the shield wall: on the menu's seed 17 posted men die to arrows, where 47 did); it is the line itself, which breaks within 18 s of the first blow (53, 59, 60, 64, 71 s) and is then ridden down (56 dead to horse, 70 of the 150 killed running). A body that stands posted loses hand to hand to the same body marching on it (the tactics lab: posted 8 fights of 80, holding 0 of 80; listed as not met in "Ground and the triangle"), so on this ground the side that comes on wins the melee whoever commands it, and nothing in the stance or the computer can make a posted line hold. To be measured again when that rule is mended.
 - **The same script a few ticks apart still swings by 90 to 104 men at its widest** (80 to 107 on the review build, 74 to 78 on the merged). The answers were the one amplifier found that was a rule's fault, and they are mended; what is left is the battle: two hosts alike, where the first squads to break decide which side has men left for the second exchange, and a broken line is ridden down. Plan + micro's widest seed ran from a battle won for 51 men to one lost for 155.
 - **The Rally turns men back on 1.3 presses of 11, not 3.** Of the script's eleven presses about seven fall when nobody is broken or the battle is over; of the rest about one finds the broken men still on their way to the lord and one finds him waiting out his last call.
 - **Normal and Hard.** Normal: the plan commanded wins 29 of 30; the plan set and left 5 of 6; plan 2 set and left 2 of 6; the reckless charge 3 of 6 (it should lose more: its blow lands on men standing, and standing men lose); no orders 3 of 6. Hard (125% purse): 4 battles won of 36 (3 of 36 on the merged build). Easy: the plans win 18 of 18 for 48 to 69 men; no orders loses 4 of 6 on Easy too (5 of 6 on the merged build): three quarters of the purse coming on piecemeal still beats an army that stands, for the same reason.
 - **The ground is read, not yet used to the full.** The computer shoots from higher ground within 32 m of its stand, does not go in on an end that is up a slope, keeps its horse out of the wood and the bog and its shielded foot in a wall. It does not march for Crow Hill's crest before the player does, does not put its bowmen in the edge of Crowfoot Wood, and does not receive an attack at the Sump's edge: on this field all three lie off the line between the hosts, and a computer that must come to a player who stands has no use for ground 90 m to a side. A player who takes the hill is not yet answered by anything but the choice of end.
-- **Not seen in a played frame** beyond the Rally's ring: the review's desktop scripts were not played again on the desktop build; the headless player repeats them tick for tick.
+- **On the desktop build** two things were looked at: the Rally's ring with Y held (`~/Desktop/field-plan/ring/ring-held.jpg`), and the review's `f5` played once (`~/Desktop/field-plan/f5-desktop/play.log`: won for 138 lost; of its presses of the Rally one turned a man back, one found the lord waiting out his call, three found nobody broken, and five came after the lord had fallen: "No lord is on the field to rally them"). The rest is the headless player, which repeats the desktop's runs tick for tick.
 
 ## What changed, and why
 

@@ -470,7 +470,8 @@ bool Battle::orderRally() {
     }
     pending_.push_back({local_, lord, sim::Command::Type::Rally, {}});
     sfx_.ui(Sound::RallyHorn);
-    announce("The lord rallies them: " + std::to_string(world_->rallyHeard(u)) + " men turn back");
+    const int heard = world_->rallyHeard(u);
+    announce("The lord rallies them: " + (heard == 1 ? std::string("1 man turns back") : std::to_string(heard) + " men turn back"));
     return true;
 }
 
