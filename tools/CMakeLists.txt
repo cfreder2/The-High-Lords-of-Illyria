@@ -72,3 +72,8 @@ target_link_libraries(illyria_ordersdiag PRIVATE illyria_game)
 file(GLOB ILLYRIA_LAB_TOOL_GROUPS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lab_*.cpp")
 add_executable(illyria_tacticslab tactics_lab.cpp ${ILLYRIA_LAB_TOOL_GROUPS})
 target_link_libraries(illyria_tacticslab PRIVATE illyria_game)
+
+# The ground of the skirmish fields, for a plan: a map of each and what each host finds within reach of its line.
+#   illyria_fieldaudit [field|ford]
+add_executable(illyria_fieldaudit fieldaudit.cpp)
+target_link_libraries(illyria_fieldaudit PRIVATE illyria_game)

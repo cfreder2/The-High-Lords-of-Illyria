@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "illyria/game/lab.h"
+#include "illyria/sim/continent.h"
 #include "illyria/sim/made_ground.h"
 #include "illyria/sim/region.h"
 #include "illyria/sim/units.h"
@@ -230,4 +231,44 @@ TEST(the_ground_decides_small_battles) {
     std::printf("  shield wall, 5 marches: %d of 60 arrive behind shields, %d of 30 with none\n", withShields, without);
     CHECK(withShields >= 50);
     CHECK(without <= 5);
+}
+
+TEST(the_open_field_has_a_hill_a_wood_each_and_a_bog_the_same_for_both_hosts) {
+    // The Skirmish's open field (Continent::field): Crow Hill north of the middle on the line between the hosts, the Sump at
+    // its foot on the same line, Crowfoot Wood on each of its shoulders. Each piece is its own image in that line.
+    const Continent c(20261027);
+    const Vec3 f = c.field();
+    const auto ground = [&](int64_t east, int64_t north) { return c.groundAt(f.x + m(east), f.y + m(north)); };
+    const auto height = [&](int64_t east, int64_t north) { return c.heightAt(f.x + m(east), f.y + m(north)); };
+    CHECK(c.setGround().size() == 3);
+    // The hill: its top well over the hosts' ground, 90 m from each, and a slope of 1 in 10 or steeper up from each host.
+    CHECK(height(0, 84) > height(-32, 0) + m(4) && height(0, 84) > height(32, 0) + m(4));
+    CHECK(height(0, 84) - height(-60, 84) > m(3) && height(0, 84) - height(60, 84) > m(3));
+    // The woods and the bog, and the open ground the hosts form up on.
+    int wood[2] = {}, bog[2] = {}, differ = 0;
+    for (int64_t north = -80; north <= 100; north += 4)
+        for (int64_t east = 2; east <= 138; east += 4) {
+            const Ground west = ground(-east, north), eastG = ground(east, north);
+            wood[0] += west == Ground::Forest, wood[1] += eastG == Ground::Forest;
+            bog[0] += west == Ground::Mud, bog[1] += eastG == Ground::Mud;
+            // (The set ground is the same both sides; what differs is the land's own: the road on the west.)
+            differ += (west == Ground::Forest || west == Ground::Mud || eastG == Ground::Forest || eastG == Ground::Mud) && west != eastG;
+        }
+    std::printf("  the open field, 4 m cells west / east of the line: wood %d / %d, bog %d / %d, set ground not its image in %d\n", wood[0], wood[1], bog[0], bog[1], differ);
+    CHECK(wood[0] >= 120 && wood[0] == wood[1]);
+    CHECK(bog[0] >= 12 && bog[0] == bog[1]);
+    CHECK(differ == 0);
+    CHECK(ground(-102, 57) == Ground::Forest && ground(102, 57) == Ground::Forest);
+    CHECK(ground(-2, 30) == Ground::Mud && ground(2, 30) == Ground::Mud);
+    // The hosts form up on open grass (their fronts 29 m from the line, 170 m from end to end).
+    for (int64_t north = -80; north <= 80; north += 10) CHECK(ground(-32, north) != Ground::Forest && ground(-32, north) != Ground::Mud && ground(32, north) != Ground::Forest && ground(32, north) != Ground::Mud);
+    // Nothing set on the Ford's camps or its green, 180 m to the east.
+    const Vec3 ford = c.fairGround().centre;
+    for (int64_t east = -120; east <= -20; east += 10)
+        for (int64_t north = -90; north <= 90; north += 10) {
+            const Ground g = c.groundAt(ford.x + m(east), ford.y + m(north));
+            CHECK(g != Ground::Forest);
+            const Ground image = c.groundAt(ford.x - m(east), ford.y + m(north));
+            CHECK(image != Ground::Forest);
+        }
 }
