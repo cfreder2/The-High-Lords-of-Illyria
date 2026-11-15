@@ -696,3 +696,121 @@ TEST(one_bottle_on_a_squad_standing_in_grass_and_in_a_wood) {
         CHECK(dead[19] <= 6);           // and men who walk out live
     }
 }
+
+TEST(men_driven_from_their_place_by_fire_go_back_when_it_is_out_and_so_does_a_man_on_hold) {
+    World w(WorldConfig{});
+    const Vec3 at{r(1, 2), r(1, 2), {}};
+    std::vector<EntityId> men;
+    std::vector<Vec3> stood;
+    for (int k = 0; k < 4; ++k) {
+        stood.push_back(at + Vec3{m(k % 2 * 2 - 1), m(k / 2 * 2 - 1), {}});
+        men.push_back(w.spawnUnit(0, stood.back(), kEast, unitStats(UnitType::HeavyInfantry)));
+    }
+    // (The last two are told to hold their ground.)
+    for (int k = 2; k < 4; ++k) {
+        Command hold{0, men[static_cast<size_t>(k)], Command::Type::SetStance, {}};
+        hold.hold = true;
+        w.step(std::span(&hold, 1));
+    }
+    w.lightFire(at);
+    double furthest = 0;
+    int back = -1;
+    for (int t = 0; t < 70 * kTicksPerSecond && back < 0; ++t) {
+        w.step({});
+        bool home = w.fireCells().empty();
+        for (size_t k = 0; k < men.size(); ++k) {
+            const double d = (w.findUnit(men[k])->pos - stood[k]).flat().length().toDouble();
+            furthest = std::max(furthest, d);
+            home = home && d < 1.5;
+        }
+        if (home) back = t;
+    }
+    for (int t = 0; t < 3 * kTicksPerSecond; ++t) w.step({});  // (the last stride to their places)
+    int lost = 0;
+    for (const EntityId id : men) {
+        lost += unitStats(UnitType::HeavyInfantry).maxHp - w.findUnit(id)->hp;
+        CHECK(w.findUnit(id)->alive() && !w.findUnit(id)->fireAway);
+    }
+    std::printf("  four heavy foot (two on hold) with a bottle among them: driven %.1f m off at the furthest, back in their places at %.1f s; %d hp lost between them\n", furthest, back / 30.0, lost);
+    CHECK(furthest > 3 && back > 20 * kTicksPerSecond);
+    CHECK(w.findUnit(men[2])->hold && w.findUnit(men[3])->hold);
+}
+
+TEST(a_man_the_fire_kills_is_the_kill_of_whoever_lit_it) {
+    // A dwarf's bottle on a foe near death and on one of his own side as near it: the foe's death is his kill, the friend's is not.
+    {
+        World w(WorldConfig{});
+        const EntityId dwarf = w.spawnUnit(0, {m(-14), m(0), m(0)}, kEast, dummy(UnitType::DwarfGrenadier));
+        UnitStats weak = dummy(UnitType::LightInfantry);
+        weak.maxHp = 8;
+        const EntityId foe = w.spawnUnit(1, {m(0), m(0), m(0)}, kWest, weak);
+        const EntityId friendly = w.spawnUnit(0, {m(0), m(1), m(0)}, kWest, weak);
+        w.lightFire({r(1, 4), r(1, 2), {}}, 0, dwarf);  // (his bottle, broken between them)
+        for (int t = 0; t < 2 * kTicksPerSecond; ++t) w.step({});
+        std::printf("  a bottle on a foe and a friend, both near death: foe %s, friend %s; the dwarf's kills %d\n", w.findUnit(foe)->alive() ? "lives" : "dead", w.findUnit(friendly)->alive() ? "lives" : "dead",
+                    w.findUnit(dwarf)->kills);
+        CHECK(!w.findUnit(foe)->alive() && !w.findUnit(friendly)->alive());
+        CHECK(w.findUnit(dwarf)->kills == 1);
+    }
+    // And the man a tree kills, that his fire felled.
+    {
+        const auto rg = woodland();
+        int32_t tree = -1;
+        for (int nth = 0; nth < 4 && tree < 0; ++nth)
+            tree = nearest(*rg, deepWoods(*rg, nth), m(40), [](const Obstacle& o) { return isTree(o) && o.height > m(10); });
+        CHECK(tree >= 0);
+        if (tree < 0) return;
+        const Obstacle& o = rg->obstacles()[static_cast<size_t>(tree)];
+        World w = worldOn(rg, 6);
+        // (His bottle broken at its foot, as his throw would break it: trees stand in the way of a throw here.)
+        const EntityId dwarf = w.spawnUnit(0, o.pos + Vec3{m(-30), {}, {}}, kEast, dummy(UnitType::DwarfGrenadier));
+        w.lightFire(o.pos + Vec3{-Fixed::one(), {}, {}}, 0, dwarf);
+        EntityId under = kNoEntity;
+        bool crushed = false;
+        for (int t = 0; t < 45 * kTicksPerSecond && !crushed; ++t) {
+            w.step({});
+            const SceneryFire* s = w.sceneryFire(static_cast<size_t>(tree));
+            if (s && under == kNoEntity) {
+                // Where its top will come down, a foe near death who does not move.
+                UnitStats weak = dummy(UnitType::LightInfantry);
+                weak.maxHp = 30;
+                weak.moveSpeed = Fixed::zero();
+                under = w.spawnUnit(1, o.pos + s->dir * (o.height - r(1, 2)), kWest, weak);
+            }
+            for (const FireEvent& e : w.fireEvents()) crushed = crushed || (e.kind == FireEvent::Kind::Crush && e.unit == under);
+        }
+        std::printf("  a tree his bottle set alight fell on a foe: %s; the dwarf's kills %d\n", crushed ? "struck" : "missed", w.findUnit(dwarf)->kills);
+        CHECK(crushed);
+        if (under != kNoEntity && !w.findUnit(under)->alive()) CHECK(w.findUnit(dwarf)->kills >= 1);
+    }
+}
+
+TEST(a_light_rider_does_not_throw_his_one_bottle_of_his_own_accord) {
+    // Standing on hold with a rank of foes, an engine and nothing else within his throw for half a minute: the bottle is
+    // kept. Ordered at the ground, it is thrown.
+    World w(WorldConfig{});
+    const EntityId rider = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::LightCavalry));
+    Command hold{0, rider, Command::Type::SetStance, {}};
+    hold.hold = true;
+    w.step(std::span(&hold, 1));
+    for (int k = 0; k < 6; ++k) w.spawnUnit(1, {m(11), m(k) - r(5, 2), m(0)}, kWest, dummy(UnitType::HeavyInfantry));
+    UnitStats engine = unitStats(UnitType::Catapult);
+    engine.ranged = {};
+    engine.aggroRange = Fixed::zero();
+    w.spawnUnit(1, {m(8), m(8), m(0)}, kWest, engine);
+    int bottles = 0;
+    for (int t = 0; t < 30 * kTicksPerSecond; ++t) {
+        w.step({});
+        for (const Projectile& p : w.projectiles()) bottles += p.kind == ProjectileKind::Molotov;
+    }
+    CHECK(bottles == 0 && w.findUnit(rider)->ammo == 1);
+    const Command at{0, rider, Command::Type::AttackGround, {m(11), m(0), m(0)}};
+    w.step(std::span(&at, 1));
+    int thrown = 0;
+    for (int t = 0; t < 5 * kTicksPerSecond; ++t) {
+        w.step({});
+        thrown += count(w, FireEvent::Kind::Shatter);
+    }
+    std::printf("  a rider on hold, six foes in a rank and an engine within his throw for 30 s: %d bottles; ordered at the ground: %d, %d left\n", bottles, thrown, w.findUnit(rider)->ammo);
+    CHECK(thrown == 1 && w.findUnit(rider)->ammo == 0);
+}

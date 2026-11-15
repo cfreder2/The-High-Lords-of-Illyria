@@ -234,12 +234,14 @@ bool World::closeToShoot(Unit& u) {
 
 bool World::bladeFirst(const Unit& u, const Unit& foe) {
     // Bottle or blade. A rider with a blade rides his man down: the one bottle of oil he carries is thrown at an engine he
-    // is ordered at (or meets), at the ground or the timber he is ordered to throw it at, by a sortie at its mark
-    // (world_sortie.cpp), and of his own accord only standing with no foe in his reach of sight (shootNearby: an engine, or
-    // men standing close together); never instead of a charge. And any man whose store of missiles is spent has his blade.
+    // is ordered at, at the ground, the gate or the timber he is ordered to throw it at, and by a sortie at its mark
+    // (world_sortie.cpp); never of his own accord (keepsBottle: with one bottle ever, it is the player's to spend), and
+    // never instead of a charge. And any man whose store of missiles is spent has his blade.
     if (u.stats.melee.damage <= 0) return false;
     return !armed(u) || (!missileTroop(u.stats) && foe.stats.gait != Gait::Wheeled);
 }
+
+bool World::keepsBottle(const Unit& u) { return u.stats.ranged.kind == ProjectileKind::Molotov && u.stats.ranged.muzzleSpeed > Fixed::zero() && !missileTroop(u.stats); }
 
 bool World::shootsInstead(const Unit& u, const Unit& foe) const {
     return armed(u) && !u.holdFire && u.stats.ranged.autoRange > Fixed::zero() && !withinHold(u, foe) && !bladeFirst(u, foe);
