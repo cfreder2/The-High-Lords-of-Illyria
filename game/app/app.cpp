@@ -910,7 +910,7 @@ bool startLab(const std::string& opts) {
     app->renderer.setShowUnits(true);
     app->camera.rotate(-app->camera.yaw() + (lab.view() == 1 ? 3.14159265f : 0.0f));
     // (A little toward the other side: the set-up card lies over the top of the view, and the far line must show under it.)
-    app->camera.lookAt(mid.x + (lab.view() == 1 ? -0.15f : 0.15f) * lab.span(), mid.y, std::clamp(lab.span() * 0.95f + 22.0f, 38.0f, 170.0f));
+    app->camera.lookAt(mid.x + (lab.view() == 1 ? -0.12f : 0.12f) * lab.span(), mid.y, std::clamp(lab.span() * 1.2f + 22.0f, 40.0f, 180.0f));
     platform::modeStarted("lab");
     return true;
 }
