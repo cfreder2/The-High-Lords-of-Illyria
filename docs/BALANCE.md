@@ -1096,6 +1096,66 @@ Measured for the west and the east host: wood 2,528 and 2,544 sq m within 130 m,
 
 What the computer should do with it (for the battle-level computer player, which this pass did not touch): take Crow Hill's crest with foot before the player does, or do not attack up its south face; put bowmen on its top (they outrange bowmen below) or in the edge of Crowfoot Wood on its own side, behind its northern flank (unseen beyond 25 m, safe from a few riders), never in the open with horse about and no pikes in front; send horse at bowmen by the open centre or the south, never through a wood or the Sump, and never past the front of standing pikes or closed foot within 3 m; march heavy foot in closed ranks at bowmen (not loose), and light foot and pikes in loose order under arrows; keep its own line out of the Sump and receive an attack across it at its edge; do not march foot across the Sump at a held edge; the south of the field is open plain, the way round all three.
 
+### Slopes: riders, fliers and the climb (2026-11-15, after the lab's cycle and flank rules)
+
+The owner, told that a 1 in 8 slope decides a fight between men on foot almost every time: "Steep slopes are part of the world. I would say that certain units, say mounted or flyers, are not affected. Will that help? Maybe slightly reduce the penalty of movement, etc." So the slope stays as strong as it is for men on foot, and three things change. Measured in the lab's `slopes` and `high-ground` groups (`game/src/lab/ground.cpp`), 80 fights a row; before is merge-master a14f3f8; every fight is in `~/Desktop/tactics-lab/slopes-before` and `slopes-after`.
+
+**What the code did before.** A flier in the air: blows already took no slope (`positionPct`), but the man striking up at him was 25% slower and told "Uphill", the small edge for height counted, an arrow shot at him lost up to 40% and 7 to 10 m of reach as "uphill", and his own missile gained up to 50% as "from above". A flier on his feet, and every rider, took the slope as a man does: pace (horse at 120% of a man's climb), blows up and down, a charge sapped by 250% a unit of grade up it.
+
+**Now** (`slopePct`, units.h; `kRiderSlopePct`, gait.h; `World::slopeBetween`, `heightOver`):
+
+| Rule | Was | Now |
+|---|---|---|
+| A flier (griffins, pegasi, archons, dragons), in the air or on his feet | as above | a slope is nothing to him: no pace lost climbing (the take-off run too), nothing added to or taken from his blows or the blows struck at him, no slower strike, no "Uphill" or "High ground" told; his height in the air is not high ground for a missile, his own or one shot at him (the land's and a wall's height still are) |
+| A rider (a horse's gait or a wolf's: light and heavy cavalry, wolf riders, unicorns) | pace up a slope at 120% (wolf 90%) of a man's cost; blows +40% down, -35% up, 25% slower striking up; a charge up 1 in 8 at 69% of itself, up 1 in 4 at 37% | nothing, as for a flier: pace, blows either way and on him, the charge up it. A charge **down** a slope is still up to doubled. Elephants climb as the giants do |
+| The climb, on foot | pace divided by 1 + 2.5 x grade x the gait's share: 76% of his pace up 1 in 8, 83% up 1 in 12, 62% up 1 in 4 | 1 + 1.875 x grade (a quarter off the cost): 81%, 86%, 68%. The Conquest's marches go by the same number |
+
+**The two readings for riders**, on a 1 in 8 slope 60 m long, the riders starting at its foot (A's wins - B's - draws; men standing: A v B):
+
+| Scenario | On the level | Before (a man's slope) | Half a man's slope | Nothing (chosen) |
+|---|---|---|---|---|
+| 6 light horse at 6 bowmen | 80-0-0; 6.0 v 0.0 | 80-0-0; 4.9 v 0.0 | 80-0-0; 5.7 v 0.0 | 80-0-0; 5.9 v 0.0 |
+| 3 light horse at 6 bowmen | 80-0-0; 2.9 v 0.0 | 53-27-0; 1.2 v 1.2 | 75-5-0; 2.1 v 0.2 | 80-0-0; 2.9 v 0.0 |
+| 6 light horse at 6 light foot, loose | 80-0-0 | 80-0-0 | 80-0-0 | 80-0-0 |
+| 6 light horse at 6 pikes standing | 0-80-0; 0.0 v 6.0 | 0-80-0 | 0-80-0 | 0-80-0; 0.0 v 6.0 |
+| 6 light horse at 6 heavy foot, two closed ranks | 20-60-0; 1.0 v 4.1 | 19-61-0 | 18-62-0 | 18-62-0; 1.0 v 4.2 |
+| 6 heavy horse at 6 heavy foot, two closed ranks | 71-9-0; 3.9 v 0.4 | 60-20-0; 3.2 v 1.1 | 63-17-0 | 70-10-0; 3.9 v 0.5 |
+| 6 light horse at 6 light foot, two closed ranks | 67-13-0; 3.7 v 0.6 | 52-28-0; 2.6 v 1.6 | 62-18-0 | 65-13-2; 3.2 v 0.7 |
+| 6 light horse at 6 bowmen with 3 pikes posted in front | 0-80-0 (9 of 9) | | | 0-80-0; 0.0 v 9.0 |
+
+The owner's reading is the one taken. A hill is still a position worth holding against horse, by the brace alone: pikes on the crest win 80 of 80 and closed heavy foot 62 of 80, the same as on the level, under either reading. What the hill no longer does is protect bowmen or foot that cannot stand to horse: three riders, who lost 27 of 80 to six bowmen up the slope, now ride them down as on the level, and reach them in 7.8 s where the climb took 11.1 s. So horse is the answer to a hill held by bowmen or loose foot, and pikes posted before the bowmen are the answer to the horse (80 of 80, nobody lost). Half a slope would be a number between two that already agree: it was not needed.
+
+**Fliers**, at men at the top of the same slope:
+
+| Scenario | On the level | Before | Now |
+|---|---|---|---|
+| 3 griffins at 6 light foot | 46-34-0 | 2-78-0; 0.1 v 5.2 | 21-59-0; 0.6 v 3.5 |
+| 4 pegasi at 6 light foot | 3-77-0 | 3-77-0 | 8-72-0 |
+| 3 griffins at 6 bowmen | 80-0-0 | 80-0-0 | 80-0-0 |
+| 3 archons at 6 heavy foot | 0-80-0 | 0-80-0 | 0-80-0 |
+
+The rules on the flier are gone (pinned by test: his blows and the blows on him are the same up and down a 1 in 8 slope, he walks it at his level pace). Griffins still do worse against foot up a slope than on the level (21 against 46 of 80). That remainder is not a rule about slopes: it is the throw of their blows, which sends a man less far up rising ground. With the throw taken out for the measurement they win 38 of 80 up the slope against 25 on the level.
+
+**The climb on foot**, before and after the quarter off its cost:
+
+| Scenario | Before | After |
+|---|---|---|
+| 6 light foot attack 6 posted, level | 24-56-0; 1.1 v 2.9 | the same |
+| ... up a 1 in 12 slope | 18-62-0; 0.8 v 3.4 | 22-58-0; 1.0 v 3.0 |
+| ... up a 1 in 8 slope | 9-71-0; 0.3 v 4.0 | 5-75-0; 0.2 v 4.3 |
+| ... up a 1 in 5 slope | 0-80-0 | 0-80-0 |
+| 6 heavy foot attack 6 up a 1 in 8 slope | 2-78-0 | 0-80-0 |
+| 6 light foot at 6 bowmen, 60 m: level / 1 in 12 / 1 in 8 | 8-72 / 0-80 / 0-80 | 8-72 / 1-79 / 0-80 |
+| 6 light foot in loose order at 6 bowmen: level / 1 in 12 / 1 in 8 | 77-3 / 68-11 / 69-11 | 77-3 / 72-7 / 70-10 |
+| ... seconds to the first blow | 28.5 / 33.3 / 37.1 | 28.5 / 31.6 / 33.6 |
+| 6 heavy foot at 6 bowmen: level / 1 in 12 / 1 in 8 | 73-0-7 / 60-5-15 / 54-4-22 | 73-0-7 / 37-14-29 / 60-6-14 |
+
+A man walking 40 m up 1 in 8 takes 20.1 s where by the old number he took 21.4 s (16.3 s on the level); up 1 in 12, 18.8 s for 19.7 s. Light foot crossing 60 m to bowmen up 1 in 8 are 3.5 s less under arrows (33.6 s for 37.1 s), one volley of the six or seven. The fights on a slope stay where they were: the defender's from 1 in 12, decisively from 1 in 8. (The heavy foot rows are a chase of bowmen who fall back along the crest and are noisy from run to run: 29 and 14 draws.)
+
+For the field computer (not changed here; it does not attack an end of the line that is up a 1 in 12 slope): that rule is right for its foot and should not bind its horse. Horse may be sent up any slope at bowmen, at loose foot and at foot on the march; it should still never be sent at the front of standing pikes or closed ranks, up a hill or on the level. When it holds a hill itself with bowmen it should keep pikes or closed foot before them, since the player's horse now reaches them as fast as on the level; and it should not count a hill as cover from the player's fliers.
+
+Not met or not done: griffins against foot up a slope (above); the Conquest's march still climbs fliers on foot in a mixed stack as men (a stack of fliers alone flies); a rider keeps the small gain in pace going down a slope (up to 15%) and the charge downhill, which were not asked to go.
+
 ### Not met, and why
 
 - **24 heavy foot in two ranks against 24 horse sent at one point** is even (39 of 80), where 6 v 6 is the foot's (67). At equal gold it holds (78).
