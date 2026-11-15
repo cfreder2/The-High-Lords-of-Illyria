@@ -34,6 +34,7 @@ struct Played {
     int answers = 0, answerNone = 0;                 // presses of the full stop: a squad sent, and nobody calling or free
     int foeIn = 0, foeWing = 0;                      // when the computer's host went in (s; 0: never), and on which wing
     std::vector<std::pair<int, int>> every15;        // the living of each side every 15 s
+    int brokenDead[2] = {}, brokenToHorse[2] = {};   // men cut down while broken (mine, the foe's), and of those by riders
 };
 
 // PLAY_DIAG=1: what the battle was made of. Every death by who dealt it and what the dead man was doing, in 15 s bins
@@ -121,6 +122,9 @@ struct Diag {
                 for (int k = 0; k < kKillers; ++k) sum += states[side][k][st];
                 std::printf(" %s %d (to arrows %d)", kSt[st], sum, states[side][Bow][st]);
             }
+            std::printf("\n    by killer and what the dead man was doing (fighting/marching/posted/standing/broken):");
+            for (int k = 0; k < kKillers; ++k)
+                std::printf(" %s %d/%d/%d/%d/%d", kBy[k], states[side][k][0], states[side][k][1], states[side][k][2], states[side][k][3], states[side][k][4]);
             int loosed = 0, hit = 0;
             for (int bin = 0; bin < kBins; ++bin) loosed += arrows[side][bin], hit += arrowHits[side][bin];
             std::printf("\n    its arrows: %d loosed, %d wounded a foe, %d struck its own; told flanked or hit from behind %d times\n    arrows loosed by 15 s:", loosed, hit, arrowOwn[side], flankWords[side]);
@@ -152,6 +156,7 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
     }
     const int skill = std::getenv("PLAY_SKILL") ? std::atoi(std::getenv("PLAY_SKILL")) : 1;
     const bool log = std::getenv("PLAY_LOG") != nullptr, diagOn = std::getenv("PLAY_DIAG") != nullptr;
+    const int mapEvery = std::getenv("PLAY_MAP") ? std::atoi(std::getenv("PLAY_MAP")) : 0;
     Diag diag;
     std::unique_ptr<Battle> b;
     Camera camera;
@@ -185,12 +190,38 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
         for (int t = 0; t < ticks && b && !b->over(); ++t) {
             b->advance(1.0 / sim::kTicksPerSecond + 1e-6);
             if (diagOn) diag.observe(*b);
+            for (const sim::DeathEvent& d : b->world().deathEvents()) {
+                const sim::Unit& v = b->world().units()[d.unit - 1];
+                if (!v.routed || (d.owner != Battle::kPlayer && d.owner != Battle::kEnemy)) continue;
+                const sim::Unit* k = d.killer != sim::kNoEntity ? b->world().findUnit(d.killer) : nullptr;
+                const int side = d.owner == Battle::kPlayer ? 0 : 1;
+                ++out.brokenDead[side], out.brokenToHorse[side] += k != nullptr && k->stats.mounted;
+            }
             if (b->world().tick() % (15 * sim::kTicksPerSecond) == 0) {
                 int mine, foe;
                 count(mine, foe);
                 out.every15.push_back({mine, foe});
             }
             tell();
+            if (mapEvery > 0 && b->world().tick() % static_cast<uint32_t>(mapEvery * sim::kTicksPerSecond) == 0) {
+                // PLAY_MAP=N: where every squad is each N seconds (x, y from the field's middle; living, broken, fighting,
+                // posted, marching).
+                std::printf("  map at %u s\n", b->world().tick() / sim::kTicksPerSecond);
+                for (const Squad& q : b->squads()) {
+                    int alive = 0, broken = 0, fighting = 0, posted = 0, marching = 0;
+                    double x = 0, y = 0;
+                    for (sim::EntityId id : q.members) {
+                        const sim::Unit& u = b->world().units()[id - 1];
+                        if (!u.alive()) continue;
+                        ++alive, broken += u.routed, fighting += u.engaged || u.foe != sim::kNoEntity, posted += u.posted, marching += u.hasMoveTarget;
+                        x += u.pos.x.toDouble(), y += u.pos.y.toDouble();
+                    }
+                    if (alive == 0) continue;
+                    const V3 o = b->origin();
+                    std::printf("    %-4s %-18s %4.0f %4.0f  %2d alive, %2d broken, %2d fighting, %2d posted, %2d marching\n", q.owner == Battle::kPlayer ? "mine" : "foe", q.name.c_str(),
+                                x / alive - o.x, y / alive - o.y, alive, broken, fighting, posted, marching);
+                }
+            }
         }
     };
     bool shifted = false;
@@ -355,6 +386,7 @@ void playScripts(const char* path, const std::vector<uint64_t>& seeds, int shift
                 std::printf("; Rally pressed %d: %d turned men back (%d men), %d refused (battle over %d, nobody broken %d, none in his call %d, he had just called %d)",
                             p.rallies + p.rallyRefused, p.rallies, p.rallied, p.rallyRefused, p.rallyOver, p.rallyNone, p.rallyFar, p.rallyWait);
             if (p.answers + p.answerNone > 0) std::printf("; full stop %d: %d sent", p.answers + p.answerNone, p.answers);
+            std::printf("; cut down broken: mine %d (%d by horse), the foe's %d (%d by horse)", p.brokenDead[0], p.brokenToHorse[0], p.brokenDead[1], p.brokenToHorse[1]);
             std::printf("; the foe went in at %d s, wing %d\n", p.foeIn, p.foeWing);
             if (std::getenv("PLAY_TRACK")) {
                 std::printf("    mine/foe by 15 s:");
