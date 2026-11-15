@@ -490,6 +490,107 @@ Built on the scavengers' satchel (world_scavenge.cpp; world_satchels.cpp untouch
 - **The lit sprint** against alert bowmen usually fails (above); the computer does not use the satchel run.
 - **Field screenshots of a plan beating no orders** were not taken: in the headless battles that plan does not (the counter plan does).
 
+## The tactics lab: every formation a purpose (2026-11-15)
+
+The owner: "We need this to be a tactical game ... Imagine smaller battles ... 6 vs. 6 foot soldiers, lined up, 50/50 who wins. However, how they clash ... or the wedge, or the half circle ... we need each formation to have a purpose." "We need to see the variation in effectiveness for each tactic." "It's got to be a bit of rock paper scissors."
+
+### The lab
+
+`illyria_tacticslab` fights named small battles through the sim's own World: two sides of squads (type, count, formation, place, orders), flat ground unless the scenario brings its own, 40 seeds, both ways round (player 0 and 1 swapped; on level ground side A stands at each end in turn). A side wins when the other has no man standing (dead or broken); undecided in 150 s is a draw. One CSV row a fight. The scenario table is the game library's (`game/include/illyria/game/lab.h`, `game/src/lab/*.cpp`): `lab::Fight` sets a scenario out in any World from a seed with either side under the scenario's orders or under a human, so the same table can start a battle in the game. The report is `tools/audit/tactics.html` (under the audit hub, or the copy `python3 tools/audit/build_tactics.py` writes beside the data): wins of N, men left, every fight a dot on the spread (A's men left less B's) with median and quartiles, the formation matrix, the rock-paper-scissors check and diagram, and each formation's right choice and mistake. Data: `~/Desktop/tactics-lab/before` (merge-master's engine, 6250d6a, under the final lab) and `after`.
+
+Groups: `mirror-N` (seven foot types, three orders), `forms-N-T-meet` and `-hold` (formation against formation; T light, heavy, pikes), `purpose-N`, `clash-N`; N = 6, 12, and 24 as two squads of 12 abreast (a squad of 24 in a line is two ranks of 12 by the game's own block rule, the same shape as its double line). 80 fights a scenario: one scenario's share has a standard deviation of about 5.6 points from the dice alone.
+
+### Formations and purposes
+
+| Formation | In the game's words (`formationPurpose`) | Right choice | Mistake |
+|---|---|---|---|
+| Line | Wide: wraps a narrower front. | against two ranks | against a wedge |
+| Double line | Deep: holds a wedge. | against a wedge | against a line |
+| Wedge | Breaks a single line. | against a line | against two ranks, or a V |
+| V | Closes on a wedge. | against a wedge | against a line |
+| Box | No back: stands against horse. | pikes with horse before and behind | under arrows; attacking a line |
+| Loose | Spread out: arrows miss. | crossing a bowshot (`tactics-ground`'s scenarios) | any melee with closed ranks |
+| Encircle | Rings a point; loses a melee. | none proven | any melee |
+
+**The cycle** (light foot; the winner's share of 80 fights at 6 / 12 / 24 a side): a line wraps two ranks (82 / 98 / 100%), two ranks hold a wedge (66 / 100 / 98%), a wedge goes through a line (72 / 81 / 69%). Beside it: a V closes on a wedge (88 / 96 / 100%) and a line beats a V (74 / 100 / 99%); a line beats a square that attacks it (72 / 86 / 82%) and a square beats a wedge (69 / 99 / 99%). Loose order and the ring lose to every closed formation at every size (0 to 6%). So a player who sees the enemy's shape has an answer, and the enemy has an answer to that. The page draws it and checks it: every formation clearly beats one other and clearly loses to one other with the same winner at each size (loose order beats nothing in a melee: its case is arrows).
+
+### Before and after (light foot unless said; 6 / 12 / 24 a side; share of 80 fights)
+
+| Edge | Before | After | Spread after at 6 (margin in men: quartiles) |
+|---|---|---|---|
+| Line over double line | 70 / 0 / 0% | 82 / 98 / 100% | +3 / +4 / +5 |
+| Double line over wedge | 41 / 96 / 95% | 66 / 100 / 98% | -3 / +4 / +5 |
+| Wedge over line | 24 / 28 / 8% | 72 / 81 / 69% | -3 / +4 / +5 |
+| V over wedge | 88 / 82 / 82% | 88 / 96 / 100% | +3 / +4 / +5 |
+| Line over V | 88 / 100 / 100% | 74 / 100 / 99% | -3 / +4 / +5 |
+| Line over box | 64 / 0 / 0% | 72 / 86 / 82% | -3 / +4 / +5 |
+| Box over wedge | 84 / 100 / 99% | 69 / 99 / 99% | |
+| Heavy foot: line over double line | 86 / 0 / 0% | 94 / 100 / 100% | |
+| Heavy foot: double line over wedge | 46 / 100 / 98% | 36 / 100 / 100% | |
+| Heavy foot: wedge over line | 16 / 18 / 2% | 68 / 34 / 26% | |
+| Pikes: line over double line | 96 / 80 / 92% | 76 / 100 / 100% | |
+| Pikes: double line over wedge | 14 / 75 / 84% | 85 / 78 / 85% | |
+| Pikes: wedge over line | 52 / 0 / 0% | 100 / 100 / 100% | |
+
+Before, a formation's result reversed with the size of the fight (a line beat two ranks 70% at 6 and never at 12 or 24) and the wedge beat almost nothing. A decisive edge at 6 a side is typically won by four men (median margin +4 of 6, quartiles +3 to +5); the losing quarter of fights are lost by about three.
+
+**The square** (pikemen holding, as many heavy horse, half before them and half behind, charging together): box 100 / 95 / 100%, double line 28 / 8 / 84%, line 16 / 0 / 61%. Under arrows (light foot crossing 70 m at as many bowmen): loose order 100 / 99 / 24%, double line 81 / 59 / 6%, box 1 / 0 / 0%.
+
+**Mirrors.** The first measurement, with the two sides set out exactly mirrored, found fights that were the same fight every time, won by the player number: pikes 80 of 80 as player 0 (both march on, both stand), berserkers 80 of 80 as player 1, warriors 72 of 80; and by the end of the field stood on (pikes ordered at one man: 80 of 80 for the far end). The cause was the men acting in turn by the tick's number (two lines that met on an even tick were always the same fight) and ties in the arithmetic of an exactly mirrored set-out. Now the turn is a coin's each tick, the time between blows sways an eighth either way, a man cut down in the tick his own blow was due still strikes, and the lab sets no two fights out the same to the inch. Pooled over the 21 mirror scenarios after: side A wins 51.5% of all fights at 6 a side (player 0 wins 50.6% of those decided, the near end of the field 52.1%; 0.2% undecided), 49.4% at 12 (49.8%, 47.9%; 0.2%), and at 24 48.6% of those decided (50.7%, 49.3%) with 15.7% undecided. Single scenarios of 80 fights run from about 39 to 61% (the dice alone give a standard deviation of 5.6 points).
+
+**Holding.** Before, a body in the hold stance was cut down a man at a time (only the men within 3 m of a foe fought): the attacker's share against the same formation holding was 97 to 100% for the double line, the box, the wedge and the V at every size (the line 43 / 50 / 28%). Now the rank behind steps up to a foe fighting a squad-mate within 7 m, and at 6 / 12 / 24 a side the attacker's share is: line 53 / 48 / 36%, double line 42 / 8 / 1%, box 26 / 16 / 6%. A wedge or a V that holds still loses to the same marching on it at 12 and 24 (wedge 15 / 77 / 57%, V 1 / 91 / 91%): their men stand too far apart to step up. A line marching on a line that holds wins 43 to 36 of 80 at 6 a side; on one that stands with no order 48 to 32.
+
+**How they clash** (6 light foot against one line of 6; side A's share of 80, before / after; at 12 in brackets, after):
+
+| Side A | Line holds | Line stands (no order) | Line marches on |
+|---|---|---|---|
+| one line | 35 / 43 (39) | 61 / 48 (44) | 42 / 33 (47) |
+| three groups with gaps (pairs) | 56 / 6 (42) | 63 / 9 (39) | 51 / 6 (27) |
+| two halves with a gap | 68 / 40 (62) | 55 / 34 (57) | 59 / 27 (8) |
+| two thirds in front, a third in reserve sent into the flank when the lines meet | 2 / 0 (0) | 6 / 0 (0) | 0 / 0 (0) |
+| half in front, half marched round the end to the back | 0 / 0 (4) | 0 / 0 (0) | 0 / 0 (2) |
+| half in front, half on the flank, landing together | 70 / 38 (0, 78 undecided) | 18 / 21 (0) | 0 / 8 (0) |
+
+Pairs lose now: every pair has two open shoulders, and the line laps each. The reserve and the march round the end lose before and after: the part in front, outnumbered, is beaten in under ten seconds, before the other part arrives. Both can be ordered with what the game has (two squads, a move with a facing, then an attack click); neither pays at equal numbers on open ground.
+
+**Spacing.** Men march in their places: 0.1 to 0.7 m (RMS) off them when the lines meet. After contact a line against a line keeps its shape for the whole fight (11.6 s of 11.8 s at 6 a side; 9.5 of 10.3 before) with 89% of its men striking (84% before); two ranks have 64% striking (the rear rank waits its turn; 69% before); a wedge against a wedge 37% (59% before). A line against two ranks at 12 a side loses its shape in 1.2 s (its wings turn in) and wins 78 of 80; the two ranks keep theirs 8.1 s. Fights last longer: line against line 11.8 s at 6 a side (10.3), wedge against wedge 15.6 s (5.6). Formation spacing is unchanged (1.8 m between files, 0.8 m bodies): a foe no longer stands inside a rank, which the 1 m gaps let him do before.
+
+**Loose to cross, close up to fight.** A squad changes formation with the formation key where it stands (`Battle::setFormation`). Twelve light foot in loose order form two ranks in 2.7 s (`loose_order_closes_up_to_two_ranks_in_a_few_seconds`). In the lab a loose squad that halts 16 m short of a line that holds, forms a line and goes in wins 39 of 80 at 6 a side and 37 of 80 at 12 (a line all the way: 43 and 39); staying loose it wins none.
+
+### What was changed
+
+| Rule | Was | Now | Where |
+|---|---|---|---|
+| Who acts first in a tick | first to last on even ticks, last to first on odd | by the toss of a coin each tick | `World::step` |
+| Two blows in one tick | the man cut down first lost his | his blow, if it was due, still lands | `World::partingBlow`, `landBlow` |
+| The time between blows | fixed | sways an eighth either way | `World::landBlow` |
+| A place by a foe | ties broken by the compass | by where the man stands | `World::ringSlot` |
+| Closed ranks | any place round a man's front; a foe could stand between two files | a formed man in a closed formation is covered on any side a formed squad-mate stands within 1.7 m of his body: one man face to face, the second only at an open shoulder or his back; no blow from a covered side; nobody inside a rank; a man with no place waits or takes the nearest foe who has one | `World::coveredFrom`, `coverMates`, `ringSlot`, `fight`, `noPlace`, `openFoe`, `meleeTarget` |
+| Front of closed ranks | no rule (V +20%) | frontal blows on a formed man: line -25%, double line -35%, box -25%, wedge and V -15% | `kRules` (struckFront) |
+| The wedge | blows +25% | and its blow from the front breaks the order of a man formed one rank deep (line) for 5 s and shakes his squad within 12 m (200, once in 3 s); no +25% against two ranks or a square | `kRules` (breaks, thin), `World::brokenThrough`, `formBluntedPct` |
+| Flank weakness | line +50% | line +25%, double line +75% | `kRules` (flankShock) |
+| Box | blows -25% | blows -40% | `kRules` |
+| A squad struck aside in a melee | 160 (flank) or 260 (back); a blow at the side of a busy man counted as his back | by a second squad 160 / 260; by the squad he is fighting, lapping round, 100 / 180; the back is the back | `World::flankedInMelee` |
+| The hold stance | struck only at a foe within 3 m | and steps up to a foe fighting a squad-mate within 7 m | `World::holdsBy` |
+| A march past a fight | fought only a foe within 5 m of him | and a foe within 12 m who is fighting a man of his own squad: a line's wings turn in | `World::closesOn`, `marchInitiative` |
+| An attack click near a foe | every man queued for the one man | a man with no place by him fights the man beside him, the order standing | `World::pursue` |
+| A broken, running foe | followed for ever by a man of the same pace | let go beyond 2 m of reach | `World::meleeTarget` |
+
+From `tactics-ground`, cherry-picked as they are: "Riders charge" (d9c157a) and "Braced foot stand to horse" (d077cf2: a rider is one man in the census of foot that stands to him, no shock to the man who stood, a charge reads the front of closed ranks from the squad together). The second is in this pass's area and is taken unchanged; the square's proof above rests on it.
+
+### Not met, and why
+
+- **Heavy foot.** The wedge goes through a line of heavy foot only at 6 a side (68 / 34 / 26%): their shields turn most of the first blows and they are steadier, so the break does not spread. Two ranks hold a wedge of heavy foot at 12 and 24 (100%) but not at 6 (36%). The cycle is proven for light foot and for pikes, not for heavy foot.
+- **Encircle has no purpose.** It loses every melee (0 to 6% against any closed formation) and does no better than a line against big foes (0 of 80 against two minotaurs to six men, where a line wins 4 and two ranks 10). It should be cut from the picker or kept only as the guard ring its name describes; it is not cut here (the picker, the web help, the manual's figures and three test files name it).
+- **The purposes are not on screen.** `formationPurpose` holds them; the picker's list (`illyria_formations` in game/app/app.cpp, and the web picker) does not show them yet: the app is not built in this pass.
+- **A flank attack by part of an equal force does not pay.** Half in front and half on the flank, landing together, won 70 of 80 before and wins 38 now at 6 a side: closed ranks hold man to man, the held line turns on the smaller part in front of it, and lapping shocks are softer. With a second body in addition it still pays (the full 160 / 260 is kept for a second squad). A reserve or a march round the end never paid.
+- **Draws at 24 a side.** About 15% of mirrors at 24 a side are undecided at 150 s: both sides break in part, men rally apart, and with no order they stand. A broken man with a foe within 25 m does not rally and is not finished off (see below).
+- **Loose order under arrows at 24 a side** wins only 24% against 24 bowmen (the double line 6%): the crossing is `tactics-ground`'s to settle.
+- **Single mirrors** are within 50 +/- 7 in 11 of 21 scenarios at 6 a side and 18 of 21 at 12 (80 fights each; pooled they are level, and neither seat nor end is favoured).
+- **In other agents' areas** (not changed here): light horse threw their one bottle of oil at foot that held, who stood in the flames and burned (met before `tactics-ground`'s riders fix; a man in the hold stance still does not step out of a fire); a broken man with a foe within 25 m never rallies and nobody finishes him, so small fights can hang with the remnants standing side by side (how battles end); a spark thrown over a friend's head at a laid satchel finds it in about one world in five (test_friendly_fire's scene); six bowmen's first volley into the back of a standing warrior at 40 m can kill him outright.
+
+Tests: tests/test_lab.cpp pins the claims (the cycle at 6 and 12, the V, loose order and the ring in a melee, the square of pikes, a held line, the mirror's seats, the re-form time, the table whole and playable by hand). Goldens re-pinned once for this pass: Ford, Melee, Siege, Oakhaven, boats, Crossing, Raid, the queue, the conquest, and the catapult's twelve worlds.
+
 ## What changed, and why
 
 | Change | Was | Now | Why |
