@@ -1,12 +1,14 @@
 // Saved games: a conquest written out and read back is the same conquest,
 // and carries on exactly as the original would have (conquest_save.cpp).
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <string>
 
 #include <memory>
 
 #include "illyria/sim/conquest.h"
+#include "illyria/sim/hash.h"
 #include "illyria/sim/world.h"
 #include "conquest_orders.h"
 #include "test.h"
@@ -200,6 +202,157 @@ TEST(a_save_of_the_layout_before_squads_had_a_history_loads_and_plays_on) {
     CHECK(Conquest::load(continent(), "ILC7." + old.substr(5), &why) == nullptr);
     CHECK(why == "saved by another version of the game");
     std::printf("  an ILC8 save of %d squads and %d men loaded, played a day and saved as ILC9\n", armies, men);
+}
+
+// Fire is the land's and is kept (layout 9): what burns goes on burning in the loaded game as in the one that saved it,
+// burnt ground stays burnt, fallen trees stay down. A bottle broken in a wood, saved twelve seconds in.
+TEST(a_conquest_saved_in_mid_fire_loads_burning_the_same) {
+    Conquest c(continent(), 77);
+    c.prepareWorld();
+    days(c, 1);
+    World& w = *c.presentedWorld();
+    const Region& rg = *w.region();
+    // A tree with woods all about it.
+    Vec3 at;
+    bool found = false;
+    for (size_t k = 0; k < rg.obstacles().size() && !found; k += 7) {
+        const Obstacle& o = rg.obstacles()[k];
+        if (o.kind != Obstacle::Kind::Pine && o.kind != Obstacle::Kind::Oak) continue;
+        bool woods = true;
+        for (int64_t dy = -24; dy <= 24 && woods; dy += 8)
+            for (int64_t dx = -24; dx <= 24 && woods; dx += 8) woods = rg.groundAt(o.pos.x + Fixed::fromInt(dx), o.pos.y + Fixed::fromInt(dy)) == Ground::Forest;
+        int trees = 0;
+        if (woods)
+            for (const Obstacle& t : rg.obstacles())
+                trees += (t.kind == Obstacle::Kind::Pine || t.kind == Obstacle::Kind::Oak) && (t.pos - o.pos).flat().lengthSq() < Fixed::fromInt(100);
+        if (woods && trees >= 4) found = true, at = o.pos + Vec3{Fixed::one(), Fixed::zero(), Fixed::zero()};
+    }
+    CHECK(found);
+    CHECK(w.lightFire(at) != 0);
+    for (int t = 0; t < 12 * kTicksPerSecond; ++t) c.step();
+    CHECK(!w.fireCells().empty() && !w.sceneryFires().empty());
+    const std::string text = c.save();
+    // (The save leaves the game that made it as the load will find it: its world cleared, its fire still burning.)
+    const size_t alight = w.fireCells().size(), burnt = w.burntGround().size(), scenery = w.sceneryFires().size(), pools = w.firePools().size();
+    CHECK(alight > 20 && pools >= 1 && scenery >= 1);
+    std::string why;
+    std::unique_ptr<Conquest> r = Conquest::load(continent(), text, &why);
+    CHECK(r != nullptr);
+    if (!r) {
+        std::printf("  load refused: %s\n", why.c_str());
+        return;
+    }
+    const World& rw = *r->world();
+    CHECK(r->checksum() == c.checksum() && rw.fireSum() == w.fireSum() && rw.fireSum() != 0);
+    CHECK(rw.fireCells().size() == alight && rw.burntGround().size() == burnt && rw.sceneryFires().size() == scenery && rw.firePools().size() == pools);
+    CHECK(r->save() == text);
+    // Both burn on: the same every second, to the end of the fire and a while past it.
+    bool same = true;
+    int secs = 0, fell = 0, relit = 0;
+    for (; secs < 240 && same; ++secs) {
+        for (int t = 0; t < kTicksPerSecond; ++t) {
+            c.step();
+            r->step();
+            for (const FireEvent& e : w.fireEvents()) fell += e.kind == FireEvent::Kind::Fall, relit += e.kind == FireEvent::Kind::Rekindle;
+        }
+        same = c.checksum() == r->checksum() && w.fireSum() == rw.fireSum();
+    }
+    std::printf("  saved with %zu squares alight, %zu burnt, %zu trees and shrubs caught, in %zu characters; both burned on the same for %d s (%d trees fell, %d relit the ground), %zu m2 burnt in the end\n",
+                alight, burnt, scenery, text.size(), secs, fell, relit, w.burntGround().size());
+    CHECK(same);
+    CHECK(fell >= 1 && w.burntGround().size() > alight && w.burntGround().size() == rw.burntGround().size());
+    // Saved again when it is out: the burnt ground and the fallen trees are in it.
+    const std::string after = c.save();
+    std::unique_ptr<Conquest> again = Conquest::load(continent(), after, &why);
+    CHECK(again != nullptr);
+    if (!again) return;
+    CHECK(again->checksum() == c.checksum() && again->world()->burntGround().size() == w.burntGround().size());
+    CHECK(again->world()->burntAt(at) && !again->world()->canBurn(at));
+    size_t down = 0;
+    for (const SceneryFire& s : again->world()->sceneryFires()) down += s.state == SceneryFire::State::Out || s.state == SceneryFire::State::Fallen;
+    CHECK(down >= static_cast<size_t>(fell));
+}
+
+// A save of the layout before fire was kept (layout 8) loads as it was written: nothing burning, nothing burnt; it
+// plays on and is saved in today's layout. The old save is made here from today's of a game with no fire, which differs
+// from it by the layout's number (the first byte) and by the fire's four empty counts before the checksum: so it is
+// byte for byte what the game wrote before, on whatever map the island now is (a kept file would be refused as "saved
+// on another map" the next time the island is redrawn, as the ILC8 one above is).
+namespace {
+const char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+std::vector<uint8_t> unBase64(const std::string& in, size_t from) {
+    std::vector<uint8_t> out;
+    uint32_t acc = 0;
+    int bits = 0;
+    for (size_t k = from; k < in.size() && in[k] != '='; ++k) {
+        const char* at = std::strchr(kB64, in[k]);
+        acc = (acc << 6) | static_cast<uint32_t>(at - kB64);
+        if ((bits += 6) >= 8) out.push_back(static_cast<uint8_t>(acc >> (bits -= 8)));
+    }
+    return out;
+}
+std::string base64(const std::vector<uint8_t>& in) {
+    std::string out;
+    for (size_t k = 0; k < in.size(); k += 3) {
+        const uint32_t n = (static_cast<uint32_t>(in[k]) << 16) | (k + 1 < in.size() ? static_cast<uint32_t>(in[k + 1]) << 8 : 0u) | (k + 2 < in.size() ? in[k + 2] : 0u);
+        out += kB64[(n >> 18) & 63];
+        out += kB64[(n >> 12) & 63];
+        out += k + 1 < in.size() ? kB64[(n >> 6) & 63] : '=';
+        out += k + 2 < in.size() ? kB64[n & 63] : '=';
+    }
+    return out;
+}
+// Today's save of a game with no fire, as the layout before fire had it ("" if it is not such a save).
+std::string asLayout8(const std::string& today) {
+    std::vector<uint8_t> bytes = unBase64(today, 5);
+    if (bytes.size() < 32 || bytes[0] != 9) return {};
+    bytes.resize(bytes.size() - 8);  // (the seal)
+    size_t sum = bytes.size() - 1;   // the checksum's first byte: those before its last all carry on
+    while (sum > 0 && (bytes[sum - 1] & 0x80)) --sum;
+    if (sum < 4 || bytes[sum - 1] || bytes[sum - 2] || bytes[sum - 3] || bytes[sum - 4]) return {};
+    bytes.erase(bytes.begin() + static_cast<std::ptrdiff_t>(sum) - 4, bytes.begin() + static_cast<std::ptrdiff_t>(sum));
+    bytes[0] = 8;
+    StateHasher h;
+    for (const uint8_t b : bytes) h.addU64(b);
+    for (int k = 0; k < 8; ++k) bytes.push_back(static_cast<uint8_t>(h.value() >> (8 * k)));
+    return today.substr(0, 5) + base64(bytes);
+}
+}  // namespace
+
+TEST(a_save_of_the_layout_before_fire_was_kept_loads_with_nothing_burning) {
+    Conquest was(continent(), 31, Conquest::Setup{4, static_cast<uint8_t>((1u << 0) | (1u << 3))});
+    was.setHuman(4, true);
+    days(was, 1);
+    const std::string today = was.save();
+    const std::string old = asLayout8(today);
+    CHECK(old.size() > 10000 && old.size() < today.size() + 4 && old != today);
+    std::string why;
+    std::unique_ptr<Conquest> c = Conquest::load(continent(), old, &why);
+    CHECK(c != nullptr);
+    if (!c) {
+        std::printf("  the save was refused: %s\n", why.c_str());
+        return;
+    }
+    CHECK(c->tick() == was.tick() && c->checksum() == was.checksum());
+    CHECK(c->world() != nullptr && c->world()->fireSum() == 0 && c->world()->fireCells().empty() && c->world()->burntGround().empty());
+    // It plays on as the game that saved it does, and is saved in today's layout.
+    for (int k = 0; k < Conquest::kTicksPerDay / 2; ++k) c->step(), was.step();
+    CHECK(c->checksum() == was.checksum());
+    const std::string now = c->save();
+    CHECK(now == was.save());
+    std::unique_ptr<Conquest> r = Conquest::load(continent(), now, &why);
+    CHECK(r != nullptr);
+    if (!r) return;
+    CHECK(r->checksum() == c->checksum() && r->save() == now);
+    // A layout it does not know is refused in plain words.
+    std::vector<uint8_t> next = unBase64(today, 5);
+    next.resize(next.size() - 8);
+    next[0] = 10;
+    StateHasher h;
+    for (const uint8_t b : next) h.addU64(b);
+    for (int k = 0; k < 8; ++k) next.push_back(static_cast<uint8_t>(h.value() >> (8 * k)));
+    CHECK(Conquest::load(continent(), today.substr(0, 5) + base64(next), &why) == nullptr && why == "saved by another version of the game");
+    std::printf("  a save of the layout before fire (%zu characters) loaded, played half a day and saved in today's (%zu)\n", old.size(), now.size());
 }
 
 // Who plays (Conquest::Setup): the chosen faction is side 0, the chosen computer lords are the other sides, and

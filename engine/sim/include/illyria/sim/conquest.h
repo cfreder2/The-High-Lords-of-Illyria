@@ -727,6 +727,14 @@ private:
     std::vector<int32_t> gateHp_;  // the gates' wounds as saved, until the world exists to hold them
     void gateHps(std::vector<int32_t>& out) const;
     std::vector<int32_t> gatePin_;  // the gates the player holds open or shut, as saved (pairs: gate, GatePin), likewise
+    // The fire as saved (World::restoreFire), likewise: what burns and what has burnt is the land's, and is kept.
+    struct SavedFire {
+        std::vector<FirePool> pools;
+        std::vector<FireCell> cells;
+        std::vector<BurntCell> burnt;
+        std::vector<SceneryFire> scenery;
+        bool any() const { return !pools.empty() || !cells.empty() || !burnt.empty() || !scenery.empty(); }
+    } fireSaved_;
     void gatePinList(std::vector<int32_t>& out) const;
     std::vector<uint32_t> boarding_;  // (transient, within a step) the stacks that reached a quay with the sea next on their route
     std::vector<std::pair<uint32_t, uint32_t>> corpses_;  // (tick to take away, unit): the fallen lie a while
