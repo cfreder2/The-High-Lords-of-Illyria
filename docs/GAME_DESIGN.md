@@ -825,10 +825,10 @@ from it on foot.
   | **Vale by …** | A vale between two ridges 9 m high and 42 m off, a wood on each far slope; two teams start at its mouths, four at the corners beyond the ridges | 2, 4 |
   | **Bridge by …** | A long water 26 m wide and too deep to wade, a stone bridge 6 m wide over its middle with the flag on it (the circle takes the deck and a few metres of each bank); fords 18 m wide 60 m above and below it, and dry land round its ends | 2, 4 |
   | **Glade by …** | A clearing 60 m across in a wood, the flag in the middle; a ride 16 m wide from each start through the wood, which hides men and stops arrows between them | 2, 3, 4 |
-  Measured with the pathfinder (`koth_sites_fair_on_foot`), every start's way to the flag is the same within 0.5% in
-  time for two and four teams on the made sites (the turns and mirrors of the grid are exact), within 5% for three
-  (a third of a turn is not; the Ruin's three starts 0.7%), and the Ford's within 0.3% (its lengths differ by the
-  pathfinder's tie-breaking, 101 to 108 m).
+  Measured with the pathfinder (`koth_sites_fair_on_foot`, the test holds every one within 4% in time and 8% in length),
+  every start's way to the flag is the same within 0.4% in time for two teams on the made sites, within 1.8% for four
+  (the Vale's corners 3.1%: over a ridge or round its end, the pathfinder's tie-breaking), within 3% for three (a third
+  of a turn is not exact on the grid), and the Ford's within 0.3% (its lengths, 101 to 108 m, differ by the tie-breaking).
 - **The computer** (`KothMode::think`, any team it plays, the field computer's own `aiFight`, `aiAttack`, `aiSteer`):
   its foot, its lord and its fliers go into the circle, each squad on its own part of it; its bowmen and casters go to
   their team's three highest open, dry places 45 to 65 m from the flag on its own side and shoot into the circle; its

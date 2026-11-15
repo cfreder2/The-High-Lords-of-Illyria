@@ -200,7 +200,7 @@ One flag in the middle of the field, in a marked circle, and every army goes for
 
 ### The sites {#koth-sites}
 
-Every site is laid out alike for every team: the land round the flag is turned or mirrored onto itself, so each start has the same ground before it and the same walk to the flag (the same within half a percent, timed on foot; within five for three teams). And no start has to cross a footbridge to reach the flag or the enemy: there is always a ford, a breach or open land at least ten metres wide.
+Every site is laid out alike for every team: the land round the flag is turned or mirrored onto itself, so each start has the same ground before it and the same walk to the flag (the same within a few percent, timed on foot). And no start has to cross a footbridge to reach the flag or the enemy: there is always a ford, a breach or open land at least ten metres wide.
 
 | Site | The ground | Teams |
 |---|---|---|
