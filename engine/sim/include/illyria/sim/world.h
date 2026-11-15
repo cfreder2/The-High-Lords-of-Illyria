@@ -524,6 +524,10 @@ struct Unit {
     // A marching soldier remembers who last struck at him, and when.
     EntityId lastAttacker = kNoEntity;
     uint32_t attackedTick = 0;
+    // Any soldier: who last hurt him or struck at him (a blade, or the bowman whose arrow it was), and when. Calls for
+    // help read it: who is shooting a squad, whose blade is at a broken man's back (world_help.cpp, world_tactics.cpp).
+    EntityId struckBy = kNoEntity;
+    uint32_t struckTick = 0;
     // How he died (world_death.cpp), for the body left behind and its sound.
     struct Death {
         DeathKind kind = DeathKind::None;
@@ -946,6 +950,9 @@ public:
     static constexpr uint32_t kCallShownTicks = 8 * kTicksPerSecond, kCallAgainTicks = 25 * kTicksPerSecond;
     // Whether a man is free to answer a call: no order, nobody to fight, not holding, not broken, a fighter, a bowman or a healer.
     bool freeToAnswer(const Unit& u) const;
+    // A posted man (foot or horse) with nobody to fight and no foe within his post's leash: he may answer a call from
+    // his part of the line when no free squad can, and goes back to his post after (world_help.cpp).
+    bool postedReserve(const Unit& u) const;
     // What a formation does, for the manual and the HUD (percent; 0: nothing): to his blows, to shocks to his nerve, to
     // missiles landing on him, and the arrows it spares him.
     struct FormationRule {
@@ -978,7 +985,18 @@ public:
     // A lord: whether he may call the Rally now, the ticks until he may, and how many broken men of his are in earshot.
     bool canRally(const Unit& lord) const;
     int32_t rallyHeard(const Unit& lord) const;
-    static constexpr int32_t kRallyCooldownTicks = 60 * kTicksPerSecond;
+    // (A minute at first. Broken men now come back to him in waves: half a minute lets him call to the next one.)
+    static constexpr int32_t kRallyCooldownTicks = 30 * kTicksPerSecond;
+    // How far the lord's Rally carries.
+    static constexpr Fixed kRallyEarshot = Fixed::fromInt(40);
+    // A broken man with no foe near to run from falls back on his lord, if one of his side stands unbroken within
+    // kFallBackReach: he walks to within kFallBackNear of him and stops there, where the Rally reaches him and he comes
+    // back sooner (true: he walks). Without it a lord's call found nobody: his broken men stopped wherever the last foe
+    // was out of sight (world_tactics.cpp).
+    // Running from a foe he runs for his lord too, when that way is not back into the foe.
+    static constexpr Fixed kFallBackReach = Fixed::fromInt(150), kFallBackNear = Fixed::fromInt(15);
+    bool fallBackOnLord(Unit& u);
+    const Unit* lordToFallBackOn(const Unit& u) const;
     static constexpr Fixed kRallyLordReach = Fixed::fromInt(20);
     // What soldiers whose targets fell chose during the last step.
     const std::vector<OrderDecision>& orderDecisions() const { return decisions_; }
@@ -1903,10 +1921,26 @@ private:
     void ambush(Unit& striker, Unit& struck);
     // Calls for help and their answers (world_help.cpp).
     void callForHelp();
-    // Sets a man on his way to a friend who has called (the sim's own answer, and Command::Answer).
+    // Sets a man on his way to a friend who has called (the sim's own answer, and Command::Answer). `flank`: a rider goes
+    // round to the flank of the foe pressing him, the bowmen shooting at him included (a commander's ride).
     void answerCall(Unit& u, const Unit& caller, bool flank = false);
     static constexpr Fixed kPostLeash = Fixed::fromInt(20);
     bool withinPost(const Unit& u, const Unit& foe) const { return (foe.pos - u.postAt).flat().lengthSq() <= kPostLeash * kPostLeash; }
+    // A post is ground in a line, and the line is his too: he helps a friend against a foe within kPostHelp of his post
+    // (a rider posted on a wing: kPostRide), answers a call from within kPostAnswer of it when no free squad can, fights
+    // whoever is at hand while he is out (no farther than kPostFar from it), and goes back to it after. (20 m for all of
+    // it at first: a posted line was beaten squad by squad while its neighbours, its reserve and its horse looked on.)
+    static constexpr Fixed kPostHelp = Fixed::fromInt(40), kPostRide = Fixed::fromInt(70), kPostAnswer = Fixed::fromInt(60), kPostFar = Fixed::fromInt(80),
+                           kPostFarRide = Fixed::fromInt(130);
+    // Posted and away from his post (helping, answering): what is at hand is his to fight, within kPostFar of it (a rider: kPostFarRide).
+    bool outFromPost(const Unit& u, const Unit& foe) const {
+        const Fixed far = u.stats.mounted ? kPostFarRide : kPostFar;
+        return (u.pos - u.postAt).flat().lengthSq() > Fixed::fromInt(16) && (foe.pos - u.postAt).flat().lengthSq() <= far * far;
+    }
+    bool withinTether(const Unit& u, const Unit& foe) const {
+        const Fixed reach = u.stats.mounted ? kPostRide : kPostHelp;
+        return (foe.pos - u.postAt).flat().lengthSq() <= reach * reach || outFromPost(u, foe);
+    }
     // A posted man with nothing to fight who is off his post walks back to it (true: he walks).
     bool returnToPost(Unit& u);
     // A man answering: true while he is on his way (his march), false once he is there (support takes him in) or it is over.

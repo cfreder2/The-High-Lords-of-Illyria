@@ -47,6 +47,9 @@ constexpr uint32_t kFlankedEvery = 3 * kTicksPerSecond;
 // tick), and gives the foe up beyond kSupportLeash.
 constexpr Fixed kSupportReach = Fixed::fromInt(40), kSupportLeash = Fixed::fromInt(60);
 constexpr int32_t kSupportLook = 10;
+// A broken friend struck within this long by a foe within this of him is being cut down: he is helped as a friend fighting is.
+constexpr uint32_t kCutDownTicks = 2 * kTicksPerSecond;
+constexpr Fixed kCutDownReach = Fixed::fromInt(8);
 // A man holding meets a foe within this of his reach, and no farther.
 constexpr Fixed kHoldStride = Fixed::fromInt(3);
 // Horse coming to help swing round: to a place this far out to the side of the foe and this far behind him, then in.
@@ -55,7 +58,6 @@ constexpr Fixed kFlankOut = Fixed::fromInt(12), kFlankBehind = Fixed::fromInt(5)
 constexpr Fixed kBankProbe = Fixed::fromRatio(3, 2);
 // The Rally: how far the lord's order carries, the morale it leaves a broken man with (well clear of wavering: he comes
 // back to a fight, and must not break again at the first blow) and lifts a shaken one by.
-constexpr Fixed kRallyEarshot = Fixed::fromInt(40);
 constexpr int32_t kRallyLift = 400, kRalliedMorale = 800;
 
 bool isHero(const Unit& u) { return u.stats.type == static_cast<uint8_t>(UnitType::Hero); }
@@ -149,11 +151,16 @@ Unit* World::supportFoe(Unit& u) {
         nearby(u.pos.x, u.pos.y, kSupportReach, [&](uint32_t i) {
             const Unit& o = units_[i];
             // (A dwarf or a wizard with a foe closing on him is a friend to go to, though he strikes no blow: World::shyAway.)
-            const EntityId against = o.foe != kNoEntity ? o.foe : o.menacedBy;
-            if (o.owner != u.owner || o.id == u.id || !o.alive() || o.routed || against == kNoEntity) return;
+            // A broken friend with a blade at his back this moment is one too: men ridden down are not left to it.
+            const bool cutDown = o.routed && o.struckBy != kNoEntity && tick_ - o.struckTick <= kCutDownTicks;
+            const EntityId against = cutDown ? o.struckBy : o.foe != kNoEntity ? o.foe : o.menacedBy;
+            if (o.owner != u.owner || o.id == u.id || !o.alive() || (o.routed && !cutDown) || against == kNoEntity) return;
             if ((o.pos - u.pos).flat().lengthSq() > kSupportReach * kSupportReach) return;
             const Unit* f = findUnit(against);
             if (f == nullptr || !f->alive() || f->inAir() || f->owner == u.owner || f->fleeing()) return;
+            if (cutDown && (f->pos - o.pos).flat().lengthSq() > kCutDownReach * kCutDownReach) return;  // (an arrow in his back is not a blade)
+            // Posted: only against a foe within his post's tether, or one who has this friend in the flank or back.
+            if (u.posted && !withinTether(u, *f) && !(o.flankShock != 0 && tick_ + 1 - o.flankShock < kFlankedEvery)) return;
             const Fixed d = (f->pos - u.pos).flat().lengthSq();
             if (d < best || (d == best && f->id < u.support)) {
                 best = d;
@@ -165,9 +172,9 @@ Unit* World::supportFoe(Unit& u) {
     Unit* f = mutableUnit(u.support);
     if (f == nullptr || !f->alive() || f->inAir() || f->owner == u.owner || f->fleeing()) return none();
     if ((f->pos - u.pos).flat().lengthSq() > kSupportLeash * kSupportLeash || shutGateBetween(u, f->pos)) return none();
-    // Posted, he keeps his ground: he helps against a foe who is within the leash of it (a bowman shoots from it anyway),
+    // Posted, he keeps his ground: he helps against a foe who is within the tether of it (a bowman shoots from it anyway),
     // or against one who has a friend of his in the flank or back this moment (the line closes on a flank attack).
-    if (u.posted && !withinPost(u, *f)) {
+    if (u.posted && !withinTether(u, *f)) {
         const Unit* friendly = f->foe != kNoEntity ? findUnit(f->foe) : nullptr;
         const bool flanked = friendly != nullptr && friendly->owner == u.owner && friendly->flankShock != 0 && tick_ + 1 - friendly->flankShock < kFlankedEvery;
         if (!flanked) return none();
@@ -325,6 +332,26 @@ int32_t World::rallyTicks(const Unit& u) const {
     const int32_t need = std::max(0, rallyMorale(u) - u.morale);
     const int32_t gain = std::max(1, recoveryGain(u, friends, lead, close));
     return std::max(0, kCalmTicks - u.calmTicks) + (need + gain - 1) / gain * kCensusTicks + 1;
+}
+
+const Unit* World::lordToFallBackOn(const Unit& u) const {
+    if (sideBroken(u.owner)) return nullptr;
+    const Unit* lord = nullptr;
+    Fixed best = kFallBackReach * kFallBackReach;
+    for (const Unit& o : units_) {
+        if (o.owner != u.owner || !o.alive() || !isHero(o) || o.routed || o.inAir() || o.id == u.id) continue;
+        const Fixed d = (o.pos - u.pos).flat().lengthSq();
+        if (d < best) best = d, lord = &o;
+    }
+    return lord;
+}
+
+bool World::fallBackOnLord(Unit& u) {
+    const Unit* lord = lordToFallBackOn(u);
+    if (lord == nullptr || (lord->pos - u.pos).flat().lengthSq() <= kFallBackNear * kFallBackNear) return false;
+    const Vec3 from = u.pos;
+    walk(u, lord->pos);
+    return (u.pos - from).flat().lengthSq() != Fixed::zero();
 }
 
 bool World::canRally(const Unit& lord) const {

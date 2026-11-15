@@ -1925,6 +1925,10 @@ ILLYRIA_API void illyria_hold() {
 ILLYRIA_API int illyria_rally() {
     return app && app->battle->orderRally() ? 1 : 0;
 }
+// The Rally key held (1) or let go (0): while it is held the lord's call is drawn on the ground as far as it carries.
+ILLYRIA_API void illyria_rally_aim(int on) {
+    if (app) app->battle->setRallyAim(on != 0);
+}
 // Answer a call for help by hand (the full stop): the camera to the squad that called, the nearest free squad selected.
 // 1 when somebody is calling.
 ILLYRIA_API int illyria_answer_call() {

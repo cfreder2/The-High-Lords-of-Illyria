@@ -30,6 +30,7 @@ private:
 
     Hud& hud_;
     std::set<SDL_Scancode> held_;  // camera keys down
+    bool rallyHeld_ = false;       // Y is down: the Rally's ring shows, and the call goes out when it is let go
     bool captured_ = false;        // a press the HUD took: its moves and release are not the game's
     int orderMode_ = 0;
     int lastGroup_ = -1;

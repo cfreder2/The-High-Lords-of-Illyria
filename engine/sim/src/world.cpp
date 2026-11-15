@@ -644,9 +644,14 @@ void World::applyCommand(const Command& cmd) {
         const Unit* caller = findUnit(cmd.targetUnit);
         if (caller == nullptr || !caller->alive() || caller->owner != u->owner || u->routed) return;
         u->queue.clear();
+        // (A posted man keeps his post through it: he goes back when the answer is done. returnToPost.)
+        const bool posted = u->posted;
+        const Vec3 postAt = u->postAt;
         Command stop = cmd;
         stop.type = Command::Type::Stop;
         startOrder(*u, stop);
+        u->posted = posted;
+        u->postAt = postAt;
         answerCall(*u, *caller, true);  // (commanded: horse ride for the flank)
         return;
     }
@@ -1683,7 +1688,7 @@ void World::updateUnit(Unit& u) {
     } else if (kite(u)) {
         // Slower foot closing while he reloads: back a stride, to loose again (world_tactics.cpp).
     } else if (Unit* enemy = u.stats.melee.damage > 0 ? meleeTarget(u, lastFoe) : nullptr;
-               enemy != nullptr && !outruns(u, *enemy) && (!u.hold || withinHold(u, *enemy)) && (!u.posted || withinPost(u, *enemy)) &&
+               enemy != nullptr && !outruns(u, *enemy) && (!u.hold || withinHold(u, *enemy)) && (!u.posted || withinPost(u, *enemy) || (outFromPost(u, *enemy) && !enemy->fleeing())) &&
                !shootsInstead(u, *enemy)) {
         // (Not one he cannot catch: shieldTarget, below. A man told to hold strikes only what comes to him.)
         u.support = kNoEntity;
@@ -3203,6 +3208,10 @@ uint64_t World::checksum() const {
             h.addI64(u.graceTicks);
             h.addU64(u.lastAttacker);
             h.addU64(u.attackedTick);
+        }
+        if (u.struckBy != kNoEntity) {
+            h.addU64(u.struckBy);
+            h.addU64(u.struckTick);
         }
         // Where his leg of the route began, for the leash.
         if (u.hasMoveTarget) hashVec(h, u.routeFrom);
