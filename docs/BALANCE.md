@@ -144,6 +144,138 @@ the bailey's open doorway (19 of 24 sent, 1 in after 45 s: the men are sent once
 to their own places, and still stop in the passage); the tower-engine picture at 165 m on Grathmaw's ground (the land
 rises south-west of it, so the ballista's reach shrinks; the level-ground test stands for it).
 
+## Every battle ends; outworks that cost (2026-11-15, review 6: R6-4, R6-6, R6-8, R6-10)
+
+Review 6 found three modes that stalled or tailed (Oakhaven Ford by the bridges undecided at 13:08; the capital kept
+with no orders undecided at 8:24 with 124 attackers outside open gates; the village kept with no orders, six quiet
+minutes before a rout at 8:50) and a capital that fell for 3 men with its palisade and abatis untouched. Measured
+headless with `illyria_balance endings [name ...]` and `illyria_balance sieges [seeds]` (tools/balance_siege.cpp: the
+review's scripts through the Battle's own orders; `END_DIAG=1` prints what every squad is at), and played with the
+review's own scripts in a play build. Tables and logs: ~/Desktop/endings-works/ (`before/`, `after/`, `play/`). Each
+figure is one run unless it says three seeds.
+
+### Why each stalled
+
+| Stall | Cause, as the runs showed it |
+|---|---|
+| The capital kept, no orders (`c2`) | Both outer gates were down by 0:30. The computer's engines were then aimed at the keep's gate, and a train with its cart empty (4 stones an engine) still counted as "battering" it: `aiSiege` said the siege was on, so `aiEscort` held every other squad by the engines, waiting for a gate that no stone would ever strike. At 8:00 the log reads `Catapults ... gate 2 stones 0` with fifteen squads standing by them. |
+| The village kept, no orders (`s3b`) | The gate fell at 0:20 and the garrison's barricade went up behind it (900, barring everyone). The computer's foot were steered at the nearest of the player's squads by its middle, which was three broken men against the inside of the wall: twenty-four men "marched" at them on the spot for six minutes (`moving 12 fighting 0`), three squads wandered off round the walls, nobody was sent at the barricade, and the second battery kept all 8 stones. The rout at 8:50 was the bowmen's work. |
+| The Ford by the bridges (`g3`) | The computer's two squads for the isle were dead or shattered; a shattered squad is never sent there, its pikes stay on Hold at their bridge ends, its bowmen on the berm, and the foot that go round wait at their bridge ends for the other host to "come forward". The player's bowmen lined his bank. Nobody stood at the pole, where a flag neither climbs nor falls, and neither host was worn to a third (86 against 80 of 199), so no rule applied. |
+
+The two long field scripts (6:56 and 7:35) are the open field's computer (another pass); the rule below bounds them too.
+
+### What changed
+
+| Change | Was | Now | Why |
+|---|---|---|---|
+| An engine at work (`World::battering`) | any engine with an order at a standing gate | only one with a stone left | nobody waits by an empty cart: the World's escort, a skirmish's computer (`aiSiege`) and a Conquest's stack (`siegeHeld`) read the one rule |
+| The computer's siege (`Battle::aiSiege`) | on while any gate of the town was battered | only a door of the ring now fought for counts | with the courtyard's doors down the host goes in, whatever is still thrown at the keep's |
+| The computer goes in (`Battle::aiStorm`) | its foot marched at the player's nearest squad | with no battery at work: the order a click on a door gives (`attackGate`: through it, on to the ground behind, and hold it), by the door it chose and keeps (the nearest, a door counting 150 m nearer for what it has lost; one it did not camp before is reached round the town, 110 m out); on the flag's ground it goes at the nearest man who still holds it | a host that has opened what it can goes in; one that cannot is called off (below) |
+| Spent (`aiBreakOff`) | 30% or fewer of its fighting men standing | or 30% or fewer of its foot and horse | bowmen take no courtyard: a host of broken foot behind sixty whole bowmen ground on for twelve minutes |
+| The Ford's pole (`battle_isle.cpp`) | two whole squads of the line, or nobody | with no whole squad of the line: the two squads nearest the pole of what foot and horse it has (pikes off Hold, the remnants); with none of those, its bowmen walk onto the isle | a flag it needs it goes for |
+| A man pressed against a barring work (`World::hackWork`) | struck only while the point a blow's reach ahead of him was inside it | strikes while it lies anywhere across his next strides, toward the next turn of his way | men pushed up against a barricade stood there striking nothing |
+| The lull (`sim::LullRule`, `Battle::judge`) | none | below | the backstop |
+
+### The ending rule, by mode
+
+A battle is being fought while any of these holds: 4 men or more have fallen in the last minute; the gates and timber
+works are 300 hit points or more the weaker than a minute ago (a train's stones, a squad's axes; not a barricade
+mended as fast as it is hacked); a town's flag has climbed higher than it has ever been, or a hand is on the isle's
+pole; the hosts have closed by 10 m more than ever before in the last 20 s (the besiegers' distance from the town's
+heart; one host's from the other; walking to and fro earns nothing). With none of them for 15 s a count of 45 s
+begins, shown in one line in the middle of the screen, and stops the moment the fighting is taken up again. No battle
+runs past 20:00: the same line counts from 18:00.
+
+| Mode | Who gives way when the count ends | The line |
+|---|---|---|
+| A siege, attack or defence, village or capital | the besiegers: it was their work to come on. A computer marches off (`brokeOff_`), a player's siege is called off | "No fighting. Attackers withdraw in 0:45" / "No fighting. Your siege ends in 0:45" |
+| The Ford with a flag on the pole | the host whose flag it is not: the flag is given the day as it stands | "No fighting. Your flag wins in 0:45" / "Their flag wins" |
+| The open field, and the Ford with a bare pole | the host with fewer men standing unbroken (alike: the one that has lost more) quits the field, and is ridden down as any beaten host | "No fighting. Their host quits in 0:45" / "Your host quits" |
+| The limit | the same, by mode | "Time is up. Attackers withdraw in 1:59" |
+| The March's sieges | their own clocks stand (8 and 13 minutes), and the lull runs beside them | |
+| A Conquest's fights | not called: the war goes on. The causes above are the World's rules and reach it (an empty cart no longer holds a stack before a gate; men hack a barrier in their way); a stack beaten quits the field as before | |
+
+A player who hides is given nothing by the count: a besieger who sits has his siege called off at 2:39 (village) and
+3:09 (capital); a keeper who sits is stormed (the capital fell at 7:00; the village's garrison beat the storm off by
+itself, 85 of the 166 killed, and the besiegers broke off spent at 2:54); at the Ford the computer raises its flag
+(1:36); on the field the computer comes on, and a lull goes to the larger host.
+
+### Measured: the endings
+
+| Script | Before | After, headless | After, played (review 6's script, real input) |
+|---|---|---|---|
+| `g3-ford-bridges` | undecided at 13:08; one death a minute from 5:00; flag 28% | (the headless script is not the same clicks) | **won at 5:03**, "The enemy quit the field": its pikes, its remnants and then its bowmen came for the pole under the bows on the bank; 108 lost, 142 killed; last death at 4:45 |
+| `c2-capital-defend-nothing` | undecided at 8:24 (and at 15:00 headless); 32 lost, 42 killed | lost at 7:00: stormed; 93 lost, 28 killed | **lost at 7:00**, 93 of 127 lost |
+| `s3b-siege-defend-long` | lost at 8:50; 19 deaths in its quietest four minutes | won at 2:54, "The besiegers break off"; 62 lost, 85 killed | **won at 2:54**, 62 lost |
+| the village stormed, everyone at the gate at 90 s (300 gold) | undecided at 15:00 | won at 6:10, 35 lost | |
+| the capital and the village besieged, no orders | undecided at 21:40 | lost at 3:09 and 2:39, "Your siege is called off" | |
+| the open field, no orders (`f0`) | won at 2:43, 55 lost, 166 killed | the same to the man | |
+| the Ford, no orders (`g0`) | lost at 1:36 by the flag | the same | |
+
+### Outworks: the figures
+
+| | Before | Now | Why |
+|---|---|---|---|
+| The outer doors of a place with outworks | 250 a metre, as any gate (2000) | three times that (6000), and a stone does them two thirds of what it does a plain gate (`Gate::stonePct` 67); the keep's gate is plain | a train's eight stones took 2900 to 6000 off a gate as they fell (900 a stone square on it): at twice the strength a train left 6% and 13% and a door fell at 66 s; at three times and a full blow one train of four opened its door in 48 s; at four times a planned storm with both trains on one door was still outside at 15:00. Now eight stones are 4800 at the very most |
+| A barrier | none: the causeways were open, and nobody needed to cross a stake | on every door's and road's causeway at the palisade's line, lapping its ends: 600, timber. Its holder's men lift the bar and pass (the sortie rides out); nobody else passes until it is down: two stones, or axes (six men, 109 s), or the palisade climbed beside it | the works stand between whoever comes and the doors |
+| Watchtowers | two by the main causeway, one by each other door's | two by every door's | the sally port was the way in nobody watched |
+| Forward bowmen | a quarter of a door's, ten at most, half of them up the main door's towers | a third, twelve at most: each door's towers first, two men to a tower, the rest on the bank before the main door (8 of 24 up four towers at the capital; 3, with 2 up, before) | "wooden watchtowers with one or two bowmen" |
+| Tower engines at a seat | both by the main gate | one at each door | the train before the side door was shot at by nobody |
+| The garrison and a standing barrier | opened its doors to draw a few foes in, and its foot walked out at foes within 45 m | neither, while the barrier before that door stands and the foe is beyond it | the lure and the barrier together sent the foot out to die at the barrier (15 of 30 against six giants) |
+| A blast's or a stone's kills | nobody's ("Others") | counted to the hand that threw or laid it (`Unit::kills`); no rank is earned by them | catapults 0 kills with 7 stones thrown. With rank the engines' crews threw tighter and the field battle changed (55 lost became 64): so the count only. On the menu's field: Catapults 8, Others 10 of 166 |
+| Horse ordered at an engine | a click on an engine itself rode a sortie; a click between the two engines of a train picked their squad and was a plain attack ("sortie 0 riders") | a click on the train's middle, or on the ground within 12 m of an engine, rides the sortie; the line says "Sortie at the engine: 8 riders" (heavier horse in the selection attack it, and the line says so) | review 6 aimed at the train's middle, twice |
+| A lord's sums (`stormOdds`, `Continent::City::wallWorthPct`) | men behind a wall counted three times | behind a wall with outworks four times | lords weigh the works when they choose what to attack; one sum, in mode_rules, for the Conquest (`menOdds`) |
+
+### Measured: the capital
+
+Review 6's `c1-capital-keep` (engines on their own, everyone at the road's door at 1:30, at the keep at 4:30 and 7:30;
+99 men against 74):
+
+| | Before | After, headless | After, played |
+|---|---|---|---|
+| Result | won at 7:47 (played), 9:01 (headless) | the siege called off at 12:48 | undecided when the script ends at 11:36, 2 to 5 falling every half minute |
+| Attackers lost | **3** (played), 15 (headless) | **51** | **27**, the road train among them (it went up with the rest at 1:30 and was wiped out at 2:36) |
+| The first door down | the side door by 0:30 | 6:19 | the road door between 4:30 and 5:30, to axes; at 1:00 the doors had 39% and 61% |
+| The works | palisade 146/146, abatis 123/123, nothing touched | 4 of 8 barriers and barricades down | 2 of 7 barriers and barricades down, a watchtower down, one work burning, 47 timbers lying |
+
+The same capital with a plan (`c1p`: both trains on the side door, the host formed up before it out of bowshot, in
+when it falls or at 2:30): **won at 12:06, 33 lost of 99**, 51 of 74 killed; the door fell at 5:50.
+
+Sieges at 450 gold, Normal, three seeds, twelve minutes at the most (`illyria_balance sieges 3`). "Even": both sides
+450 gold. "150%": the game's own odds. "Storms": the player by review 6's orders, the computer keeping. "Besieges": the
+computer, against a garrison given no order. Attacker's wins of 3 (undecided at 12:00 in brackets), then his men lost.
+
+| Place | Purse | Before: storms | After: storms | Before: besieges | After: besieges |
+|---|---|---|---|---|---|
+| The capital, fortified | even | 0 (2), 93 of 145 | 0 (2), 92 of 145 | 0 (3), 59 of 166 | 0 (0), 58 of 166 |
+| | 150% | **3**, 55 of 145 | **0** (2), 84 of 145 | 0 (3), 83 of 278 | **3**, 94 of 278 |
+| The same, its works left out and its doors plain | even | 0 (2), 86 | 0 (2), 83 | 1 (1), 59 | 0 (0), 78 |
+| | 150% | 3, 40 of 145 | 2, 51 of 145 | 1 (2), 38 of 278 | 2, 114 of 278 |
+| The village (Eastwatch, a plain walled town) | even | 0 (2), 98 | 0 (0), 93 | 1, 68 | 0, 98 |
+| | 150% | 0 (3), 93 | 0 (0), 89 | 3, 93 of 278 | 3, 107 of 278 |
+
+The planned storm at 450 gold (150%): 0 of 3 at 12:00, all three still being fought, 70 of 145 lost and 63 of 114
+keepers dead (the same plan at the menu's purse needed 12:06).
+
+### Reading it
+
+- **The stalls are gone.** Every script that was undecided has a result: by the fight where there is one, by the lull where there is not. Nothing headless is undecided except storms the twelve-minute cap of the table cuts while men are still falling.
+- **The capital costs.** The orders that took it for 3 men now lose 27 to 51 and do not take it; a door stands five to six minutes instead of half a minute; barriers are broken and a tower falls in an ordinary storm. With works left out the same orders win 2 of 3 at the game's odds; with them, 0 of 3.
+- **It may be too dear.** A plan (both trains on one door) takes the capital in twelve minutes for a third of the host at the menu's purse, and is not through in twelve at 450 gold. `kFortifiedGatePct` (region.cpp) is the one figure to turn; twice and four times were tried and are in its comment.
+- **The computer besieging a garrison that is given no order is not hindered** (3 of 3 at its 150%, 2 of 3 with the works left out): it now goes in, and the works want a keeper who uses them. No played defence was measured.
+
+### Not met, not done
+
+- `c2-capital-defend-nothing` is decided at **7:00**, not by 6:00: a storm fought all the way (45 deaths in its quietest four minutes).
+- `c1` as review 6 played it is not a win any more, and was not played to its end (the script stops at 11:36).
+- The lull is the Battle's (a skirmish's and the March's). A Conquest's fights are not called; only the causes were fixed there.
+- The computer's engines do not take the towers or the barrier first: they batter the door they camped before, and its foot hack the barrier. Its purse at a place with outworks is the same 150%.
+- A man chasing a foe (an attack order on a man) with a barrier between them does not hack it: only a march or an order through it does.
+- Fire's kills (a Molotov's burning ground) are still nobody's.
+- Old Conquest saves load as they did (nothing saved was added). A door battered before the save keeps its points, now of three times as many; an order in a saved queue at a timber work by its number may name another work, since barriers were added to the list.
+- Already failing before this pass (on 6250d6a), and still: `a_banner_does_not_rise_while_the_towns_men_stand_in_it`, `leaving_the_town_abandons_the_banner`, `men_sent_out_of_their_stations_go_back_to_them_when_stationed_again`, `an_idle_human_garrison_takes_its_stations_when_a_foe_is_at_60_m`, `the_same_men_with_an_order_are_not_pulled_to_posts_and_go_back_when_idle`, `a_lord_stays_behind_the_foot_for_a_computer_side_and_the_player`, `oakhaven_ford_the_computer_takes_the_isle_holds_a_bridge_with_its_pikes_keeps_out_of_the_deep_water_and_wins_by_the_flag`, `a_squad_ordered_through_a_closed_gate_opens_it_passes_and_it_closes_behind`.
+- Not run: the full suite, the long Conquest wars (`hard_lords_outplay_easy_ones`, `illyria_conquestsim`), the page.
+
 ## The boulder (2026-11-14)
 
 The owner: *"catapults should be able to fire boulders that roll on open ground smashing troops, while crushing doors, and smashing castles."* A catapult's stone no longer ends where it comes down: it smashes there as before (3 m, 100) and then bounces once and rolls on (`engine/sim/src/world_boulder.cpp`; the rules in docs/GAME_DESIGN.md, "The boulder"; the roll distances by ground and slope in docs/UNITS.md, "The boulder", made by the stone's own steps). The catapult's own figures (14 s, 150 m, 4 m of scatter at 100 m, the smash) are unchanged.
