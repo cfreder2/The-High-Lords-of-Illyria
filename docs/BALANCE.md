@@ -593,6 +593,62 @@ From `tactics-ground`, cherry-picked as they are: "Riders charge" (d9c157a) and 
 
 Tests: tests/test_lab.cpp pins the claims (the cycle at 6 and 12, the V, loose order and the ring in a melee, the square of pikes, a held line, the mirror's seats, the re-form time, the table whole and playable by hand). Goldens re-pinned once for this pass: Ford, Melee, Siege, Oakhaven, boats, Crossing, Raid, the queue, the conquest, and the catapult's twelve worlds.
 
+### Second pass: flanks that pay, heavy foot in the cycle, the ring cut (2026-11-15)
+
+The owner: "Flanking needs to actually work." The first pass made it worse (half in front and half on the flank fell from 70 to 38 of 80). Traces gave four causes, none of them the cover rule itself: a part of a force within 15 m of the whole foe counted itself alone in the census of numbers and broke before it struck (six pinning twelve lost 200 nerve a second); the squad shock for a flank fired once, then the men turned and every later blow was "frontal"; the men of a flanking squad queued for the line's end man; and a man waiting for a place stood to be cut at by another foe without answering him. The scenarios' own timing was the fifth: flankers who walked past the line's end were cut down as they passed, and a front of half the foe's number is beaten in about three seconds.
+
+**What changed.**
+
+| Rule | Was | Now | Where |
+|---|---|---|---|
+| Census of numbers | friends within 15 m only | and friends in sight (to 30 m): a whole man if he is fighting a foe within this man's own 15 m, else half | `World::updateMorale` |
+| A flank attack | a blow at the side or back of a man busy with another; by the first pass, 160 / 260 for a second squad | a second body **off the end of the line or behind it**, judged by where the squads stand (the line: from the man struck to his squad's farthest man within 12 m; the body: the middle of the striking squad; behind: the other side of the line from the foes it is already fighting): every man of the squad within 12 m loses 250 (400 from behind; a line +25%, a wedge +50%, two ranks +75%) and is out of his order for 4 s (no rank covers him), once in 3 s, whichever way the man struck has turned. A squad fighting beside another at the front, or the same squad lapping round, is the lesser thing (100 / 180) | `World::takenAside`, `flankedInMelee`, `landBlow` |
+| A man waiting for a place | looked past the man who struck him | answers him, if that man has a place for him | `World::marchInitiative` |
+| The wedge's pierced rank | squad shaken 200 | 300; and a man out of his order blocks half as often (heavy foot broken through die as light do) | `brokenThrough`, `landBlow` |
+| Loose order | shocks +30% | none: under arrows that undid its purpose | `kRules` |
+| The lab's call | a draw at the clock | called when no blow has fallen for 20 s, and at the clock: a side with 30% or fewer of its men standing has lost to one with more | `lab::Fight::over`, `result` |
+
+**The cycle again** (winner's share of 80 at 6 / 12 / 24 a side):
+
+| Edge | Light foot | Heavy foot | Pikes |
+|---|---|---|---|
+| Line over double line | 92 / 86 / 84% | 90 / 96 / 92% | 85 / 100 / 100% |
+| Double line over wedge | 91 / 91 / 98% | 94 / 95 / 96% | 76 / 79 / 72% |
+| Wedge over line | 85 / 92 / 96% | 88 / 79 / 81% | 96 / 100 / 100% |
+| V over wedge | 78 / 98 / 99% | 65 / 100 / 95% | 95 / 100 / 100% |
+| Line over V | 90 / 99 / 100% | 94 / 98 / 99% | 95 / 96 / 98% |
+| Line over box | 86 / 95 / 95% | 95 / 99 / 100% | 100 / 100 / 100% |
+
+Heavy foot now follow it at every size (before this pass: wedge over line 68 / 34 / 26%, double line over wedge 36 / 100 / 100%). What differed was not their shields or their nerve: at 6 a side the outer men of two ranks stood waiting for a place by the wedge's point while its second row cut them down, and the longer fights of heavy foot gave that time to tell. Mirrors: side A wins 51.4 / 48.9 / 48.5% of decided fights at 6 / 12 / 24 a side, player 0 50.5 / 49.9 / 50.1%, the near end 52.4 / 48.7 / 51.4%; undecided 0.2 / 0.2 / 5.6% (15.7% at 24 before the lab's call).
+
+**Flank and rear** (groups `flank-6`, `flank-12`; light foot; side A's wins of 80 at 6 / 12 a side; a line against a line that holds is 43 / 37, one that marches on 33 / 47):
+
+| Side A | Against | Won | Men left (A v B) |
+|---|---|---|---|
+| half in front, half on the flank, landing together | a line that holds | 68 / 79 (85 / 99%) | 4.1 v 0.5; 10.1 v 0.1 |
+| half meet its front, half ordered at its flank 3.5 s before the lines meet | a line that marches on | 61 / 80 (76 / 100%) | 3.4 v 0.8; 9.8 v 0.0 |
+| half wide round the end to its back, the front waiting ten seconds to land with them | a line that holds | 74 / 76 (93 / 95%) | 4.6 v 0.3; 9.7 v 0.5 |
+| the same, the front going in at once | a line that holds | 0 / 1 | 0.0 v 5.7; 3.3 v 9.6 |
+| all but two in front, two close behind the right end, sent round 2 s before the lines meet | a line that marches on | 62 / 59 (78 / 74%) | 3.5 v 0.8; 5.8 v 1.8 |
+| the same, sent at the first blow | a line that marches on | 50 / 50 (63%) | 2.6 v 1.3; 4.7 v 2.6 |
+| the reserve 12 m behind, sent 4 s after the first blow | a line that marches on | 3 / 2 | 0.1 v 5.2; 0.2 v 10.3 |
+
+The reserve's arithmetic: a front much narrower than the line is lapped at both ends and beaten in about three seconds; two men two metres behind the end need about three to get round it. So the reserve is small, close, and sent no later than the first blow; from 12 m back it lands on a front already beaten. The flank against a line that comes on is as sharp: ordered 3.5 s before the lines meet it wins 76% at 6 a side, a second and a half later 49%.
+
+**What position is worth** (a line of 6 locked with a line that holds, and two more men landing two or three seconds after the first blow): at the front 77 of 80, 6.6 of 8 men left, 22 s; in the flank 80 of 80, 8.0 left, 17 s; at the back 80 of 80, 8.0 left, 15 s. The same two in the flank of two ranks locked with two ranks: 80 of 80, 6.9 left; of a wedge locked with a wedge: 77 of 80, 4.8 left. At 12 a side four more men win all 80 wherever they stand (16 against 12 break the 12 by numbers); position shows in the equal fights above, where the same twelve win 46% as one line and 99% as front and flank.
+
+**Splitting the line** (`clash`): two halves with a file's gap win 56 / 55 / 58 of 80 at 6 a side against a line that holds, stands or marches on, and 75 / 76 / 63 at 12 (one line: 43 / 46 / 33 and 37 / 34 / 47): their front is two files the wider and laps both ends, and whichever half the line turns on, the other is off its end. Three pairs at 6 lose (15 / 33 / 28): every pair has two open shoulders. Three fours at 12 win (75 / 67 / 65). All of it can be ordered with squads, a move with a facing and an attack click.
+
+**Loose order under arrows** (light foot crossing 70 m at as many bowmen): 84 / 63 / 30% of 80 at 6 / 12 / 24 (two ranks 11 / 0 / 0%); 80 / 36 / 14% before its extra shock was taken off. It still fades with numbers, and not because of the volume of arrows (as many bowmen as foot at every size, the same arrows a man). The causes: a friend cut down within 12 m costs every man near him the same 70, so the same share of losses shakes a body of 24 four times as hard as a body of 6 (at 24 a side three men have broken before the first blow, at 6 none); and after the first contact the bowmen fall back and loose again while the foot, their march done, stand (15 of 80 undecided at 12). Both are outside the formation table.
+
+**The ring.** One more try, where a ring should win: one giant to four light foot (at 6 a side one giant, at 12 three). Encircle 80 of 80 at 6 with 5.8 men left (line and two ranks 80 with 6.0) and 0 of 80 at 12 (line 6, two ranks 22). It is cut from the picker and the cycle key (`kPickerOrder`: six formations), the web help and the manual; the enum value, its shape and its rules stay, so saves and replays load. `formationPurpose` is shown in the picker: the app's list carries it (`illyria_formations`) and the web picker shows the line under the pointer and for the formation in use. The desktop HUD (game/native/hud.cpp) has no picker to show it in, only the key list.
+
+**Bow mirrors.** The lean to side A does not hold up: over 120 seeds the bow mirrors go to side A 51.8% of 953 decided fights (player 0 52.6%, the near end 49.3%); `tactics-ground`'s two level bow duels over 160 seeds go 161 to 146 and 136 to 170. Its 51 to 24 was measured on rules where the men still acted in turn by the tick's number.
+
+**Cost.** A melee of 300 light foot a side (`illyria_tacticslab --bench 300`: 25 squads of 12 in two ranks, the 600 ticks from the first blow, CPU time): 0.84 ms a tick with the cover rule, 0.70 ms with it switched off: 0.14 ms, a 240th of a 33 ms tick.
+
+**Not met.** A wedge of pikes beats a square of pikes (box over wedge 25 / 14 / 1%; heavy 49% at 6), though light foot follow the table. A wedge or a V told to hold still loses to the same marching on it at 12 and 24. The reserve sent at the first blow wins 63%, not the 65 of the flank moves. Loose order under arrows wins only at 6 and 12 a side. Men with no order whose fight has broken up stand apart for good (5.6% of mirrors at 24 a side are still undecided), and a broken man with a foe within 25 m neither rallies nor is finished: Rally is `field-plan`'s.
+
 ## Ground and the triangle (2026-11-15)
 
 The owner: "We need this to be a tactical game. If there is not enough variation in the map for tactics to matter, as well as how units move and fight and their spacing, we need to work on that. Imagine smaller battles... Would a formation of a shield wall with units behind it help them approach a line of archers? Do faster units beat ranged units, where even a few faster units must be feared... Does high ground help? Does the terrain matter (forest ground with tree cover make archers less effective than footmen, etc)." And: "it's got to be a bit of rock paper scissors", "loose order may be better in a march towards archers", "only 1 Molotov, ever".

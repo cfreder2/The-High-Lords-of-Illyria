@@ -146,6 +146,10 @@ struct Result {
 };
 
 inline constexpr double kShapeLost = 1.5;  // metres RMS from their places: the formation no longer reads
+// A fight is called when no blow has been struck (and no bow drawn) for this long after it began, and at the clock: then a
+// side with kSpentPct of its men or fewer still standing unbroken has lost to one with more (the game's own word for a
+// host that is spent); two sides both spent, or neither, are a draw.
+inline constexpr int kQuietTicks = 20 * sim::kTicksPerSecond, kSpentPct = 30;
 
 // One scenario under way in a world. The caller owns the world and steps it:
 //     sim::World w(Fight::config(sc, seed));
@@ -163,7 +167,7 @@ public:
     std::vector<sim::Command> orders();
     // Once after each World::step: the count of blows, the first contact, the shape kept.
     void stepped();
-    // One side has no man standing (dead or broken), or the scenario's time is up.
+    // One side has no man standing (dead or broken), no blow has been struck for kQuietTicks, or the scenario's time is up.
     bool over() const;
     Result result() const;
 
@@ -190,7 +194,7 @@ private:
     sim::PlayerId owners_[2];
     double base_[2][2], fwd_[2][2];  // each side's frame: the middle of its line, and its forward
     std::vector<Squad> squads_[2];
-    int tick_ = 0, ticks_ = 0, contact_ = -1, strikeSamples_ = 0;
+    int tick_ = 0, ticks_ = 0, contact_ = -1, lastBlow_ = -1, strikeSamples_ = 0;
     double striking_[2] = {}, shapeAt_[2] = {-1, -1}, shapeHeld_[2] = {-1, -1};
     int blows_[2] = {}, aside_[2] = {};
     int start_[2] = {};

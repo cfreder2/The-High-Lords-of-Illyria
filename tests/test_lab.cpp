@@ -120,9 +120,59 @@ TEST(loose_order_and_a_ring_lose_a_melee_to_closed_ranks) {
 }
 
 TEST(a_square_of_pikes_stands_to_horse_before_and_behind_and_a_line_does_not) {
-    const Tally square = fought("purpose-6", "Box: right, ridden round", 5), line = fought("purpose-6", "Line: ridden round", 5);
+    const Tally square = fought("purpose-6", "Box: right, ridden round", 5), line = fought("purpose-12", "Line: ridden round", 5);
     CHECK(square.a * 100 >= square.fights * 80);
-    CHECK(line.b > line.a);
+    CHECK(line.b > line.a);  // (twelve in one rank: 16 to 64 of the runner's 80)
+}
+
+TEST(heavy_foot_follow_the_same_cycle) {
+    // A player cannot learn a different triangle for each kind of foot. (Before a waiting man answered the man who struck
+    // him, heavy two ranks lost to a heavy wedge at 6 a side and a heavy wedge to a line at 12.)
+    for (const char* size : {"forms-6-heavy-meet", "forms-12-heavy-meet"}) {
+        const Tally wrap = fought(size, "Line v DoubleLine"), hold = fought(size, "DoubleLine v Wedge"), through = fought(size, "Line v Wedge");
+        CHECK(wrap.a * 100 >= wrap.fights * 65);
+        CHECK(hold.a * 100 >= hold.fights * 65);
+        CHECK(through.b * 100 >= through.fights * 60);
+    }
+}
+
+TEST(a_flank_attack_that_lands_with_the_front_wins_at_even_numbers) {
+    // Half pin the front and half land on the flank at the same moment: against a line that holds and one that comes on.
+    for (const char* size : {"flank-6", "flank-12"}) {
+        const Tally held = fought(size, "front and flank together v line holds"), came = fought(size, "front and flank together v line marches on");
+        CHECK(held.a * 100 >= held.fights * 65);
+        CHECK(came.a * 100 >= came.fights * 55);  // (of 20; the runner's 80 give 69 and 88%)
+    }
+}
+
+TEST(round_the_end_wins_when_the_front_waits_and_loses_when_it_goes_at_once) {
+    for (const char* size : {"flank-6", "flank-12"}) {
+        const Tally waits = fought(size, "round the end, the front waits"), atOnce = fought(size, "round the end, the front goes at once");
+        CHECK(waits.a * 100 >= waits.fights * 65);
+        CHECK(atOnce.a * 100 <= atOnce.fights * 15);
+    }
+}
+
+TEST(a_small_reserve_close_behind_turns_the_flank_and_a_late_one_does_not) {
+    for (const char* size : {"flank-6", "flank-12"}) {
+        const Tally close = fought(size, "a reserve close behind, sent at the first blow", 20), late = fought(size, "a reserve far behind, sent late", 5);
+        CHECK(close.a * 100 >= close.fights * 50);  // (of 40; the runner's 80 give 71 and 62%, the mirror 41 and 59%)
+        CHECK(late.b * 100 >= late.fights * 80);
+    }
+}
+
+TEST(a_second_body_in_the_flank_of_two_ranks_or_a_wedge_ends_it) {
+    for (const char* name : {"a third more in the flank", "a third more in the back", "a third more in the flank of two ranks", "a third more in the flank of a wedge"}) {
+        const Tally t = fought("flank-6", name, 5);
+        CHECK(t.a * 100 >= t.fights * 90);
+    }
+}
+
+TEST(the_picker_offers_the_six_formations_that_have_a_purpose) {
+    CHECK(kPickerCount == 6);
+    for (int k = 0; k < kPickerCount; ++k) CHECK(kPickerOrder[k] != Formation::Encircle);
+    CHECK(kPickerOrder[kPickerCount - 1] == Formation::Vee);
+    CHECK(kKeepShapeId == kFormationCount);  // (As they stand keeps its id: no formation's)
 }
 
 TEST(a_line_that_holds_is_even_against_the_same_line_marching_on_it) {

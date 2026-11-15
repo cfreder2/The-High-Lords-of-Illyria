@@ -429,6 +429,11 @@ void Fight::stepped() {
         ++blows_[sd];
         aside_[sd] += sim::hitSide(v->facing, e.dir) != sim::HitSide::Front;
     }
+    for (const Unit& u : w_.units())
+        if (u.alive() && (u.engaged || u.reloadRemaining > 0)) {  // (a blow, or a bow at work)
+            lastBlow_ = t;
+            break;
+        }
     if (contact_ < 0)
         for (const Unit& u : w_.units())
             if (u.alive() && u.engaged) {
@@ -453,13 +458,25 @@ void Fight::stepped() {
     ++tick_;
 }
 
-bool Fight::over() const { return tick_ >= ticks_ || (tick_ % 15 == 0 && tick_ > 0 && (left(0) == 0 || left(1) == 0)); }
+bool Fight::over() const {
+    if (tick_ >= ticks_) return true;
+    if (tick_ % 15 != 0 || tick_ == 0) return false;
+    if (left(0) == 0 || left(1) == 0) return true;
+    // No blow for kQuietTicks after the fight began: it will not be fought out (the remnants stand apart). Called as it stands.
+    return lastBlow_ >= 0 && tick_ - lastBlow_ >= kQuietTicks;
+}
 
 Result Fight::result() const {
     Result r;
     r.aStart = start_[0], r.bStart = start_[1];
     r.aLeft = left(0), r.bLeft = left(1);
     r.winner = r.aLeft > 0 && r.bLeft == 0 ? 'a' : r.bLeft > 0 && r.aLeft == 0 ? 'b' : 'd';
+    // Neither side without a man standing when it stopped: a spent side (kSpentPct of its men or fewer still standing
+    // unbroken, as the game calls a host spent) has lost to one that is not. Else it is undecided.
+    if (r.winner == 'd') {
+        const bool aSpent = r.aLeft * 100 <= start_[0] * kSpentPct, bSpent = r.bLeft * 100 <= start_[1] * kSpentPct;
+        if (aSpent != bSpent) r.winner = aSpent ? 'b' : 'a';
+    }
     r.seconds = static_cast<double>(tick_) / kTicksPerSecond;
     r.contact = contact_ < 0 ? -1 : static_cast<double>(contact_) / kTicksPerSecond;
     const double fought = contact_ < 0 ? 0 : static_cast<double>(tick_ - contact_) / kTicksPerSecond;

@@ -167,16 +167,16 @@ void add_formations(Lab& l) {
             shot(Formation::Box, false, "A square is the arrows' mark.");  // (the square's mistake)
         }
         {
-            // The ring: one big foe.
-            const int giants = std::max(1, n / 6);
+            // The ring: big foes that many men can come at from all round. One giant to four men (three to twelve).
+            const int giants = std::max(1, n / 4);
             const auto ring = [&](Formation f, bool right, const std::string& shows) {
                 Scenario s;
                 s.name = std::string(formationWord(f)) + (right ? ": right, round big foes" : ": at big foes");
                 s.shows = shows;
                 s.expect = right ? "a>=65" : "";
-                s.note = "The foot march on " + std::to_string(giants * 2) + " minotaurs who come at them.";
+                s.note = "The foot march on " + std::to_string(giants) + (giants > 1 ? " giants" : " giant") + " who come at them.";
                 s.a = body(formationWord(f), foot, n, f, marchOn());
-                s.b = side("minotaurs", {squad(T::Minotaurs, giants * 2, Formation::Line, 0, 0, {marchOn()})});
+                s.b = side(giants > 1 ? "giants" : "a giant", {squad(T::Giants, giants, Formation::Line, 0, 0, {marchOn()})});
                 why.add(s);
             };
             ring(Formation::Encircle, true, "A ring round a big foe.");
@@ -187,8 +187,8 @@ void add_formations(Lab& l) {
         // ---- how they clash: the same light foot against one line of as many, differently split and sent
         if (n > 12) continue;  // (one squad in one rank is the foe: at 6 and at 12)
         Group& clash = l.group("clash-" + size, "How they clash, " + size + " v " + size,
-                               "Side A's light foot, split and sent six ways, against one line of as many that holds, stands with no order, or marches on them. "
-                               "One line against the line is the control (a mirror when the line marches on).");
+                               "Side A's light foot as one line, three groups or two halves, against one line of as many that holds, stands with no order, or marches on them. "
+                               "One line against the line is the control (a mirror when the line marches on). The flank moves are the flank groups.");
         const double hw = (n - 1) * gap / 2;
         struct Foe {
             const char* word;
@@ -229,30 +229,92 @@ void add_formations(Lab& l) {
                 }
                 add(a, "Two halves with a gap between.", "Two squads of half each, a file's gap between them, each marching on its half of the line.");
             }
-            {
-                // Two thirds in front; a third held back behind the right, sent round the line's end once the lines meet.
-                const int front = n * 2 / 3, back = n - front;
-                Step round = advanceOn(0, -(hw + 2.5), -1.5, 90, Step::When::Contact, 1.0);
-                Step in = attack(0, Step::When::Done);
-                const double rx = hw - (back - 1) * gap / 2;
-                add(side("front and a reserve", {squad(foot, front, Formation::Line, 0, 0, {marchOn()}), squad(foot, back, Formation::Line, rx, -8, {advance(rx, 16), round, in})}),
-                    "A third held back, then into the flank.",
-                    "Two thirds in a line march on; a third follows eight metres behind their right end, is marched to the line's flank a second after the lines meet, then ordered at it.");
+        }
+
+        // ---- flank and rear: part of an equal force on the flank, a reserve, a march round the end, and what position is worth
+        Group& flank = l.group("flank-" + size, "Flank and rear, " + size + " a side",
+                               "Light foot. Side A turns a flank or a back of side B's line; what each way of doing it wins, how long it takes and what it costs.");
+        const int half = n / 2, third = n / 3;
+        const auto fl = [&](const std::string& name, const std::string& shows, const std::string& expect, const std::string& note, SideSpec a, SideSpec b) {
+            Scenario s;
+            s.name = name, s.shows = shows, s.expect = expect, s.note = note;
+            s.a = std::move(a), s.b = std::move(b);
+            flank.add(s);
+        };
+        const SideSpec holds = side("line holds", {squad(foot, n, Formation::Line, 0, 0, {hold()})});
+        const SideSpec comes = side("line marches on", {squad(foot, n, Formation::Line, 0, 0, {marchOn()})});
+        // (a) Equal numbers: half pins the front, half lands on the flank at the same moment.
+        fl("front and flank together v line holds", "Front and flank at the same moment.", "a>=65",
+           "Half march on the line's front; half, set out on its flank as far from its end as the front is from its face, are ordered at it at the same time.",
+           side("front and flank", {squad(foot, half, Formation::Line, 0, 0, {marchOn()}), squad(foot, half, Formation::Line, hw + 28, 30, {attack(0)}, 90)}), holds);
+        {
+            // Against a line that comes on: the front stands a little forward to take it; the other half wait on the wing and
+            // are ordered at the line between three and four seconds before it meets the front (it meets it at about ten and
+            // a half seconds; the front of half its number is beaten in about three, so the flank must land with the first
+            // blows: sent a second and a half later it wins half as often).
+            Step go = attack(0, Step::When::Time);
+            go.after = 6.8;
+            fl("front and flank together v line marches on", "Hold its front; strike its flank.", "a>=65",
+               "Half stand in the hold stance a little forward; half wait on the wing six metres off their end and are ordered at the line as it reaches the front.",
+               side("front and flank", {squad(foot, half, Formation::Line, 0, 4, {hold()}), squad(foot, half, Formation::Line, hw + 6, 2, {hold(), go}, 90)}), comes);
+        }
+        // (b) What position is worth: a line locked with the line, and a third as many more from 12 m at the first blow.
+        {
+            // (The extra men come from out of the line's sight and land two or three seconds after the first blow: a few men
+            // waiting within 15 m of a whole line are outnumbered and break where they stand.)
+            Step go = attack(0, Step::When::Time);
+            go.after = 5;
+            const SquadSpec front = squad(foot, n, Formation::Line, 0, 0, {marchOn()});
+            fl("line v line holds, no more men", "Line against line: the control.", "", "A line marches on a line that holds.", side("line", {front}), holds);
+            fl("a third more at the front", "More men behind the front.", "", "A line marches on a line that holds; a third as many more march on it eight metres behind the line.",
+               side("line + third behind", {front, squad(foot, third, Formation::Line, 0, -8, {marchOn()})}), holds);
+            fl("a third more in the flank", "The same men in its flank.", "a>=65", "A line marches on a line that holds; a third as many more come from 24 m off its end, to land as the lines lock.",
+               side("line + third in the flank", {front, squad(foot, third, Formation::Line, hw + 24, 30, {hold(), go}, 90)}), holds);
+            fl("a third more in the back", "The same men at its back.", "a>=65", "A line marches on a line that holds; a third as many more come from 24 m behind it, to land as the lines lock.",
+               side("line + third in the back", {front, squad(foot, third, Formation::Line, 0, 54, {hold(), go}, 180)}), holds);
+            // (e) The same third in the flank of two ranks and of a wedge that hold, each locked with its like.
+            for (Formation f : {Formation::DoubleLine, Formation::Wedge}) {
+                const std::string word = f == Formation::DoubleLine ? "two ranks" : "a wedge";
+                const double w = f == Formation::DoubleLine ? ((n + 1) / 2 - 1) * gap / 2 : (third + 1) * gap / 2;
+                fl("a third more in the flank of " + word, "A flank attack on " + word + ".", "a>=65",
+                   "The same formation marches on " + word + " that hold; a third as many more come from 24 m off their flank, to land as the two lock.",
+                   side(std::string(formationWord(f)) + " + third in the flank", {squad(foot, n, f, 0, 0, {marchOn()}), squad(foot, third, Formation::Line, w + 24, 30, {hold(), go}, 90)}),
+                   side(std::string(formationWord(f)) + " holds", {squad(foot, n, f, 0, 0, {hold()})}));
             }
-            {
-                // Half pins the front; half starts on the right wing, force-marches round the end to behind the line, then attacks.
-                const int k2 = n / 2;
-                Step round = advanceOn(0, -(hw + 5), -6, 180, Step::When::Start, 0, true);
-                Step in = attack(0, Step::When::Done);
-                Step pin = marchOn();
-                pin.when = Step::When::Time, pin.after = 8;  // (the way round is the longer by about eight seconds)
-                add(side("half round the end", {squad(foot, k2, Formation::Line, -hw / 2, 0, {pin}), squad(foot, k2, Formation::Line, hw + 6, 0, {round, in})}),
-                    "Half in front, half round the back.",
-                    "Half force-march round the line's end to behind it and are ordered at it; half march on its front eight seconds later, to arrive as they do.");
-                // Half in front; half already out on the flank, as far from the line's end as the front is from its face: both land together.
-                add(side("front and flank together", {squad(foot, k2, Formation::Line, 0, 0, {marchOn()}), squad(foot, k2, Formation::Line, hw + 28, 30, {marchOn()}, 90)}),
-                    "Front and flank at the same moment.", "Half march on the line's front; half, set out on its flank at the same distance, march on its end at the same time.");
-            }
+        }
+        // (c) A reserve: most in front, two men close behind the right end, sent round the end of a line that comes on. A
+        // front much narrower than the line is lapped at both ends and beaten in about three seconds, and a reserve two
+        // metres behind it needs about three to get round: so the reserve is small, close, and sent no later than the
+        // first blow. From farther back, or later, it lands on a front already beaten.
+        {
+            const int back = std::max(2, n / 6), front = n - back;  // (two of six, two of twelve: the front must not be much the narrower)
+            const double rx = (front - 1) * gap / 2;  // behind the front's right end
+            const Step in = attack(0, Step::When::Done);
+            const auto reserve = [&](const std::string& name, const std::string& shows, const std::string& expect, const std::string& note, double behind, Step round) {
+                fl(name, shows, expect, note,
+                   side("front + reserve", {squad(foot, front, Formation::Line, 0, 0, {marchOn()}), squad(foot, back, Formation::Line, rx + 2, -behind, {advance(rx + 2, 30 - behind), round, in})}), comes);
+            };
+            Step early = advanceOn(0, -(hw + 2), 2, 90, Step::When::Time, 5);  // (the lines meet at about seven seconds)
+            reserve("a reserve close behind, sent as the lines close", "Send the reserve before the clash.", "a>=60",
+                    "All but two in a line march on a line that marches on them; two follow two metres behind their right end and, two seconds before the lines meet, are marched round the line's end and ordered at it.",
+                    2, early);
+            reserve("a reserve close behind, sent at the first blow", "At the first blow is late.", "",
+                    "The same, but the reserve is sent round at the first blow.", 2, advanceOn(0, -(hw + 2), -1.5, 90, Step::When::Contact, 0));
+            reserve("a reserve far behind, sent late", "A reserve far back comes too late.", "",
+                    "The same, but the reserve follows 12 m behind and is sent four seconds after the first blow.", 12, advanceOn(0, -(hw + 2), -1.5, 90, Step::When::Contact, 4));
+        }
+        // (d) Round the end: half go wide round the line's end to its back; the front goes in when they are there, or at once.
+        {
+            const Step wide = advance(hw + 12, 37, 180, Step::When::Start, 0, true);  // 7 m clear of the end, 7 m behind the line
+            const Step in = attack(0, Step::When::Done);
+            Step wait = marchOn();
+            wait.when = Step::When::Time, wait.after = 10;  // (the way round is the longer by about ten seconds)
+            fl("round the end, the front waits", "The front waits; both strike together.", "a>=65",
+               "Half force-march wide round the end of a line that holds to behind it and are ordered at it; the other half march on its front ten seconds later, to arrive as they do.",
+               side("half round the end", {squad(foot, half, Formation::Line, 0, 0, {wait}), squad(foot, half, Formation::Line, hw + 6, 0, {wide, in})}), holds);
+            fl("round the end, the front goes at once", "The front alone is beaten first.", "",
+               "The same, but the front half march on the line at once and meet it alone.",
+               side("half round the end", {squad(foot, half, Formation::Line, 0, 0, {marchOn()}), squad(foot, half, Formation::Line, hw + 6, 0, {wide, in})}), holds);
         }
     }
 }
