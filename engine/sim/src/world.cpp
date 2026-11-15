@@ -1538,6 +1538,10 @@ void World::updateUnit(Unit& u) {
         if (std::find(felled_.begin(), felled_.end(), u.id) != felled_.end()) partingBlow(u);
         return;
     }
+    // A man the garrison has stationed is the garrison's: the post an earlier order of the player's left him (Unit::posted)
+    // is over, as the next order would end it. (Kept, it walked him back from his embrasure or his place in the horseshoe
+    // to where the order had left him, and the keepers sent him up again, to and fro for as long as a foe was near.)
+    if (u.stationed) u.posted = false;
     if (u.reloadRemaining > 0) --u.reloadRemaining;
     if (u.meleeCooldown > 0) --u.meleeCooldown;
     if (u.healCooldown > 0) --u.healCooldown;
