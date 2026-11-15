@@ -148,6 +148,9 @@ TEST(bowmen_are_spread_round_the_whole_ring_with_the_first_beside_the_doors) {
         for (const Man& m : a.men) {
             const Unit* u = unitOf(w, m);
             if (!u || World::garrisonRole(u->stats) != World::GarrisonRole::Wall) continue;
+            // (Those forward on the outworks, up the watchtowers by the doors, are not on the ring: a third of the
+            // bowmen now, and their weight pulled the middle 20 m toward the doors. Was every bowman before that.)
+            if (!Gate::inside(ring, u->pos)) continue;
             nearGate.push_back((u->pos - mid).flat().length().toDouble());
             sx += u->pos.x.toDouble(), sy += u->pos.y.toDouble(), ++n;
         }

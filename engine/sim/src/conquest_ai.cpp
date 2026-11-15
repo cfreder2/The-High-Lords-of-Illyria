@@ -30,6 +30,7 @@
 #include <map>
 
 #include "illyria/sim/conquest.h"
+#include "illyria/sim/mode_rules.h"
 
 namespace illyria::sim {
 
@@ -197,11 +198,10 @@ private:
     // fight is of men, and numbers tell): even at as many men as it will meet, every tenth more men than that a
     // hundred more. Men behind a wall count three times over: measured (illyria_conquestsim siege, docs/BALANCE.md),
     // two men to one at a walled town's gate are beaten off and four to one take it in two days and a half.
-    static constexpr int64_t kWallMen = 3;
+    // And behind a wall with outworks four times (Continent::City::wallWorthPct): a lord weighs the ditch, the barrier
+    // and the manned towers when he chooses what to attack, by the sum a skirmish's siege is mustered with (stormOdds).
     int32_t menOdds(int64_t mine, int64_t theirs, int32_t city) const {
-        if (theirs <= 0) return 1000;
-        const int64_t wall = city >= 0 && c_.continent_.cities()[static_cast<size_t>(city)].walled ? kWallMen : 1;
-        return static_cast<int32_t>(std::clamp<int64_t>(mine * 1000 / (theirs * wall) - 500, 0, 950));
+        return stormOdds(mine, theirs, city >= 0 ? c_.continent_.cities()[static_cast<size_t>(city)].wallWorthPct() : 100);
     }
     // The odds a force going by its men wants (a host, or a stack the dice would never send at a wall): a Warlord's with
     // a hero, less as the war drags on.

@@ -256,6 +256,8 @@ void Conquest::ensureWorld() {
     gateHp_.clear();
     for (size_t k = 0; k + 1 < gatePin_.size(); k += 2) world_->setGatePin(static_cast<size_t>(gatePin_[k]), static_cast<Command::GatePin>(gatePin_[k + 1]));
     gatePin_.clear();
+    if (fireSaved_.any()) world_->restoreFire(std::move(fireSaved_.pools), std::move(fireSaved_.cells), std::move(fireSaved_.burnt), std::move(fireSaved_.scenery));
+    fireSaved_ = {};
     endFight(seed_);
 }
 
@@ -722,8 +724,7 @@ bool Conquest::siegeHeld(Stack& s, std::vector<Command>& commands, bool think) {
         for (const Army& a : s.armies)
             for (const Man& m : a.men) {
                 const Unit* u = m.alive() && m.unit && unitStats(a.type).ranged.kind == ProjectileKind::Stone ? w.findUnit(m.unit) : nullptr;
-                battering = battering || (u && u->alive() && u->hasAttackTarget && u->attackGate >= 0 &&
-                                          static_cast<size_t>(u->attackGate) < w.gates().size() && !w.gates()[static_cast<size_t>(u->attackGate)].broken());
+                battering = battering || (u && w.battering(*u));  // (an engine with no stone left is no battery: World::battering)
             }
         if (battering && s.orderCell != kSiegeHold) {
             s.orderCell = kSiegeHold;

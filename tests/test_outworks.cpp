@@ -228,45 +228,56 @@ TEST(outworks_in_battle_a_garrison_puts_bowmen_forward_in_its_watchtowers_and_on
     runFor(w, 2);
     int up = 0;
     for (const EntityId id : ids) up += w.findUnit(id)->perch >= 0;
-    std::printf("  %d of 24 bowmen forward (a quarter of the road door's twelve), %d of them up watchtowers\n", forward, up);
-    CHECK(forward == 3);
-    CHECK(up == 2);
+    // (Was 3 forward, 2 of them up the road door's towers and none at the side door's, before every door's towers were
+    // manned first: a third of each door's twelve, two to a tower.)
+    std::printf("  %d of 24 bowmen forward (a third of each door's twelve), %d of them up watchtowers\n", forward, up);
+    CHECK(forward == 8);
+    CHECK(up == 8);
 }
 
 TEST(outworks_in_battle_a_garrisons_light_horse_sally_against_an_unguarded_engine) {
-    World w = capitalWorld(4);
-    const Door door = roadDoor(w);
-    w.keepGate(door.gate, 0, false);
-    // A computer's garrison: its gates recall, its horse sally.
-    for (size_t g = 0; g < w.gates().size(); ++g) w.keepGate(g, 0, false);
-    for (size_t g = 0; g < w.gates().size(); ++g) w.setGateGarrisoned(g, true, true);
-    std::vector<const UnitStats*> stats;
-    const UnitStats lc = unitStats(UnitType::LightCavalry), foot = unitStats(UnitType::HeavyInfantry);
-    for (int i = 0; i < 6; ++i) stats.push_back(&lc);
-    for (int i = 0; i < 12; ++i) stats.push_back(&foot);
-    std::vector<EntityId> riders;
-    const std::vector<World::GarrisonPost> posts = w.garrisonPosts(door.gate, stats);
-    for (size_t i = 0; i < posts.size(); ++i) {
-        const EntityId id = w.spawnUnit(0, posts[i].pos, posts[i].face, *stats[i]);
-        if (i < 6) riders.push_back(id);
+    // (was one world, the engine destroyed in it. The riders throw their oil and ride home when it is alight: whether the
+    // fire finishes it is the dice, and the tactics lab moved them (the men's turn in a tick by the toss of a coin). In
+    // that world the engine now stands with 10 hp of its 380. So four worlds: the sally goes out in each, and the engine
+    // is destroyed in most and never left with a quarter of its strength.)
+    int went = 0, destroyed = 0, most = 0;
+    for (uint64_t seed = 4; seed < 8; ++seed) {
+        World w = capitalWorld(seed);
+        const Door door = roadDoor(w);
+        w.keepGate(door.gate, 0, false);
+        // A computer's garrison: its gates recall, its horse sally.
+        for (size_t g = 0; g < w.gates().size(); ++g) w.keepGate(g, 0, false);
+        for (size_t g = 0; g < w.gates().size(); ++g) w.setGateGarrisoned(g, true, true);
+        std::vector<const UnitStats*> stats;
+        const UnitStats lc = unitStats(UnitType::LightCavalry), foot = unitStats(UnitType::HeavyInfantry);
+        for (int i = 0; i < 6; ++i) stats.push_back(&lc);
+        for (int i = 0; i < 12; ++i) stats.push_back(&foot);
+        std::vector<EntityId> riders;
+        const std::vector<World::GarrisonPost> posts = w.garrisonPosts(door.gate, stats);
+        for (size_t i = 0; i < posts.size(); ++i) {
+            const EntityId id = w.spawnUnit(0, posts[i].pos, posts[i].face, *stats[i]);
+            if (i < 6) riders.push_back(id);
+        }
+        // (The tower engines are down: the horse are what is tried.)
+        for (size_t i = 0; i < w.works().size(); ++i)
+            if (w.works()[i].def.kind == Work::Kind::Engine) w.damageWork(i, 1000, w.works()[i].def.a, door.out, false);
+        // An engine of the foe's 130 m before the road's door, alone.
+        Vec3 p = door.mid + door.out * mm(130);
+        p.z = w.groundHeight(p.x, p.y);
+        UnitStats cat = unitStats(UnitType::Catapult);
+        cat.ranged.autoRange = Fixed::zero();
+        const EntityId engine = w.spawnUnit(1, p, -door.out, cat);
+        int out = 0;
+        for (int t = 0; t < 90 * kTicksPerSecond; ++t) {
+            w.step({});
+            for (const EntityId id : riders) out = std::max(out, static_cast<int>(w.findUnit(id)->sortie));
+        }
+        std::printf("  world %d: engine %s (%d hp of %d); the sortie went out: %d\n", static_cast<int>(seed), w.findUnit(engine)->alive() ? "standing" : "destroyed", w.findUnit(engine)->hp,
+                    cat.maxHp, out);
+        went += out >= 1, destroyed += !w.findUnit(engine)->alive(), most = std::max(most, std::max(0, w.findUnit(engine)->hp) * 100 / cat.maxHp);
     }
-    // (The tower engines are down: the horse are what is tried.)
-    for (size_t i = 0; i < w.works().size(); ++i)
-        if (w.works()[i].def.kind == Work::Kind::Engine) w.damageWork(i, 1000, w.works()[i].def.a, door.out, false);
-    // An engine of the foe's 130 m before the road's door, alone.
-    Vec3 p = door.mid + door.out * mm(130);
-    p.z = w.groundHeight(p.x, p.y);
-    UnitStats cat = unitStats(UnitType::Catapult);
-    cat.ranged.autoRange = Fixed::zero();
-    const EntityId engine = w.spawnUnit(1, p, -door.out, cat);
-    int out = 0;
-    for (int t = 0; t < 90 * kTicksPerSecond; ++t) {
-        w.step({});
-        for (const EntityId id : riders) out = std::max(out, static_cast<int>(w.findUnit(id)->sortie));
-    }
-    std::printf("  engine %s (%d hp); the sortie went out: %d\n", w.findUnit(engine)->alive() ? "standing" : "destroyed", w.findUnit(engine)->hp, out);
-    CHECK(out >= 1);
-    CHECK(!w.findUnit(engine)->alive());
+    CHECK(went == 4);
+    CHECK(destroyed >= 2 && most < 25);
 }
 
 // The keep's last stand: the bailey's doors are opened and the garrison sent through them. (Not yet: that they all get in.
@@ -307,4 +318,127 @@ TEST(outworks_in_battle_a_capitals_garrison_falls_back_to_the_keep_through_the_b
     std::printf("  %d of %d alive sent to the keep, %d in the bailey after 45 s; its doors %s\n", sent, alive, in, w.gates()[bailey].opened() ? "open" : "shut");
     CHECK(sent * 10 >= alive * 7);
     CHECK(w.gates()[bailey].opened());
+}
+
+TEST(outworks_every_door_of_a_fortified_place_has_two_watchtowers_and_a_barrier_and_a_seats_doors_an_engine_each) {
+    for (const Continent::City& c : continent().cities()) {
+        if (!c.fortified()) continue;
+        const Continent::Castle::Ring& ring = c.castle.rings.front();
+        const size_t nc = ring.corners.size();
+        int doors = 0;
+        for (const size_t e : {ring.gateEdge, ring.gateEdge2}) {
+            if (e == Continent::Castle::Ring::kNoEdge) continue;
+            ++doors;
+            const Vec3 mid = (ring.corners[e] + ring.corners[(e + 1) % nc]) * Fixed::fromRatio(1, 2);
+            const Vec3 out = (mid - c.pos).flat() / (mid - c.pos).flat().length();
+            // On the door's way out, at the palisade's line: the barrier, across it; the towers either side of it on the bank.
+            const Vec3 at = c.pos + out * (c.ditch.inner - Fixed::fromRatio(4, 5));
+            int barriers = 0, towers = 0, engines = 0;
+            for (const Work& w : c.works) {
+                const Vec3 wm = (w.a + w.b) * Fixed::fromRatio(1, 2);
+                if (w.kind == Work::Kind::Barricade && (wm - at).flat().length() < Fixed::fromInt(3)) {
+                    ++barriers;
+                    CHECK(w.maxHp == 600 && w.ring == 0);
+                    CHECK((w.b - w.a).flat().length() >= Fixed::fromInt(12));  // (the causeway's ten metres, and the lap)
+                }
+                towers += w.kind == Work::Kind::Watchtower && (w.a - at).flat().length() < Fixed::fromInt(14);
+                engines += w.kind == Work::Kind::Engine && (w.a - mid).flat().length() < ring.gateTowerAt() + Fixed::fromInt(2);
+            }
+            if (barriers != 1 || towers < 1) std::printf("  %s door %d: %d barriers, %d towers, %d engines\n", c.name.c_str(), doors, barriers, towers, engines);
+            CHECK(barriers == 1);
+            CHECK(towers >= 1 && towers <= 2);  // (two, but for a place where the bank is wet)
+            if (c.capital && ring.gateEdge2 != Continent::Castle::Ring::kNoEdge) CHECK(engines >= 1);
+        }
+        CHECK(doors >= 1);
+    }
+}
+
+TEST(outworks_in_battle_a_fortified_places_outer_doors_are_three_times_a_plain_gate_and_its_keeps_is_plain) {
+    const World w = capitalWorld();
+    const Door door = roadDoor(w);
+    const auto& gates = w.region()->gates();
+    const int32_t ring = gates[door.gate].ring;
+    int outer = 0, inner = 0;
+    for (const Gate& g : gates) {
+        if ((g.a - door.mid).flat().length() > Fixed::fromInt(140)) continue;  // (the capital's own doors)
+        const int32_t plain = static_cast<int32_t>(((g.b - g.a).flat().length() * 250).floorToInt());
+        if (g.ring == ring) {
+            ++outer;
+            CHECK(g.maxHp > plain * 3 - 300 && g.maxHp <= plain * 3 + 300);
+            CHECK(g.stonePct == 67);
+        } else {
+            ++inner;
+            CHECK(g.maxHp > plain - 100 && g.maxHp <= plain + 100);
+            CHECK(g.stonePct == 100);
+        }
+    }
+    CHECK(outer == 2 && inner == 1);
+    // A train's whole load square on the doors (eight stones, 900 each on a plain gate) does not open one.
+    CHECK(gates[door.gate].maxHp > 8 * 900 * gates[door.gate].stonePct / 100);
+}
+
+TEST(outworks_in_battle_a_barrier_stops_a_foe_until_he_has_hacked_it_down_and_its_holders_men_pass) {
+    World w = capitalWorld(5);
+    const Door door = roadDoor(w);
+    // The capital is side 0's: every door of its outer ring.
+    for (size_t g = 0; g < w.region()->gates().size(); ++g)
+        if (w.region()->gates()[g].ring == w.region()->gates()[door.gate].ring) w.keepGate(g, 0, false);
+    // The barrier on the road door's causeway.
+    int barrier = -1;
+    for (size_t i = 0; i < w.works().size(); ++i) {
+        const WorkState& k = w.works()[i];
+        if (k.def.kind != Work::Kind::Barricade || k.gate >= 0) continue;
+        if (((k.def.a + k.def.b) * Fixed::fromRatio(1, 2) - door.mid).flat().length() < Fixed::fromInt(40)) barrier = static_cast<int>(i);
+    }
+    CHECK(barrier >= 0);
+    if (barrier < 0) return;
+    CHECK(w.workHolder(static_cast<size_t>(barrier)) == 0);
+    const Vec3 on = (w.works()[static_cast<size_t>(barrier)].def.a + w.works()[static_cast<size_t>(barrier)].def.b) * Fixed::fromRatio(1, 2);
+    const Vec3 outside = on + door.out * mm(14), inside = on - door.out * mm(8);
+    const auto ground = [&](Vec3 p) {
+        p.z = w.groundHeight(p.x, p.y);
+        return p;
+    };
+    UnitStats foot = unitStats(UnitType::HeavyInfantry);
+    foot.aggroRange = Fixed::zero();
+    // Its holder's man walks out through it; then six of the foe's sent in by the causeway are stopped at it.
+    const Vec3 side{-door.out.y, door.out.x, Fixed::zero()};
+    // How far out beyond the barrier's line a man is (negative: inside it), and how far off the causeway's middle.
+    const auto beyond = [&](EntityId id) { return (w.findUnit(id)->pos - on).flat().dot(door.out); };
+    const auto off = [&](EntityId id) { return abs((w.findUnit(id)->pos - on).flat().dot(side)); };
+    const EntityId own = w.spawnUnit(0, ground(inside), door.out, foot);
+    const std::vector<Command> out{{0, own, Command::Type::Move, ground(outside + side * mm(30))}};
+    w.step(out);
+    int passed = -1;
+    for (int t = 0; t < 20 * kTicksPerSecond && passed < 0; ++t) {
+        w.step({});
+        if (beyond(own) > mm(3)) passed = t;
+    }
+    std::vector<EntityId> foes;
+    std::vector<Command> go;
+    for (int i = 0; i < 6; ++i) {
+        foes.push_back(w.spawnUnit(1, ground(outside + side * mm(i - 3) + door.out * mm(4)), -door.out, foot));
+        go.push_back({1, foes.back(), Command::Type::Move, ground(inside - door.out * mm(4))});
+    }
+    w.step(go);
+    bool through = false;
+    int tick = 0;
+    // (was within 120 s, falling at 109 s with three of the six at the timber. With the men's turn in a tick by the toss
+    // of a coin (the tactics lab) two find a place at it on this causeway and four mill behind them: 154 to 156 s in
+    // eight worlds. That only two or three of six get to hack is the press at a barrier, not this test's claim.)
+    for (; tick < 240 * kTicksPerSecond && w.works()[static_cast<size_t>(barrier)].standing(); ++tick) {
+        w.step({});
+        // (By the causeway: a man may climb the palisade beside it, slowly, as he always could.)
+        for (const EntityId id : foes) through = through || (beyond(id) < -mm(1) && off(id) < mm(4));
+    }
+    std::printf("  the holder's man was through at %d s; the barrier (600) fell to six axes at %d s, no foe inside it before\n", passed / kTicksPerSecond, tick / kTicksPerSecond);
+    CHECK(passed >= 0 && passed < 20 * kTicksPerSecond);
+    CHECK(!through);
+    CHECK(!w.works()[static_cast<size_t>(barrier)].standing());
+    CHECK(tick > 10 * kTicksPerSecond);
+    // Down, the way is open: they go in.
+    for (int t = 0; t < 20 * kTicksPerSecond; ++t) w.step({});
+    int in = 0;
+    for (const EntityId id : foes) in += beyond(id) < -mm(1);
+    CHECK(in >= 4);
 }

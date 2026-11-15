@@ -30,7 +30,7 @@ constexpr int32_t kDangerOdds = 2;
 constexpr Fixed kOutside = Fixed::fromInt(14);
 
 bool isEngine(const Unit& u) { return u.stats.gait == Gait::Wheeled && u.stats.ranged.muzzleSpeed > Fixed::zero(); }
-bool rider(const Unit& u) { return u.stats.mounted && u.stats.melee.damage > 0 && u.stats.mass <= Fixed::fromInt(3); }
+bool rider(const Unit& u) { return World::sortieRider(u.stats); }
 Vec3 doorMid(const Gate& g) { return (g.a + g.b) * Fixed::fromRatio(1, 2); }
 
 }  // namespace

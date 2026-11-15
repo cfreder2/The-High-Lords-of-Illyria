@@ -63,6 +63,8 @@ public:
     // Towards kFull: how high the attackers' flag has climbed on the pole now fought for.
     int32_t progress() const { return progress_; }
     bool taken() const { return taken_; }
+    // The flag on the pole is given the day as it stands (a battle called by the lull: Battle::callBattle).
+    void award() { taken_ = active_; }
     // At the last step: the attackers at the pole, and the defenders who hold its ground (unbroken, on their feet).
     int32_t attackersIn() const { return attackersIn_; }
     int32_t defendersIn() const { return defendersIn_; }

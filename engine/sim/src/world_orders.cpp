@@ -125,7 +125,8 @@ int32_t World::oddsAgainst(const Unit& u, const Unit& foe) const {
 }
 
 void World::noteAttack(Unit& target, const Unit& by) {
-    // Only a marcher needs it (an idle soldier fights whoever is nearest).
+    if (by.owner != target.owner) target.struckBy = by.id, target.struckTick = tick_;
+    // Only a marcher needs the rest (an idle soldier fights whoever is nearest).
     if (!target.hasMoveTarget || target.forceMarch || by.owner == target.owner) return;
     target.lastAttacker = by.id;
     target.attackedTick = tick_;

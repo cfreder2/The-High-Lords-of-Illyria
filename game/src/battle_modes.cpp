@@ -342,15 +342,18 @@ bool Battle::armyStrung(const Squad& s, const V3& dir) const {
 
 
 bool Battle::aiSiege(sim::PlayerId owner, const V3& from, V3& engines, V3& gate) const {
-    // While any of its engines is at a standing gate (aimEngines has sent it), the siege is on: the battery nearest `from`
-    // (a camp before each door, or one before the gate and one before a side wall), and the gate being battered.
+    // While any of its engines is at work on a standing gate (aimEngines has sent it, and it has a stone left:
+    // World::battering), the siege is on: the battery nearest `from` (a camp before each door, or one before the gate and
+    // one before a side wall), and the gate being battered. In a town with a flag, only a door of the ring now fought for
+    // counts: with the courtyard's doors down the host goes in, whatever its engines still throw at the keep's.
     int at = -1;
     float best = 1e30f;
+    const int ring = capture_.active() && !capture_.neutral() ? capture_.stages()[capture_.stage()].ring : CapturePoint::kNoRing;
     for (const Squad& s : squads_) {
         if (s.owner != owner || roleOf(s.type) != Role::Siege || aliveCount(s) == 0) continue;
         for (sim::EntityId id : s.members) {
             const sim::Unit& u = world_->units()[id - 1];
-            if (u.alive() && u.attackGate >= 0 && u.hasAttackTarget && !world_->gates()[static_cast<size_t>(u.attackGate)].broken()) at = u.attackGate;
+            if (world_->battering(u) && (ring == CapturePoint::kNoRing || worldRegion().gates()[static_cast<size_t>(u.attackGate)].ring == ring)) at = u.attackGate;
         }
         const V3 c = squadCentre(s, false);
         const float d = V3{c.x - from.x, c.y - from.y, 0}.length();
@@ -400,14 +403,101 @@ bool Battle::aiShellsWalls(const Squad& s) const {
     return false;
 }
 
+bool Battle::aiStorm(size_t q) {
+    if (!capture_.active() || capture_.neutral() || capture_.attacker() != kEnemy) return false;
+    const Squad& s = squads_[q];
+    const V3 c = squadCentre(s, false), pole = toV3(capture_.at());
+    if (aiMemo_.size() < squads_.size()) aiMemo_.resize(squads_.size());
+    AiMemo& memo = aiMemo_[q];
+    // On the pole's ground: at the nearest man who still holds it (the flag climbs when none does), else to the pole.
+    if (capture_.onGround(*world_, toSim(c))) {
+        const sim::Unit* near = nullptr;
+        float best = 1e30f;
+        for (const sim::Unit& u : world_->units()) {
+            if (!u.alive() || u.owner != capture_.defender() || u.routed || u.inAir() || !capture_.onGround(*world_, u.pos)) continue;
+            const V3 p = toV3(u.pos);
+            const float d = V3{p.x - c.x, p.y - c.y, 0}.length();
+            if (d < best) best = d, near = &u;
+        }
+        const V3 at = near ? toV3(near->pos) : pole;
+        aiFight(q, at, at, 25.0f);
+        return true;
+    }
+    // The door: of the ring now fought for, the one it chose when it set out (it does not change its mind between two
+    // doors under the walls' bows). Choosing: the nearest, a door counting kStormWeakM nearer for what it has lost, so
+    // that each camp goes in by its own door, both at once, unless its own stands whole and another is down.
+    const int ring = capture_.stages()[capture_.stage()].ring;
+    int door = memo.stormDoor >= 0 && worldRegion().gates()[static_cast<size_t>(memo.stormDoor)].ring == ring ? memo.stormDoor : -1;
+    float bestD = 1e30f;
+    const bool chosen = door >= 0;
+    for (size_t i = 0; i < worldRegion().gates().size() && !chosen; ++i) {
+        const sim::Gate& g = worldRegion().gates()[i];
+        if (g.ring != ring) continue;
+        const sim::GateState& gs = world_->gates()[i];
+        const V3 mid = toV3(g.a + g.b) * 0.5f;
+        const float failing = static_cast<float>(g.maxHp - gs.hp) / static_cast<float>(std::max(1, g.maxHp));
+        const float d = V3{mid.x - c.x, mid.y - c.y, 0}.length() - kStormWeakM * failing;
+        if (d < bestD) bestD = d, door = static_cast<int>(i);
+    }
+    if (door < 0) return false;
+    memo.stormDoor = door;
+    bool busy = false;
+    for (sim::EntityId id : s.members) {
+        const sim::Unit& u = world_->units()[id - 1];
+        busy = busy || (u.alive() && !u.routed && (u.hasMoveTarget || u.engaged || u.foe != sim::kNoEntity || u.targetUnit != sim::kNoEntity));
+    }
+    const uint32_t now = world_->tick();
+    // A door that is not the one it camped before: round to the ground before it first, outside the walls' bowshot (not
+    // along the ditch under them, where a host broke before it reached the breach), then in.
+    {
+        const sim::Gate& g = worldRegion().gates()[static_cast<size_t>(door)];
+        const V3 mid = toV3(g.a + g.b) * 0.5f, out = toV3(g.out);
+        const V3 rel{c.x - mid.x, c.y - mid.y, 0};
+        const float along = rel.dot(out), across = std::abs(rel.x * out.y - rel.y * out.x);
+        const bool before = along > 0 && across < std::max(40.0f, along * 0.6f);
+        if (!before && memo.stormGate != door) {
+            const V3 stage = mid + out * kStormStageM;
+            if (V3{stage.x - c.x, stage.y - c.y, 0}.length() > 20.0f) {
+                if (!busy || now >= memo.stormAgain) {
+                    memo.stormAgain = now + 10 * sim::kTicksPerSecond;
+                    // Round the town, not across it: a leg at a time (35 degrees of the circle through the forming-up
+                    // place, or its own distance out if that is farther), until the place is in front of it.
+                    const V3 mine{c.x - siegeCentre_.x, c.y - siegeCentre_.y, 0}, theirs{stage.x - siegeCentre_.x, stage.y - siegeCentre_.y, 0};
+                    const float r = std::max(mine.length(), theirs.length());
+                    const V3 u = mine.normalized(), v = theirs.normalized();
+                    V3 to = stage;
+                    if (u.dot(v) < 0.8f) {
+                        const float turn = u.x * v.y - u.y * v.x >= 0 ? 1.0f : -1.0f;
+                        constexpr float kCos = 0.819f, kSin = 0.574f;  // (no libm: peers march alike)
+                        to = siegeCentre_ + V3{u.x * kCos - u.y * kSin * turn, u.x * kSin * turn + u.y * kCos, 0} * r;
+                    }
+                    aiForceMarch(q, {std::clamp(to.x, 40.0f, kWorldSize - 40.0f), std::clamp(to.y, 40.0f, kWorldSize - 40.0f), 0});
+                }
+                return true;
+            }
+        }
+    }
+    if (memo.stormGate == door && (busy || now < memo.stormAgain)) return true;  // on its way in
+    memo.stormGate = door;
+    memo.stormAgain = now + 20 * sim::kTicksPerSecond;
+    attackGate(s, door);
+    return true;
+}
+
 bool Battle::aiBreakOff() {
     if (besiegers_ == 0) return false;
     if (!brokeOff_) {
-        // Spent: so few of its fighting men still stand that the storm cannot be made, or has failed.
-        int standing = 0;
-        for (const sim::Unit& u : world_->units())
-            standing += u.owner == kEnemy && u.alive() && !u.routed && roleOf(static_cast<UnitType>(u.stats.type)) != Role::Siege;
-        if (standing * 100 > besiegers_ * kSpentPct) return false;
+        // Spent: so few of its fighting men still stand that the storm cannot be made, or has failed. Or of the foot and
+        // horse it came with, who make a storm (its bowmen take no courtyard: a host of broken foot behind sixty whole
+        // bowmen ground on for twelve minutes before this).
+        int standing = 0, storming = 0;
+        for (const sim::Unit& u : world_->units()) {
+            if (u.owner != kEnemy || !u.alive() || u.routed) continue;
+            const Role role = roleOf(static_cast<UnitType>(u.stats.type));
+            standing += role != Role::Siege;
+            storming += role == Role::Melee;
+        }
+        if (standing * 100 > besiegers_ * kSpentPct && (stormers_ == 0 || storming * 100 > stormers_ * kSpentPct)) return false;
         brokeOff_ = true;
     }
     // Away from the town, deaf to the foe.

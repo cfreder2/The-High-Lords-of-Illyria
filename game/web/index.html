@@ -555,6 +555,7 @@
       stop: Module.cwrap("illyria_stop", null, []),
       hold: Module.cwrap("illyria_hold", null, []),
       rally: Module.cwrap("illyria_rally", "number", []),
+      rallyAim: Module.cwrap("illyria_rally_aim", null, ["number"]),
       nextIdle: Module.cwrap("illyria_next_idle", "number", []),
       answerCall: Module.cwrap("illyria_answer_call", "number", []),
       gate: Module.cwrap("illyria_gate", null, ["number"]),
@@ -1199,7 +1200,7 @@
       case "Semicolon": api.take(); break;  // hyena-folk: the next click is the satchel to take up
       case "Quote": api.light(); break;     // a satchel carrier: the next click is whom he runs at, fuse lit
       case "KeyK": if (e.shiftKey) api.holdFire(); else api.hold(); break;  // Hold: keep their place (again: back to support); with Shift, hold fire
-      case "KeyY": api.rally(); break;     // the lord's Rally
+      case "KeyY": rallyHeld = true; api.rallyAim(1); break;  // the lord's Rally: its ring while held, the call on letting go
       case "KeyJ": api.nextIdle(); break;  // the next squad standing idle
       case "Period": api.answerCall(); break;  // to a call for help, the nearest free squad picked
       case "KeyO": api.gate(e.shiftKey ? 1 : 0); break;  // open or shut a gate of ours; Shift lets it go
@@ -1232,7 +1233,9 @@
     e.preventDefault();
     updateHud();
   });
+  let rallyHeld = false;
   document.addEventListener("keyup", (e) => {
+    if (e.code === "KeyY" && api && rallyHeld) { rallyHeld = false; api.rallyAim(0); api.rally(); updateHud(); }
     if (e.key === "Shift" && api) api.setShift(0);
     if (api && (e.key === "Control" || e.key === "Meta" || e.key === "Alt")) { keys(e); lastIntent = -1; }
     if (e.key === "Meta") heldArrows.clear();
@@ -1240,6 +1243,8 @@
   });
   window.addEventListener("blur", () => {
     if (!api) return;
+    rallyHeld = false;
+    api.rallyAim(0);
     api.setShift(0);
     heldArrows.clear();
     sendCameraKeys(false);
@@ -1827,9 +1832,11 @@
     const rankNames = ["recruits", "regulars", "veterans", "elite"];
     deploying = playing && !!s.deploy;
     const chased = playing && !s.result && s.routed >= 0;
-    $("deploy").classList.toggle("hidden", !(deploying || chased));
-    if (deploying || chased) {
-      $("deployTitle").textContent = deploying ? (coarse ? "Place your line" : "Place your line. Enter to begin") : s.routed === s.side ? "Your host has quit the field" : "The enemy has quit the field";
+    // (A battle nobody is fighting, or its limit: who gives way and the seconds left, in the engine's words: Battle::endingLine.)
+    const ending = playing && !s.result && !deploying && !chased ? s.ending || "" : "";
+    $("deploy").classList.toggle("hidden", !(deploying || chased || ending));
+    if (deploying || chased || ending) {
+      $("deployTitle").textContent = deploying ? (coarse ? "Place your line" : "Place your line. Enter to begin") : ending ? ending : s.routed === s.side ? "Your host has quit the field" : "The enemy has quit the field";
       // (The pursuit: the horse and the light foot ride the runners down until it is called.)
       $("deployBrief").textContent = deploying ? s.brief : s.pursuit > 0 ? (s.routed === s.side ? "They are riding your men down" : "Ride them down") + `: ${s.pursuit} s` : "";
       $("deployBegin").classList.toggle("hidden", !(deploying && coarse));

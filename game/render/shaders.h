@@ -189,6 +189,13 @@ float valueNoise2(vec2 p) {
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
 }
+// The fire's map (uBurn: a texel a square metre of the battlefield; R burnt out, G alight and how fiercely, B still
+// warm, A bared by a blast) is read through this bend, by the ground that draws it and by the plants it clears, so
+// that the fire and its char have a ragged running edge and not the squares they are kept in.
+vec2 burnWarp(vec2 w) {
+    return w + (vec2(valueNoise2(w * 0.55 + 3.0), valueNoise2(w * 0.55 + 17.0)) - 0.5) * 1.5
+             + (vec2(valueNoise2(w * 1.9 + 31.0), valueNoise2(w * 1.9 + 47.0)) - 0.5) * 0.6;
+}
 // Where stone meets the ground: the damp that climbs its foot, moss in patches on it, and the sky shut out of the
 // corner. h: metres above the foot. The same on every structure, built in code or modelled (kMeshFs, kModelFs).
 vec3 footDamp(vec3 albedo, vec3 world, float h) {
@@ -1005,6 +1012,7 @@ layout(location = 1) in vec4 iParams;
 layout(location = 2) in vec4 iExtra;
 uniform float uDecalGrid;
 out vec2 vUv;
+out vec2 vGround;  // where on the land (m)
 flat out vec4 vParams;
 flat out vec4 vExtra;
 out float vFog;
@@ -1024,6 +1032,7 @@ void main() {
     bool onDeck = iCentre.z > groundZ(iCentre.xy) + 0.12;
     vec3 world = vec3(xy, (onField && !onDeck ? groundZ(xy) : iCentre.z) + lift);
     vUv = corner;
+    vGround = xy;
     vParams = iParams;
     vExtra = iExtra;
     vFog = uwFogFactor(fogFactor(distance(uEye, world)), distance(uEye, world));
@@ -1032,9 +1041,11 @@ void main() {
 )";
 inline const char* kDecalFs = R"(
 in vec2 vUv;
+in vec2 vGround;
 flat in vec4 vParams;
 flat in vec4 vExtra;
 in float vFog;
+uniform sampler2D uBurn;  // the fire's map (burnWarp)
 out vec4 oColor;
 
 vec3 bloodColor(float age) {
@@ -1200,6 +1211,55 @@ void main() {
         vec3 straw = vec3(0.47, 0.45, 0.25) * (0.85 + 0.3 * grain);
         float heal = smoothstep(86400.0, 86400.0 * 90.0, age);
         color = vec4(mix(straw, earth, rut), ends * max(rut * 0.8, pressed * 0.42) * mix(1.0, 0.2, heal));
+    } else if (type > 15.5 && type < 16.5) {
+        // The fire's ground, a piece of it (renderer_fire.cpp): read from the fire's map through the bend that makes
+        // its squares a running shape. Burnt ground is black char, singed brown at its ragged edge, flecked with grey
+        // ash, embers glowing in it while it is still warm; ground alight is black from the moment it catches, with
+        // the oil or the litter burning on it in running cells of orange and yellow over dark red, brighter the
+        // fiercer it burns; and round the fire lies the light it throws on the earth, flickering.
+        vec2 w = vGround;
+        float size = uCells * uCellSize;
+        vec4 f = textureLod(uBurn, burnWarp(w) / size, 0.0);
+        float glowAround = (textureLod(uBurn, (w + vec2(1.7, 0.0)) / size, 0.0).g + textureLod(uBurn, (w - vec2(1.7, 0.0)) / size, 0.0).g +
+                            textureLod(uBurn, (w + vec2(0.0, 1.7)) / size, 0.0).g + textureLod(uBurn, (w - vec2(0.0, 1.7)) / size, 0.0).g + textureLod(uBurn, w / size, 0.0).g) * 0.2;
+        if (f.r + f.g + f.b + glowAround < 0.004) discard;  // (most of a quad at a fire's edge: nothing here)
+        float alight = smoothstep(0.02, 0.16, f.g);
+        float n2 = valueNoise2(w * 3.3 + 5.0), n3 = hash12(floor(w * 22.0));
+        float black = max(f.r, alight) + (n2 - 0.5) * 0.28;
+        float cover = smoothstep(0.3, 0.56, black);
+        float deep = smoothstep(0.48, 0.8, black);
+        // Not one black: soot and bare scorched earth in patches, drifts of pale ash, a brown singed fringe.
+        vec3 burnt = mix(vec3(0.028, 0.025, 0.024), vec3(0.085, 0.072, 0.06), smoothstep(0.35, 0.75, valueNoise2(w * 0.8 + 11.0)));
+        burnt = mix(burnt, vec3(0.17, 0.165, 0.16), smoothstep(0.62, 0.82, valueNoise2(w * 2.3 + 40.0)) * 0.45);
+        vec3 c = mix(vec3(0.15, 0.1, 0.045), burnt, deep);
+        c = mix(c, vec3(0.2, 0.195, 0.19), step(0.95, n3) * deep * 0.35);  // flecks of ash
+        if (f.b > 0.0) {
+            float ember = smoothstep(0.7, 0.86, valueNoise2(w * 7.5 + vec2(0.0, uTime * 0.04))) * smoothstep(0.0, 0.6, f.b) * deep;
+            c = mix(c, vec3(0.95, 0.36, 0.05), clamp(ember * (0.55 + 0.3 * sin(uTime * 4.0 + n2 * 30.0)), 0.0, 1.0));
+        }
+        float a = cover * 0.9;
+        float t = uTime;
+        if (alight > 0.0) {
+            float cells = valueNoise2(w * 1.6 + vec2(t * 0.9, -t * 1.4)) * 0.6 + valueNoise2(w * 3.4 + vec2(-t * 1.7, t * 1.1)) * 0.4;
+            float heat = clamp(cells * 1.3 - 0.68 + 0.4 * f.g, 0.0, 1.0) * alight;
+            vec3 fire = mix(vec3(0.3, 0.02, 0.0), vec3(0.9, 0.2, 0.01), smoothstep(0.2, 0.45, heat));
+            fire = mix(fire, vec3(1.0, 0.56, 0.06), smoothstep(0.5, 0.62, heat));
+            fire = mix(fire, vec3(1.0, 0.8, 0.26), smoothstep(0.76, 0.86, heat) * 0.7);
+            float bed = smoothstep(0.06, 0.3, heat) * (0.55 + 0.3 * f.g);
+            c = mix(c, fire, bed);
+            a = max(a, bed);
+        }
+        float flick = 0.82 + 0.18 * sin(t * 11.0 + w.x * 0.7) * sin(t * 7.3 + w.y * 0.9);
+        float light = smoothstep(0.0, 0.5, glowAround) * 0.36 * flick * (1.0 - a);
+        color = vec4(mix(vec3(1.0, 0.52, 0.16), c, a / max(a + light, 1e-3)), a + light);
+    } else if (type > 16.5 && type < 17.5) {
+        // A blast's shock running out over the ground (extra.x: how far through its life, 0..1): a thin pale ring of
+        // dust kicked up, widening and thinning.
+        float k = vExtra.x;
+        float at = 0.12 + 0.86 * sqrt(k);
+        float ring = smoothstep(at - 0.2 - 0.1 * k, at - 0.04, r) * (1.0 - smoothstep(at, at + 0.04, r));
+        float grit = 0.7 + 0.3 * valueNoise2(vUv * 9.0 + seed * 20.0);
+        color = vec4(vec3(0.86, 0.82, 0.74), ring * grit * 0.75 * (1.0 - k * k));
     } else {
         // Body part on the ground: extra.x = kind (2 head, 3 arm, 4 leg, 5 bone), extra.y = owner.
         float kind = vExtra.x;
@@ -1888,6 +1948,9 @@ flat out float vSelected;
 flat out float vDot;
 out float vFog;
 flat out float vShade;
+flat out float vWarm;  // the light of the fires near him
+uniform vec4 uFireLights[8];  // where (xyz) and how far it reaches (w, metres; already flickering)
+uniform int uFireLightCount;
 uniform float uFramesPerView;  // 26 in the old layout, 44 in the new (sprite_layout.h), or as a sheet's own clips list
 const float kElevation = 0.52;
 void main() {
@@ -1937,6 +2000,14 @@ void main() {
     vSelected = iSelected;
     vFog = uwFogFactor(fogFactor(dist), dist);
     vShade = 0.72 + 0.28 * shadowAt(iPos + vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0)) * cloudShade(iPos.xy);
+    float warm = 0.0;
+    for (int i = 0; i < 8; ++i) {
+        if (i >= uFireLightCount) break;
+        vec3 d = uFireLights[i].xyz - iPos;
+        float k = max(1.0 - dot(d, d) / (uFireLights[i].w * uFireLights[i].w), 0.0);
+        warm += k * k;
+    }
+    vWarm = min(warm, 1.4);
     // Drawn as if a little nearer the viewer, so the part of the picture
     // below the feet (the ground in front of them) is not lost in the earth;
     // moving along the line of sight leaves the picture where it is.
@@ -1963,6 +2034,7 @@ flat in float vSelected;
 flat in float vDot;
 in float vFog;
 flat in float vShade;
+flat in float vWarm;
 out vec4 oColor;
 void main() {
     vec3 team = uTeam * (vSelected > 0.5 ? 1.35 : 1.0);
@@ -2003,10 +2075,12 @@ void main() {
         if (t.a < 0.5) discard;
         c = t.a > 0.68 && t.a < 0.88 ? t.rgb * uCloth : t.rgb;
     }
-    // Burned black (vSelected below zero, by how far: renderer.cpp drawMan), cloth and all.
-    float charred = clamp(-vSelected, 0.0, 1.0);
+    // Burned black (vSelected below zero, by how far: renderer.cpp drawMan; selected as well: 2 and as far over), cloth
+    // and all.
+    float charred = clamp(vSelected > 1.5 ? vSelected - 2.0 : -vSelected, 0.0, 1.0);
     c = mix(c, vec3(0.05, 0.04, 0.035) + dot(c, vec3(0.3, 0.59, 0.11)) * vec3(0.2, 0.15, 0.12), charred * 0.94);
     c *= vShade;
+    c += (c * vec3(0.95, 0.4, 0.08) + vec3(0.07, 0.025, 0.0)) * vWarm;  // firelight on him
     if (vSelected > 0.5) c = c * 1.15 + team * 0.12;
     oColor = vec4(mix(c, uwSky(), vFog), 1.0);
 }
@@ -2645,6 +2719,8 @@ uniform vec4 uCover;
 uniform sampler2D uGround;
 uniform sampler2D uRoad;
 uniform sampler2D uCanopy;
+uniform sampler2D uBurn;  // the fire's map (burnWarp)
+uniform float uBurnOn;    // 0: nothing has burnt yet (the map is not read)
 out vec3 vColor;
 out vec3 vWorld;
 uniform vec4 uHole;  // the battlefield: the close-up land's cover stops at its edge
@@ -2689,7 +2765,14 @@ void main() {
     else density = forest ? 0.65 * (0.4 + canopy) : plains ? canopy * 0.5 : swamp ? 0.3 : 0.0;
     density *= 1.0 - onRoad * (kind < 2.5 && kind > 1.5 ? 0.0 : 0.95);
     if (wet || h3 >= density) { gl_Position = kCulled; return; }
+    // Where a fire has passed the plants are gone: the flowers all, the grass and the ferns but for a black stub here
+    // and there; twigs lie charred and the pebbles are sooty. At its fringe they are singed dry.
+    vec4 fire = uWrap > 0.5 || uBurnOn < 0.5 ? vec4(0.0) : textureLod(uBurn, burnWarp(xy) / size, 0.0);
+    float burnt = max(max(fire.r, smoothstep(0.02, 0.16, fire.g)), fire.a);
+    bool charred = burnt > 0.42;
+    if (charred && (kind < 1.5 || kind > 3.5) && (kind > 0.5 && kind < 1.5 || h2 > 0.3)) { gl_Position = kCulled; return; }
     float scale = (0.7 + 0.6 * h4) * (0.35 + 0.65 * fade);
+    if (charred && (kind < 0.5 || kind > 3.5)) scale *= 0.4;
     if (kind < 0.5 && swamp) scale *= 1.8;  // sedge
     float a = h4 * 6.2831853 + h1 * 3.0;
     vec2 cs = vec2(cos(a), sin(a));
@@ -2708,6 +2791,8 @@ void main() {
         col = k < 0.4 ? vec3(0.95, 0.94, 0.88) : k < 0.7 ? vec3(0.95, 0.8, 0.22) : k < 0.9 ? vec3(0.6, 0.42, 0.85) : vec3(0.85, 0.2, 0.18);
     }
     vColor = col * (0.9 + 0.2 * h2);
+    if (kind > 1.5 && kind < 2.5) vColor *= 1.0 - 0.6 * smoothstep(0.2, 0.5, burnt);
+    else vColor = mix(mix(vColor, vec3(0.34, 0.25, 0.09), smoothstep(0.08, 0.4, burnt) * 0.85), vec3(0.035, 0.03, 0.028), smoothstep(0.38, 0.46, burnt));
     vWorld = world;
     gl_Position = uViewProj * vec4(world, 1.0);
 }
@@ -2872,12 +2957,17 @@ void main() {
     // Seen from the camera, how many pixels tall the tree stands.
     float px = iScale.z / (distance(uEye, iPos) * uPxScale);
     lod *= smoothstep(1.5, 4.0, px);
-    if (iScale.x <= 0.0 || lod < 0.02 || outOfView(iPos + vec3(0.0, 0.0, iScale.z * 0.5), max(board.x * iScale.x, iScale.z * 0.5) * 1.2)) { gl_Position = kCulled; return; }
+    // (A tree stands along its own up: straight, but for one that has burnt and is coming down or lies fallen,
+    // renderer_fire.cpp; a card that faces the camera then lies flat instead.)
+    vec3 up = rotate(iQuat, vec3(0.0, 0.0, 1.0));
+    bool felled = up.z < 0.999;
+    if (iScale.x <= 0.0 || lod < 0.02 || outOfView(iPos + up * (iScale.z * 0.5), max(board.x * iScale.x, iScale.z * 0.5) * 1.2)) { gl_Position = kCulled; return; }
     vLod = lod;
-    vec3 right = aCard.z < 0.0 ? normalize(vec3(uCamRight.xy, 0.0)) : rotate(iQuat, vec3(cos(aCard.z), sin(aCard.z), 0.0));
-    vec3 toward = vec3(right.y, -right.x, 0.0);  // the side the picture was taken from
-    vec3 world = iPos + right * (aCard.x * board.x * iScale.x) + toward * (aCard.w * board.x * iScale.x) + vec3(0.0, 0.0, aCard.y * board.y * iScale.z);
-    world.xy += crownSway(aCard.y, board.z);
+    vec3 right = aCard.z >= 0.0 ? rotate(iQuat, vec3(cos(aCard.z), sin(aCard.z), 0.0))
+                 : felled ? normalize(vec3(up.y, -up.x, 0.0)) : normalize(vec3(uCamRight.xy, 0.0));
+    vec3 toward = felled ? normalize(cross(right, up)) : vec3(right.y, -right.x, 0.0);  // the side the picture was taken from
+    vec3 world = iPos + right * (aCard.x * board.x * iScale.x) + toward * (aCard.w * board.x * iScale.x) + up * (aCard.y * board.y * iScale.z);
+    if (!felled) world.xy += crownSway(aCard.y, board.z);
     vUv = mix(cell.xy, cell.zw, vec2(aCard.x * 0.5 + 0.5, aCard.y));
     vWorld = world;
     vRight = right;
@@ -3448,7 +3538,8 @@ void main() {
 
 // ---------------------------------------------------------------- particles
 // Per instance: pos, info (kind, age 0..1, size, seed). Premultiplied alpha:
-// glowing kinds output zero alpha and so add light.
+// glowing kinds output zero alpha and so add light. Kinds as Particle::Kind (battle.h): the round ones face the eye; a
+// flame (8) is a tongue standing on its foot, as tall as 2.6 of its width, leaning with the air.
 inline const char* kParticleVs = R"(
 layout(location = 0) in vec3 iPos;
 layout(location = 1) in vec4 iInfo;
@@ -3457,9 +3548,22 @@ flat out vec4 vInfo;
 void main() {
     vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
     float dist = distance(uEye, iPos);
-    float size = max(iInfo.z, uPxScale * dist * 2.5);
     vec3 up = normalize(cross(uCamRight, iPos - uEye));
-    vec3 world = iPos + (uCamRight * corner.x + up * corner.y) * size;
+    vec3 world;
+    if (iInfo.x > 7.5 && iInfo.x < 8.5) {
+        // Upright as the men are (kUnitVs), until the eye is high over it: then it is laid back toward the screen's
+        // up, or a fire seen from above would be a row of slivers.
+        float steep = clamp((uEye.z - iPos.z) / max(dist, 1e-3), 0.0, 1.0);
+        vec3 stand = normalize(mix(vec3(0.0, 0.0, 1.0), up, smoothstep(0.5, 0.95, steep)));
+        float hw = max(iInfo.z * 0.5, uPxScale * dist * 1.6);
+        float lean = (valueNoise2(vec2(uTime * 0.7 + iInfo.w * 9.0, iInfo.w * 31.0)) - 0.35) * 0.5;
+        float y = corner.y * 0.5 + 0.5;
+        world = iPos + uCamRight * (corner.x * hw * 1.3 + lean * hw * y * y * 2.0) + stand * (y * hw * 5.2);
+        world += normalize(uEye - world) * min(0.45, dist * 0.3);  // before the man it burns on, as his picture is drawn (uLift)
+    } else {
+        float size = max(iInfo.z, uPxScale * dist * (iInfo.x > 8.5 && iInfo.x < 9.5 ? 1.3 : 2.5));
+        world = iPos + (uCamRight * corner.x + up * corner.y) * size;
+    }
     vUv = corner;
     vInfo = iInfo;
     gl_Position = uViewProj * vec4(world, 1.0);
@@ -3469,10 +3573,36 @@ inline const char* kParticleFs = R"(
 in vec2 vUv;
 flat in vec4 vInfo;
 out vec4 oColor;
+// A fire's colours by its heat, 0 the dark red of its foot and edge .. 1 the pale core: cut in bands, as the land and
+// the men are drawn, not a soft glow.
+vec3 fireRamp(float h) {
+    vec3 c = mix(vec3(0.42, 0.03, 0.0), vec3(0.86, 0.16, 0.01), smoothstep(0.05, 0.3, h));
+    c = mix(c, vec3(1.0, 0.5, 0.04), smoothstep(0.34, 0.46, h));
+    c = mix(c, vec3(1.0, 0.8, 0.22), smoothstep(0.58, 0.68, h));
+    return mix(c, vec3(1.0, 0.96, 0.7), smoothstep(0.84, 0.95, h));
+}
 void main() {
+    float kind = vInfo.x, age = vInfo.y, seed = vInfo.w;
+    if (kind > 7.5 && kind < 8.5) {
+        // A tongue of flame: wide at the foot, drawn up to a point that wavers; it stands up fast, burns, and sinks.
+        float y = vUv.y * 0.5 + 0.5;
+        float stand = smoothstep(0.0, 0.16, age) * (1.0 - smoothstep(0.5, 1.0, age) * 0.75);
+        float h = y / max(stand, 0.05);
+        if (h > 1.0) discard;
+        float t = uTime * 2.6 + seed * 61.0;
+        float sway = (valueNoise2(vec2(h * 2.3 - t, seed * 17.0)) - 0.5) * 0.85 + (valueNoise2(vec2(h * 5.5 - t * 1.9, seed * 43.0)) - 0.5) * 0.4;
+        float x = vUv.x * 1.3 + sway * h * (0.35 + 0.65 * h);
+        // Wide at the foot, bellied, drawn to a point; eaten and forked by a noise that climbs through it.
+        float n1 = valueNoise2(vec2(x * 2.6 + seed * 7.0, h * 3.2 - t * 1.5)), n2 = valueNoise2(vec2(x * 6.0 + seed * 3.0, h * 7.0 - t * 2.6));
+        float core = 1.0 - abs(x) / (1.12 * pow(1.0 - h, 0.55) + 1e-3) - 0.22 * h + (n1 - 0.5) * 0.85 * (0.2 + h) + (n2 - 0.5) * 0.25;
+        if (core <= 0.0) discard;
+        float heat = clamp(core * 1.5, 0.0, 1.0) * (1.0 - 0.35 * h) * (0.45 + 0.55 * smoothstep(0.0, 0.25, h)) * (1.0 - 0.45 * smoothstep(0.55, 1.0, age));
+        float a = smoothstep(0.0, 0.07, core) * (1.0 - smoothstep(0.82, 1.0, age)) * smoothstep(0.0, 0.1, h);  // (its foot melts into the ground)
+        oColor = vec4(fireRamp(heat * 1.25) * a, a * 0.82);
+        return;
+    }
     float r = length(vUv);
     if (r > 1.0) discard;
-    float kind = vInfo.x, age = vInfo.y;
     float soft = 1.0 - smoothstep(0.4, 1.0, r);
     if (kind < 0.5) {         // fire
         vec3 c = mix(vec3(1.0, 0.9, 0.45), vec3(0.9, 0.2, 0.02), age);
@@ -3487,19 +3617,51 @@ void main() {
         oColor = vec4(vec3(1.0, 0.85, 0.4) * a * 2.0, 0.0);
     } else if (kind < 3.5) {  // dirt
         float a = step(r, 0.8) * (1.0 - smoothstep(0.7, 1.0, age));
-        oColor = vec4(vec3(0.3, 0.22, 0.14) * a, a);
+        oColor = vec4(vec3(0.3, 0.22, 0.14) * (0.7 + 0.6 * fract(seed * 7.3)) * a, a);
     } else if (kind < 4.5) {  // healing light
         float a = soft * (1.0 - age);
         oColor = vec4(vec3(0.45, 1.0, 0.55) * a * 1.5, 0.0);
-    } else if (kind < 5.5) {  // flash
-        float a = soft * (1.0 - age);
-        oColor = vec4(vec3(1.0, 0.95, 0.75) * a * 2.0, 0.0);
+    } else if (kind < 5.5) {  // flash: a hard white heart and a few rays, gone in a blink (seed below zero: a fire's, warm)
+        float ang = atan(vUv.y, vUv.x);
+        float rays = pow(abs(sin(ang * 3.0 + seed * 40.0)), 24.0) + 0.6 * pow(abs(sin(ang * 5.0 + seed * 90.0)), 40.0);
+        float a = (pow(1.0 - r, 3.0) * 1.6 + rays * pow(1.0 - r, 1.5) * 0.7) * (1.0 - age * age);
+        oColor = vec4((seed < 0.0 ? vec3(1.0, 0.72, 0.3) : vec3(1.0, 0.96, 0.82)) * a * 1.6, 0.0);
     } else if (kind < 6.5) {  // spray: drops of water thrown up, bright against the river
         float a = (1.0 - smoothstep(0.35, 0.9, r)) * 0.85 * (1.0 - age * age);
         oColor = vec4(vec3(0.86, 0.91, 0.94) * a, a);
-    } else {                  // steam: fire on water, and the mist a stone's column leaves
+    } else if (kind < 7.5) {  // steam: fire on water, and the mist a stone's column leaves
         float a = soft * 0.2 * (1.0 - age) * smoothstep(0.0, 0.08, age);
         oColor = vec4(vec3(0.8, 0.81, 0.82) * a, a);  // (thin, and no brighter than a cloud: many overlap)
+    } else if (kind < 9.5) {  // ember: a spark of the fire going up, winking
+        float wink = 0.55 + 0.45 * sin(uTime * 23.0 + seed * 80.0);
+        float a = (1.0 - smoothstep(0.3, 1.0, r)) * (1.0 - age * age) * wink;
+        oColor = vec4(mix(vec3(1.0, 0.75, 0.25), vec3(1.0, 0.3, 0.05), age) * a * 1.8, a * 0.3);
+    } else {
+        // Billows: soot (10), a blast's ball of fire going to smoke (11), thrown earth (12). A lumpy puff, its edge
+        // eaten by a noise that turns with it, lit from above and dark beneath.
+        vec2 q = vUv * 1.9 + seed * 23.0;
+        float lump = valueNoise2(q + vec2(0.0, -age * 1.3)) * 0.65 + valueNoise2(q * 2.3 + 7.0) * 0.35;
+        float edge = 0.56 + 0.4 * lump;
+        float cover = 1.0 - smoothstep(edge - 0.22, edge, r);
+        float lit = 0.75 + 0.35 * vUv.y + 0.3 * (lump - 0.5);
+        vec3 c;
+        float a;
+        if (kind < 10.5) {
+            c = mix(vec3(0.085, 0.078, 0.072), vec3(0.3, 0.29, 0.28), smoothstep(0.1, 1.0, age)) * lit;
+            a = cover * 0.52 * (1.0 - smoothstep(0.3, 1.0, age)) * smoothstep(0.0, 0.08, age);
+        } else if (kind < 11.5) {
+            // Fire at its heart for the first third of its life, then the smoke it made (seed below zero: a fireball's,
+            // which is fire for most of it and leaves thinner smoke).
+            bool fiery = seed < 0.0;
+            float heat = (1.0 - smoothstep(0.0, fiery ? 0.8 : 0.42, age)) * (1.0 - r * 0.55) * (0.6 + 0.8 * lump);
+            vec3 smoke = mix(vec3(0.05, 0.045, 0.04), vec3(0.2, 0.19, 0.18), smoothstep(0.3, 1.0, age)) * lit;
+            c = mix(smoke, fireRamp(heat * 1.15), smoothstep(0.08, 0.3, heat));
+            a = cover * mix(fiery ? 0.5 : 0.85, 1.0, smoothstep(0.08, 0.3, heat)) * (1.0 - smoothstep(0.55, 1.0, age));
+        } else {
+            c = vec3(0.3, 0.235, 0.16) * (0.75 + 0.5 * lump) * lit;
+            a = cover * 0.75 * (1.0 - smoothstep(0.35, 1.0, age));
+        }
+        oColor = vec4(c * a, a);
     }
 }
 )";

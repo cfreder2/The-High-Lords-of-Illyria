@@ -330,3 +330,36 @@ TEST(a_fall_from_a_height_hurts) {
     std::printf("  from 8 m: %d of %d\n", u.hp, u.stats.maxHp);
     CHECK(u.hp < u.stats.maxHp && u.alive());
 }
+
+TEST(a_stones_kills_are_its_engines_and_nobody_turns_on_it) {
+    // A catapult of side 0 told to throw at a knot of side 1's men 100 m off: the dead are its kills (the results sheet's
+    // row), and the men it struck are given no foe to turn on.
+    World w = field(7);
+    const EntityId engine = w.spawnUnit(0, at(60, 190), kEast, unitStats(UnitType::Catapult));
+    std::vector<EntityId> men;
+    for (int i = 0; i < 16; ++i) men.push_back(w.spawnUnit(1, at(160 + (i % 4), 188 + (i / 4)), -kEast, stander(UnitType::LightInfantry)));
+    Command c{0, engine, Command::Type::AttackGround, at(161, 189)};
+    run(w, 60, {c});
+    int dead = 0, turned = 0;
+    for (const EntityId id : men) {
+        const Unit& u = *w.findUnit(id);
+        dead += !u.alive();
+        turned += u.alive() && (u.foe != kNoEntity || u.targetUnit != kNoEntity);
+    }
+    const Unit& e = *w.findUnit(engine);
+    std::printf("  %d of 16 dead by its stones; the engine is credited %d; %d of the living turned on it\n", dead, e.kills, turned);
+    CHECK(dead > 0);
+    CHECK(e.kills == dead);
+    CHECK(turned == 0);
+}
+
+TEST(an_engine_with_no_stone_left_is_no_battery) {
+    // (World::battering: what the escort, a skirmish's computer and a Conquest's stack wait on at a gate.)
+    World w = field(8);
+    const EntityId engine = w.spawnUnit(0, at(60, 190), kEast, unitStats(UnitType::Catapult));
+    w.step({});
+    CHECK(!w.battering(*w.findUnit(engine)));  // no gate, no order
+    CHECK(World::armed(*w.findUnit(engine)));
+    w.restoreLoad(engine, -1, 0);
+    CHECK(!World::armed(*w.findUnit(engine)));
+}

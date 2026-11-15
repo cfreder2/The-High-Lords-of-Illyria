@@ -163,6 +163,8 @@ struct SkirmishSetup {
     // A siege the player lays must take the town within this many seconds of the clock's start, or it is lost (0: no
     // limit, as a plain skirmish). The March sets it: a besieger who does nothing does not sit before the walls for ever.
     int siegeSeconds = 0;
+    // A siege's town without its timber works (sim::WorldConfig::noWorks): for measuring what they are worth. No screen sets it.
+    bool bareWalls = false;
 };
 inline constexpr int kFordPurse = 300;
 // The types a skirmish may buy: what a Conquest city trains (Conquest::trainable).
@@ -233,15 +235,19 @@ struct WaterDye {
     static float life();     // seconds until it is gone
 };
 
-// Purely cosmetic, per client: fire, smoke, sparks, dirt, healing light, the water's spray, steam.
+// Purely cosmetic, per client: fire, smoke, sparks, dirt, healing light, the water's spray, steam; and what burns
+// (battle_fire.cpp): a tongue of flame standing where it was lit (`size` its width, it is 2.6 as tall), an ember going up,
+// soot, a blast's ball of fire that turns to smoke, earth thrown up, and the ring a blast's shock runs out over the
+// ground (`size` its reach; drawn on the ground, not in the air). The numbers are the particle shader's (shaders.h).
 struct Particle {
-    enum class Kind : uint8_t { Fire, Smoke, Spark, Dirt, Heal, Flash, Spray, Steam };
+    enum class Kind : uint8_t { Fire, Smoke, Spark, Dirt, Heal, Flash, Spray, Steam, Flame, Ember, Soot, Blast, Earth, Ring };
     Kind kind;
     V3 pos;
     V3 vel;
     float age;
     float life;
     float size;
+    float seed;  // 0..1, its own shape (a flash below zero: a fire's, warm)
 };
 
 // A grid of continent samples in battle-local coordinates, for drawing beyond
@@ -292,9 +298,11 @@ public:
     // A siege's besiegers buy with this share (percent) of the keepers' purse.
     static constexpr int kSiegeOddsPct = 150;
     static constexpr float kWallReachM = 160.0f;  // an engine left to itself comes up to the walks' men from this far (World::creepToWall)
+    static constexpr float kStormWeakM = 150.0f;   // ... and a door counts this much nearer for the share of its strength it has lost
+    static constexpr float kStormStageM = 110.0f;  // a computer's squad going in by a door it did not camp before forms up this far out from it first (aiStorm)
     static constexpr float kSiegeScope = 250.0f;  // the engines of a computer side take the gates this near them (aimEngines): one siege at a time
     static constexpr float kGatherMetres = 60.0f;  // an attack on a foe farther than this is a march together first
-    static constexpr size_t kMaxParticles = 4000;
+    static constexpr size_t kMaxParticles = 6000;
     static constexpr size_t kMaxWaterRings = 256, kMaxWaterDye = 40;
 
     explicit Battle(uint64_t seed, Scenario scenario = Scenario::Ford, const SkirmishSetup& setup = {});
@@ -549,13 +557,15 @@ public:
     // Answering by hand: the latest call still standing is chosen, and the nearest free squad of the player's selected
     // (false and a notice when nobody calls; `at`: where the caller is, for the camera).
     bool answerCall(V3& at);
+    // The squad of `owner` that the full stop key, or the computer, sends to a call (-1: none can help): see answerCall.
+    int answerSquad(sim::PlayerId owner, int callerSquad, const V3& at, sim::EntityId callerMan, sim::HelpCall::Why why, bool computer) const;
     // The squad a man's world squad number names (World::setSquad), or -1.
     int squadOfNumber(uint32_t number) const;
     SquadState squadState(const Squad& s, bool ground = false) const;
     const char* groundTag(const Squad& s) const;
     // Selects the next of the player's squads standing idle (its index; -1 and a notice when none is).
     int selectNextIdle();
-    // The lord's Rally: every broken man of his within 40 m turns back at once; then he waits a minute. False (and a notice)
+    // The lord's Rally: every broken man of his within 40 m turns back at once; then he waits half a minute. False (and a notice)
     // when there is no lord, he has just called, or nobody broken hears him.
     bool orderRally();
     struct RallyState {
@@ -564,6 +574,16 @@ public:
         int heard = 0;      // broken men in his earshot now
     };
     RallyState rallyState() const;
+    // The lord's call shown on the ground while the Rally key is held (the app sets it): a ring as far as it carries, round
+    // the lord who would call. `on` false: nothing to draw.
+    void setRallyAim(bool on) { rallyAim_ = on; }
+    struct RallyRing {
+        bool on = false;
+        V3 centre;
+        float radius = 0;
+        int heard = 0;  // broken men inside it now
+    };
+    RallyRing rallyRing() const;
     // A word floated over the men it happened to ("Flanked", "In the ford", "Braced"): where, and whether it is good news
     // for the viewer. Only what he can see (sees()).
     struct Float {
@@ -594,6 +614,10 @@ public:
     void orderAttackUnit(sim::EntityId target);
     // Horse sent at a foe's engine ride out, throw their oil at it, cut down what stands by it and ride back (sim Command::Sortie).
     void orderSortie(sim::EntityId engine);
+    // The foe's engine nearest a place, within `reach` metres of it (none: kNoEntity). Horse ordered at the ground this
+    // near an engine, or at the engines' squad, ride a sortie at it: a click between two engines is not a miss.
+    static constexpr float kSortieClickM = 12.0f;
+    sim::EntityId engineNear(const V3& at, float reach = kSortieClickM) const;
     // Whether everyone selected is a rider, and whether this man is a foe's engine.
     bool selectionRides() const;
     bool isEngine(sim::EntityId id) const;
@@ -863,10 +887,28 @@ public:
     // casters, engines, archers, the lord, the wounded), the army massed
     // before it engages, missile troops and the lord behind the foot, the
     // shattered pulled back to mend. The conquest's Easy/Hard map onto them.
-    // Hard: Normal, and it goes in on one point, answers its calls with horse round the flank, and gives the bows less time.
+    // Hard: Normal, with a larger purse in the open and less time for the bows; it answers its calls with horse round the flank as Normal does.
     enum class AiSkill : uint8_t { Easy, Normal, Hard };
     void setAiSkill(AiSkill s) { aiSkill_ = s; }
     AiSkill aiSkill() const { return aiSkill_; }
+    // What the computer's host is about in the open (runEnemyAi), for the tests and the balance harness: whether it has
+    // gone in and when (the world's tick; 0: not yet), and the wing of the foe's line it goes in on (-1, 1; 0: none chosen).
+    struct AiPlan {
+        bool assault = false;
+        uint32_t assaultTick = 0;
+        int wing = 0;
+    };
+    AiPlan aiPlan() const { return {aiAssault_, aiAssaultTick_, aiWing_}; }
+    // A squad of bowmen as a commander across the field reads it (battle_field_ai.cpp): guarded when foot of its side
+    // stands beside it or before it (`toward`: the way to whoever would ride at it), when pikes or horse of its side are
+    // within a charge of it, or when it stands in a wood. Bowmen nobody guards are ridden at.
+    bool aiBowsGuarded(size_t squad, const V3& toward) const;
+    // Where bowmen at `from` go to shoot at `mark` with this reach: a bowshot off, on the higher ground within a few
+    // strides to a side when there is some worth the walk.
+    V3 aiShootStand(const V3& from, const V3& mark, float range) const;
+    // Whether riders of `rider`'s side at `from` have a clear ride at the squad `mark` standing at `to`: no wood, bog or
+    // water on the straight way, and no standing pikes or closed foot of the foe's beside it.
+    bool aiRideClear(sim::PlayerId rider, const V3& from, const V3& to, int mark) const;
     // Whether the squad is shattered enough that the computer pulls it back
     // (a third of its men left, or half of them wavering), with a friend to fall back on.
     bool aiShattered(const Squad& s) const;
@@ -992,8 +1034,20 @@ public:
     std::vector<SiegeGate> siegeGates() const;
     std::string siegeLine() const;
     std::string siegeResult() const;
+    // A battle nobody is fighting is called, and none runs past its limit (sim::LullRule; battle_end.cpp). The line shown
+    // while the count runs, with what is left of it ("No fighting. Attackers withdraw in 0:45"; empty when none runs),
+    // and why the battle ended when that is what ended it (the results sheet's line; else empty).
+    std::string endingLine() const;
+    std::string endingResult() const;
+    const sim::LullRule& lull() const { return lull_; }
+    // The player's siege was called off (the lull or the limit): the walls are held.
+    bool siegeCalledOff() const { return calledOff_; }
     // Test hook: the gates battered in and every squad of ours sent to the capture point.
     void testStorm();
+    // Test hook: the computer gives its squads no orders (its men still fight what comes, and a garrison keeps its gate).
+    void testHoldComputer(bool on) { aiHeld_ = on; }
+    // Test hook: what a man still carries of his satchels and his missiles (-1: as he is; sim::World::restoreLoad).
+    void testLoad(sim::EntityId unit, int satchels, int ammo) { world_->restoreLoad(unit, satchels, ammo); }
     int aliveCount(const Squad& s) const;
     Standing standing(const Squad& s) const;
     V3 squadCentre(const Squad& s, bool interpolated = true) const;
@@ -1041,6 +1095,8 @@ public:
     // Remain slots changed since the renderer last asked (then cleared).
     std::vector<uint32_t> takeDirtyRemains();
     const std::vector<Particle>& particles() const { return particles_; }
+    // How burnt a soldier or an engine is, 0 fresh .. 1 black (battle_fire.cpp).
+    float charOf(size_t index) const { return index < unitChar_.size() ? unitChar_[index] / 255.0f : 0.0f; }
     // The water's rings (a ring buffer: old ones are overwritten; the reader keeps those still spreading) and its blood.
     const std::vector<WaterRing>& waterRings() const { return rings_; }
     const std::vector<WaterDye>& waterDye() const { return dye_; }
@@ -1062,6 +1118,9 @@ private:
     // A siege the computer lays: its fighting men at the start (engines apart), and whether it has broken off (runEnemyAi).
     int besiegers_ = 0;
     bool brokeOff_ = false;
+    bool aiHeld_ = false;  // (testHoldComputer)
+    int stormers_ = 0;  // of besiegers_, the foot and horse (Role::Melee): who make a storm (aiBreakOff)
+    bool bareWalls_ = false;
     uint32_t siegeLimit_ = 0;  // the tick by which the player's siege must have taken the town (0: none)
     V3 siegeCentre_{}, siegeOut_{};
     float siegeRadius_ = 0;
@@ -1088,6 +1147,20 @@ private:
                     V3 facing);
     void step();
     void runEnemyAi();
+    // The computer's host in the open on Normal and Hard (battle_field_ai.cpp): what it reads of the field at a look, and
+    // what it has made of it. `goIn`: it comes on (else its bows shoot and its foot stands behind them); `wing`, `wingAt`:
+    // the end of his line it goes in on; `bare`: by squad, his bowmen nobody guards; `foeComes`: his blades are within a
+    // charge of its bow line; `bowFront`: how far toward him its bow line reaches (metres along `axis`).
+    struct AiField {
+        bool on = false, goIn = false, wing = false, bows = false, foeComes = false;
+        V3 armyAt, foeAt, axis{1, 0, 0}, across{0, 1, 0}, wingAt;
+        float hisReach = 0, bowFront = 0;
+        std::vector<uint8_t> bare;
+    };
+    AiField aiReadField(bool siege);
+    // Its orders for one squad of foot, horse, bowmen or engines by that reading. False: the squad is handled as every
+    // computer seat handles one (aiFight).
+    bool aiFieldSquad(size_t squad, const AiField& field);
     // A computer side with engines at a standing gate of the other's: where its battery nearest `from` is and the gate being
     // battered. Its other squads escort the battery nearest them (aiEscort) until the gate is down.
     bool aiSiege(sim::PlayerId owner, const V3& from, V3& engines, V3& gate) const;
@@ -1099,6 +1172,10 @@ private:
     // The computer's siege is spent (kSpentPct of its fighting men or fewer stand): it marches off. True once it has.
     bool aiBreakOff();
     void aiEscort(size_t squad, const V3& engines, const V3& gate);
+    // A town the computer besieges, with no battery at work on a door of the ring now fought for: the squad goes in (the
+    // order a click on the door gives: attackGate), and on the pole's ground hunts whoever still holds it. False when it
+    // besieges nothing, or the ring has no door.
+    bool aiStorm(size_t squad);
     // Oakhaven Ford as the computer plays it (battle_isle.cpp): true when the squad has its orders from it.
     bool aiIsle(size_t squad);
     // A squad to a post, facing `face`, and standing there on Hold.
@@ -1111,6 +1188,13 @@ private:
     void applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim::World& source, V3 shift, bool own);
     // Each tick's deaths, seen and heard (battle_deaths.cpp): blood rain, smoke, sound effects.
     void presentDeaths();
+    // What burns, seen (battle_fire.cpp): flames, embers and smoke over every square alight and on every tree, shrub
+    // and log, men and timber alight, what smoulders after; an oil bottle's shatter, a powder blast, a fireball's burst.
+    void presentFire();
+    void presentSceneryFire(float thin);
+    void presentShatter(const V3& pos, float reach);
+    void presentBlast(const V3& pos, float reach, uint32_t seed, bool powder);
+    void flamesOn(const V3& foot, float radius, float height, float fierce, const V3& vel, uint32_t seed);
     void addMark(GroundMark::Kind kind, V3 pos, float yaw, float size, uint32_t seed);
     void emit(Particle::Kind kind, V3 pos, V3 vel, float life, float size);
     // The water (battle_water.cpp). An event that fell in or on it is shown by the water and not by the ground (true):
@@ -1404,6 +1488,20 @@ private:
         uint32_t since;
     };
     std::vector<Smoulder> smouldering_;  // the burned, still smoking
+    // The fires as they are drawn (battle_fire.cpp): places that smoke on after a fire or a blast, how much of the
+    // burnt ground has been seen to go out, how burnt each man or engine is and until when he is alight.
+    struct Smoker {
+        V3 pos;
+        uint32_t from, until;
+        float spread, puff;  // metres about the place it rises from, and the size of a puff
+        uint32_t every;      // ticks between puffs
+    };
+    std::vector<Smoker> smokers_;
+    size_t burntSeen_ = 0;
+    uint32_t burntEpochSeen_ = 0;
+    std::vector<uint8_t> unitChar_;
+    std::vector<uint32_t> aflameUntil_;
+    uint32_t particleSeed_ = 1;
     std::vector<WaterRing> rings_;
     uint64_t ringsAdded_ = 0;
     std::vector<WaterDye> dye_;
@@ -1417,6 +1515,16 @@ private:
     CapturePoint capture_;
     // The end (battle_end.cpp): the rout rule, when the battle was decided, and the squads that ever broke.
     sim::RoutRule rout_;
+    // The lull and the limit (sim::LullRule): what it called (Ending), the flag as it stood a step ago.
+    enum class Ending : uint8_t { None, SiegeOff, Flag, Field };
+    sim::LullRule lull_;
+    Ending ending_ = Ending::None;
+    bool endingByLimit_ = false;
+    bool calledOff_ = false;
+    int32_t lastFlag_ = 0, bestFlag_ = 0;
+    // Who loses if the battle is called now (the side whose work it was to come on), and how.
+    Ending lullVerdict(sim::PlayerId& loser) const;
+    void callBattle();
     std::vector<sim::HostSquad> hosts_;
     uint32_t decidedTick_ = UINT32_MAX;
     std::vector<uint8_t> everBroke_;
@@ -1443,13 +1551,22 @@ private:
         bool guardAsked = false;             // a dwarf or a wizard: a squad of foot told to guard him (once)
         bool mined = false, mining = false;  // a dwarf: his choke looked for (once), and his trap laid and watched
         V3 mineAt;
+        int stormDoor = -1;       // a siege: the door it chose to go in by (aiStorm), the door it was last sent at,
+        int stormGate = -1;       // and when it may be sent again
+        uint32_t stormAgain = 0;
         int bridge = -1;  // Oakhaven Ford: the bridge it goes round by, once it has set off for it; and how far it has got
         int flank = 0;    // (0 to its own end, 1 over, 2 across and loose)
+        int ride = -1;    // horse in the open: the foe's bow squad it rides at (battle_field_ai.cpp; -1: none)
+        int meet = -1;    // ... and the squad of his horse it has gone to meet
     };
     AiSkill aiSkill_ = AiSkill::Normal;
     mutable bool aiDryFoes_ = false;  // pickFoe leaves out the men standing in water (aiIsle: nobody wades in after them)
     bool aiAssault_ = false;      // the computer's host has gone in (runEnemyAi: the bows first, then all together)
     uint32_t aiDuelSince_ = 0;    // when its bows first loosed (0: not yet)
+    uint32_t aiAssaultTick_ = 0;  // when it went in (0: not yet)
+    int aiDuelMine_ = 0, aiDuelHis_ = 0;  // the living of each host at its first look: what the exchange of arrows is reckoned from
+    bool rallyAim_ = false;               // the Rally key is held: its ring is drawn (rallyRing)
+    int aiBareLooks_ = 0;                 // looks running at which the foe's bowmen stood with nobody guarding them
     int aiWing_ = 0;              // the wing of the foe's line it goes in on (-1, 1; 0: not chosen)
     std::vector<AiMemo> aiMemo_;
     std::map<uint32_t, AiMemo> armyAi_;  // the computer's memory of each squad (aiMemo_), by army, kept across the frames' fresh squads

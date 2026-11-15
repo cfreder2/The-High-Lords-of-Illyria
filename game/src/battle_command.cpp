@@ -1367,6 +1367,10 @@ void Battle::tap(const Camera& camera, float x, float y, float pixelScale, bool 
                 // Horse at a foe's engine: a sortie (they ride back once it burns).
                 if (selectionRides() && isEngine(units[static_cast<size_t>(pick.index)].id)) orderSortie(units[static_cast<size_t>(pick.index)].id);
                 else orderAttackUnit(units[static_cast<size_t>(pick.index)].id);
+            } else if (const sim::EntityId engine = selectionRides() ? engineNear(pick.at, 30.0f) : sim::kNoEntity;
+                       engine != sim::kNoEntity && roleOf(squads_[static_cast<size_t>(pick.squad)].type) == Role::Siege) {
+                // (The engines' squad picked by its middle, between the engines: the sortie all the same.)
+                orderSortie(engine);
             } else {
                 const std::vector<sim::EntityId> all = selection_;
                 const std::vector<sim::EntityId>& foes = squads_[static_cast<size_t>(pick.squad)].members;
@@ -1390,7 +1394,11 @@ void Battle::tap(const Camera& camera, float x, float y, float pixelScale, bool 
             return;
         case K::Wall:
         case K::Obstacle:
-        case K::Ground: orderMove(pick.at); return;
+        case K::Ground:
+            // Horse sent to the ground beside a foe's engine: a sortie at it.
+            if (const sim::EntityId engine = selectionRides() ? engineNear(pick.at) : sim::kNoEntity; engine != sim::kNoEntity) orderSortie(engine);
+            else orderMove(pick.at);
+            return;
         case K::Own:
         case K::None: return;
     }

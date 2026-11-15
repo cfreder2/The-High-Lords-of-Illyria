@@ -1475,6 +1475,28 @@ ILLYRIA_API const char* illyria_death_demo(int stage, float x, float y) {
         std::snprintf(line, sizeof line, "deaths: a melee of 17 a side at %.0f,%.0f", x, y);
         return line;
     }
+    if (stage >= 8) {
+        // For looking at a blast and a fire where the script wants them (tools/playtest/fire-look.txt): a satchel with its
+        // fuse lit (8), one laid and waiting for a blast or fire (9: a line of them goes up as a chain), and a dwarf of the
+        // player's with bottles only (10), who throws at the foe in his reach as any grenadier does; and a bottle's pool
+        // of fire lit where it says (11: World::lightFire).
+        Vec3 p{Fixed::fromRatio(static_cast<int64_t>(x * 10.0f), 10), Fixed::fromRatio(static_cast<int64_t>(y * 10.0f), 10), Fixed::zero()};
+        p.z = w.groundHeight(p.x, p.y);
+        UnitStats dwarf = unitStats(UnitType::DwarfGrenadier);
+        if (stage == 11) {
+            const uint32_t pool = w.lightFire(p);
+            std::snprintf(line, sizeof line, "deaths: fire %s at %.1f,%.1f", pool ? "lit" : "would not take", x, y);
+            return line;
+        }
+        if (stage == 10) {
+            dwarf.satchels.count = 0;
+            w.spawnUnit(0, p, Vec3{Fixed::one(), Fixed::zero(), Fixed::zero()}, dwarf);
+        } else {
+            w.placeSatchel(0, p, dwarf.satchels.charge, stage == 8 ? 15 : 0);
+        }
+        std::snprintf(line, sizeof line, "deaths: %s at %.1f,%.1f", stage == 8 ? "a lit satchel" : stage == 9 ? "a satchel laid" : "a dwarf with bottles", x, y);
+        return line;
+    }
     if (stage == 0 || stage == 7) {
         if (stage == 0) men.clear();
         for (int t = 0; t < kUnitTypeCount; ++t) {
@@ -1904,6 +1926,10 @@ ILLYRIA_API void illyria_hold() {
 // The lord's Rally (Y): 1 when he called.
 ILLYRIA_API int illyria_rally() {
     return app && app->battle->orderRally() ? 1 : 0;
+}
+// The Rally key held (1) or let go (0): while it is held the lord's call is drawn on the ground as far as it carries.
+ILLYRIA_API void illyria_rally_aim(int on) {
+    if (app) app->battle->setRallyAim(on != 0);
 }
 // Answer a call for help by hand (the full stop): the camera to the squad that called, the nearest free squad selected.
 // 1 when somebody is calling.
@@ -3243,8 +3269,9 @@ static void endState(const Battle& b, std::string& s) {
     const std::string brief = b.mode() || b.borrowing() ? "" : siege ? (b.defending() ? "Hold the courtyard." : "Take the courtyard.")
                               : b.capturePoint().neutral() ? "Raise your flag on the isle, or rout the " + b.foeName() + "."
                                                            : "Rout the " + b.foeName() + ".";
-    std::snprintf(buf, sizeof buf, ",\"deploy\":%s,\"brief\":\"%s\",\"routed\":%d,\"pursuit\":%d,\"over\":%s", b.deploying() ? "true" : "false", brief.c_str(),
-                  b.routedSide() == illyria::sim::RoutRule::kNobody ? -1 : static_cast<int>(b.routedSide()), b.pursuitSeconds(), b.over() ? "true" : "false");
+    // (`ending`: the count of a battle nobody is fighting, or of its limit, in the battle's own words: Battle::endingLine.)
+    std::snprintf(buf, sizeof buf, ",\"deploy\":%s,\"brief\":\"%s\",\"routed\":%d,\"pursuit\":%d,\"over\":%s,\"ending\":\"%s\"", b.deploying() ? "true" : "false", brief.c_str(),
+                  b.routedSide() == illyria::sim::RoutRule::kNobody ? -1 : static_cast<int>(b.routedSide()), b.pursuitSeconds(), b.over() ? "true" : "false", b.endingLine().c_str());
     s += buf;
     {  // The tip: the kind selected (one kind only), the first time it is picked since the game was opened; shown eight seconds.
         static uint64_t seen = 0;

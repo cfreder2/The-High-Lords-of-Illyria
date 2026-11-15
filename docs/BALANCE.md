@@ -144,6 +144,183 @@ the bailey's open doorway (19 of 24 sent, 1 in after 45 s: the men are sent once
 to their own places, and still stop in the passage); the tower-engine picture at 165 m on Grathmaw's ground (the land
 rises south-west of it, so the ballista's reach shrinks; the level-ground test stands for it).
 
+## Every battle ends; outworks that cost (2026-11-15, review 6: R6-4, R6-6, R6-8, R6-10)
+
+Review 6 found three modes that stalled or tailed (Oakhaven Ford by the bridges undecided at 13:08; the capital kept
+with no orders undecided at 8:24 with 124 attackers outside open gates; the village kept with no orders, six quiet
+minutes before a rout at 8:50) and a capital that fell for 3 men with its palisade and abatis untouched. Measured
+headless with `illyria_balance endings [name ...]` and `illyria_balance sieges [seeds]` (tools/balance_siege.cpp: the
+review's scripts through the Battle's own orders; `END_DIAG=1` prints what every squad is at), and played with the
+review's own scripts in a play build. Tables and logs: ~/Desktop/endings-works/ (`before/`, `after/`, `play/`). Each
+figure is one run unless it says three seeds.
+
+### Why each stalled
+
+| Stall | Cause, as the runs showed it |
+|---|---|
+| The capital kept, no orders (`c2`) | Both outer gates were down by 0:30. The computer's engines were then aimed at the keep's gate, and a train with its cart empty (4 stones an engine) still counted as "battering" it: `aiSiege` said the siege was on, so `aiEscort` held every other squad by the engines, waiting for a gate that no stone would ever strike. At 8:00 the log reads `Catapults ... gate 2 stones 0` with fifteen squads standing by them. |
+| The village kept, no orders (`s3b`) | The gate fell at 0:20 and the garrison's barricade went up behind it (900, barring everyone). The computer's foot were steered at the nearest of the player's squads by its middle, which was three broken men against the inside of the wall: twenty-four men "marched" at them on the spot for six minutes (`moving 12 fighting 0`), three squads wandered off round the walls, nobody was sent at the barricade, and the second battery kept all 8 stones. The rout at 8:50 was the bowmen's work. |
+| The Ford by the bridges (`g3`) | The computer's two squads for the isle were dead or shattered; a shattered squad is never sent there, its pikes stay on Hold at their bridge ends, its bowmen on the berm, and the foot that go round wait at their bridge ends for the other host to "come forward". The player's bowmen lined his bank. Nobody stood at the pole, where a flag neither climbs nor falls, and neither host was worn to a third (86 against 80 of 199), so no rule applied. |
+
+The two long field scripts (6:56 and 7:35) are the open field's computer (another pass); the rule below bounds them too.
+
+### What changed
+
+| Change | Was | Now | Why |
+|---|---|---|---|
+| An engine at work (`World::battering`) | any engine with an order at a standing gate | only one with a stone left | nobody waits by an empty cart: the World's escort, a skirmish's computer (`aiSiege`) and a Conquest's stack (`siegeHeld`) read the one rule |
+| The computer's siege (`Battle::aiSiege`) | on while any gate of the town was battered | only a door of the ring now fought for counts | with the courtyard's doors down the host goes in, whatever is still thrown at the keep's |
+| The computer goes in (`Battle::aiStorm`) | its foot marched at the player's nearest squad | with no battery at work: the order a click on a door gives (`attackGate`: through it, on to the ground behind, and hold it), by the door it chose and keeps (the nearest, a door counting 150 m nearer for what it has lost; one it did not camp before is reached round the town, 110 m out); on the flag's ground it goes at the nearest man who still holds it | a host that has opened what it can goes in; one that cannot is called off (below) |
+| Spent (`aiBreakOff`) | 30% or fewer of its fighting men standing | or 30% or fewer of its foot and horse | bowmen take no courtyard: a host of broken foot behind sixty whole bowmen ground on for twelve minutes |
+| The Ford's pole (`battle_isle.cpp`) | two whole squads of the line, or nobody | with no whole squad of the line: the two squads nearest the pole of what foot and horse it has (pikes off Hold, the remnants); with none of those, its bowmen walk onto the isle | a flag it needs it goes for |
+| A man pressed against a barring work (`World::hackWork`) | struck only while the point a blow's reach ahead of him was inside it | strikes while it lies anywhere across his next strides, toward the next turn of his way | men pushed up against a barricade stood there striking nothing |
+| The lull (`sim::LullRule`, `Battle::judge`) | none | below | the backstop |
+
+### The ending rule, by mode
+
+A battle is being fought while any of these holds: 4 men or more have fallen in the last minute; the gates and timber
+works are 300 hit points or more the weaker than a minute ago (a train's stones, a squad's axes; not a barricade
+mended as fast as it is hacked); a town's flag has climbed higher than it has ever been, or a hand is on the isle's
+pole; the hosts have closed by 10 m more than ever before in the last 20 s (the besiegers' distance from the town's
+heart; one host's from the other; walking to and fro earns nothing). With none of them for 15 s a count of 45 s
+begins, shown in one line in the middle of the screen, and stops the moment the fighting is taken up again. No battle
+runs past 20:00: the same line counts from 18:00.
+
+| Mode | Who gives way when the count ends | The line |
+|---|---|---|
+| A siege, attack or defence, village or capital | the besiegers: it was their work to come on. A computer marches off (`brokeOff_`), a player's siege is called off | "No fighting. Attackers withdraw in 0:45" / "No fighting. Your siege ends in 0:45" |
+| The Ford with a flag on the pole | the host whose flag it is not: the flag is given the day as it stands | "No fighting. Your flag wins in 0:45" / "Their flag wins" |
+| The open field, and the Ford with a bare pole | the host with fewer men standing unbroken (alike: the one that has lost more) quits the field, and is ridden down as any beaten host | "No fighting. Their host quits in 0:45" / "Your host quits" |
+| The limit | the same, by mode | "Time is up. Attackers withdraw in 1:59" |
+| The March's sieges | their own clocks stand (8 and 13 minutes), and the lull runs beside them | |
+| A Conquest's fights | not called: the war goes on. The causes above are the World's rules and reach it (an empty cart no longer holds a stack before a gate; men hack a barrier in their way); a stack beaten quits the field as before | |
+
+A player who hides is given nothing by the count: a besieger who sits has his siege called off at 2:39 (village) and
+3:09 (capital); a keeper who sits is stormed (the capital fell at 7:00; the village's garrison beat the storm off by
+itself, 85 of the 166 killed, and the besiegers broke off spent at 2:54); at the Ford the computer raises its flag
+(1:36); on the field the computer comes on, and a lull goes to the larger host.
+
+### Measured: the endings
+
+| Script | Before | After, headless | After, played (review 6's script, real input) |
+|---|---|---|---|
+| `g3-ford-bridges` | undecided at 13:08; one death a minute from 5:00; flag 28% | (the headless script is not the same clicks) | **won at 5:03**, "The enemy quit the field": its pikes, its remnants and then its bowmen came for the pole under the bows on the bank; 108 lost, 142 killed; last death at 4:45 |
+| `c2-capital-defend-nothing` | undecided at 8:24 (and at 15:00 headless); 32 lost, 42 killed | lost at 7:00: stormed; 93 lost, 28 killed | **lost at 7:00**, 93 of 127 lost |
+| `s3b-siege-defend-long` | lost at 8:50; 19 deaths in its quietest four minutes | won at 2:54, "The besiegers break off"; 62 lost, 85 killed | **won at 2:54**, 62 lost |
+| the village stormed, everyone at the gate at 90 s (300 gold) | undecided at 15:00 | won at 6:10, 35 lost | |
+| the capital and the village besieged, no orders | undecided at 21:40 | lost at 3:09 and 2:39, "Your siege is called off" | |
+| the open field, no orders (`f0`) | won at 2:43, 55 lost, 166 killed | the same to the man | |
+| the Ford, no orders (`g0`) | lost at 1:36 by the flag | the same | |
+
+### Outworks: the figures
+
+| | Before | Now | Why |
+|---|---|---|---|
+| The outer doors of a place with outworks | 250 a metre, as any gate (2000) | three times that (6000), and a stone does them two thirds of what it does a plain gate (`Gate::stonePct` 67); the keep's gate is plain | a train's eight stones took 2900 to 6000 off a gate as they fell (900 a stone square on it): at twice the strength a train left 6% and 13% and a door fell at 66 s; at three times and a full blow one train of four opened its door in 48 s; at four times a planned storm with both trains on one door was still outside at 15:00. Now eight stones are 4800 at the very most |
+| A barrier | none: the causeways were open, and nobody needed to cross a stake | on every door's and road's causeway at the palisade's line, lapping its ends: 600, timber. Its holder's men lift the bar and pass (the sortie rides out); nobody else passes until it is down: two stones, or axes (six men, 109 s), or the palisade climbed beside it | the works stand between whoever comes and the doors |
+| Watchtowers | two by the main causeway, one by each other door's | two by every door's | the sally port was the way in nobody watched |
+| Forward bowmen | a quarter of a door's, ten at most, half of them up the main door's towers | a third, twelve at most: each door's towers first, two men to a tower, the rest on the bank before the main door (8 of 24 up four towers at the capital; 3, with 2 up, before) | "wooden watchtowers with one or two bowmen" |
+| Tower engines at a seat | both by the main gate | one at each door | the train before the side door was shot at by nobody |
+| The garrison and a standing barrier | opened its doors to draw a few foes in, and its foot walked out at foes within 45 m | neither, while the barrier before that door stands and the foe is beyond it | the lure and the barrier together sent the foot out to die at the barrier (15 of 30 against six giants) |
+| A blast's or a stone's kills | nobody's ("Others") | counted to the hand that threw or laid it (`Unit::kills`); no rank is earned by them | catapults 0 kills with 7 stones thrown. With rank the engines' crews threw tighter and the field battle changed (55 lost became 64): so the count only. On the menu's field: Catapults 8, Others 10 of 166 |
+| Horse ordered at an engine | a click on an engine itself rode a sortie; a click between the two engines of a train picked their squad and was a plain attack ("sortie 0 riders") | a click on the train's middle, or on the ground within 12 m of an engine, rides the sortie; the line says "Sortie at the engine: 8 riders" (heavier horse in the selection attack it, and the line says so) | review 6 aimed at the train's middle, twice |
+| A lord's sums (`stormOdds`, `Continent::City::wallWorthPct`) | men behind a wall counted three times | behind a wall with outworks four times | lords weigh the works when they choose what to attack; one sum, in mode_rules, for the Conquest (`menOdds`) |
+
+### Measured: the capital
+
+Review 6's `c1-capital-keep` (engines on their own, everyone at the road's door at 1:30, at the keep at 4:30 and 7:30;
+99 men against 74):
+
+| | Before | After, headless | After, played |
+|---|---|---|---|
+| Result | won at 7:47 (played), 9:01 (headless) | the siege called off at 12:48 | undecided when the script ends at 11:36, 2 to 5 falling every half minute |
+| Attackers lost | **3** (played), 15 (headless) | **51** | **27**, the road train among them (it went up with the rest at 1:30 and was wiped out at 2:36) |
+| The first door down | the side door by 0:30 | 6:19 | the road door between 4:30 and 5:30, to axes; at 1:00 the doors had 39% and 61% |
+| The works | palisade 146/146, abatis 123/123, nothing touched | 4 of 8 barriers and barricades down | 2 of 7 barriers and barricades down, a watchtower down, one work burning, 47 timbers lying |
+
+The same capital with a plan (`c1p`: both trains on the side door, the host formed up before it out of bowshot, in
+when it falls or at 2:30): **won at 12:06, 33 lost of 99**, 51 of 74 killed; the door fell at 5:50.
+
+Sieges at 450 gold, Normal, three seeds, twelve minutes at the most (`illyria_balance sieges 3`). "Even": both sides
+450 gold. "150%": the game's own odds. "Storms": the player by review 6's orders, the computer keeping. "Besieges": the
+computer, against a garrison given no order. Attacker's wins of 3 (undecided at 12:00 in brackets), then his men lost.
+
+| Place | Purse | Before: storms | After: storms | Before: besieges | After: besieges |
+|---|---|---|---|---|---|
+| The capital, fortified | even | 0 (2), 93 of 145 | 0 (2), 92 of 145 | 0 (3), 59 of 166 | 0 (0), 58 of 166 |
+| | 150% | **3**, 55 of 145 | **0** (2), 84 of 145 | 0 (3), 83 of 278 | **3**, 94 of 278 |
+| The same, its works left out and its doors plain | even | 0 (2), 86 | 0 (2), 83 | 1 (1), 59 | 0 (0), 78 |
+| | 150% | 3, 40 of 145 | 2, 51 of 145 | 1 (2), 38 of 278 | 2, 114 of 278 |
+| The village (Eastwatch, a plain walled town) | even | 0 (2), 98 | 0 (0), 93 | 1, 68 | 0, 98 |
+| | 150% | 0 (3), 93 | 0 (0), 89 | 3, 93 of 278 | 3, 107 of 278 |
+
+The planned storm at 450 gold (150%): 0 of 3 at 12:00, all three still being fought, 70 of 145 lost and 63 of 114
+keepers dead (the same plan at the menu's purse needed 12:06).
+
+### Reading it
+
+- **The stalls are gone.** Every script that was undecided has a result: by the fight where there is one, by the lull where there is not. Nothing headless is undecided except storms the twelve-minute cap of the table cuts while men are still falling.
+- **The capital costs.** The orders that took it for 3 men now lose 27 to 51 and do not take it; a door stands five to six minutes instead of half a minute; barriers are broken and a tower falls in an ordinary storm. With works left out the same orders win 2 of 3 at the game's odds; with them, 0 of 3.
+- **It may be too dear.** A plan (both trains on one door) takes the capital in twelve minutes for a third of the host at the menu's purse, and is not through in twelve at 450 gold. `kFortifiedGatePct` (region.cpp) is the one figure to turn; twice and four times were tried and are in its comment.
+- **The computer besieging a garrison that is given no order is not hindered** (3 of 3 at its 150%, 2 of 3 with the works left out): it now goes in, and the works want a keeper who uses them. No played defence was measured.
+
+### Not met, not done
+
+- `c2-capital-defend-nothing` is decided at **7:00**, not by 6:00: a storm fought all the way (45 deaths in its quietest four minutes).
+- `c1` as review 6 played it is not a win any more, and was not played to its end (the script stops at 11:36).
+- The lull is the Battle's (a skirmish's and the March's). A Conquest's fights are not called; only the causes were fixed there.
+- The computer's engines do not take the towers or the barrier first: they batter the door they camped before, and its foot hack the barrier. Its purse at a place with outworks is the same 150%.
+- A man chasing a foe (an attack order on a man) with a barrier between them does not hack it: only a march or an order through it does.
+- Fire's kills (a Molotov's burning ground) are still nobody's.
+- Old Conquest saves load as they did (nothing saved was added). A door battered before the save keeps its points, now of three times as many; an order in a saved queue at a timber work by its number may name another work, since barriers were added to the list.
+- An empty seat takes longer to walk into: its iron-bound doors are hacked for a day and more by four squads of horse (the banner over one rose in 4350 ticks, 2895 before). A lord wants more men for a seat: forty-nine men behind outworks are what three stacks of heavy infantry will go at, sixty-one before (tests/test_capture.cpp, test_conquest_realm.cpp, adapted with their reasons).
+- `a_conquests_fight_ends_with_a_results_sheet_of_the_squads_that_fought` (two stacks fighting a few cells from the player's seat) runs 187 s where it ran 144 s, with 7 killed where there was 1; its allowance was raised. Why its course moved was not traced.
+- Already failing before this pass (on 6250d6a), and still: `a_banner_does_not_rise_while_the_towns_men_stand_in_it`, `leaving_the_town_abandons_the_banner`, `men_sent_out_of_their_stations_go_back_to_them_when_stationed_again`, `an_idle_human_garrison_takes_its_stations_when_a_foe_is_at_60_m`, `the_same_men_with_an_order_are_not_pulled_to_posts_and_go_back_when_idle`, `a_lord_stays_behind_the_foot_for_a_computer_side_and_the_player`, `oakhaven_ford_the_computer_takes_the_isle_holds_a_bridge_with_its_pikes_keeps_out_of_the_deep_water_and_wins_by_the_flag`, `a_squad_ordered_through_a_closed_gate_opens_it_passes_and_it_closes_behind`, `the_march_keeps_its_leash_and_lets_runners_go`.
+- Not run: the full suite, the long Conquest wars (`hard_lords_outplay_easy_ones`, `illyria_conquestsim`), the page.
+
+### After the merge with the ground pass (2026-11-15, merge-master dd9e811)
+
+Riders that charge, braced foot, the shield wall, bowmen falling back and the new arrow rules change sieges. The
+same scripts and table on the merged build (~/Desktop/endings-works/merged/), nothing else changed:
+
+| Script | Before the merge | After it |
+|---|---|---|
+| `c2`, the capital kept, no orders | lost at 7:00, stormed (93 lost, 28 killed) | **won at 3:30**, "The besiegers break off": the storm breaks under the arrows (29 lost, 11 killed) |
+| `s3b`, the village kept, no orders | won at 2:54 (62 lost, 85 killed) | **lost at 4:00**, the town taken (97 lost, 78 killed) |
+| `c1`, the capital by review 6's orders | siege called off at 12:48 (51 lost) | lost at 13:23, the host quit the field (73 lost, 22 killed) |
+| `c1p`, the capital with a plan, at the menu's purse | won at 12:06 (33 lost) | undecided at the tool's 15:00 (30 lost, 53 of 74 killed) |
+| `s2`, the village stormed at 90 s | won at 6:10 | siege called off at 9:50 (58 lost) |
+| `g0`, `c0`, `s0` | 1:36, 3:09, 2:39 | the same |
+
+Sieges at 450 gold, three seeds, twelve minutes (attacker's wins of 3, undecided in brackets, his men lost):
+
+| Place | Purse | Player storms (review 6's orders) | Player storms with a plan | Computer besieges |
+|---|---|---|---|---|
+| The capital, fortified | even | 0 (2), 90 of 145 | 0 (1), 105 of 145 | 0 (0), 59 of 166 |
+| | 150% | **0** (3), 84 of 145 | **2** (1), 31 of 145 | 3, 96 of 278 |
+| The same, works left out, plain doors | even | 0 (3), 90 | | 0 (0), 71 of 166 |
+| | 150% | 3, 36 of 145 | | 3, 120 of 278 |
+| The village | even | 0 (0), 103 | | 0 (0), 87 of 166 |
+| | 150% | 1, 91 of 145 | | 3, 100 of 278 |
+
+- **The capital's price is where it was asked to be without another turn of `kFortifiedGatePct`** (300): at the game's 150% a planned storm (both trains on the side door, the host formed up out of bowshot and in when it falls or at 2:30) wins 2 of 3 inside twelve minutes for 31 men, and review 6's orders win 0 of 3 for 84. With the works left out the same naive orders win 3 of 3 for 36.
+- Not replayed with real input on the merged build: `g3` and the other play scripts (no play build was made).
+
+Tried on the branch `endings-works-weighed` (0ddd0b7) and not merged: the skirmish computer weighing its storm by the
+lords' sum before it goes in (`Battle::aiStormOdds`: its fighting men against the keepers' foot and horse on the ground,
+behind works worth what they are worth now: the wall's share by its weakest door's strength, the outworks' share while
+the barrier before that door stands; odds above nothing, it goes in; none, it calls the siege off at once).
+
+| The capital, fortified, computer besieges | Merged build | With the storm weighed |
+|---|---|---|
+| even purse | 0 of 3, 59 of 166 lost, 276 s | 0 of 3, withdraws at 0:44 with no loss |
+| 150% | **3 of 3**, 96 of 278 lost | **0 of 3**, 109 of 278 lost, 384 s |
+| `c2` at the menu's purse | keeper wins at 3:30 | keeper wins at 5:50, a storm fought (55 lost, 64 killed) |
+
+- At an even purse the sum is right (the host is spared a storm it loses). At 150% the computer wins nothing where it won all three, and why was not traced (the storm goes in, since 109 men fall; the two rules that changed are the weighing and the call-off). Not to be merged until that is understood.
+- Weighed as the lords weigh it (every keeper counted, four times behind outworks), a computer at 150% never has the men for a capital (162 against 127 wants 254 while the doors and the barrier are whole) and withdrew at 0:44 every time; so did one given twice the keepers' purse (238 against 127, in the one run made). Hence the keepers' foot and horse only.
+- **Engines at the barrier and the manned towers first** (when the door will not open to the stones on the carts) was tried and taken out: both trains' stones were spent by 0:44 with every door whole, and the host withdrew. Door first, the stones leave a door at about 40% to 60% for the axes; the foot hack the barrier in a minute or two (six men, 109 s). By stones, the barrier is not the cheaper way in.
+
 ## The boulder (2026-11-14)
 
 The owner: *"catapults should be able to fire boulders that roll on open ground smashing troops, while crushing doors, and smashing castles."* A catapult's stone no longer ends where it comes down: it smashes there as before (3 m, 100) and then bounces once and rolls on (`engine/sim/src/world_boulder.cpp`; the rules in docs/GAME_DESIGN.md, "The boulder"; the roll distances by ground and slope in docs/UNITS.md, "The boulder", made by the stone's own steps). The catapult's own figures (14 s, 150 m, 4 m of scatter at 100 m, the smash) are unchanged.
@@ -876,6 +1053,132 @@ What the computer should do with it (for the battle-level computer player, which
 - **A mirror bow duel at 40 m** goes to side A 51 to 24 (even at 50 m: 37 to 39), before and after.
 - The new ground was not measured in whole battles: one was run as a check that it plays (`illyria_balance tactics 0 1`, no orders, Normal, 450 gold: lost, 120 for 133, in 155 s). Nothing was looked at on screen.
 
+## The field plan: why standing still won, and a computer that reads the field (2026-11-15, review 6: R6-1, R6-2, R6-5)
+
+The owner: "We need this to be a tactical game ... you are having to protect, defend, and place units well." Review 6 measured the opposite on the battle the menu gives first (the open field, 450 gold a side, Normal): giving no order won for 55 men lost, three times alike; the obvious line plan lost 109; every script with orders during the fight averaged 106 to 129 and swung by 80 to 91 men on when its input landed; and eleven presses of the Rally turned nobody back.
+
+### How it was measured
+
+`illyria_balance play SCRIPT [seeds] [shifts]` (tools/balance_play.cpp) runs a play script of the desktop harness headless through the game's own `Battle`, its camera and its taps. It repeats the review's desktop runs to the man: `f0-none` 55 lost for 166 at tick 4914, `f1-plan` 109 for 157 at tick 6803, `f4-charge` 80 for 162, and the five other seeds of each. Waits are exact; `shifts` plays the script again with every input after Enter 1, 2, 3, 4 ticks late, which is what the desktop's frame timing does to it. `PLAY_DIAG=1` prints every death by who dealt it and what the dead man was doing, the arrows loosed and landed, what each side's bowmen did each second and when each squad broke. Six seeds throughout: the menu's (20261027) and 11, 22, 33, 44, 55. Three builds: **review** (merge-master 6250d6a, the build reviewed, on the bare field), **merged** (merge-master f14c7a4: the same computer on the new ground and rules of `tactics-ground`, `tactics-lab` and `endings-works`: Crow Hill, the Sump and Crowfoot Wood on the field, riders that charge, the shield wall, braced foot, the lull rule), and **after** (this branch on f14c7a4). Every run is in `~/Desktop/field-plan/` (`before`, `merged`, `after`, `decomposition`, `tables.md`; `before-riders` is the review build with only the riders' fix under it).
+
+### Why doing nothing won, and where the plan's 54 men died (review build, the menu's seed)
+
+| | no orders (55 lost) | the line plan (109 lost) |
+|---|---|---|
+| my dead to arrows / to foot / to horse / unowned | 26 / 16 / 5 / 8 | 59 / 43 / 3 / 4 |
+| what they were doing | 48 standing free, 7 fighting | 76 **posted** (47 of them to arrows), 14 fighting, 18 broken |
+| the computer's arrows loosed, and wounds | 628, 111 | 1083, 222 |
+| my arrows loosed, and wounds | 1524, 469 | 1914, 503 |
+| killed by my horse | 30 | 0 |
+| my squads broken, when | bowmen at 116 s | the line at 48, 69, 91, 92, 101 s, then three bow squads |
+| the computer's host | lost 55 to arrows before the first blow (105 s), broke at 139 s | broke at 202 s |
+
+What standing still gave for nothing:
+
+- **His bows shot and the computer's did not.** His 60 bowmen stand in front where they are mustered: 53 to 58 of them had a foe in reach every second from the 15th. The computer marched its own about: taken back behind its foot at the start, then steered again every time the foot's front moved, a third to a half of them were on the march at any second of the first two minutes (a bowman marching looses nothing). 1524 arrows against 628 from the same number of bows.
+- **The computer stood its foot 34 m in front of 60 bows for a minute** ("bows first"), and its horse with them: it lost 55 men to arrows before a blow was struck, 16 of its 16 riders to arrows without charging.
+- **Everybody was free.** Men with no order go to a friend fighting within 40 m and answer calls, so the whole army met the wing attack; his horse, never posted, rode the rout down (30 kills).
+
+What the plan paid for:
+
+- **+33 to arrows.** The foot marched forward and posted in close order stands 34 m from the computer's foot and is the mark of all its bows (they loosed 637 arrows in the first 90 s against 406), while his own bows, 22 m behind, shoot the computer's shielded foot in loose order. 47 posted men died to arrows; the pikes, who carry no shield, 21 of 24.
+- **+27 to foot.** A posted man helped nobody beyond 20 m of his post. The line stood 28 m apart, squad to squad, so each squad met the computer's one-wing attack (ten squads) by itself: 48, 69, 91, 92, 101 s. The reserve (36 foot) and the horse on the wings (16) were posted too, and never struck a blow. Hand to hand the posted foot lost 43 men for 23.
+- **-30 kills.** His horse killed nobody; with no orders it killed 30.
+
+### What turned a few ticks into 80 men (review build, six seeds, the same plan each time)
+
+| What was added to the line plan | Lost, mean | Won | Widest spread on one seed |
+|---|---|---|---|
+| nothing (`f1-plan`) | 98 | 6 of 6 | (no input after Enter) |
+| the two flank charges only (`f3c`) | **63** | 18 of 18 | 38 (mean 21) |
+| the catapult's order at their line only | **64** | 6 of 6 | (no input after Enter) |
+| the reserve sent in at 50 s only (`f3e`) | 117 | 14 of 18 | 68 |
+| horse straight at the ends of their bow line only | 117 | 11 of 18 | 74 |
+| **the full stop key every 5 s only** (`f3d`) | **132** | **2 of 18** | 43 |
+| all of the micro but the charge (`f3b`) | 130 | 0 of 18 | 23 |
+| all of it (`f3q-micro`) | 103 | 24 of 30 | 80 |
+
+- **The full stop key was the amplifier, and it was a cost by itself**: it took a plan that won six of six and lost sixteen of eighteen with it. Most calls on this field are "under arrows" (a posted squad of foot that cannot shoot back), and that call was answered by "horse or bowmen": the nearest were the bow squads posted behind the line. They walked out in front of it (his arrows fell from 163 to 93 in the next 15 s: marching men do not shoot), lost their post for good (`Command::Answer` began with a Stop), and from then on were "free" squads that answered every later call. Melee calls took squads out of the line itself (Heavy Infantry 2, then both squads of pikes on its ends). Which call was the latest when the key came down changed with a tick, and so did which squad left.
+- **The key also moves the camera to the caller** (by design: a player looks where he is taken). The scripts click fixed points of the screen afterwards, so their later orders land somewhere else: part of the scripts' spread is theirs.
+- **Horse straight at the ends of the computer's bow line** broke in 10 to 23 s every time: its wing horse stand behind those ends. That is a guard, and a fair one; nothing on the screen said so.
+- **The battle is close, and close battles turn on first events.** With no input at all the six seeds run from 55 to 152 lost. In `f9-counter2` on the menu's seed, 0 ticks late (lost, 127) against 1 tick late (won, 74): by 60 s the catapult's boulders and other unowned deaths had taken 20 of the computer's men in the one and 38 in the other (one stone among 17 men), and the computer went on to loose 1318 arrows in the one and 512 in the other. No single rule was at fault there: two even hosts, and the side that loses the first exchange loses the squads that would have won the second.
+
+### The Rally (review build)
+
+The button already counted only the broken men within the lord's 40 m; it showed them even when he could not call (a host that has quit the field: "Rally 36 broken (Y)" on a results sheet). In battle the count was almost always nothing: broken men ran from the foes within 40 m of them and stopped wherever those were out of sight, and the lord stood where he was mustered, 50 to 75 m behind the line. `f5`, 30 runs of 11 presses: 28 presses of 330 turned anybody back.
+
+### What changed
+
+| | Was | Now | Where |
+|---|---|---|---|
+| The computer's bowmen | behind the foot always; steered again whenever the foot's front moved | walk up once to a bowshot (82% of their reach) and stand while a foe is within 94% of it; behind the foot only when a blade is within 26 m of them, or going in | `Battle::aiFieldSquad` (game/src/battle_field_ai.cpp) |
+| Where they stand | straight ahead | the higher ground to a side when it is worth the walk (1.5 m up within 16 m, a metre more for each 10 m beyond, to 32 m), never soft ground, never out of reach of the mark | `Battle::aiShootStand` |
+| Its foot while its bows shoot | 34 m from the foe in front of its bows, in loose order under arrows | men with a real shield 4 m before the bow line in closed ranks (a shield wall); pikes level with the bows (their guard against horse); the rest 8 m behind, out of the arrows; all of it 5 m before the bows when his blades come within 50 m | `aiFieldSquad` |
+| Its formations under arrows | loose for every kind | shielded foot (three in ten or better) keeps its closed ranks; bucklers, pikes and the rest open out, and close again when a blade is within 30 m | `Battle::aiFormation` |
+| When it goes in | his bows a third of its own, its own half of his, a fifth of it fighting, 60 s of shooting (Hard 40 s) | the same, and: its bows out-numbered five to four; **it has lost 8 men and a third more than he has**; **his bowmen stand unguarded and it has horse** | `Battle::aiReadField` |
+| Unguarded bowmen | not read | a bow squad with no foot of its side beside or before it within 24 m, no pikes or horse within 30 m, not in a wood, seen so at two looks: the computer's horse ride at it, at the gallop, and its foot comes on behind | `Battle::aiBowsGuarded`, `aiFieldSquad` |
+| Its horse | stood with the foot in the arrows; stopped a charge short and waited to be called | wait 18 m behind the nearest of their own bowmen (their guard); meet his horse when it comes within 45 m of one of their bow squads; ride at unguarded bowmen; go round a foe locked with their foot. No ride through a wood, a bog or water, nor past standing pikes or closed foot within 9 m of the way. Each ride is told: "Their Heavy Cavalry ride at Archers 1" | `aiFieldSquad`, `Battle::aiRideClear` |
+| The end it goes in on | the nearer, by a metre | not the end that is up a slope of 1 in 12 or steeper; then the end his horse does not keep (within 40 m); then the nearer by 12 m or more; else the one with fewer men about it. The foot make for it until a foe is within 45 m (was 70 m: from 100 m off they met the middle of the line) | `aiReadField` |
+| Its engines | threw from where they stood | come up until his line is within three quarters of their throw | `aiFieldSquad` |
+| A posted man | fought and helped within 20 m of his post, answered no call | goes out of himself to 20 m as before; helps a friend against a foe within 40 m of his post (a rider 70 m); out, he fights what is at hand to 80 m (a rider 130 m), not a man who runs; goes back | `World::supportFoe`, `withinTether`, `outFromPost` (world.h, world_tactics.cpp, world.cpp) |
+| A posted squad and calls | never answered | answers a melee call from within 60 m (horse 100 m) when no free squad can, if it has nobody to fight and no foe within 20 m of its post; keeps its post through a commanded answer | `World::postedReserve`, `callForHelp`, `applyCommand` |
+| A call under arrows | answered by horse (who came to stand beside the men shot at) or bowmen | by free bowmen who are not yet in reach of the shooters; of itself by nobody else | `World::callForHelp` |
+| The full stop key | the nearest squad with no order, posted or not; bowmen to a melee when no other | free foot or horse, then a posted squad with nobody to fight, then free bowmen; under arrows, bowmen not yet in reach, then horse (straight at them) if nobody guards the bowmen shooting; never bowmen already shooting, never a squad with a foe before its post; "No squad can reach the bowmen shooting them" | `Battle::answerSquad`, `answerCall`; the computer's own answers choose by the same function (`aiAnswer`) |
+| A broken man being cut down | drew no help (only a friend still fighting did) | a friend struck within 2 s by a foe within 8 m of him is helped | `World::supportFoe` |
+| Who struck a man last | kept for a man on the march | for every man (`Unit::struckBy`, `struckTick`, in the checksum): the calls read who is shooting a squad | `World::noteAttack` |
+| Broken men | ran from the foes within 40 m and stopped | run for an unbroken lord of their side within 150 m too, when that is not back into the foe; with no foe near walk to within 15 m of him | `World::flee`, `fallBackOnLord` |
+| The Rally | 40 m, a minute's wait; refused with "No broken men are within the lord's call (40 m)" | 40 m, half a minute; the button counts nobody while he cannot call; a refusal says "12 broken, the nearest 56 m from the lord. His call carries 40 m"; while Y is held a ring on the ground shows the call (gold with broken men inside; `~/Desktop/field-plan/ring/ring-held.jpg`), and the call goes out when the key is let go | `Battle::rallyState`, `orderRally`, `rallyRing`; renderer_orders.cpp; input.cpp, index.html |
+
+No number of any unit changed, no side has a bonus, and the computer reads only what stands on the field (whose bows reach whom, what the exchange has cost, who stands beside the bowmen, where his horse is, where the ground rises, what lies on the way of a ride): nothing is tuned to this map. Tried and taken out: horse sent of themselves at bowmen who shoot (they died on the way or on the foot behind them); a posted rider riding at whatever came within 45 m of his post (horse taken round the foe's end to wait there went in alone); the computer's horse hunting his horse anywhere within 70 m (a ride round its end was broken before it struck a blow).
+
+### After, on the new field
+
+Open field, 450 gold a side, six seeds; men lost (L: the battle lost), mean, battles won. Scripts with input after Enter: five timings a seed, lowest to highest, and the widest spread on one seed. **merged** is merge-master f14c7a4 with the computer as it was; **after** is this branch on it. The review build's rows, the Hard and Easy rows seed by seed and every run are in `~/Desktop/field-plan/tables.md`.
+
+| The player | merged: lost, won | after: lost, won | Widest spread on a seed: merged, after |
+|---|---|---|---|
+| no orders | 127, 1 of 6 | 119, 3 of 6 | (no input after Enter) |
+| the line plan | 123, 4 of 6 | 122, 5 of 6 | |
+| plan 2 (bows behind the foot, nobody forward) | 84, 6 of 6 | 123, 2 of 6 | |
+| reckless charge | 140, 3 of 6 | 123, 3 of 6 | |
+| plan + micro | 133, 6 of 30 | **85, 29 of 30** | 74, 104 |
+| plan 2 + micro | 130, 8 of 30 | 137, 9 of 30 | 74, 92 |
+| counter plan (horse straight at the ends of their bow line) | 110, 21 of 30 | 122, 17 of 30 | 78, 90 |
+
+Seed by seed, after (menu, 11, 22, 33, 44, 55): no orders 156 L, 106, 137 L, 155 L, 108, 54; the line plan 150 L, 105, 126, 108, 130, 114.
+
+What one part of the micro adds to the line plan (three timings a seed; run one merge earlier, on dd9e811, before the endings work, which moved the rows above by a man or two):
+
+| Added to the line plan | merged: lost, won | after: lost, won |
+|---|---|---|
+| the full stop key every 5 s only | 132, 2 of 18 | 132, 9 of 18 |
+| the two flank charges only (horse round the ends at 15 s, in at 40 s) | 105, 15 of 18 | 135, 7 of 18 |
+| the catapult ordered at their line only | 103, 5 of 6 | 120, 5 of 6 |
+
+| | merged: lost, won | after: lost, won |
+|---|---|---|
+| Hard: no orders / line plan / plan 2 / charge / plan + micro / counter | 146, 126, 121, 138, 145, 137; won 3 of 36 | 133, 147, 147, 135, 135, 143; won 4 of 36 |
+| Easy: no orders | 142, 1 of 6 | 140, 2 of 6 |
+| Easy: line plan / plan 2 / charge | 55, 65, 66; won 18 of 18 | 48, 64, 69; won 18 of 18 |
+
+The Rally in `f5` (30 runs of 11 presses): 38 presses of 330 turned men back (1.3 of 11 a run; 7 runs of 30 with two that did, one with three); merged 26 of 330 (one run with two), review 28 of 330. A run's eleven presses now: 1.3 turn back 10.7 men; 2.6 fall after the battle is over, 4.4 when nobody is broken, 1.8 find broken men but none within his call, 1.0 find him waiting out his last call.
+
+Reading it:
+
+- **The plan commanded wins.** The line plan with its micro (the catapult ordered, the horse round the ends, the reserve sent in, calls answered, the Rally) lost 24 battles of 30 against the merged build's computer and wins 29 of 30 now, for 85 men where it cost 133: the largest change, and the one the review asked for (orders that add). The full stop key alone no longer loses the battle: the line plan with the key every 5 s and nothing else won 2 battles of 18 against the merged computer and wins 9 of 18 now.
+- **Doing nothing loses as often as it wins, and the posted plan wins five in six**, for the same men (119 and 122). On the merged build the idle army already lost five in six: the rules that landed under this branch (riders that charge, bowmen that fall back) had ended the free win before the computer changed.
+- **The computer is harder on a plan that is set and left.** Plan 2 (bows behind the foot, nobody forward), which won six of six for 84 against a computer that stood its foot in loose order under 60 bows and a catapult, wins two of six for 123 against one that stands a shield wall there, reads the exchange and goes in on one end.
+- **Horse near their bowmen is met, and the strip says so.** The computer keeps its horse behind its bowmen and its pikes level with them, by the same reading it makes of the player, and rides at horse that comes within 45 m of them: "Their Heavy Cavalry ride at Light Cavalry". Horse straight at the ends of their bow line wins 17 of 30 (21 before). The two flank charges alone, which won 15 of 18 for 105 against a computer whose horse waited to be called, win 7 of 18 for 135: the script takes the horse round to stand 30 m from the ends of the computer's bow line for 25 s, where they are shot at and ridden at before they are sent in. Whoever keeps his horse wins on this field: on the menu's seed, with no orders, 69 of the 156 men lost died to the computer's 16 riders, and 84 of the 156 died running.
+
+### Not met, and why
+
+- **The line plan does not lose fewer men than no orders**: 122 against 119 on the mean; on the menu's seed 150 against 156 (both lost); fewer on three of the other five seeds, not four. It wins more battles (5 of 6 against 3). On the new field arrows are no longer what the plan pays (the shield wall: on the menu's seed 17 posted men die to arrows, where 47 did); it is the line itself, which breaks within 18 s of the first blow (53, 59, 60, 64, 71 s) and is then ridden down (56 dead to horse, 70 of the 150 killed running). A body that stands posted loses hand to hand to the same body marching on it (the tactics lab: posted 8 fights of 80, holding 0 of 80; listed as not met in "Ground and the triangle"), so on this ground the side that comes on wins the melee whoever commands it, and nothing in the stance or the computer can make a posted line hold. To be measured again when that rule is mended.
+- **The same script a few ticks apart still swings by 90 to 104 men at its widest** (80 to 107 on the review build, 74 to 78 on the merged). The answers were the one amplifier found that was a rule's fault, and they are mended; what is left is the battle: two hosts alike, where the first squads to break decide which side has men left for the second exchange, and a broken line is ridden down. Plan + micro's widest seed ran from a battle won for 51 men to one lost for 155.
+- **The Rally turns men back on 1.3 presses of 11, not 3.** Of the script's eleven presses about seven fall when nobody is broken or the battle is over; of the rest about one finds the broken men still on their way to the lord and one finds him waiting out his last call.
+- **Normal and Hard.** Normal: the plan commanded wins 29 of 30; the plan set and left 5 of 6; plan 2 set and left 2 of 6; the reckless charge 3 of 6 (it should lose more: its blow lands on men standing, and standing men lose); no orders 3 of 6. Hard (125% purse): 4 battles won of 36 (3 of 36 on the merged build). Easy: the plans win 18 of 18 for 48 to 69 men; no orders loses 4 of 6 on Easy too (5 of 6 on the merged build): three quarters of the purse coming on piecemeal still beats an army that stands, for the same reason.
+- **The ground is read, not yet used to the full.** The computer shoots from higher ground within 32 m of its stand, does not go in on an end that is up a slope, keeps its horse out of the wood and the bog and its shielded foot in a wall. It does not march for Crow Hill's crest before the player does, does not put its bowmen in the edge of Crowfoot Wood, and does not receive an attack at the Sump's edge: on this field all three lie off the line between the hosts, and a computer that must come to a player who stands has no use for ground 90 m to a side. A player who takes the hill is not yet answered by anything but the choice of end.
+- **On the desktop build** two things were looked at: the Rally's ring with Y held (`~/Desktop/field-plan/ring/ring-held.jpg`), and the review's `f5` played once (`~/Desktop/field-plan/f5-desktop/play.log`: won for 138 lost; of its presses of the Rally one turned a man back, one found the lord waiting out his call, three found nobody broken, and five came after the lord had fallen: "No lord is on the field to rally them"). The rest is the headless player, which repeats the desktop's runs tick for tick.
+
 ## What changed, and why
 
 | Change | Was | Now | Why |
@@ -953,7 +1256,7 @@ The owner's direction: the dwarf is the play of the battle, as in Myth; one is a
 | A Molotov thrower left alone 15 m from a foe's catapult | one bottle; the engine burned to nothing at 15.9 s | | |
 | The same before a town gate (2000) for 40 s, no satchels | three bottles; the gate at 1400 (200 a bottle), standing | | the old blast smashed 60 a bottle at once |
 
-(The rows above the last two were measured with one dwarf carrying the old load; they were not re-measured with a pair.) A pair used well is worth a squad and more; left alone it is worth a quarter of one and dies.
+(The four fire rows above are of the round 3 m patch and are superseded by "Fire that spreads", below; the mined road's first row is now 11 of 12 and the dwarf dead, see there.) (The rows above the last two were measured with one dwarf carrying the old load; they were not re-measured with a pair.) A pair used well is worth a squad and more; left alone it is worth a quarter of one and dies.
 
 ### Played (tools/playtest/satchel-trap.txt, satchel-trap-guarded.txt: Oakhaven Ford, 300 gold a side, Normal)
 
@@ -979,6 +1282,76 @@ Earlier findings on the classic Ford, with the lone dwarf (why the trap swung no
 - The matrix below was run before this change: its **Wizard, Dragon, Dwarven Grenadier and Catapult rows and columns are stale** (three wizards, six grenadiers, no stores). `illyria_balance` was not re-run. At equal gold one pair (60) now meets 51 light foot or 42 heavy; the matrix has no player in it, so it will read him as lost.
 - The Conquest's pace with dearer, capped grenadiers and catapults (`illyria_conquestsim`) was not re-run; the Ironhold Dwarves lose their cheap blast squads, and the computer lords will rarely choose a 60-gold dwarf.
 - Siege lengths: one script each (above); a capital's three gates against two trains' sixteen stones was played once, not to its end.
+
+## Fire that spreads (2026-11-15)
+
+The owner's direction: "Fire should spread, basically fire needs a makeover as well. Fire should probably spread outward in uneven rates making it 'pool' more naturally. Start at say a 5 foot radius and spread to 15 - 20 feet unevenly over time, and it should look like fire and char the ground black, shrubs should catch fire, plants should disappear, and trees should catch fire and fall (after an appropriate burn time). A fallen tree has a 35% chance to catch the ground where it falls on fire, restarting the fire. Forest fires can be a real hazard. Molotovs should not explode, it's oil burning coating things." Rules: docs/GAME_DESIGN.md, "Fire on the ground"; code: `engine/sim/src/world_fire.cpp`; every figure below is printed by `tests/test_fire.cpp` (and the tests named), deterministic. How it is drawn is another change.
+
+| Change | Was | Now | Why |
+|---|---|---|---|
+| A bottle's fire | one round patch, 3 m, all of it alight for 8 s | **a pool: 1.5 m at once, running out to 4.5 to 6 m** along twelve uneven spokes over 8 to 16 s, a square metre at a time; each square burns 8 to 12 s; the middle is out while the edge burns | the owner's figures (5 feet, 15 to 20 feet), uneven so it pools |
+| Where it burns | anywhere not a hand deep in water | grass and woods; **not** water, shallows, swamp, mud, bare rock, sand, a road, a bridge (the first splash of oil burns where it lies and goes no further) | fire runs over what can burn and stops at what cannot |
+| Woods | as grass | 0.75 m further, each square 4 s longer | litter |
+| Slope | none | uphill up to half as fast again, downhill as much slower; the reach is the same | fire climbs; the pool is no bigger for it |
+| Burnt ground | none | black for the rest of the game, does not burn again | the owner |
+| A man in it | 10 at each second's turn while he stood in it; he stood | **10 as it takes the ground under him, 10 each second he stays**; burned, he gets out and keeps clear for 30 s | a real hazard to the man who stays; the man who walks out lives |
+| Men and fire | walked through it where their way lay | nobody walks into it of his own accord; a march is planned round it (four times the time through it); an order into it is obeyed | the same for the computer's men: one world |
+| Shrubs, logs | drawn only | burn 4 to 8 s and are gone; logs char | the owner |
+| Trees | stood | in the fire or within 2.5 m of it: burn 15 to 30 s, fall, the trunk burns 10 to 20 s more and lies | the owner: "an appropriate burn time" |
+| A fallen tree | | 35 in 100 lights a new pool where it lies (where the ground there can burn) | the owner's figure |
+| A burning or fallen tree | cover | no cover from arrows, hides no one; alight, only its trunk stops a missile; down, nothing | it is not a standing tree |
+| A falling tree on a man | | 40 hp and his nerve | the smallest rule; cut it by `kTreeCrush` |
+| Driven off by fire | | he goes back to where he stood when it is out there (a man on Hold too) | found in play: men stood in burning oil; they now step out and return |
+| Whose kill | nobody's | the hand that lit the pool: its dead of other sides, and those of a tree it felled and the pool that tree lit | the results sheet counts them; no rank earned, as for a blast |
+| A rider's one bottle | thrown of his own accord, standing, at an engine or a close rank in his throw | **never of his own accord**: an order (engine, ground, gate, timber) or a sortie's mark | found in play: he spent it on a standing rank; with one ever it is the player's to spend (`World::keepsBottle`, in `worthAShot` and `burnGate`) |
+| A gate with fire against it | 25 a second for 8 s | 18 a second for 8 to 12 s | the same 200 a bottle |
+| A fireball on dry ground | its blast only | its blast, and a small pool: 1 m at once, 2 to 3.5 m | the same fire; on water steam, on rock nothing |
+| Fire arrows | timber only | timber only | they light no ground and no living tree |
+| A satchel | set off anywhere in the 3 m patch | set off within the bottle's 3 m of oil as it breaks, and by any burning square after | the trap goes up as it did |
+| Limits | | 3,000 squares alight: fallen trees light no more; 120,000 burnt squares remembered | a burning wood cannot stall a phone |
+| Saved | not kept (a save cleared it) | kept with the land: layout 9 (layout 8 loads with nothing burning) | a wood burns for minutes, and burnt ground is for good |
+
+### Measured
+
+| | |
+|---|---|
+| A pool on open grass, 40 seeds (`a_pool_of_oil_starts_small_...`) | 7 squares at once; **76 to 96 m2** in the end; its edge 4.0 to 6.0 m from the bottle (never past 6.0; a pool's nearest and furthest edge differ by 0.7 m or more); burned **22.9 to 27.6 s** |
+| The same in woods, 20 seeds | 115 m2 (grass 88), 29.3 s (25.2), 6.7 m at the furthest |
+| On a 1 in 5 slope, 30 seeds | 4 m uphill alight after 6.2 s, 4 m downhill after 9.4 s; 4.8 m up it and 5.0 m down in the end |
+| A road 3 m from the bottle | 70 m2 burnt on the near side, none on it, none beyond |
+| A second bottle on burnt ground | 9 squares of oil for 11.8 s; nothing more burnt |
+| A man standing where the bottle breaks, no order, 10 seeds each (worst) | light foot loses **20 of 60**, heavy foot 30 of 90, a bowman 20 of 45, heavy horse 10 of 130; in it 0.5 to 2.0 s; none dead |
+| **Twelve light foot (720 hp) in two ranks, a bottle in their middle, on grass**, 20 seeds | **120 hp lost (median), 150 (worst); none dead** |
+| **The same in a wood**, three minutes | **280 hp lost (median), 380 (worst); 1 dead (median), 4 (worst)**; 2 men struck by falling trees (median), 5 (worst) |
+| The old patch on four men who stood (before men got out of fire) | 240 hp, all four dead |
+| Four heavy foot, two of them on Hold, a bottle among them (`men_driven_from_their_place_by_fire_...`) | driven 5.3 m off at the furthest; 40 hp lost between them; **back in their places at 29.0 s**, when the pool was out |
+| A bottle on a foe and a friend, both near death; a tree his bottle lit falling on a foe | the foe's death is the dwarf's kill, the friend's is not; the man under the tree is his kill |
+| A light rider on Hold, six foes in a rank and an engine within his throw, 30 s | no bottle thrown; ordered at the ground, one, and none left |
+| The mined road (`a_mined_road_one_dwarf_and_a_column`: three satchels, one bottle, twelve light foot) | **11 of 12 down, and the twelfth kills the dwarf held to his place** (was 12 of 12 and the dwarf alive: the old 3 m of fire at once under the column's head burned its last man; the new fire begins 1.5 m wide). Left alone with nothing laid: 8 of 12 (was 6), the dwarf dead as before |
+| Heavy foot marching 60 m, a pool across the way | 33.6 s and no burn (31.6 s on open ground): round it; lit in his way after he set out: the same; ordered into its middle: 30 hp |
+| A foe 18 m off beyond a pool; a routed man with it in his way | reached round it, never in it; ran round it, never in it |
+| A tree with a bottle at its foot | caught at once, fell at 25.2 s, trunk out at 40.3 s |
+| Trees alight alone on unburnt woods, 936 falls | **34.0%** lit the ground |
+| **A bottle in a wood, 40 seeds** (`a_wood_can_carry_a_fire_and_it_ends`: four woods 48 to 68 m deep) | **travelled 17 m (median), 87 m (worst)** from the bottle; 3 pools (median), 22 (worst); 235 m2 burnt (median), 2,061 (worst); out in 83 s (median), 372 s (worst); 30% of the trees that fell lit the ground (the rest fell on what had burnt); 282 squares alight at most. Ten of the 40 went no further than the bottle's own pool. |
+| A man by a tree, every tree within 6 m alight | in woods no more, hidden no more; the man 30 m off is both |
+| A catapult 3 m from a burning tree; a satchel 4 m from the bottle | alight within a second; off at 6.5 s, when the fire reached it |
+| A fireball on grass / on bare rock | 22 m2, 3.2 m at the furthest, out at 15.9 s / nothing |
+| A bottle at a town gate (`a_molotov_burns_a_wooden_gate_slowly_...`); at a catapult | 210 a bottle (was 200); burned to nothing at 18.9 s on one bottle (was 15.9) |
+| A Conquest saved 12 s into a fire in a wood, and loaded | 99 squares alight, 3 trees and shrubs caught; both games the same every second for 240 s (10 trees fell, 3 lit the ground; 376 m2 burnt) |
+
+**The tick** (`illyria_tickbench fire`: about 3,100 men in the Conquest's one world, stepped turn about with its twin that has no fire; the process's own CPU time). Eighty-one bottles broken at once in the island's thickest wood: 7,000 to 8,300 squares alight (nearly three times what fallen trees are let light) cost **0.2 to 0.35 ms a tick** while they burned (two runs: +0.34 and +0.13 ms over the first and second 10 s on a tick of 4.1 to 4.5 ms; +0.21 and +0.34 ms on a busy machine where the tick was 8.6 to 8.9 ms), and nothing that can be told from the noise after (under 0.02 to 0.12 ms). The worst single tick of either world is the Conquest's own (its lords' thinking, 20 to 140 ms on that machine), not the fire's. Lighting the first fire of a game sorts the island's 66,569 trees, shrubs and rocks by place once: 1.1 to 2.9 ms with the 81 bottles. One bottle's wood fire at its worst (22 pools, 282 squares alight) is a thirtieth of that load.
+
+### Reading it
+
+- A bottle on men who can move is now a wound and a denial, not a killing: two men's worth of hit points off a squad, 100 m2 of ground nobody of either side will cross unordered for 25 s, and nerve off everyone it touched. What it kills is the man who cannot or will not get out, the wounded, and what cannot walk: timber, powder, a wood.
+- In a wood it is a different weapon: the same bottle cost a squad four men's worth and sometimes four men, most of it from the trees coming down a quarter of a minute later and the ground relit under them. The squad that stays to watch a wood burn pays for it.
+- A fire in a wood goes nowhere one time in four (10 of 40), most often 15 to 35 m, and once in 40 it took 2,000 m2 and six minutes. It never took the wood: every one of the 40 ended.
+
+### Not measured
+
+- The dwarf's and the rider's own judgement of when to throw is unchanged (three men within the weapon's 3 m): with the fire now starting 1.5 m wide the throw is worth less against men than that reckons, and more against a wood. Not retuned.
+- No battle with both hosts and a wood alight between them was played; the play scripts were not re-run.
+- The computer does not light woods on purpose, nor keep its men out of a wood that is burning near them until the fire reaches them.
 
 ## Matrix
 

@@ -109,6 +109,7 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     if (scenario_ == Scenario::Capital) town = &capitalTown(*continent_);
     if (town) centre = town->pos;
     if (scenario_ == Scenario::Field) centre = fieldCentre(*continent_);
+    bareWalls_ = setup.bareWalls;
     build(seed, centre);
     if (siege) setUpSiege(*town, setup);
     else if (scenario_ == Scenario::Field) setUpField(setup);
@@ -151,6 +152,7 @@ void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM) {
     heights_.reserve(region_->terrain().samples().size());
     for (sim::Fixed h : region_->terrain().samples()) heights_.push_back(static_cast<float>(h.toDouble()));
     cfg.region = region_;
+    cfg.noWorks = bareWalls_;
     ownWorld_ = std::make_unique<sim::World>(cfg);
     world_ = ownWorld_.get();
     dirtyFlag_.assign(kMaxRemains, 0);
@@ -626,7 +628,11 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
             muster(besieger, byCamp[d], conqBefore(*region_, *world_, camps[d], faces[d], off[d]), faces[d] * -1.0f, besieger == kPlayer && d == 0, true, nullptr,
                    besieger != kPlayer && d == 0, besieger != kPlayer && d == 0 ? off[d] - kSiegeBowsM : 0.0f);
         if (besieger != kPlayer)
-            for (const sim::Unit& u : world_->units()) besiegers_ += u.owner == besieger && roleOf(static_cast<UnitType>(u.stats.type)) != Role::Siege;
+            for (const sim::Unit& u : world_->units()) {
+                if (u.owner != besieger) continue;
+                besiegers_ += roleOf(static_cast<UnitType>(u.stats.type)) != Role::Siege;
+                stormers_ += roleOf(static_cast<UnitType>(u.stats.type)) == Role::Melee;
+            }
         return;
     }
     const V3 camp = conqBefore(*region_, *world_, gate, out, 110.0f), in = out * -1.0f;
@@ -711,6 +717,7 @@ int Battle::gateAt(const Camera& camera, float x, float y, float pixelScale) con
 void Battle::aimEngines(const Squad& s) {
     // A town the enemy besieges: batter its gate. Otherwise they throw at
     // whoever comes within reach on their own (the wall-walks included).
+    if (!aiArmed(s)) return;  // (no stone left: no work at a gate)
     const V3 c = squadCentre(s, false);
     int best = -1;
     float bestD = 1e30f;
@@ -884,6 +891,8 @@ void Battle::beforeWorldStep() {
         if (i < slots_.size()) slots_[i] = {};
         if (i < foreign_.size()) foreign_[i] = 0;
         std::erase_if(smouldering_, [&](const Smoulder& s) { return s.unit == units[i].id; });
+        if (i < unitChar_.size()) unitChar_[i] = 0;
+        if (i < aflameUntil_.size()) aflameUntil_[i] = 0;
     }
     for (size_t i = 0; i < units.size(); ++i) prevUnitPos_[i] = toV3(units[i].pos);
     prevProjectilePos_.clear();
@@ -921,6 +930,10 @@ void Battle::forgetMen() {
     for (size_t i = 0; i < n; ++i) prevUnitPos_[i] = toV3(world_->units()[i].pos), seenGen_[i] = world_->generation(world_->units()[i].id);
     readied_.clear();
     smouldering_.clear();
+    smokers_.clear();
+    burntSeen_ = 0;
+    unitChar_.clear();
+    aflameUntil_.clear();
     bleeders_.clear();
     rings_.clear();
     dye_.clear();
@@ -931,7 +944,7 @@ void Battle::step() {
     beforeWorldStep();
     // A match gathers every seat's orders and plays the computer's (mode.h).
     if (mode_) mode_->beforeStep(*this, pending_);
-    else if (world_->tick() % kAiIntervalTicks == 0) runEnemyAi();
+    else if (!aiHeld_ && world_->tick() % kAiIntervalTicks == 0) runEnemyAi();
     // (the orders may have raised men: their places and ticks are kept too)
     growUnits();
     readied_.resize(world_->units().size());
@@ -974,7 +987,8 @@ void Battle::emit(Particle::Kind kind, V3 pos, V3 vel, float life, float size) {
     if (particles_.size() >= kMaxParticles) return;
     // Spray lives as long as it is in the air: up and back down to the water it left.
     if (kind == Particle::Kind::Spray) life = std::max(0.15f, std::min(life * 3.0f, 2.0f * vel.z / kGravity));
-    particles_.push_back({kind, pos, vel, 0.0f, life, size});
+    particleSeed_ = particleSeed_ * 1664525u + 1013904223u;
+    particles_.push_back({kind, pos, vel, 0.0f, life, size, static_cast<float>(particleSeed_ >> 8 & 0xFFFF) / 65536.0f});
 }
 
 void Battle::stepEffects(float seconds) {
@@ -1092,28 +1106,23 @@ void Battle::applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim
             }
             case K::Explosion: {
                 const float r = static_cast<float>(e.radius.toDouble());
-                emit(Particle::Kind::Flash, pos + V3{0, 0, 0.5f}, {}, 0.18f, r * 1.3f);
-                // On water: the flash, and steam (battle_water.cpp); no crater, no fire left burning, no dirt thrown.
-                if (presentInWater(e, pos, nullptr, {})) break;
-                addMark(GroundMark::Kind::Crater, pos, rnd() * 6.28f, r * 0.95f, seed);
-                for (int i = 0; i < 18; ++i) emit(Particle::Kind::Fire, pos + V3{0, 0, 0.3f}, V3{srnd(), srnd(), rnd() * 0.8f} * (r * 2.5f), 0.45f + rnd() * 0.3f, 0.5f + rnd() * 0.6f);
-                for (int i = 0; i < 14; ++i) emit(Particle::Kind::Smoke, pos + V3{srnd(), srnd(), 0.5f}, {srnd() * 1.5f, srnd() * 1.5f, 1.5f + rnd() * 2}, 2.5f + rnd() * 2, 1.0f + rnd());
-                for (int i = 0; i < 24; ++i) emit(Particle::Kind::Dirt, pos, V3{srnd() * 6, srnd() * 6, 5 + rnd() * 9}, 1.6f, 0.08f + rnd() * 0.1f);
+                // On water: a flash, and steam (battle_water.cpp); no crater, no fire left burning, no dirt thrown.
+                if (presentInWater(e, pos, nullptr, {})) {
+                    emit(Particle::Kind::Flash, pos + V3{0, 0, 0.5f}, {}, 0.1f, r * 0.8f);
+                    break;
+                }
+                // Powder under earth (a satchel: a hole and its scorch stay), or fire arriving (a wizard's fireball, a
+                // dragon's breath: the ground it lights is the simulation's fire, and the black that leaves): battle_fire.cpp.
+                const bool powder = e.cause != sim::DamageType::Fire;
+                if (powder) addMark(GroundMark::Kind::Crater, pos, rnd() * 6.28f, r * 0.95f, seed);
+                presentBlast(pos, r, seed, powder);
                 break;
             }
             case K::Burst: {
-                // A Molotov shatters: a sheet of flame rolling out low over the
-                // ground and burning a while, a black scorch, smoke; no blast of dirt.
-                const float r = static_cast<float>(e.radius.toDouble());
-                emit(Particle::Kind::Flash, pos + V3{0, 0, 0.3f}, {}, 0.12f, r * 0.8f);
+                // A Molotov shatters: oil, not powder. No flash and no blast: burning liquid thrown out low over the
+                // ground, which then burns (battle_fire.cpp draws the fire from the simulation's patch).
                 if (presentInWater(e, pos, nullptr, {})) break;  // the oil goes out in a hiss of steam
-                addMark(GroundMark::Kind::Crater, pos, rnd() * 6.28f, r * 0.8f, seed);
-                for (int i = 0; i < 30; ++i) {
-                    const float a = rnd() * 6.2832f, d = r * (0.2f + rnd() * 0.8f);
-                    emit(Particle::Kind::Fire, pos + V3{std::cos(a) * d * 0.4f, std::sin(a) * d * 0.4f, 0.15f},
-                         V3{std::cos(a) * d * 1.6f, std::sin(a) * d * 1.6f, 0.4f + rnd() * 1.2f}, 0.9f + rnd() * 1.1f, 0.35f + rnd() * 0.45f);
-                }
-                for (int i = 0; i < 10; ++i) emit(Particle::Kind::Smoke, pos + V3{srnd() * r * 0.6f, srnd() * r * 0.6f, 0.6f}, {srnd(), srnd(), 1.2f + rnd() * 1.5f}, 3.0f + rnd() * 2, 0.8f + rnd());
+                presentShatter(pos, static_cast<float>(e.radius.toDouble()));
                 break;
             }
             case K::Smash: {
@@ -1228,6 +1237,31 @@ void Battle::updateParticles(float seconds) {
                 p.vel = p.vel * std::exp(-4.0f * seconds);
                 p.vel.z += 3.0f * seconds;
                 p.pos += p.vel * seconds;
+                break;
+            case Particle::Kind::Flame:
+                // A tongue stands where it was lit, or goes with what carries it (splashed oil, a man running).
+                p.pos += p.vel * seconds;
+                break;
+            case Particle::Kind::Ember:
+                p.vel = p.vel * std::exp(-0.6f * seconds);
+                p.vel.x += std::sin(p.age * 7.0f + p.seed * 40.0f) * 2.5f * seconds;
+                p.vel.y += std::cos(p.age * 6.0f + p.seed * 70.0f) * 2.5f * seconds;
+                p.pos += p.vel * seconds;
+                break;
+            case Particle::Kind::Soot:
+            case Particle::Kind::Blast:
+                p.vel = p.vel * std::exp(-1.6f * seconds);
+                p.vel.z += (p.kind == Particle::Kind::Soot ? 0.5f : 1.6f) * seconds;  // hot: it goes on rising
+                p.pos += p.vel * seconds;
+                p.size += seconds * (p.kind == Particle::Kind::Soot ? 0.3f : 1.1f);
+                break;
+            case Particle::Kind::Earth:
+                p.vel = p.vel * std::exp(-1.2f * seconds);
+                p.vel.z -= kGravity * 0.45f * seconds;
+                p.pos += p.vel * seconds;
+                p.size += seconds * 0.9f;
+                break;
+            case Particle::Kind::Ring:
                 break;
             case Particle::Kind::Smoke:
             case Particle::Kind::Steam:
@@ -1359,62 +1393,9 @@ void Battle::runEnemyAi() {
     V3 anyEngines, anyDoor;
     const bool siege = aiSiege(kEnemy, {}, anyEngines, anyDoor);
     constexpr float kEasyNearM = 60.0f;  // Easy: a foe this near a squad is fought at once, however early
-    // Normal and Hard, in the open: the bows first. The host comes up to a bowshot and stands, its foot in front of its
-    // bowmen, and shoots (its foot in loose order under the arrows that come back: aiFormation); whoever comes out at
-    // it is met by all of it. Then it goes in together: when the foe's bows are beaten or its own are, when the fight
-    // is joined anyway, or after kDuelSeconds. (A host that walks in piecemeal under a standing line's arrows loses to
-    // an army nobody commands.)
-    V3 armyAt, wingAt;
-    bool wing = false;
-    float standM = 0;
-    if (aiSkill_ != AiSkill::Easy && !siege && !capture_.active()) {
-        int mine = 0, myBows = 0, hisBows = 0, fighting = 0, loosing = 0;
-        for (const sim::Unit& u : world_->units()) {
-            if (!u.alive() || u.routed) continue;
-            const bool bow = u.stats.ranged.muzzleSpeed > sim::Fixed::zero() && u.stats.ranged.autoRange > sim::Fixed::zero() && u.stats.gait != sim::Gait::Wheeled;
-            if (u.owner != kEnemy) {
-                hisBows += bow && u.owner == kPlayer;
-                continue;
-            }
-            ++mine;
-            myBows += bow;
-            fighting += u.engaged || u.foe != sim::kNoEntity;
-            loosing += bow && u.reloadRemaining > 0;
-            armyAt += toV3(u.pos);
-        }
-        if (mine > 0) armyAt = armyAt * (1.0f / static_cast<float>(mine));
-        const uint32_t now = world_->tick();
-        if (loosing > 0 && aiDuelSince_ == 0) aiDuelSince_ = now;
-        const uint32_t duel = (aiSkill_ == AiSkill::Hard ? 40u : 60u) * sim::kTicksPerSecond;
-        if (!aiAssault_ && (myBows == 0 || hisBows * 3 <= myBows || myBows * 2 < hisBows || fighting * 5 >= mine || (aiDuelSince_ != 0 && now - aiDuelSince_ > duel)))
-            aiAssault_ = true;
-        if (!aiAssault_) standM = static_cast<float>(sim::unitStats(UnitType::Archers).ranged.autoRange.toDouble()) * 0.8f - 10.0f;
-        // Going in, it goes in on one wing: the end of the foe's line nearer to it, every squad of foot together, and rolls
-        // the line up from there (the end squad of what is left, look by look). A line nobody commands is beaten in detail.
-        if (aiAssault_) {
-            V3 foeAt;
-            int foes = 0;
-            for (const Squad& t : squads_)
-                if (t.owner == kPlayer && aliveCount(t) > 0 && !t.garrison) foeAt += squadCentre(t, false), ++foes;
-            if (foes > 0) {
-                foeAt = foeAt * (1.0f / static_cast<float>(foes));
-                const V3 axis = V3{foeAt.x - armyAt.x, foeAt.y - armyAt.y, 0}.normalized();
-                const V3 across{-axis.y, axis.x, 0};
-                float lo = 0, hi = 0;
-                V3 loAt = foeAt, hiAt = foeAt;
-                for (const Squad& t : squads_) {
-                    if (t.owner != kPlayer || aliveCount(t) == 0 || t.garrison || standing(t).broken == aliveCount(t)) continue;
-                    const V3 tc = squadCentre(t, false);
-                    const float lat = V3{tc.x - foeAt.x, tc.y - foeAt.y, 0}.dot(across);
-                    if (lat < lo) lo = lat, loAt = tc;
-                    if (lat > hi) hi = lat, hiAt = tc;
-                }
-                if (aiWing_ == 0) aiWing_ = (loAt - armyAt).length() <= (hiAt - armyAt).length() ? -1 : 1;
-                wingAt = aiWing_ < 0 ? loAt : hiAt;
-                wing = true;
-            }
-        }
-    }
+    // Normal and Hard, in the open: the host is commanded as one (battle_field_ai.cpp). It shoots first while shooting
+    // pays, rides at bowmen nobody guards, and goes in together on one end of the foe's line.
+    const AiField field = aiReadField(siege);
     for (const Squad& s : squads_) {
         if (s.owner != kEnemy || aliveCount(s) == 0 || standing(s).broken == aliveCount(s)) continue;  // routed: beyond orders
         const V3 c = squadCentre(s, false);
@@ -1441,7 +1422,9 @@ void Battle::runEnemyAi() {
         if (easyMarch && world_->tick() < kEasyWaitTicks && !capture_.neutral()) continue;
         if (role == Role::Siege) {
             // Engines never march at the foe; they throw from where they stand: at a gate in their throw, or (a battery set
-            // before a side wall, the gate beyond its throw) at the men on the walks until none are left in its reach.
+            // before a side wall, the gate beyond its throw) at the men on the walks until none are left in its reach. In the
+            // open, with nobody in their throw, they come up until the foe's line is (aiFieldSquad).
+            if (!s.garrison && aiFieldSquad(q, field)) continue;
             if (!s.garrison && !aiShellsWalls(s)) aimEngines(s);
             continue;
         }
@@ -1452,44 +1435,19 @@ void Battle::runEnemyAi() {
             aiEscort(q, engineAt, doorAt);  // engines first, from range; the rest hold their line by the nearest battery until the doors are down
             continue;
         }
+        // A town it besieges and no battery at work on a door of the ring now fought for (the engines have opened what
+        // they could, or are spent or gone): its foot and horse go in (aiStorm), and the rest come on behind them.
+        if (role == Role::Melee && s.type != UnitType::Hero && aiStorm(q)) continue;
         if (toPole && role == Role::Melee) {
             const V3 pole = toV3(capture_.at());
             if (V3{pole.x - c.x, pole.y - c.y, 0}.length() > 8.0f) aiSteer(q, pole);
             continue;
         }
         if (aiIsle(q)) continue;  // Oakhaven Ford: the isle, the bridges and the banks (battle_isle.cpp)
-        if (standM > 0 && role == Role::Melee && s.type != UnitType::Hero) {
-            // Standing off: up to the line and no farther, unless a foe has come within a charge of it.
-            const sim::EntityId near = nearestFoe(kEnemy, c, 1e4f);
-            if (near != sim::kNoEntity) {
-                const V3 fp = toV3(world_->units()[near - 1].pos);
-                const float gap = V3{fp.x - c.x, fp.y - c.y, 0}.length();
-                if (gap > 32.0f && gap < standM + 60.0f) {  // (farther off: the march as ever, massed: aiFight)
-                    if (gap > standM + 4.0f) aiSteer(q, c + (fp - c) * ((gap - standM) / gap));
-                    else aiHalt(q);
-                    continue;
-                }
-            }
-        }
+        if (!s.garrison && aiFieldSquad(q, field)) continue;
         // Healers behind the nearest friend, the hyena-folk let loose (aiRaid), the rest as every computer seat plays: one code
         // path.
-        if (wing && !s.garrison && role == Role::Melee && s.type != UnitType::Hero) {
-            // To the wing together; once there its men are let go, and fight as men with no order do (they close with what
-            // is near, go to the help of friends, answer calls, horse by the flank: world_tactics.cpp, world_help.cpp). The
-            // computer's hand on each squad in a melee did worse than that. Horse stop a charge short and wait to be called.
-            const sim::EntityId near = nearestFoe(kEnemy, c, 1e4f);
-            const V3 fp = near != sim::kNoEntity ? toV3(world_->units()[near - 1].pos) : wingAt;
-            const float gap = V3{fp.x - c.x, fp.y - c.y, 0}.length();
-            bool answering = false;
-            for (sim::EntityId id : s.members) answering = answering || (world_->units()[id - 1].alive() && world_->units()[id - 1].helping != sim::kNoEntity);
-            if (answering) continue;  // (gone to a call: left to it)
-            const float close = sim::unitStats(s.type).mounted ? 60.0f : 20.0f;
-            if (gap > 120.0f || aiShattered(s)) aiFight(q, wingAt, c, 1e4f);  // (far off: the march as ever, massed; shattered: it falls back to mend)
-            else if (gap <= close) aiHalt(q);
-            else aiSteer(q, gap < 70.0f ? c + (fp - c) * ((gap - close + 4.0f) / gap) : wingAt);
-            continue;
-        }
-        if (wing && !s.garrison) aiFight(q, wingAt, c, 1e4f);  // (bowmen and the rest: toward the wing, behind the foot, shooting what is in reach)
+        if (field.wing && !s.garrison) aiFight(q, field.wingAt, c, 1e4f);  // (the lord and the rest: toward the wing, behind the foot)
         else aiFight(q, goal, c, 1e4f);
     }
 }
@@ -1506,7 +1464,7 @@ int Battle::outcome() const {
     if (!playerAlive) return 2;
     if (brokeOff_) return 1;  // the besiegers are spent and have gone (aiBreakOff): the walls are held
     if (capture_.taken()) return capture_.attacker() == kPlayer ? 1 : 2;  // the town's heart is taken
-    if (siegeTimedOut()) return 2;  // the player's siege has run out of its time
+    if (siegeTimedOut() || calledOff_) return 2;  // the player's siege has run out of its time, or was called off (the lull: battle_end.cpp)
     if (rout_.called(*world_)) return rout_.quitter() == kPlayer ? 2 : 1;  // a host has quit the field
     return 0;
 }

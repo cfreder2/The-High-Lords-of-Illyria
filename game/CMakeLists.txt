@@ -21,11 +21,13 @@ add_library(illyria_game
     src/voice.cpp
     src/sfx.cpp
     src/battle_deaths.cpp
+    src/battle_fire.cpp
     src/battle_water.cpp
     src/battle_end.cpp
     src/march.cpp
     src/battle_events.cpp
     src/battle_tactics.cpp
+    src/battle_field_ai.cpp
     src/battle_satchels.cpp
     src/minimap.cpp
     src/palette.cpp
@@ -92,6 +94,7 @@ if(EMSCRIPTEN OR ILLYRIA_BUILD_APP)
         render/renderer_water.cpp
         render/renderer_models.cpp
         render/renderer_trees.cpp
+        render/renderer_fire.cpp
         render/renderer_post.cpp
         render/renderer_farfield.cpp
         render/meshes.cpp

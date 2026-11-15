@@ -1,0 +1,75 @@
+# Fire and blasts, looked at: a bottle's fire on open grass with men in it, a fire lit in a wood, a satchel, a chain
+# of charges and a wizard's fireball. Presentation only: nothing here is a test of the rules.
+#
+#   Illyria --play tools/playtest/fire-look.txt --play-out out/fire
+#
+# `deaths bottle X Y` stands a dwarf with bottles only (he throws at the foe in his reach); `deaths fire X Y` lights a
+# bottle's pool with no thrower; `deaths satchel X Y` a lit satchel, `deaths charge X Y` one laid (docs/PLAYTEST.md).
+# The camera distances 9, 24 and 60 are the close view, the middle and the usual height of a battle.
+
+size 1600 900
+start sandbox
+wait 1
+sandbox fight 1 0
+
+# Open grass: eight light foot, a bottle among them.
+sandbox squad 1 0 8 80 118
+camera 591 630 24 0.3
+wait 1.5
+deaths bottle 578 630
+wait_ticks 50
+shot fire-open-catching
+wait_ticks 130
+shot fire-open-spread
+camera 591 630 9 0.3
+wait_ticks 60
+shot fire-open-close
+camera 591 630 60 0.3
+wait_ticks 60
+shot fire-open-far
+
+# A wood: the trees catch, burn and come down.
+camera 505 537 24 0.3
+wait 1
+deaths fire 505 537
+wait_ticks 300
+shot fire-wood-burning
+wait_ticks 900
+shot fire-wood-trees
+
+# Powder: one satchel, then a chain of five.
+sandbox squad 1 0 4 75 100
+camera 585 612 24 0.3
+wait 1
+deaths satchel 585 612
+wait_ticks 18
+shot blast-satchel
+wait_ticks 6
+shot blast-satchel-smoke
+wait_ticks 120
+sandbox squad 1 0 6 94 91
+deaths satchel 598 600
+deaths charge 602 600
+deaths charge 606 600
+deaths charge 610 600
+deaths charge 614 600
+camera 606 600 24 0.3
+wait_ticks 24
+shot blast-chain-first
+wait_ticks 14
+shot blast-chain
+wait_ticks 60
+shot blast-chain-smoke
+
+# A wizard's fireball.
+sandbox squad 1 0 8 73 78
+camera 585 590 24 0.3
+wait 1
+sandbox squad 0 15 1 49 78
+wait_ticks 14
+shot fireball-flight
+wait_ticks 20
+shot fireball-burst
+wait_ticks 36
+shot fireball-after
+quit

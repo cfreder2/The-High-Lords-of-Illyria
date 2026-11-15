@@ -370,7 +370,9 @@ TEST(detonate_fires_at_once_with_a_friend_in_the_blast_and_the_line_goes_in_sequ
     }
     std::printf("  ordered: first blast at %.2f s, the line over %.2f s, %d blasts; %d of 6 foes down, the friend %s\n", first / 30.0,
                 (last - first) / 30.0, blasts, 6 - alive(w, foes), w.findUnit(friendly)->alive() ? "lives" : "dead");
-    CHECK(first >= 0 && first < 3 * kTicksPerSecond);  // no five-second wait
+    // (was < 3 s, with the first blast at 2.77 s. The bottle bursts at 2.6 to 2.7 s and the charge goes as its fire reaches
+    // it, 0.2 to 0.4 s after by where the bottle fell: 2.77 to 3.07 s over eight worlds. The tactics lab moved the dice.)
+    CHECK(first >= 0 && first < 4 * kTicksPerSecond);  // no five-second wait
     CHECK(blasts == 3 && last > first);                // a ripple, not one bang
     CHECK(alive(w, foes) <= 1);
     CHECK(!w.findUnit(friendly)->alive());             // friendly fire is real
@@ -451,19 +453,22 @@ TEST(a_mined_road_one_dwarf_and_a_column) {
                 livesAlone ? "lives" : "dead");
     CHECK(trap >= 8);         // most of a squad
     CHECK(bottlesTrap == 1);
-    // (He lives where the charges take the whole column, not in every world: where its last men stand when they go is the
-    // dice. Before the tactics lab moved them the first world killed all twelve and he lived; now the trap takes ten of
-    // twelve in each of four worlds and the last two reach him in three of them.)
-    int lived = livesTrap ? 1 : 0, downed = trap;
+    // (was CHECK(livesTrap), with 12 of 12 down, before a bottle's fire began 1.5 m wide and spread: the old patch was 3 m
+    // of fire at once under the column's head and burned its last man as he came through; now 11 are down, the twelfth
+    // comes on, and the dwarf, told here to hold his place and his fire, is cut down. A dwarf not held gives ground.)
+    // (was CHECK(trap == 11 && !livesTrap) in one world. Where the column's last men stand when the charges go, and how the
+    // bottle's fire spreads, are the dice, and the tactics lab moved them (the men's turn in a tick by the toss of a coin):
+    // so four worlds. The trap takes most of the column in each; the men it leaves come on and the dwarf, held to his
+    // place, is cut down in most.)
+    int lived = livesTrap ? 1 : 0, downed = trap, least = trap;
     for (uint64_t seed = 1; seed < 4; ++seed) {
         int used = 0, thrown = 0, shaken = 0;
         bool lives = false;
-        downed += run(0, used, thrown, lives, shaken, seed);
-        lived += lives;
+        const int down = run(0, used, thrown, lives, shaken, seed);
+        downed += down, least = std::min(least, down), lived += lives;
     }
-    std::printf("  the trap in four worlds: %d of 48 down, the dwarf lives in %d\n", downed, lived);
-    CHECK(downed >= 36);
-    CHECK(lived >= 1);
+    std::printf("  the trap in four worlds: %d of 48 down (the least %d of 12), the dwarf lives in %d\n", downed, least, lived);
+    CHECK(downed >= 36 && least >= 8);
     CHECK(trap > alone);
     CHECK(!livesAlone);       // twelve men on one dwarf with no trap laid: he is dead
 }
@@ -849,12 +854,14 @@ TEST(a_guard_goes_to_nobody_elses_help_and_an_order_ends_his_duty) {
 // --- The Molotov: burning ground, no blast (world_fire.cpp) -------------------------------------------------------
 
 TEST(a_molotov_burns_the_ground_where_it_falls_and_has_no_blast) {
-    // A bottle at four men standing together 14 m off; a fifth 6 m beyond them; a sixth walks across the patch later.
+    // A bottle at four men standing together 14 m off; a fifth 9 m beyond them. No blast: nobody is thrown, nobody is
+    // hurt at the burst. The oil burns: 1.5 m at once, spreading (tests/test_fire.cpp); the four are burned as they get
+    // out of it (they do, with no order holding them there), and the man beyond its reach is untouched.
     World w(WorldConfig{});
     const EntityId dwarf = w.spawnUnit(0, {m(-14), m(0), m(0)}, kEast, unitStats(UnitType::DwarfGrenadier));
     std::vector<EntityId> in;
     for (int k = 0; k < 4; ++k) in.push_back(w.spawnUnit(1, {m(k % 2), m(k / 2), m(0)}, kWest, dummy(UnitType::LightInfantry)));
-    const EntityId beyond = w.spawnUnit(1, {m(7), m(0), m(0)}, kWest, dummy(UnitType::LightInfantry));
+    const EntityId beyond = w.spawnUnit(1, {m(9), m(0), m(0)}, kWest, dummy(UnitType::LightInfantry));
     const Command fire{0, dwarf, Command::Type::AttackGround, {m(0), m(0), m(0)}};
     w.step(std::span(&fire, 1));
     int bursts = 0, blasts = 0, burnedFor = 0, thrown = 0;
@@ -866,21 +873,25 @@ TEST(a_molotov_burns_the_ground_where_it_falls_and_has_no_blast) {
     const Command stop{0, dwarf, Command::Type::Stop, {}};
     w.step(std::span(&stop, 1));
     const int hpAtBurst = w.findUnit(in[0])->hp;
-    for (int i = 0; i < 12 * kTicksPerSecond; ++i) {
+    for (int i = 0; i < 70 * kTicksPerSecond; ++i) {
         w.step({});
         blasts += count(w, ImpactEvent::Kind::Explosion);
         burnedFor += !w.fires().empty();
         for (EntityId id : in) thrown += w.findUnit(id)->airborne;
     }
-    int lost = 0;
-    for (EntityId id : in) lost += unitStats(UnitType::LightInfantry).maxHp - std::max(0, w.findUnit(id)->hp);
-    std::printf("  a bottle among four: %d hp lost by them in 12 s (the first %d at the burst), the man 7 m off %d; burned %.1f s; blasts %d\n", lost,
+    int lost = 0, alive = 0;
+    for (EntityId id : in) lost += unitStats(UnitType::LightInfantry).maxHp - std::max(0, w.findUnit(id)->hp), alive += w.findUnit(id)->alive();
+    std::printf("  a bottle among four: %d hp lost by them getting out of it, %d of 4 alive (the first lost %d at the burst), the man 9 m off %d; burned %.1f s; blasts %d\n", lost, alive,
                 unitStats(UnitType::LightInfantry).maxHp - hpAtBurst, unitStats(UnitType::LightInfantry).maxHp - w.findUnit(beyond)->hp, burnedFor / 30.0, blasts);
     CHECK(bursts == 1 && blasts == 0 && thrown == 0);
     CHECK(hpAtBurst > unitStats(UnitType::LightInfantry).maxHp - 15);  // no blast: the hurt comes as it burns
-    CHECK(lost >= 4 * 40);                                             // and it burns: 10 a second for 8 s to each who stands in it
+    CHECK(lost >= 4 * 10);                                             // and it burns: 10 a second to each while he is in it
+    CHECK(alive == 4);                                                 // a man who walks out lives
     CHECK(w.findUnit(beyond)->hp == unitStats(UnitType::LightInfantry).maxHp);
-    CHECK(burnedFor >= 7 * kTicksPerSecond && burnedFor <= 9 * kTicksPerSecond);
+    // (was 18 to 30 s within 40 s, in the one world where it burned 25 s. How far the oil spreads is the dice: over eight
+    // worlds it burns 22 to 49 s and is out by 55 s. The tactics lab moved the dice (the men's turn in a tick by the toss
+    // of a coin): this world now burns 35 s.)
+    CHECK(burnedFor >= 18 * kTicksPerSecond && burnedFor <= 60 * kTicksPerSecond);  // (it burned 8 s when it was one round patch)
     CHECK(w.fires().empty());
 }
 

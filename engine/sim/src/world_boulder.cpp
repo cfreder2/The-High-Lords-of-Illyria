@@ -373,7 +373,10 @@ bool World::rollStone(Projectile& p) {
         const Vec3 away = flatUnit(dir + Vec3{-dir.y, dir.x, Fixed::zero()} * (side < Fixed::zero() ? -r(1, 2) : r(1, 2)), dir);
         const Vec3 centre = u.pos + up(u.stats.height / 2);
         if (u.scav.satchel) setOffHeld(u);
+        const PlayerId crushed = u.owner;
         const bool killed = damage(u, crushWound(speed), nullptr, {DamageType::Blunt, p.vel, centre, false, true});
+        // (The engine's kill, as its stone's smash is, counted and no more: World::explode.)
+        if (Unit* hand = killed && p.shooter != kNoEntity ? mutableUnit(p.shooter) : nullptr; hand != nullptr && hand->owner != crushed) ++hand->kills;
         impacts_.push_back({ImpactEvent::Kind::Hit, centre, dir, p.id, u.id, killed, {}, -1, DamageType::Blunt});
         if (killed && u.death.kind == DeathKind::Gibbed) spawnGibs(u, u.pos - dir, speed * kThrow);
         knock(u, away, speed * kThrow);
