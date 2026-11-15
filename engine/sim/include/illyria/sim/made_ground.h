@@ -33,4 +33,12 @@ struct MadeGround {
 // ground, which is what hides men and stops arrows: World::inWoods). Its middle is at (metres / 2, metres / 2).
 std::shared_ptr<const Region> makeGround(const MadeGround& g);
 
+// The same ground laid over the middle of a window of the continent (a set piece fought in a battle: the tactics lab on
+// the title menu), so that what is drawn round it is the game's own country. Inside the square of `g.metres` the land is
+// level at the height of the window's middle but for g's slopes, its ground is g's (grass, and the patches), and nothing
+// stands on it (no tree, rock, house, road or water); over `kLaidMargin` metres outside it the heights run back into the
+// window's own. The middle of the made ground is the middle of the window.
+inline constexpr int32_t kLaidMargin = 48;
+std::shared_ptr<const Region> laidGround(const Region& window, const MadeGround& g);
+
 }  // namespace illyria::sim
