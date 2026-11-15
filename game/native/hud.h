@@ -139,6 +139,7 @@ private:
     std::string savePath_, marchPath_, perf_;
     bool marchPage_ = false, skMarch_ = false;  // the March's camp is up; the Skirmish screen is buying a march's army
     int mRow_ = 0, mRows_ = 1;
+    std::vector<std::pair<int, int>> townRefits_;  // the open town's refit rows: stack, army (drawTown fills it)
     int marchSaved_ = -1;  // the battle of the march whose end was last written to the file
     bool showStats_ = false;
     bool menu_ = false, help_ = false, playing_ = false, heldByMenu_ = false;
@@ -154,6 +155,9 @@ private:
         std::string name;
         int price, men;
         int cap = 0;  // the most squads of it an army may have (0: no limit)
+        // The fire option of the offer above it (light cavalry, archers): `name` is its line ("Molotovs: 1 each, +40
+        // gold"), `price` what it adds to a squad, and its count is how many of those squads are bought with it.
+        bool fire = false;
     };
     std::vector<Offer> offers_;  // what a skirmish may buy (the engine's list, read on first opening)
     std::vector<int> bought_;    // squads of each offer bought

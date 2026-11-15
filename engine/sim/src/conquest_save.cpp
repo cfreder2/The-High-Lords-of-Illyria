@@ -30,7 +30,13 @@ constexpr const char* kMagic8 = "ILC8.";
 // man is a unit, saved where he stands; 3: who plays (Conquest::Setup)
 // 9: the fire: what burns (pools, squares alight, trees and shrubs) and what has burnt (the ground, the fallen trees).
 // A save of layout 8 has none of it and is read as it was written: nothing burning, nothing burnt.
-constexpr uint32_t kFormat = 9;
+// 10: the fire option (units.h fireOption), written after the fire and before the checksum: the squads that have it, the
+// fire arrows each of their archers has left, the towns training a squad with it. A save of an older layout is of the
+// game in which every rider carried a bottle and every archer fire arrows: its light cavalry and its archers load as
+// squads with the option, what their riders have thrown still thrown, so nobody loses his stores by loading. Such a
+// save's checksum is of the state before that (the bytes' seal has vouched for them) and is not asked for.
+constexpr uint32_t kFormat = 10;
+constexpr uint32_t kFormatBeforeOption = 9;
 constexpr uint32_t kFormatBeforeFire = 8;
 constexpr uint32_t kFormatBeforeStores = 7;
 
@@ -518,6 +524,29 @@ std::string Conquest::save() {
             w.b(sf.rekindled);
         }
     }
+    {
+        // The fire option: three lists, empty in a war where nobody has bought it.
+        std::vector<const Army*> all;
+        for (const Stack& s : stacks_)
+            for (const Army& a : s.armies) all.push_back(&a);
+        for (const Transit& t : transits_) all.push_back(&t.army);
+        size_t with = 0, short_ = 0, towns = 0;
+        for (const Army* a : all) {
+            with += a->fire;
+            for (const Man& m : a->men) short_ += m.arrows >= 0;
+        }
+        for (const CityState& c : cities_) towns += c.fire;
+        w.u(with);
+        for (const Army* a : all)
+            if (a->fire) w.u(a->id);
+        w.u(short_);
+        for (const Army* a : all)
+            for (const Man& m : a->men)
+                if (m.arrows >= 0) w.u(m.id), w.i(m.arrows);
+        w.u(towns);
+        for (size_t i = 0; i < cities_.size(); ++i)
+            if (cities_[i].fire) w.u(i);
+    }
     w.u(checksum());
     // And the bytes' own hash, for damage to what the checksum does not cover (names, the news).
     std::vector<uint8_t> bytes = w.bytes();
@@ -545,7 +574,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     if (seal != sealOf(bytes)) return fail("damaged");
     Reader r(std::move(bytes));
     const uint64_t format = r.u();
-    if (format != kFormat && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
+    if (format != kFormat && format != kFormatBeforeOption && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
     if (before && format != kFormatBeforeStores) return fail("saved by another version of the game");
     r.stores = format >= kFormatBeforeFire;
     const uint64_t seed = r.u();
@@ -554,7 +583,13 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     setup.enemies = static_cast<uint8_t>(r.u());
     if (setup.player >= 8) return fail("damaged (players)");
     auto c = std::make_unique<Conquest>(continent, seed, setup);
-    if (r.u() != mapPrint(*c)) return fail("saved on another map of Illyria (an older version of the game)");
+    // The print of the island as the saving build drew it. The game has one Illyria: a print that is not today's is an
+    // earlier drawing of the same island (a river straightened, a road moved, ground cleared before a castle), and the
+    // save is a player's game all the same. It is read, and what it keeps of the land (where its stacks and men stand)
+    // is put on the land as it is now: settleOnRedrawnLand. Only an island with other towns, sites or lands is another
+    // map (the counts and the towns' cells, below).
+    const bool redrawn = r.u() != mapPrint(*c);
+    const char* const otherMap = "saved on another map of Illyria (an older version of the game)";
     c->tick_ = r.u32();
     c->nextId_ = r.u32();
     {
@@ -572,8 +607,9 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
         s.difficulty = r.u() ? Difficulty::Hard : Difficulty::Easy;
         s.deserted = r.i32();
     }
-    if (r.count() != c->cities_.size()) return fail("damaged (cities)");
+    if (r.count() != c->cities_.size()) return fail(redrawn ? otherMap : "damaged (cities)");
     for (CityState& cs : c->cities_) {
+        const CityState drawn = cs;  // (its cell and its harbour as the island now has them)
         cs.owner = r.u8();
         cs.defense = r.i32();
         cs.income = r.i32();
@@ -595,6 +631,13 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
         cs.boatDays = r.i32();
         cs.banner = r.u8();
         cs.bannerProgress = r.i32();
+        if (redrawn) {
+            // A town is where it is drawn. One that has moved to another cell is another map; its harbour is today's.
+            if (cs.cx != drawn.cx || cs.cy != drawn.cy) return fail(otherMap);
+            cs.port = drawn.port;
+            cs.hx = drawn.hx;
+            cs.hy = drawn.hy;
+        }
     }
     c->stacks_.resize(r.count());
     for (Stack& s : c->stacks_) {
@@ -634,7 +677,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
         t.arriveDay = r.u32();
         t.army = readArmy(r, !before);
     }
-    if (r.count() != c->sites_.size()) return fail("damaged (sites)");
+    if (r.count() != c->sites_.size()) return fail(redrawn ? otherMap : "damaged (sites)");
     for (SiteState& s : c->sites_) {
         s.searched = r.b();
         s.guardian = r.i32();
@@ -683,12 +726,12 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     for (int32_t& g : c->gateHp_) g = r.i32();
     c->gatePin_.resize(r.count());
     for (int32_t& g : c->gatePin_) g = r.i32();
-    if (r.count() != c->hexes_.size()) return fail("damaged (land)");
+    if (r.count() != c->hexes_.size()) return fail(redrawn ? otherMap : "damaged (land)");
     for (Hex& h : c->hexes_) {
         h.owner = r.u8();
         h.claim = r.i32();
     }
-    if (format >= kFormat) {
+    if (format >= kFormatBeforeOption) {
         Conquest::SavedFire& fire = c->fireSaved_;
         fire.pools.resize(r.count());
         for (FirePool& f : fire.pools) {
@@ -742,13 +785,91 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             sf.rekindled = r.b();
         }
     }
-    const uint64_t sum = r.u();
+    {
+        std::vector<Army*> all;
+        for (Stack& s : c->stacks_)
+            for (Army& a : s.armies) all.push_back(&a);
+        for (Transit& t : c->transits_) all.push_back(&t.army);
+        if (format >= kFormat) {
+            // (Each list in the order it was written: the squads' own.)
+            size_t at = 0;
+            for (size_t n = r.count(); n > 0 && r.ok(); --n) {
+                const uint32_t id = r.u32();
+                while (at < all.size() && all[at]->id != id) ++at;
+                if (at >= all.size() || !fireOption(all[at]->type)) return fail("damaged (the fire option)");
+                all[at]->fire = true;
+            }
+            at = 0;
+            size_t man = 0;
+            for (size_t n = r.count(); n > 0 && r.ok(); --n) {
+                const uint32_t id = r.u32();
+                const int32_t left = r.i32();
+                Man* found = nullptr;
+                while (at < all.size() && !found) {
+                    if (man >= all[at]->men.size()) {
+                        ++at, man = 0;
+                        continue;
+                    }
+                    if (all[at]->men[man].id == id) found = &all[at]->men[man];
+                    ++man;
+                }
+                if (!found || left < 0 || left > kFireArrows) return fail("damaged (the fire option)");
+                found->arrows = left;
+            }
+            for (size_t n = r.count(); n > 0 && r.ok(); --n) {
+                const uint64_t city = r.u();
+                if (city >= c->cities_.size()) return fail("damaged (the fire option)");
+                c->cities_[static_cast<size_t>(city)].fire = true;
+            }
+        } else {
+            for (Army* a : all) a->fire = fireOption(a->type);  // (as they were raised: every one of them with fire)
+        }
+    }
+    r.u();  // (the saving build's checksum of the Conquest: see below)
     if (!r.ok() || !r.done()) return fail("damaged (cut short)");
+    if (redrawn) c->settleOnRedrawnLand();
     c->freshWorld();  // as the game that saved it left its world (Conquest::reseatAll)
-    // (The layout before hashed no history: its checksum is of that state, and the bytes' seal has vouched for them. A
-    // save without the men's loads hashes as today's does while every load is full, so its sum is still asked for.)
-    if (!before && sum != c->checksum()) return fail("damaged (its checksum does not match)");
+    // The bytes' seal has vouched for them: the save is whole. Its last number is the saving build's checksum of the
+    // Conquest, which is of more than the save keeps: every cell of the land and the whole world as that build's rules
+    // stood it up. It was asked to match, and a save was refused as "damaged" when it did not: so every save in a
+    // player's slots was lost to the next build that drew one cell of the island otherwise or hashed one more thing of
+    // a man (a save of the live build of 15 November, 6250d6a, was refused by the build of that afternoon: one
+    // cell west of Oakhaven Ford had become a wood, if nothing else). A build cannot know another build's sum. That this build restores what it saves is
+    // the tests' to hold (tests/test_conquest_save.cpp: the loaded Conquest's checksum is the saved one's, and they
+    // carry on alike), not a reason to turn a player's game away.
     return c;
+}
+
+// A save of an earlier drawing of the island, put on the land as it is now. What a save keeps of the land is where
+// things stand on it, and only that is touched: every man is stood afresh at his stack's place, as men newly come
+// (Conquest::seat: where he stood may now be a river's bed, a ditch or a wall); orders waiting behind a man's own,
+// which were to places on the old land, are dropped; a stack whose cell no longer takes it stands in the nearest that
+// does; and a march is over where it had got to (its way was found on the old land: the player sends it on, and a
+// computer lord's next look does). Towns, gold, armies, the lands held and the day are as saved. Integers, the stacks
+// in their order.
+void Conquest::settleOnRedrawnLand() {
+    for (Stack& s : stacks_) {
+        for (Army& a : s.armies)
+            for (Man& m : a.men) {
+                m.placed = false;
+                m.queue.clear();
+            }
+        if (s.boat || s.armies.empty()) continue;
+        if (!passable(s, s.cx, s.cy)) {
+            bool found = false;
+            for (int32_t ring = 1; ring <= 8 && !found; ++ring)
+                for (int32_t dy = -ring; dy <= ring && !found; ++dy)
+                    for (int32_t dx = -ring; dx <= ring && !found; ++dx) {
+                        if (std::max(std::abs(dx), std::abs(dy)) != ring || !passable(s, s.cx + dx, s.cy + dy)) continue;
+                        s.cx += dx;
+                        s.cy += dy;
+                        found = true;
+                    }
+        }
+        s.path.clear();
+        s.progress = 0;
+        anchorOf(s.cx, s.cy, s.px, s.py);
+    }
 }
 
 }  // namespace illyria::sim

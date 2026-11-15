@@ -45,7 +45,7 @@ bool Battle::selectionSparks() const {
 bool Battle::selectionStores() const {
     for (sim::EntityId id : selectedAlive()) {
         const sim::Unit& u = world_->units()[id - 1];
-        if (u.stats.ranged.ammo > 0 || u.stats.satchels.count > 0) return true;
+        if (u.stats.ranged.ammo > 0 || u.stats.satchels.count > 0 || u.stats.fireArrows > 0) return true;
     }
     return false;
 }
@@ -127,22 +127,27 @@ Battle::Load Battle::squadLoad(const Squad& s) const {
         l.satchels += u.scav.satchel, l.satchelsMax += u.scav.satchel;
         l.lit = l.lit || (u.scav.satchel && u.scav.lit);
         if (u.stats.ranged.ammo > 0) l.ammo += u.ammo, l.ammoMax += u.stats.ranged.ammo;
+        // The fire option's arrows are the squad's counted store (an archer's own arrows are not counted), always shown.
+        if (u.stats.fireArrows > 0) l.ammo += u.fireArrows, l.ammoMax += u.stats.fireArrows, l.bought = true;
         l.holdFire = l.holdFire || u.holdFire;
     }
     return l;
 }
 
 std::string Battle::storeLeft() const {
-    int satchels = 0, missiles = 0;
-    bool lays = false, throws = false;
+    int satchels = 0, missiles = 0, arrows = 0;
+    bool lays = false, throws = false, fireBows = false;
     sim::ProjectileKind kind = sim::ProjectileKind::Arrow;
     for (sim::EntityId id : selectedAlive()) {
         const sim::Unit& u = world_->units()[id - 1];
         if (u.stats.satchels.count > 0) lays = true, satchels += u.satchels;
         if (u.stats.ranged.ammo > 0) throws = true, missiles += u.ammo, kind = u.stats.ranged.kind;
+        if (u.stats.fireArrows > 0) fireBows = true, arrows += u.fireArrows;
     }
-    if (!lays && !throws) return {};
     const auto count = [](int n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); };
+    // Archers with the fire option (a plain squad has no store, and no line).
+    if (fireBows && !lays && !throws) return arrows > 0 ? count(arrows, "fire arrow", "fire arrows") + " left" : "No fire arrows left";
+    if (!lays && !throws) return {};
     const char* one = kind == sim::ProjectileKind::Molotov ? "Molotov" : kind == sim::ProjectileKind::Stone ? "stone" : "fireball";
     const char* many = kind == sim::ProjectileKind::Molotov ? "Molotovs" : kind == sim::ProjectileKind::Stone ? "stones" : "fireballs";
     if (lays && throws) return count(satchels, "satchel", "satchels") + ", " + count(missiles, one, many) + " left";
@@ -428,9 +433,14 @@ bool Battle::aiPrecious(size_t squad, const V3& foe) {
         memo.guardAsked = true;
         const Squad* pick = nullptr;
         float best = 1e30f;
+        // (Not the pikes at Oakhaven Ford: there they have a post of their own, a bridge's end (battle_isle.cpp), and a
+        // squad on guard is given no other order. A host with one squad of pikes had it round its dwarves at the water's
+        // edge and no pikes at either bridge.)
+        Isle ford;
+        const bool bridges = isle(ford);
         for (const Squad& f : squads_) {
             if (f.owner != s.owner || &f == &s || f.garrison || aliveCount(f) == 0 || roleOf(f.type) != Role::Melee || f.type == sim::UnitType::Hero || sim::unitStats(f.type).mounted) continue;
-            if (onGuard(f)) continue;
+            if (onGuard(f) || (bridges && f.type == sim::UnitType::Pikemen)) continue;
             const float d = flat(squadCentre(f, false), c) * (f.type == sim::UnitType::Pikemen ? 0.5f : 1.0f);
             if (d < best) best = d, pick = &f;
         }

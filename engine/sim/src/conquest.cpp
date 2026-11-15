@@ -104,6 +104,106 @@ int32_t Conquest::squadSize(UnitType t) {
 
 int32_t Conquest::price(UnitType t) { return trained(t).cost; }
 
+// THE FIRE OPTION'S PRICE, all of it (docs/BALANCE.md, "Fire is bought", has the measurements): 5 gold a bottle, 1 gold
+// a fire arrow. Eight riders' bottles 40 gold (a squad of light cavalry 20: 60 with them); twelve archers' sixty fire
+// arrows 60 (a squad of archers 30: 90 with them). Each squad with fire costs three times the plain one.
+int32_t Conquest::firePrice(UnitType t) {
+    switch (t) {
+        case T::LightCavalry: return 40;
+        case T::Archers: return 60;
+        default: return 0;
+    }
+}
+
+int32_t Conquest::refillPrice(UnitType t, int32_t spent) {
+    const int32_t whole = squadSize(t) * fireStores(t);
+    return whole <= 0 || spent <= 0 ? 0 : (firePrice(t) * std::min(spent, whole) + whole - 1) / whole;
+}
+
+bool Conquest::wantsFire(UnitType t, FireUse use, int32_t purse, int32_t spent, int32_t have) {
+    if (use == FireUse::None || !fireOption(t) || have > 0) return false;
+    if (use == FireUse::Sortie && t != T::LightCavalry) return false;  // (a keeper's plain arrows do as much to an engine in their reach)
+    if (use == FireUse::BurnWorks && t == T::LightCavalry && spent < firePrice(T::Archers)) return false;  // (a besieger's fire arrows first)
+    return (spent + firePrice(t)) * 5 <= purse;
+}
+
+int32_t Conquest::keptFire(uint8_t side, UnitType t) const {
+    int32_t n = 0;
+    for (const Stack& s : stacks_)
+        if (s.owner == side)
+            for (const Army& a : s.armies) n += a.type == t && a.fire;
+    for (const Transit& tr : transits_) n += tr.owner == side && tr.army.type == t && tr.army.fire;
+    for (const CityState& c : cities_)
+        n += c.owner == side && c.fire && c.producing >= 0 && c.progress > 0 && c.options[static_cast<size_t>(c.producing)].type == t;
+    return n;
+}
+
+void Conquest::fireLoad(const Army& a, int32_t& carried, int32_t& full) {
+    carried = full = 0;
+    if (!a.fire) return;
+    const int32_t each = fireStores(a.type);
+    const bool bottles = a.type == T::LightCavalry;  // (a rider's store is his missile, Man::ammo; an archer's his fire arrows)
+    for (const Man& m : a.men) {
+        if (!m.alive()) continue;
+        const int32_t left = bottles ? m.ammo : m.arrows;
+        full += each;
+        carried += left < 0 ? each : std::min(left, each);
+    }
+}
+
+int32_t Conquest::refitPrice(uint32_t stackId, uint32_t armyId) const {
+    const Stack* s = findStack(stackId);
+    if (!s || s->boat) return 0;
+    const int32_t city = cityAt(s->cx, s->cy);
+    if (city < 0 || cities_[static_cast<size_t>(city)].owner != s->owner) return 0;
+    for (const Army& a : s->armies) {
+        if (a.id != armyId || !fireOption(a.type)) continue;
+        if (!a.fire) {
+            int32_t alive = 0;
+            for (const Man& m : a.men) alive += m.alive();
+            const int32_t whole = std::max(1, squadSize(a.type));
+            return alive <= 0 ? 0 : (firePrice(a.type) * std::min(alive, whole) + whole - 1) / whole;
+        }
+        int32_t carried, full;
+        fireLoad(a, carried, full);
+        return refillPrice(a.type, full - carried);
+    }
+    return 0;
+}
+
+bool Conquest::refit(uint32_t stackId, uint32_t armyId) {
+    const int32_t cost = refitPrice(stackId, armyId);
+    if (cost <= 0) return false;
+    for (Stack& s : stacks_) {
+        if (s.id != stackId) continue;
+        if (sides_[s.owner].gold < cost) return false;
+        for (Army& a : s.armies) {
+            if (a.id != armyId) continue;
+            sides_[s.owner].gold -= cost;
+            // Given the option, or its stores made up: either way every man of it now carries his full load. His unit
+            // in the world is made again with it (a plain rider has no bottle to fill).
+            const bool given = !a.fire;
+            a.fire = true;
+            for (Man& m : a.men) {
+                (a.type == T::LightCavalry ? m.ammo : m.arrows) = -1;
+                if (!m.unit || !world_) continue;
+                if (given) world_->armFire(m.unit, statsOf(a));
+                world_->restoreLoad(m.unit, -1, INT32_MAX, INT32_MAX);
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Conquest::produceFire(int32_t city, bool on) {
+    if (city < 0 || city >= static_cast<int32_t>(cities_.size())) return false;
+    CityState& c = cities_[static_cast<size_t>(city)];
+    if (c.producing < 0 || c.progress > 0 || !fireOption(c.options[static_cast<size_t>(c.producing)].type)) return false;
+    c.fire = on;
+    return true;
+}
+
 int32_t Conquest::keepCap(UnitType t) {
     switch (t) {
         case T::DwarfGrenadier: return 2;
@@ -129,12 +229,14 @@ void Conquest::resupply() {
     for (Stack& s : stacks_) {
         const int32_t city = cityAt(s.cx, s.cy);
         if (city < 0 || cities_[static_cast<size_t>(city)].owner != s.owner) continue;
-        for (Army& a : s.armies)
+        for (Army& a : s.armies) {
+            if (a.fire) continue;  // (a rider's bottle and an archer's fire arrows are bought again: refit)
             for (Man& m : a.men) {
                 if (m.satchels < 0 && m.ammo < 0) continue;
                 m.satchels = m.ammo = -1;
                 if (m.unit && world_) world_->restoreLoad(m.unit, INT32_MAX, INT32_MAX);
             }
+        }
     }
 }
 
@@ -391,6 +493,7 @@ bool Conquest::produce(int32_t city, int32_t option) {
     CityState& c = cities_[static_cast<size_t>(city)];
     if (option >= static_cast<int32_t>(c.options.size())) return false;
     if (option >= 0 && option != c.producing && c.owner != kNeutral && atCap(c.owner, c.options[static_cast<size_t>(option)].type)) return false;
+    c.fire = false;  // (plain unless fire is asked for after it: Order::Kind::Fire)
     c.producing = option;
     c.progress = 0;
     return true;
@@ -525,6 +628,12 @@ void Conquest::applyPending() {
             case Order::Kind::BuildBoat:
                 if (ownCity(o.a)) buildBoat(o.a);
                 break;
+            case Order::Kind::Fire:
+                if (ownCity(o.a)) produceFire(o.a, o.b != 0);
+                break;
+            case Order::Kind::Refit:
+                if (ownStack()) refit(o.stack, static_cast<uint32_t>(o.a));
+                break;
         }
     }
 }
@@ -582,10 +691,12 @@ void Conquest::newDay() {
         if (c.producing < 0 || c.owner == kNeutral || c.banner != kNeutral) continue;
         const Option& o = c.options[static_cast<size_t>(c.producing)];
         const bool sent = c.vectorTo >= 0;
+        const bool fire = c.fire && fireOption(o.type);
+        const int32_t cost = o.cost + (fire ? firePrice(o.type) : 0);  // (the fire option is paid with the squad)
         if (c.progress == 0) {
             if (atCap(c.owner, o.type)) continue;  // the realm keeps its fill of them: waits for a place
-            if (sides_[c.owner].gold < o.cost) continue;  // waits for the money
-            sides_[c.owner].gold -= o.cost;
+            if (sides_[c.owner].gold < cost) continue;  // waits for the money
+            sides_[c.owner].gold -= cost;
         }
         // A capital's yards train at twice a town's pace (two days' drill in one), so the first weeks are not spent waiting.
         c.progress += continent_.cities()[i].capital ? 2 : 1;
@@ -596,6 +707,7 @@ void Conquest::newDay() {
         const bool levy = o.left > 0;
         Army army = levy ? makeArmy(o.type, continent_.cities()[i].name + " " + unitTypeName(o.type) + " (levy)")
                          : makeArmy(o.type, std::to_string(n) + suffix + " " + continent_.cities()[i].name + " " + unitTypeName(o.type));
+        army.fire = fire;
         if (levy && --c.options[static_cast<size_t>(c.producing)].left == 0) {
             // The levy is spent: the option goes, and the city stops.
             c.options.erase(c.options.begin() + c.producing);
@@ -708,6 +820,7 @@ uint64_t Conquest::checksum() const {
     for (const CityState& c : cities_) {
         h.addU64(c.owner);
         h.addI64(c.producing);
+        if (c.fire) h.addU64(0xF14E);
         h.addI64(c.progress);
         h.addI64(c.defense);
         h.addI64(c.vectorTo);
@@ -748,6 +861,7 @@ uint64_t Conquest::checksum() const {
             h.addU64(a.foughtTick);
             h.addI64(a.blessings);
             h.addU64(a.temples | (a.ally ? 0x100u : 0u));
+            if (a.fire) h.addU64(0xF14E);  // (only a squad with the fire option, so conquests without it hash as before)
             for (uint8_t k : a.artifacts) h.addU64(k);
             for (const Man& m : a.men) {
                 h.addU64(m.id);
@@ -762,6 +876,7 @@ uint64_t Conquest::checksum() const {
                     h.addI64(m.satchels);
                     h.addI64(m.ammo);
                 }
+                if (m.arrows >= 0) h.addI64(m.arrows + 0xA770);
             }
         }
     }

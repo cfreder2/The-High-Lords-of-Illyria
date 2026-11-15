@@ -61,14 +61,16 @@ Cities train **common troops** only, and slowly. In *Warlords* light infantry to
 |---|---|---|---|---|---|---|
 | Light Infantry | 12 | 2 | 1 | 12 | 3 | every capital, town and village |
 | Heavy Infantry | 12 | 4 | 2 | 20 | 5 | hill and plain towns; the Throne, Giants, Dwarves, Malvoren |
-| Archers | 12 | 4 | 2 | 20 | 5 | woodland towns; the Elves, the Order |
+| Archers | 12 | 4 | 2 | 30 (with fire arrows 90) | 8 | woodland towns; the Elves, the Order |
 | Pikemen | 12 | 4 | 2 | 20 | 5 | hill and plain towns; the Giants, the Order |
 | Dwarven Grenadiers | 1 | 6 | 3 | 60 | 15 | hill towns; the Dwarves (a realm keeps two at most) |
 | Warriors | 12 | 4 | 2 | 24 | 6 | woodland towns; the Orcs |
-| Light Cavalry | 8 | 5 | 3 | 28 | 7 | plain towns; the Elves, the Riders |
+| Light Cavalry | 8 | 5 | 3 | 20 (with Molotovs 60) | 5 | plain towns; the Elves, the Riders |
 | Wolf Riders | 8 | 5 | 3 | 28 | 7 | woodland towns; the Orcs, Malvoren |
 | Heavy Cavalry | 8 | 6 | 3 | 36 | 9 | plain towns; the Throne, the Riders |
 | Catapults | 2 | 6 | 3 | 40 | 10 | only the capitals of the Throne, the Dwarves and Malvoren |
+
+**Fire is bought.** Archers and Light Cavalry are trained plain. Under each on the town's sheet is one line: **Fire arrows: 5 each, +60 gold** and **Molotovs: 1 each, +40 gold**. Click it and the squad is trained with them, paid with the squad at the dawn its drill begins (click again before that for a plain squad). A squad already standing in one of your towns has the same line under its name: click it and the squad is given fire there. A squad with fire that has spent some shows what it has left and the price to make it up: 5 gold a bottle, 1 gold a fire arrow. Nothing else makes it up. Upkeep is the plain squad's. What fire is for is in chapter [](#sieges).
 
 A **village** trains light infantry and nothing else. A **walled town** trains light infantry and one or two more kinds, by the land round it: in the hills dwarven grenadiers, heavy infantry or pikemen; in the woods archers, wolf riders or warriors; on the plains heavy infantry, light cavalry, pikemen or heavy cavalry. A **capital** trains light infantry and its realm's specialties, and goes on training them for whoever takes it:
 
