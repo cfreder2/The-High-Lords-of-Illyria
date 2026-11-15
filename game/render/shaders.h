@@ -3650,11 +3650,13 @@ void main() {
             c = mix(vec3(0.085, 0.078, 0.072), vec3(0.3, 0.29, 0.28), smoothstep(0.1, 1.0, age)) * lit;
             a = cover * 0.52 * (1.0 - smoothstep(0.3, 1.0, age)) * smoothstep(0.0, 0.08, age);
         } else if (kind < 11.5) {
-            // Fire at its heart for the first third of its life, then the smoke it made.
-            float heat = (1.0 - smoothstep(0.0, 0.42, age)) * (1.0 - r * 0.55) * (0.6 + 0.8 * lump);
+            // Fire at its heart for the first third of its life, then the smoke it made (seed below zero: a fireball's,
+            // which is fire for most of it and leaves thinner smoke).
+            bool fiery = seed < 0.0;
+            float heat = (1.0 - smoothstep(0.0, fiery ? 0.8 : 0.42, age)) * (1.0 - r * 0.55) * (0.6 + 0.8 * lump);
             vec3 smoke = mix(vec3(0.05, 0.045, 0.04), vec3(0.2, 0.19, 0.18), smoothstep(0.3, 1.0, age)) * lit;
             c = mix(smoke, fireRamp(heat * 1.15), smoothstep(0.08, 0.3, heat));
-            a = cover * mix(0.85, 1.0, smoothstep(0.08, 0.3, heat)) * (1.0 - smoothstep(0.55, 1.0, age));
+            a = cover * mix(fiery ? 0.5 : 0.85, 1.0, smoothstep(0.08, 0.3, heat)) * (1.0 - smoothstep(0.55, 1.0, age));
         } else {
             c = vec3(0.3, 0.235, 0.16) * (0.75 + 0.5 * lump) * lit;
             a = cover * 0.75 * (1.0 - smoothstep(0.35, 1.0, age));

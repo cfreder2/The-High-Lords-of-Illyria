@@ -42,8 +42,10 @@ sandbox squad 1 0 4 75 100
 camera 585 612 24 0.3
 wait 1
 deaths satchel 585 612
-wait_ticks 12
+wait_ticks 18
 shot blast-satchel
+wait_ticks 6
+shot blast-satchel-smoke
 wait_ticks 120
 sandbox squad 1 0 6 94 91
 deaths satchel 598 600
@@ -52,7 +54,9 @@ deaths charge 606 600
 deaths charge 610 600
 deaths charge 614 600
 camera 606 600 24 0.3
-wait_ticks 22
+wait_ticks 24
+shot blast-chain-first
+wait_ticks 14
 shot blast-chain
 wait_ticks 60
 shot blast-chain-smoke
@@ -62,8 +66,10 @@ sandbox squad 1 0 8 73 78
 camera 585 590 24 0.3
 wait 1
 sandbox squad 0 15 1 49 78
-wait_ticks 22
+wait_ticks 14
+shot fireball-flight
+wait_ticks 20
 shot fireball-burst
-wait_ticks 30
+wait_ticks 36
 shot fireball-after
 quit

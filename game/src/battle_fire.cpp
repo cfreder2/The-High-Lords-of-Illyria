@@ -287,16 +287,18 @@ void Battle::presentBlast(const V3& pos, float reach, uint32_t seed, bool powder
         for (int i = 0; i < 34; ++i) emit(Particle::Kind::Dirt, pos, V3{srnd() * 6, srnd() * 6, 5 + rnd() * 10}, 1.8f, 0.05f + rnd() * rnd() * 0.14f);
         if (smokers_.size() < kMaxSmokers) smokers_.push_back({pos, tick, tick + 7 * sim::kTicksPerSecond, r * 0.2f, 0.6f, 3});
     } else {
-        for (int i = 0; i < 8; ++i)
-            emit(Particle::Kind::Blast, pos + V3{srnd() * r * 0.2f, srnd() * r * 0.2f, 0.3f + rnd() * 0.4f}, {srnd() * r * 0.8f, srnd() * r * 0.8f, r * 0.25f * (0.5f + rnd())}, 0.7f + rnd() * 0.5f,
-                 r * (0.16f + 0.1f * rnd()));
+        // The ball of fire itself: it bursts outward low and burns longer than powder's before it is smoke.
+        for (int i = 0; i < 11; ++i) {
+            emit(Particle::Kind::Blast, pos + V3{srnd() * r * 0.25f, srnd() * r * 0.25f, 0.3f + rnd() * 0.5f}, {srnd() * r * 0.9f, srnd() * r * 0.9f, r * 0.3f * (0.5f + rnd())}, 1.3f + rnd() * 0.9f,
+                 r * (0.17f + 0.1f * rnd()));
+            if (!particles_.empty() && particles_.back().kind == Particle::Kind::Blast) particles_.back().seed = -particles_.back().seed - 0.01f;  // (fire's: the shader burns it longer)
+        }
         for (int i = 0; i < 22; ++i) {
             const float a = rnd() * 6.2832f;
             const V3 dir{std::cos(a), std::sin(a), 0};
             emit(Particle::Kind::Flame, pos + dir * (r * 0.15f), dir * (r * (0.8f + rnd())), 0.5f + 0.5f * rnd(), 0.45f + 0.4f * rnd());
         }
         for (int i = 0; i < 16; ++i) emit(Particle::Kind::Ember, pos + V3{srnd() * r * 0.5f, srnd() * r * 0.5f, 0.4f}, {srnd() * 2.0f, srnd() * 2.0f, 2.0f + rnd() * 3.5f}, 0.8f + rnd() * 1.2f, 0.035f + 0.035f * rnd());
-        for (int i = 0; i < 5; ++i) emit(Particle::Kind::Soot, pos + V3{srnd() * r * 0.4f, srnd() * r * 0.4f, 1.2f + rnd()}, {srnd() * 0.6f, srnd() * 0.6f, 1.4f + rnd()}, 2.5f + rnd() * 1.5f, r * (0.13f + 0.08f * rnd()));
     }
 }
 
