@@ -372,6 +372,20 @@ struct SceneryFire {
     Vec3 dir;               // a tree: the way it falls (flat, unit), known from the moment it catches
     bool rekindled = false; // a fallen tree: it set the ground alight where it came down
     EntityId by = kNoEntity; // whose fire caught it (FirePool::by): the men its fall kills, and its pool's, are his kills
+    // A tree's fall, as a long rigid log (World::fellTree): it pivots about its foot from `tipFrom` (radians from upright: 0,
+    // or the lean it had when what held it gave way) from `falls`, and comes down by `lands` where its trunk first meets
+    // the ground or something solid: its top then at `landTop` (the ground, or the tree, rock or wall it leans on:
+    // `leansOn`, an obstacle, or -1). Lying across a steep slope it rolls downhill until `settles`, and lies for good from
+    // `foot` to `top` (each end's height the trunk's underside there; nothing of it below the land). Its trunk is
+    // kTrunkLength of the tree's height. `stage`: 0 falling, 1 down and rolling, 2 at rest. `lean`: its angle from
+    // upright where it came down (a quarter turn on level ground).
+    static constexpr Fixed kTrunkLength = Fixed::fromRatio(9, 10);
+    Fixed tipFrom, lean;
+    Vec3 landTop, foot, top;
+    int32_t lands = 0, settles = 0;
+    int32_t leansOn = -1;
+    uint8_t stage = 0;
+    static constexpr uint8_t kUnposed = 3;  // (a save made before trees fell as logs: posed as it is loaded)
     // How far burnt at `tick`, 0 to 100, while it stands burning.
     int32_t burntPct(int32_t tick) const { return falls <= lit ? 100 : std::clamp((tick - lit) * 100 / (falls - lit), 0, 100); }
 };
@@ -385,7 +399,9 @@ struct FireEvent {
     // Rekindle: a fallen tree set the ground alight (obstacle; pos where; radius the new pool's first reach).
     // Gone: a shrub burnt away (obstacle; pos).
     // Crush: a falling tree struck a man (unit; pos his).
-    enum class Kind : uint8_t { Shatter, Flash, Catch, Fall, Rekindle, Gone, Crush };
+    // Land: a falling tree came down (obstacle; pos the middle of its trunk; dir along it, foot to top; radius its length).
+    // Settle: a tree that rolled down a slope has stopped (as Land).
+    enum class Kind : uint8_t { Shatter, Flash, Catch, Fall, Rekindle, Gone, Crush, Land, Settle };
     Kind kind = Kind::Shatter;
     Vec3 pos;
     Vec3 dir;
@@ -458,8 +474,10 @@ struct Unit {
     uint32_t flankShock = 0;
     // Calls for help (world_help.cpp). `called`: the tick his squad last called (0: never). `helping`: the friend whose
     // call he is answering (his march to him is the answer's, not an order: any order ends it). `shotTick`, `flankTick`:
-    // when a missile last struck him, and a blow in his flank or back (0: never).
+    // when a missile last struck him, and a blow in his flank or back (0: never). `calledShot`: that last call was about
+    // arrows (a blade at the squad since is a new trouble, and is called at once).
     uint32_t called = 0;
+    bool calledShot = false;
     EntityId helping = kNoEntity;
     uint32_t helpSince = 0;
     bool helpFlank = false;  // the answer was commanded (Command::Answer): horse ride round to the foe's flank; of itself it goes straight to the friend
@@ -468,6 +486,7 @@ struct Unit {
     // is free again, and goes where the support stance takes him).
     bool posted = false;
     Vec3 postAt;
+    Vec3 postFacing;  // the way he faced when his march ended there: he turns back to it once his fight there is done
     // A rider who has charged home wheels away to re-form and come again: ticks of it left, and the way he rides.
     int32_t wheel = 0;
     Vec3 wheelDir;
@@ -576,6 +595,11 @@ struct Unit {
     // an order, or breaking, ends it.
     bool fireAway = false;
     Vec3 fireHome;
+    // Where he stood when he broke (brokeAt). Turned back with no post to go to (rallyBack), he walks back to the men of
+    // his squad who still stand, or with none to where it stood, if no foe holds that ground; an order, or breaking
+    // again, ends it. (A posted man goes back to his post: returnToPost.)
+    bool rallyBack = false;
+    Vec3 brokeAt;
     // A blast thrower holding his fire for a friend in the way (world_aoe.cpp): ticks held so far in this wait, and the
     // tick he last held. Both rest at zero once he fires (or is left alone for a while).
     int32_t aoeHeld = 0;
@@ -995,10 +1019,12 @@ public:
     // A lord: whether he may call the Rally now, the ticks until he may, and how many broken men of his are in earshot.
     bool canRally(const Unit& lord) const;
     int32_t rallyHeard(const Unit& lord) const;
-    // (A minute at first. Broken men now come back to him in waves: half a minute lets him call to the next one.)
-    static constexpr int32_t kRallyCooldownTicks = 30 * kTicksPerSecond;
-    // How far the lord's Rally carries.
-    static constexpr Fixed kRallyEarshot = Fixed::fromInt(40);
+    // (A minute at first, then half of one. Broken men come back to him in waves a quarter of a minute apart: a press
+    // made twenty seconds after one that turned men back found the next wave at his feet and the lord silent.)
+    static constexpr int32_t kRallyCooldownTicks = 15 * kTicksPerSecond;
+    // How far the lord's Rally carries. (40 m at first: the men of a wing that broke were 57 to 70 m from a lord who
+    // stood behind the middle of his line, and three presses in four with men broken reached nobody.)
+    static constexpr Fixed kRallyEarshot = Fixed::fromInt(60);
     // A broken man with no foe near to run from falls back on his lord, if one of his side stands unbroken within
     // kFallBackReach: he walks to within kFallBackNear of him and stops there, where the Rally reaches him and he comes
     // back sooner (true: he walks). Without it a lord's call found nobody: his broken men stopped wherever the last foe
@@ -1007,6 +1033,12 @@ public:
     static constexpr Fixed kFallBackReach = Fixed::fromInt(150), kFallBackNear = Fixed::fromInt(15);
     bool fallBackOnLord(Unit& u);
     const Unit* lordToFallBackOn(const Unit& u) const;
+    // A lord with no order (none given him at all: not posted, not told to hold) keeps within his call of his host: he
+    // walks up to within kLordKeep of the middle of his side's foot within kFallBackReach of him, and no nearer a foe
+    // than kLordClear (true: he walks). Mustered in the rear rank he stood 75 to 100 m behind a line that had come up,
+    // and the line's broken men were beyond his call when it broke (world_tactics.cpp).
+    static constexpr Fixed kLordKeep = Fixed::fromInt(35), kLordClear = Fixed::fromInt(40);
+    bool lordKeepsUp(Unit& u);
     static constexpr Fixed kRallyLordReach = Fixed::fromInt(20);
     // What soldiers whose targets fell chose during the last step.
     const std::vector<OrderDecision>& orderDecisions() const { return decisions_; }
@@ -1086,6 +1118,9 @@ public:
     uint32_t lightFire(const Vec3& at, PlayerId owner = 0, EntityId by = kNoEntity);
     // Sets the region's obstacle `i` alight if it is a tree, a shrub or a log not burnt already, as fire touching it does (tests).
     void igniteObstacle(size_t obstacle);
+    // The way a tree alight (and not yet falling) will fall, and (`inTicks` > 0) how soon, set (tests and tools: the dice
+    // choose both as it catches).
+    void setFall(size_t obstacle, const Vec3& flatUnit, int32_t inTicks = 0);
     // The fire as it is, put back as it was (a saved Conquest): pools, squares alight, burnt ground, scenery.
     void restoreFire(std::vector<FirePool> pools, std::vector<FireCell> cells, std::vector<BurntCell> burnt, std::vector<SceneryFire> scenery);
     // A hash of all of it (0: there has been no fire), in World::checksum.
@@ -1684,6 +1719,11 @@ private:
     bool friendNear(const Unit& u, const Vec3& at, Fixed radius) const;
     // An engine with no order and no mark in reach, the garrison's men on the wall a little beyond it: it walks up to its own reach.
     bool creepToWall(Unit& u);
+    // An engine with no order (not posted, not held) and nobody in the reach at which it throws of itself: it comes up
+    // toward the nearest foe within kEngineComesUp beyond that reach, as long as a man of its side with a blade stands at
+    // least kEngineBehind nearer that foe than it would (it stays behind its own line). world_help.cpp.
+    bool comeUpToThrow(Unit& u);
+    static constexpr Fixed kEngineComesUp = Fixed::fromInt(100), kEngineBehind = Fixed::fromInt(10), kEngineLine = Fixed::fromInt(60);
     Unit* autoTarget(const Unit& u);
     // How far a man looses on his own: an engine at four fifths of its throw (a stone at the whole of it scatters wide of one man), the rest at autoRange.
     Fixed autoReach(const Unit& u) const;
@@ -1786,7 +1826,19 @@ private:
     void catchScenery(const Vec3& at, Fixed reach, EntityId by);
     void igniteScenery(uint32_t obstacle, EntityId by);
     void updateScenery();
-    void fellTree(SceneryFire& s);
+    // A tree's fall (SceneryFire's pose): begun from its lean now; come down; stopped rolling. And where it comes to
+    // rest from a lean `from`: the angle its trunk first meets the land or something solid (`leans`: what, or -1).
+    void fellTree(uint32_t idx, Fixed from);
+    void landTree(uint32_t idx);
+    void settleTree(uint32_t idx);
+    Fixed fallRest(const Obstacle& o, uint32_t self, const Vec3& dir, Fixed from, int32_t& leans) const;
+    void layTrunk(SceneryFire& s, const Obstacle& o) const;
+    void crushUnder(uint32_t idx, const Vec3& from, const Vec3& to, const Vec3& rolled);
+    // Something solid in the way of the segment a-b (a trunk falling or rolling): `what` the obstacle, or kHitWall, or
+    // kHitTrunk for another trunk lying there.
+    bool trunkBlocked(const Vec3& a, const Vec3& b, uint32_t self, int32_t& what) const;
+    // Where a lying trunk is struck first along a-b (0..1 of it), or -1: the missiles' test and a falling trunk's.
+    Fixed lyingTrunkHit(const Vec3& a, const Vec3& b, Fixed limitT, uint32_t skip, int32_t* which = nullptr) const;  // (`which`: its obstacle)
     void rebuildFireIndex();
     // The clock set back by `by` ticks (World::clearFight): what burns goes on burning.
     void rebaseFires(int32_t by);
@@ -1807,6 +1859,8 @@ private:
     bool leaveFire(Unit& u);
     // Back to where he stood when the fire drove him off (Unit::fireAway), once it is out there (true: he is walking).
     bool returnFromFire(Unit& u);
+    // A man turned back from a rout (Unit::rallyBack) goes back to his squad's place (true: he is walking).
+    bool returnFromRout(Unit& u);
     // A satchel's blast shakes those it leaves standing near it (twice its reach), of every side.
     void blastShock(const Vec3& at, const Explosive& ex);
     // Idle with satchels left and the enemy coming: lays one in their path (true).
@@ -2245,6 +2299,8 @@ private:
     std::unordered_map<uint64_t, int32_t> fireGround_;
     std::unordered_map<uint32_t, uint32_t> sceneryIndex_;
     std::vector<uint32_t> sceneryAlight_;  // those of sceneryFires_ still Burning or Fallen, ascending
+    std::vector<uint32_t> lying_;          // trees of sceneryFires_ down (stage 1 or 2), ascending: trunks in the way
+    std::vector<uint32_t> sceneryRejoin_;  // (cold trunks set falling again this tick: back into sceneryAlight_ after it)
     int32_t fireX0_ = 0, fireX1_ = -1, fireY0_ = 0, fireY1_ = -1;  // the box of the squares alight (empty: x1 < x0)
     std::map<int32_t, int32_t> fireNav_;  // nav cells with squares alight in them: how many
     ObstacleGrid fuelGrid_;  // the trees, shrubs and logs by place, built at the first fire

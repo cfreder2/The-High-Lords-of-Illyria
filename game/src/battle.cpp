@@ -1068,7 +1068,13 @@ void Battle::collectEvents() {
     const auto srnd = [&] { return rnd() * 2.0f - 1.0f; };
     for (const sim::Projectile& p : world_->projectiles()) {
         if (p.kind == sim::ProjectileKind::Fireball) {
-            emit(Particle::Kind::Fire, toV3(p.pos), V3{srnd(), srnd(), srnd()} * 0.6f, 0.35f, 0.45f);
+            // Fire coming: a rolling, burning trail behind the ball, and sparks falling from it.
+            const V3 at = toV3(p.pos), back = toV3(p.vel) * -0.033f;
+            // (Three puffs a tick along the way it came, so the trail is one rope of fire and not a string of beads.)
+            for (int k = 0; k < 3; ++k)
+                emitBlast(at + back * (static_cast<float>(k) / 3.0f), V3{srnd(), srnd(), srnd()} * 0.4f + back * 3.0f, 0.45f + 0.3f * rnd(), 0.2f + 0.16f * rnd(), 0.35f + 0.6f * rnd(), true);
+            emit(Particle::Kind::Fire, at, V3{srnd(), srnd(), srnd()} * 0.5f, 0.25f, 0.4f);
+            if (tick & 1) emit(Particle::Kind::Ember, at, V3{srnd() * 1.5f, srnd() * 1.5f, srnd()} + back * 6.0f, 0.5f + rnd() * 0.6f, 0.035f + 0.03f * rnd());
         } else if (p.kind == sim::ProjectileKind::Molotov) {
             emit(Particle::Kind::Fire, toV3(p.pos) + V3{0, 0, 0.12f}, V3{srnd(), srnd(), 1.0f + rnd()} * 0.4f, 0.25f, 0.16f);
         } else if (p.kind == sim::ProjectileKind::Bomb && p.fuse > 0 && (tick & 1)) {
@@ -1308,7 +1314,7 @@ void Battle::updateParticles(float seconds) {
                 p.vel = p.vel * std::exp(-1.6f * seconds);
                 p.vel.z += (p.kind == Particle::Kind::Soot ? 0.5f : 1.6f) * seconds;  // hot: it goes on rising
                 p.pos += p.vel * seconds;
-                p.size += seconds * (p.kind == Particle::Kind::Soot ? 0.3f : 1.1f);
+                p.size += seconds * (p.kind == Particle::Kind::Soot ? 0.3f : 0.8f);
                 break;
             case Particle::Kind::Earth:
                 p.vel = p.vel * std::exp(-1.2f * seconds);
@@ -1316,8 +1322,16 @@ void Battle::updateParticles(float seconds) {
                 p.pos += p.vel * seconds;
                 p.size += seconds * 0.9f;
                 break;
-            case Particle::Kind::Ring:
+            case Particle::Kind::Plume: {
+                // Heavy smoke goes up steadily and is carried off by the air, more the higher it is.
+                const float up = std::min(1.0f, p.age * 0.4f);
+                p.vel.x += (1.1f * up - p.vel.x) * std::min(1.0f, seconds * 0.8f);
+                p.vel.y += (0.65f * up - p.vel.y) * std::min(1.0f, seconds * 0.8f);
+                p.vel.z += (2.3f - p.vel.z) * std::min(1.0f, seconds * 1.2f);
+                p.pos += p.vel * seconds;
+                p.size += seconds * 0.5f;
                 break;
+            }
             case Particle::Kind::Smoke:
             case Particle::Kind::Steam:
                 p.vel = p.vel * std::exp(-0.8f * seconds);
@@ -1474,7 +1488,38 @@ void Battle::runEnemyAi() {
         // it, piecemeal, with no massing and no falling back (aiFight). (Every squad on the one foe nearest the army's middle,
         // "by one road", was tried: that is a concentration, and it cost a player who gave no orders 86 men for 57.)
         // (Not at Oakhaven Ford, where a flag left alone for a minute is the battle: there only its squads that go round wait. aiIsle.)
-        if (easyMarch && world_->tick() < kEasyWaitTicks && !capture_.neutral()) continue;
+        // (Not past half of the count that calls a quiet field: a player who stood with his bows behind his foot was given
+        // the battle at a minute, the computer still at its wait and quitting the field for fewer men.)
+        const uint32_t lullLeft = lull_.ticksLeft(world_->tick());
+        if (lullLeft != 0 && lullLeft <= sim::LullRule::kCountTicks - kEasyLullTicks) aiEasyGone_ = true;
+        if (easyMarch && world_->tick() < kEasyWaitTicks && !aiEasyGone_ && !capture_.neutral()) continue;
+        // ... and its horse are kept behind its foot and sent in where the foot is fighting (the riders alone, a minute
+        // ahead of the foot, rode down sixty bowmen who had been given no order: that is the first lesson of Normal, not
+        // of Easy. Held to the foot's pace and let go with it, they did the same a minute later).
+        if (aiSkill_ == AiSkill::Easy && !siege && !s.garrison && role == Role::Melee && sim::unitStats(s.type).mounted && s.type != UnitType::Hero && !capture_.active()) {
+            const Squad* fight = nullptr;
+            const Squad* lead = nullptr;
+            float fightD = 1e30f, leadD = 1e30f;
+            for (const Squad& t : squads_) {
+                if (t.owner != kEnemy || t.garrison || aliveCount(t) == 0 || roleOf(t.type) != Role::Melee || sim::unitStats(t.type).mounted || t.type == UnitType::Hero) continue;
+                bool engaged = false;
+                for (sim::EntityId id : t.members) engaged = engaged || (world_->units()[id - 1].alive() && world_->units()[id - 1].engaged);
+                const float d = (squadCentre(t, false) - c).length();
+                if (engaged && d < fightD) fightD = d, fight = &t;
+                if (d < leadD) leadD = d, lead = &t;
+            }
+            if (fight != nullptr) {
+                aiFight(q, squadCentre(*fight, false), squadCentre(*fight, false), 30.0f);
+                continue;
+            }
+            if (lead != nullptr && dist > 12.0f) {
+                const V3 lc = squadCentre(*lead, false);
+                const V3 back{lc.x - goal.x, lc.y - goal.y, 0};
+                const V3 behind = lc + back * (20.0f / std::max(back.length(), 0.001f));
+                if (V3{behind.x - c.x, behind.y - c.y, 0}.length() > 8.0f) aiSteer(q, behind);
+                continue;
+            }
+        }
         if (role == Role::Siege) {
             // Engines never march at the foe; they throw from where they stand: at a gate in their throw, or (a battery set
             // before a side wall, the gate beyond its throw) at the men on the walks until none are left in its reach. In the

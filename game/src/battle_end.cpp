@@ -140,6 +140,7 @@ void Battle::pursue() {
     for (size_t i = 0; i < squads_.size(); ++i) {
         const Squad& q = squads_[i];
         if (q.owner == beaten || q.garrison || !pursues(q.type)) continue;
+        if (q.owner == kEnemy && aiLetsGo()) continue;
         if (q.owner == local_) {
             const SquadState st = squadState(q);
             if (!st.idle || st.hold) continue;

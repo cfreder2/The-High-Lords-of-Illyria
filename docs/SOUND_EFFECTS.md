@@ -1,7 +1,7 @@
 # Sound effects
 
 Generated from `game/web/sfx/sounds.json` by `python3 tools/sfx/script.py`; do not edit by hand.
-90 sounds in 256 files (4.6 MB of MP3; the page fetches what a battle needs when audio starts, the rest soon after).
+93 sounds in 264 files (4.9 MB of MP3; the page fetches what a battle needs when audio starts, the rest soon after).
 
 ## How it works
 
@@ -38,6 +38,7 @@ For a sound in the player's ears whatever the camera, `battle.sfx().ui(Sound::X)
 | Rolling boulder | wired: `BoulderRumble` while a landed stone moves, `BoulderImpact` on a hard bounce or a wall, `BoulderCrush` for men under it; `BoulderLaunch` is still a hook, to call once where it is levered loose | launch, rumble and impact carry far |
 | Satchel lay and detonate chain | nothing to call: a laid satchel sounds `SatchelLay` to its owner, any satchel whose fuse is burning down hisses `SatchelFuse` every 1.5 s (thrown, or lit by fire or a blast beside it), and each blast is `SatchelBlast` | read from the world's projectiles in `Sfx::fuses` |
 | Fire on water | nothing to call: `Steam` | the water work's |
+| Fire on the ground and in the trees | nothing to call: the loop `snd_amb_fire` is as loud as what burns near the view, each pool by the squares of it alight and each tree alight (`Sfx::setFires` with sizes, from `battle_deaths.cpp`), so a fire is heard to catch, grow and die; a bottle's shatter is `FireballBlast` ; over it the loop `snd_amb_fire_roar` comes up as the fire grows past a bottle's pool (a wood alight); a tree, shrub or log catching, and a fallen tree lighting the ground, sound `FireCatch`; a tree coming down sounds `TreeFall` (its crack, lean and crash, timed to the fall) | all synthesised (`tools/sfx/synth/sounds.py`); a recording can replace any of them |
 | A call for help and its answer | `CallHelp` at the caller, `CallAnswer` at the squad that turns to it | each at most once in 2 s |
 | Cavalry charge striking a line | `ChargeImpact` | carries far |
 | A line breaking | `Rout` | at most once in 3 s |
@@ -82,6 +83,7 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 | **Column on the march**<br>`snd_amb_march_column` | An army on the move heard from afar: a steady tramp with the jingle of gear. (an ambience loop, faded by the game) | loop, 2D stereo, 9.8-9.8 s | 1 (rendered) | -14 dB | A walking group in step on a track, recorded from fifty metres, keys and buckles jingling; a whole number of paces. |
 | **Open air by day**<br>`snd_amb_bed_day` | Always there by day: very light air and a few distant birds, so the field is never dead silent. (an ambience loop, faded by the game) | loop, 2D stereo, 20.2-20.2 s | 1 (rendered) | -22 dB | A quiet field in the morning away from roads, 20 s or more with no one bird dominating. |
 | **Ground burning**<br>`snd_amb_fire` | Fire on the ground near the view: crackle over a low roar. (an ambience loop, faded by the game) | loop, 2D stereo, 10.2-10.2 s | 1 (rendered) | -14 dB | A bonfire of dry wood from two metres, with no voices. |
+| **A wood burning**<br>`snd_amb_fire_roar` | A big fire near the view (a wood alight, many pools): a deep breathing roar with the heavy snaps of boughs, louder the more burns, over the ground's crackle. (an ambience loop, faded by the game) | loop, 2D stereo, 10.2-10.2 s | 1 (rendered) | -12 dB | A large bonfire or a burning brush pile from ten metres, with no voices; a gas forge's roar pitched down. |
 
 ## Weapons
 
@@ -199,6 +201,8 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 
 | Sound | When it plays | How | Variants | Level | How to record or source it |
 |---|---|---|---:|---:|---|
+| **Burning tree falls**<br>`snd_fire_tree_fall` | A tree burnt through comes down: the trunk cracks and splinters, groans as it leans, the crown rushes down and lands with a heavy thud, boughs snapping and a burst of embers. | one-shot, positional, carries far, 4.1-4.3 s | 3 (rendered) | -3 dB | A dead branch or a sapling snapped over a knee, a door creaked slowly, and a log dropped on turf from shoulder height, layered; or a real felling from 30 m. |
+| **Fire catches**<br>`snd_fire_catch` | Oil, a shrub or a tree catches, or a fallen tree lights the ground: a low whump, a rushing whoosh opening out, the first crackle. | one-shot, positional, 2.1-2.2 s | 4 (rendered) | -8 dB | Lighter fluid on a barbecue lit from a safe distance; or a gas burner opened and lit, with a bunch of dry twigs thrown on. |
 | **Boulder levered loose**<br>`snd_boulder_launch` | A boulder is set rolling: timber cracking and stone grinding. (a hook: the feature that plays it is being built; ask for it with Sfx::hook) | one-shot, positional, 1.9-1.9 s | 2 (rendered) | -3 dB | A crowbar levering a paving slab; a thick branch broken. |
 | **Boulder rolling**<br>`snd_boulder_rumble` | A boulder on its way down: rumble with stones clattering. (a hook: the feature that plays it is being built; ask for it with Sfx::hook) | one-shot, positional, retriggered while it rolls, 1.2-1.2 s | 3 (rendered) | -4 dB | A bowling ball or a heavy stone rolled over gravel and boards; cut 1.2 s pieces from the middle. |
 | **Boulder strikes**<br>`snd_boulder_impact` | A boulder hits the ground or a wall: a crash and a scatter of stone. (a hook: the feature that plays it is being built; ask for it with Sfx::hook) | one-shot, positional, carries far, 2.2-2.5 s | 3 (rendered) | +0 dB | A big rock dropped on rubble from a height. |

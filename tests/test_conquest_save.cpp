@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <set>
 #include <string>
 
 #include <memory>
@@ -253,11 +254,16 @@ TEST(a_conquest_saved_in_mid_fire_loads_burning_the_same) {
     // Both burn on: the same every second, to the end of the fire and a while past it.
     bool same = true;
     int secs = 0, fell = 0, relit = 0;
+    std::set<int32_t> felled;
     for (; secs < 240 && same; ++secs) {
         for (int t = 0; t < kTicksPerSecond; ++t) {
             c.step();
             r->step();
-            for (const FireEvent& e : w.fireEvents()) fell += e.kind == FireEvent::Kind::Fall, relit += e.kind == FireEvent::Kind::Rekindle;
+            // (was: every Fall counted. A trunk hung on a tree comes down again when that one falls: the trees are counted.)
+            for (const FireEvent& e : w.fireEvents()) {
+                if (e.kind == FireEvent::Kind::Fall && felled.insert(e.obstacle).second) ++fell;
+                relit += e.kind == FireEvent::Kind::Rekindle;
+            }
         }
         same = c.checksum() == r->checksum() && w.fireSum() == rw.fireSum();
     }
@@ -312,7 +318,7 @@ std::string base64(const std::vector<uint8_t>& in) {
 // Today's save of a game with no fire, as the layout before fire had it ("" if it is not such a save).
 std::string asLayout8(const std::string& today) {
     std::vector<uint8_t> bytes = unBase64(today, 5);
-    if (bytes.size() < 32 || bytes[0] != 10) return {};
+    if (bytes.size() < 32 || bytes[0] != 11) return {};  // (today's layout: was 10 before a fallen tree's pose was kept)
     bytes.resize(bytes.size() - 8);  // (the seal)
     size_t sum = bytes.size() - 1;   // the checksum's first byte: those before its last all carry on
     while (sum > 0 && (bytes[sum - 1] & 0x80)) --sum;
@@ -363,7 +369,7 @@ TEST(a_save_of_the_layout_before_fire_was_kept_loads_with_nothing_burning) {
     // A layout it does not know is refused in plain words.
     std::vector<uint8_t> next = unBase64(today, 5);
     next.resize(next.size() - 8);
-    next[0] = 11;
+    next[0] = 12;  // (was 11, before layout 11 kept a fallen tree's pose)
     StateHasher h;
     for (const uint8_t b : next) h.addU64(b);
     for (int k = 0; k < 8; ++k) next.push_back(static_cast<uint8_t>(h.value() >> (8 * k)));

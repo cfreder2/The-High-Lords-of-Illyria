@@ -28,11 +28,12 @@ As in *Myth*, every soldier is worth commanding on his own: you may move one man
 | Formation | **Formation**, then pick one (or the last cell, a face drawn in men) | the keypad 1-6 (7: keep the arrangement), or shift + 1-7 |
 | Scatter | **Scatter** | [[X]], or the keypad 0 |
 | No order at all | men with no order go to the help of friends fighting within 40 m (**support**); a card marked IDLE has no order and nothing to fight | |
+| Where a march ends: Posted | they keep that ground: go out 20 m to meet a foe, help the squad beside them, and come back; the card says POSTED | |
 | Halt (stop the march, and the queue) | **Hold** | [[Space]] or [[B]] |
-| Stance: Hold (keep their place; again: back to support) | | [[K]] |
+| Stance: Hold (stand fast, strike only what reaches them: two bodies coming at once are met together; again: back to Posted, or support) | | [[K]] |
 | The next squad standing idle | | [[J]] |
 | Send help to a call: the nearest squad with nothing in hand goes, horse by the flank (chapter [](#rules), Help, and answers) | | [[.]] |
-| Rally (your lord calls back the broken within 40 m) | | [[Y]], or the **Rally** button over the cards (desktop) |
+| Rally (your lord calls back the broken within 60 m; with no order he keeps within that of your foot) | | [[Y]], or the **Rally** button over the cards (desktop) |
 | The camera to the selection | **Find** | [[C]] |
 | The next / previous group of units | | [[Tab]] / [[Shift]] + [[Tab]] |
 | Raid (hyena-folk) | **Raid** | [[T]] |

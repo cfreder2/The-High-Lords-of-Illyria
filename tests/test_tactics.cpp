@@ -196,7 +196,7 @@ TEST(the_lords_rally_brings_back_every_broken_man_in_earshot_and_then_waits) {
     const EntityId lord = w.spawnUnit(0, {}, kEast, unitStats(UnitType::Hero));
     std::vector<EntityId> near, far;
     for (int i = 0; i < 4; ++i) near.push_back(w.spawnUnit(0, {m(25), m(i * 2), m(0)}, kEast, unitStats(UnitType::LightInfantry)));
-    far.push_back(w.spawnUnit(0, {m(70), m(0), m(0)}, kEast, unitStats(UnitType::LightInfantry)));
+    far.push_back(w.spawnUnit(0, {m(90), m(0), m(0)}, kEast, unitStats(UnitType::LightInfantry)));
     for (EntityId id : near) shake(w, id, 2000);
     shake(w, far[0], 2000);
     w.step({});
@@ -216,9 +216,10 @@ TEST(the_lords_rally_brings_back_every_broken_man_in_earshot_and_then_waits) {
     CHECK(w.rallyCalls()[0].kind == RallyCall::Kind::Order);
     CHECK(w.rallyCalls()[0].rallied == 4);
     for (EntityId id : near) CHECK(!w.findUnit(id)->routed);
-    CHECK(w.findUnit(far[0])->routed);  // out of earshot (40 m)
+    CHECK(w.findUnit(far[0])->routed);  // out of earshot (60 m; 40 m before the field plan's second pass)
     CHECK(!w.canRally(*w.findUnit(lord)));
-    CHECK(w.findUnit(lord)->rallyCooldown > 25 * kTicksPerSecond);  // (half a minute; a minute before the field plan)
+    CHECK(w.findUnit(lord)->rallyCooldown > 12 * kTicksPerSecond);  // (a quarter of a minute; a minute before the field plan, half of one after its first pass)
+    CHECK(w.findUnit(lord)->rallyCooldown <= 15 * kTicksPerSecond);
     // Called again at once: nothing.
     shake(w, near[0], 2000);
     w.step({});
@@ -516,6 +517,158 @@ TEST(a_rider_who_has_charged_wheels_away_to_come_again) {
     CHECK(w.findUnit(rider)->alive());
 }
 
+TEST(a_squad_that_called_about_arrows_calls_again_at_once_when_a_blade_is_at_it) {
+    // Six pikes under arrows from bowmen 45 m off call ("under arrows"). Nine foot then fall on them: the squad calls
+    // again within a few seconds, not kCallAgainTicks (25 s) later. (The line plan's line called about arrows, was struck
+    // in the flank five seconds after and stood mute for twenty: its reserve, 45 m behind it, never heard.)
+    World w(WorldConfig{});
+    UnitStats pike = unitStats(UnitType::Pikemen);
+    pike.maxHp = 4000;
+    pike.aggroRange = m(3);
+    squadAt(w, 0, 1, FormationKind::DoubleLine, pike, 6, m(0), m(0), kEast);
+    UnitStats bow = unitStats(UnitType::Archers);
+    bow.maxHp = 4000;
+    for (int i = 0; i < 6; ++i) w.setSquad(w.spawnUnit(1, {m(45), Fixed::fromInt(2 * i) - m(5), m(0)}, kWest, bow), 1, FormationKind::Loose);
+    uint32_t shot = 0, blade = 0;
+    for (int i = 0; i < 60 * kTicksPerSecond && blade == 0; ++i) {
+        std::vector<Command> cmds;
+        if (shot != 0 && w.tick() == shot + 2 * kTicksPerSecond)
+            for (int k = 0; k < 9; ++k) {
+                const EntityId f = w.spawnUnit(1, {m(4), m(12) + Fixed::fromRatio(3 * k, 2), m(0)}, kWest, unitStats(UnitType::LightInfantry));
+                w.setSquad(f, 2, FormationKind::Line);
+                cmds.push_back({1, f, Command::Type::Move, {m(0), m(1), m(0)}});
+            }
+        w.step(cmds);
+        for (const HelpCall& c : w.helpCalls()) {
+            if (c.owner != 0 || c.squad != 1) continue;
+            if (c.why == HelpCall::Why::Shot && shot == 0) shot = w.tick();
+            else if (c.why != HelpCall::Why::Shot && shot != 0) blade = w.tick();
+        }
+    }
+    std::printf("  called about arrows at %.1f s, about the blades at %.1f s\n", shot / 30.0, blade / 30.0);
+    CHECK(shot != 0);
+    CHECK(blade != 0 && blade - shot < 15 * kTicksPerSecond);
+}
+
+TEST(free_horse_go_at_bowmen_nobody_guards_and_leave_guarded_ones) {
+    // Twelve pikes shot at by six bowmen 45 m off, with no bow of their own; eight horse of theirs stand free 40 m behind.
+    // The bowmen with six foot of their side beside them: the pikes call and nobody goes. The bowmen bare (no blade of
+    // their side within 25 m): the horse answer of themselves and are among them.
+    const auto run = [](bool guarded, int& answered, Fixed& nearest) {
+        World w(WorldConfig{});
+        UnitStats pike = unitStats(UnitType::Pikemen);
+        pike.maxHp = 4000;
+        squadAt(w, 0, 1, FormationKind::DoubleLine, pike, 12, m(0), -m(9), kEast);
+        UnitStats rider = unitStats(UnitType::HeavyCavalry);
+        rider.maxHp = 4000;
+        const auto horse = squadAt(w, 0, 2, FormationKind::Wedge, rider, 8, -m(40), -m(6), kEast);
+        UnitStats bow = unitStats(UnitType::Archers);
+        bow.maxHp = 4000;
+        std::vector<EntityId> bows;
+        for (int i = 0; i < 6; ++i) {
+            bows.push_back(w.spawnUnit(1, {m(45), Fixed::fromInt(2 * i) - m(5), m(0)}, kWest, bow));
+            w.setSquad(bows.back(), 1, FormationKind::Loose);
+        }
+        if (guarded) {
+            UnitStats guard = unitStats(UnitType::HeavyInfantry);
+            guard.maxHp = 4000;
+            guard.aggroRange = m(3);
+            for (int i = 0; i < 6; ++i) w.setSquad(w.spawnUnit(1, {m(50), Fixed::fromInt(2 * i) - m(5), m(0)}, kWest, guard), 2, FormationKind::Line);
+        }
+        answered = 0;
+        nearest = m(1000);
+        for (int i = 0; i < 40 * kTicksPerSecond; ++i) {
+            w.step({});
+            for (const HelpCall& c : w.helpCalls())
+                if (c.owner == 0 && c.squad == 1 && c.why == HelpCall::Why::Shot) answered += c.answer == 2;
+            for (EntityId id : horse)
+                if (w.findUnit(id)->alive()) nearest = min(nearest, (w.findUnit(id)->pos - w.findUnit(bows[2])->pos).flat().length());
+        }
+    };
+    int guardedAnswers, bareAnswers;
+    Fixed guardedNear, bareNear;
+    run(true, guardedAnswers, guardedNear);
+    run(false, bareAnswers, bareNear);
+    std::printf("  under arrows: bowmen guarded, %d answers, horse no nearer than %.0f m; bare, %d answers, %.0f m\n", guardedAnswers, guardedNear.toDouble(), bareAnswers,
+                bareNear.toDouble());
+    CHECK(guardedAnswers == 0);
+    CHECK(guardedNear > m(60));
+    CHECK(bareAnswers >= 1);
+    CHECK(bareNear < m(6));
+}
+
+TEST(a_bowman_struck_at_his_bow_is_helped_by_the_foot_behind_him) {
+    // Six bowmen shooting at foot 50 m off, six of their own foot standing free 15 m behind them, and two riders who come
+    // in on the bowmen from the side. The bowmen fight nobody (they are at their bows), and are struck: the foot go to them.
+    // (Sixty bowmen were ridden down with their own foot standing behind them.)
+    World w(WorldConfig{});
+    UnitStats bow = unitStats(UnitType::Archers);
+    bow.maxHp = 4000;
+    const auto bows = squadAt(w, 0, 1, FormationKind::Line, bow, 6, m(0), m(0), kEast);
+    const auto foot = squadAt(w, 0, 2, FormationKind::DoubleLine, unitStats(UnitType::HeavyInfantry), 6, -m(15), m(0), kEast);
+    UnitStats mark = unitStats(UnitType::HeavyInfantry);
+    mark.maxHp = 4000;
+    mark.aggroRange = m(3);
+    for (int i = 0; i < 6; ++i) w.setSquad(w.spawnUnit(1, {m(50), Fixed::fromInt(2 * i) - m(5), m(0)}, kWest, mark), 1, FormationKind::Line);
+    UnitStats rider = unitStats(UnitType::HeavyCavalry);
+    rider.maxHp = 4000;
+    std::vector<Command> cmds;
+    for (int i = 0; i < 2; ++i) {
+        const EntityId r = w.spawnUnit(1, {m(2 * i), m(45), m(0)}, kWest, rider);
+        w.setSquad(r, 2, FormationKind::Line);
+        Command c{1, r, Command::Type::AttackUnit, {}};
+        c.targetUnit = bows[static_cast<size_t>(i)];
+        cmds.push_back(c);
+    }
+    w.step(cmds);
+    int fought = 0;
+    for (int i = 0; i < 45 * kTicksPerSecond; ++i) {
+        w.step({});
+        for (EntityId id : foot) fought += w.findUnit(id)->alive() && w.findUnit(id)->engaged;
+    }
+    std::printf("  the foot behind the bowmen: %d man-ticks fighting the riders\n", fought);
+    CHECK(fought > 0);
+}
+
+TEST(a_man_turned_back_goes_to_his_squads_place) {
+    // Six light foot with no order, their lord 45 m behind them. Two of them break and fall back on him; the Rally turns
+    // them, and they walk back to the four who stand. All six break: turned back, they go to where the squad stood. With
+    // foes on that ground they stay by their lord.
+    const auto run = [](int breaks, bool held, Fixed& fromPlace, bool& turned) {
+        World w(WorldConfig{});
+        const EntityId lord = w.spawnUnit(0, {-m(45), m(0), m(0)}, kEast, unitStats(UnitType::Hero));
+        const auto men = squadAt(w, 0, 1, FormationKind::Line, unitStats(UnitType::LightInfantry), 6, m(0), m(0), kEast);
+        w.step({});
+        for (int i = 0; i < breaks; ++i) shake(w, men[static_cast<size_t>(i)], 5000);
+        for (int i = 0; i < 25 * kTicksPerSecond; ++i) {
+            for (int k = 0; k < breaks; ++k) shake(w, men[static_cast<size_t>(k)], 5000);  // (kept broken until the Rally)
+            w.step({});
+        }
+        if (held) {
+            UnitStats foe = unitStats(UnitType::HeavyInfantry);
+            foe.aggroRange = m(3);
+            for (int i = 0; i < 6; ++i) w.spawnUnit(1, {m(2), Fixed::fromInt(2 * i) - m(5), m(0)}, kWest, foe);
+        }
+        const Command call{0, lord, Command::Type::Rally, {}};
+        w.step(std::span(&call, 1));
+        turned = !w.findUnit(men[0])->routed;
+        for (int i = 0; i < 40 * kTicksPerSecond; ++i) w.step({});
+        fromPlace = w.findUnit(men[0])->pos.flat().length();
+    };
+    Fixed some, all, held;
+    bool turned;
+    run(2, false, some, turned);
+    CHECK(turned);
+    run(6, false, all, turned);
+    CHECK(turned);
+    run(6, true, held, turned);
+    std::printf("  40 s after the Rally, from where the squad stood: two of six broke %.0f m; all six %.0f m; all six with foes on the ground %.0f m\n", some.toDouble(), all.toDouble(),
+                held.toDouble());
+    CHECK(some < m(10));
+    CHECK(all < m(10));
+    CHECK(held > m(20));
+}
+
 TEST(a_squad_in_trouble_calls_and_the_nearest_free_squad_answers) {
     // Three foot beset by nine, a squad of six friends 45 m off (beyond the 40 m at which a man goes of himself): the
     // three call, the six answer and march. Told to hold, the six stay, and the call goes unanswered.
@@ -781,6 +934,9 @@ TEST(under_arrows_horse_do_not_answer_of_themselves_and_ride_at_the_bowmen_when_
     // Twelve foot shot at by six bowmen 45 m off, with no bow of their own; eight horse of theirs stand free 40 m behind.
     // The foot call; no rider leaves his place for it (before, they rode up to stand beside the foot, under the same
     // arrows). Sent by command (Command::Answer), they ride for the bowmen who shot and are among them.
+    // (Every arrow here is caught on a shield, so nobody is known to have shot. Bowmen who have wounded a man and stand
+    // with no blade of their side within 25 m are gone at by free horse of themselves, since the field plan's second
+    // pass: free_horse_go_at_bowmen_nobody_guards_and_leave_guarded_ones.)
     const auto run = [](bool sent, int& calls, int& answered, Fixed& nearest) {
         World w(WorldConfig{});
         UnitStats shield = unitStats(UnitType::HeavyInfantry);
@@ -920,6 +1076,70 @@ TEST(a_broken_man_falls_back_on_his_lord_and_the_rally_finds_him_there) {
     CHECK(heard == 1);
     run(false, from, heard);
     CHECK(from > m(85));
+}
+
+TEST(a_lord_with_no_order_keeps_within_his_call_of_his_foot_and_a_posted_one_keeps_his_post) {
+    // Twelve foot 100 m before their lord, nobody else on the field. With no order he walks up to within 45 m of their
+    // middle, where his Rally (60 m) covers them; sent to stand where he is (a march that ends: posted) he stays.
+    const auto run = [](bool posted, Fixed& moved, Fixed& left) {
+        World w(WorldConfig{});
+        const EntityId lord = w.spawnUnit(0, {}, kEast, unitStats(UnitType::Hero));
+        for (int i = 0; i < 12; ++i) w.spawnUnit(0, {m(100), m(i * 2 - 11), m(0)}, kEast, unitStats(UnitType::HeavyInfantry));
+        if (posted) w.step(std::vector<Command>{{0, lord, Command::Type::Move, {m(1), m(0), m(0)}}});
+        for (int i = 0; i < 60 * kTicksPerSecond; ++i) w.step({});
+        moved = w.findUnit(lord)->pos.flat().length();
+        left = (Vec3{m(100), m(0), m(0)} - w.findUnit(lord)->pos).flat().length();
+    };
+    Fixed moved, left;
+    run(false, moved, left);
+    std::printf("  no order: the lord walked %.0f m, %.0f m from his foot's middle\n", moved.toDouble(), left.toDouble());
+    CHECK(left <= World::kLordKeep + m(6));
+    CHECK(left >= World::kLordKeep - m(2));
+    run(true, moved, left);
+    std::printf("  posted: the lord walked %.0f m\n", moved.toDouble());
+    CHECK(moved < m(3));
+}
+
+TEST(an_engine_with_no_order_comes_up_into_its_throw_behind_its_own_line) {
+    // A catapult 110 m from a foe, its own foot 60 m from him. With no order it comes up toward the reach at which it
+    // throws of itself (72 m), staying 10 m behind its foot; with no foot of its side before it, it stays where it is.
+    // (An engine mustered in the rear rank with no order sat out the battle beyond its throw: two catapults, one kill.)
+    const auto run = [](bool foot, Fixed& toFoe) {
+        World w(WorldConfig{});
+        const EntityId engine = w.spawnUnit(0, {}, kEast, unitStats(UnitType::Catapult));
+        if (foot)
+            for (int i = 0; i < 6; ++i) w.spawnUnit(0, {m(50), m(i * 2 - 5), m(0)}, kEast, unitStats(UnitType::HeavyInfantry));
+        for (int i = 0; i < 6; ++i) w.spawnUnit(1, {m(110), m(i * 2 - 5), m(0)}, -kEast, dummy());
+        Fixed least = m(1000);
+        for (int i = 0; i < 90 * kTicksPerSecond; ++i) {
+            w.step({});
+            least = min(least, (Vec3{m(110), m(0), m(0)} - w.findUnit(engine)->pos).flat().length());
+        }
+        toFoe = least;
+    };
+    Fixed with, without;
+    run(true, with);
+    run(false, without);
+    std::printf("  engine with no order: nearest the foe %.0f m behind its foot, %.0f m with no foot before it\n", with.toDouble(), without.toDouble());
+    CHECK(with < m(74));
+    CHECK(with >= m(69));  // (its foot 60 m from him, and 10 m before it)
+    CHECK(without > m(109));
+}
+
+TEST(a_posted_man_back_at_his_post_turns_to_his_orders_front) {
+    // Posted where his march ended, facing the way he came; turned away by a fight that is over (here by hand), with
+    // nothing to fight he turns back to that front. (He stood turned for good: a line that had helped once faced every way.)
+    World w(WorldConfig{});
+    const EntityId man = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::HeavyInfantry));
+    w.step(std::vector<Command>{{0, man, Command::Type::Move, {m(6), m(0), m(0)}}});
+    for (int i = 0; i < 6 * kTicksPerSecond; ++i) w.step({});
+    CHECK(w.findUnit(man)->posted);
+    const Vec3 front = w.findUnit(man)->postFacing;
+    CHECK(front.dot(kEast) > Fixed::fromRatio(9, 10));
+    const_cast<Unit&>(*w.findUnit(man)).facing = Vec3{Fixed::zero(), Fixed::one(), Fixed::zero()};
+    for (int i = 0; i < 3 * kTicksPerSecond; ++i) w.step({});
+    std::printf("  turned north by hand: after 3 s his facing is %.2f along his front\n", w.findUnit(man)->facing.dot(front).toDouble());
+    CHECK(w.findUnit(man)->facing.dot(front) > Fixed::fromRatio(99, 100));
 }
 
 TEST(an_answer_by_command_keeps_the_post) {

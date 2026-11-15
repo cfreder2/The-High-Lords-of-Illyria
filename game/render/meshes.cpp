@@ -1188,6 +1188,36 @@ Mesh log() {
     return b.mesh;
 }
 
+Mesh charredTrunk() {
+    // Built in the metres of a ten metre tree a quarter of a metre thick at the foot, then brought to the unit the
+    // instances scale (the normals with it, so that the scaled trunk is lit as the built one).
+    Builder b;
+    const V3 coal{0.045f, 0.04f, 0.038f}, ash{0.15f, 0.145f, 0.14f}, scorched{0.09f, 0.07f, 0.055f};
+    const V3 bend[4] = {{0, 0, 0.25f}, {3.4f, 0.07f, 0.23f}, {6.8f, -0.09f, 0.19f}, {9.0f, 0.06f, 0.15f}};
+    const float girth[4] = {0.25f, 0.21f, 0.15f, 0.07f};
+    for (int i = 0; i < 3; ++i) b.limb(bend[i], bend[i + 1], girth[i], girth[i + 1], 8, i == 1 ? scorched * 0.8f : coal);
+    b.limb(bend[3], {9.35f, 0.1f, 0.2f}, 0.07f, 0.0f, 5, ash * 0.7f);  // the splintered end
+    // Ash lying along its upper side.
+    b.limb({1.0f, 0.02f, 0.3f}, {3.0f, 0.06f, 0.28f}, 0.2f, 0.18f, 5, ash);
+    b.limb({4.6f, -0.03f, 0.26f}, {6.2f, -0.08f, 0.23f}, 0.17f, 0.14f, 5, ash * 0.85f);
+    // The stubs of its boughs, burnt short.
+    const float stubs[6][7] = {{2.1f, 0.5f, 0.95f, 2.45f, 0.07f, 0.03f, 1}, {3.5f, -0.65f, 0.7f, 3.9f, 0.065f, 0.03f, 0}, {4.9f, 0.2f, 1.05f, 5.25f, 0.06f, 0.025f, 1},
+                               {6.0f, -0.5f, 0.6f, 6.45f, 0.05f, 0.02f, 0}, {7.2f, 0.42f, 0.55f, 7.6f, 0.045f, 0.02f, 1}, {8.1f, -0.25f, 0.6f, 8.4f, 0.04f, 0.015f, 0}};
+    for (const auto& st : stubs) b.limb({st[0], 0, 0.2f}, {st[3], st[1], st[2]}, st[4], st[5], 5, st[6] > 0.5f ? coal * 1.3f : scorched);
+    // Its roots, torn up at the foot.
+    for (int i = 0; i < 5; ++i) {
+        const float a = static_cast<float>(i) * 1.2566f + 0.3f;
+        b.limb({0.1f, std::cos(a) * 0.12f, 0.25f + std::sin(a) * 0.12f}, {-0.45f, std::cos(a) * 0.55f, std::max(0.03f, 0.25f + std::sin(a) * 0.5f)}, 0.1f, 0.035f, 5, scorched * 1.2f);
+    }
+    for (size_t i = 0; i + 9 <= b.mesh.data.size(); i += 9) {
+        float* v = &b.mesh.data[i];
+        const V3 n = V3{v[3] * 10.0f, v[4] * 0.25f, v[5] * 0.25f}.normalized();
+        v[0] /= 10.0f, v[1] /= 0.25f, v[2] /= 0.25f;
+        v[3] = n.x, v[4] = n.y, v[5] = n.z;
+    }
+    return b.mesh;
+}
+
 // ---------------------------------------------------------------- timber works (sim world_works.cpp)
 // In metres, +y toward the foe. Every piece of timber its own tone: oak fresh-cut and pale, seasoned brown, weathered grey,
 // and bark on what is a trunk or a pole in the round (bark: red and green close together, which the mesh shader's timber

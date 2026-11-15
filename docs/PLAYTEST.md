@@ -82,6 +82,7 @@ One command a line. `#` starts a comment. Names are lower case. Numbers are plai
 | `deaths melee X Y` | a fight to watch where it stands: two lines of foot, yours and a foe's, four metres apart either side of (X, Y), a few horse behind each to ride in. They fight at once, with no order (in a ford: `ford-water.txt`). |
 | `deaths blast\|fell\|burn\|cut\|shot` | kills every one of them still standing that way, by a blow the simulation deals as a weapon's (`World::testBlow`; a satchel for `blast`): torn apart, felled whole, burned, a limb or the head cut off, shot. For looking at what each type leaves on the ground (docs/DEATH_AUDIT.md). |
 | `deaths satchel X Y` / `deaths charge X Y` | a satchel at (X, Y) with its fuse lit (it goes off half a second later), or one laid and waiting for a blast or fire: a line of them four metres apart behind a lit one goes up as a chain. For looking at a blast where the script wants it. |
+| `deaths tree X Y [DEG]` / `deaths trees X Y` | the tree nearest (X, Y) set alight, to come down 4 s later toward DEG (degrees anticlockwise from east; without it the dice's way and time); or the trees within 30 m listed with the ground's grade at each and the way it rises (for finding one on a slope). For looking at a fall (`tools/playtest/fire-falling.txt`). |
 | `deaths bottle X Y` / `deaths fire X Y` | a dwarf of yours with bottles only at (X, Y), who throws at the foe in his reach as any grenadier does; or a bottle's pool of fire lit at (X, Y) with no one to throw it (`World::lightFire`; it says so if the ground would not take). For looking at fire on open grass, in a wood, under men or an engine (`tools/playtest/fire-look.txt`). |
 | `boulder men X Y DX DY N [own]` | the boulder demo: N light infantry who stand and do nothing, in a file from (X, Y) in battle metres, each (DX, DY) on from the last; the other side's, or with `own` yours. |
 | `boulder throw X Y TX TY` | throws a boulder as a catapult standing at (X, Y) would at the mark (TX, TY), with no scatter, and prints where it will come down and how far it will roll (`World::stonePath`, the forecast the player is shown). |
@@ -108,13 +109,13 @@ There is no `text` command: the game takes no typed text.
 ### `stats`
 
 ```
-stats t=41.2 tick=1080 fps=60 frame_ms=16.7 cpu_ms=4.1 gpu_ms=6.2 sim_ms=0.35 mine=118/150 foe=127/150 outcome=0 selected=12 paused=0 speed=1 cam_x=-8.0 cam_y=-60.0 cam_height=140 cam_yaw=0.000
+stats t=41.2 tick=1080 fps=60 frame_ms=16.7 cpu_ms=4.1 gpu_ms=6.2 sim_ms=0.35 mine=118/150 foe=127/150 outcome=0 selected=12 paused=0 speed=1 cam_x=-8.0 cam_y=-60.0 cam_height=140 cam_yaw=0.000 particles=812
 ```
 
 `t` is wall seconds since the run began; `tick` the simulation's (0 until a battle has begun); `fps`, `frame_ms`,
 `cpu_ms`, `gpu_ms` the HUD's own smoothed figures; `sim_ms` the cost of one simulation tick; `mine=alive/total` all the
 squads on your side's cards (allies' too), `foe=alive/total` the others; `outcome` 0 while it is undecided (1 won, 2 lost: the fight stops eight ticks later and the results sheet is up);
-`selected` the soldiers selected; `cam_*` the camera (battle metres; `cam_height` is its distance). In a Conquest
+`selected` the soldiers selected; `cam_*` the camera (battle metres; `cam_height` is its distance); `particles` the battle's alive (fire, smoke, dust: what a fire costs to draw). In a Conquest
 `day`, `gold`, `cities` and `winner` follow.
 
 A skirmish is not called the moment a host quits: the beaten run for the edge for up to 25 s while horse and light

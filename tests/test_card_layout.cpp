@@ -193,6 +193,8 @@ TEST(card_status_is_one_mark_the_most_urgent) {
     CHECK(cardStatus(f) == CardStatus::None && cardStatusWord(f).empty());
     f.idle = true;
     CHECK(cardStatusWord(f) == "IDLE");
+    f.posted = true;  // (a squad that keeps a post is told apart from one with no order, and from one told to hold)
+    CHECK(cardStatusWord(f) == "POSTED");
     f.hold = true;
     CHECK(cardStatusWord(f) == "HOLD");
     f.answering = true;

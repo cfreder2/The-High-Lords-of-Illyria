@@ -16,6 +16,7 @@
 //                  calling    "calling"        HELP   (it has called for help)
 //                  answering  "answering"      ANSWER (it is on its way to one that called)
 //                  hold       "hold"           HOLD
+//                  posted     "posted"         POSTED (it keeps the ground its march ended on: Battle::squadState)
 //                  idle       "idle"           IDLE
 //   COUNTER slot what it has left to throw, as a pip and a number each:
 //                  "sat" of "satMax"    satchels (dwarves; hyena-folk while one carries a satchel: an amber square)
@@ -37,7 +38,7 @@ namespace illyria::game {
 
 struct CardFacts {
     int rallyIn = 0;  // broken: seconds to the rally, -1 while it cannot, 0 not broken
-    bool calling = false, answering = false, hold = false, idle = false, holdFire = false;
+    bool calling = false, answering = false, hold = false, posted = false, idle = false, holdFire = false;
     bool guarding = false, guarded = false;  // on guard duty (Command::Guard); a squad that someone guards
     bool lit = false;                         // a man of it runs with a satchel's fuse lit (the satchel run)
     int sat = 0, satMax = 0, ammo = 0, ammoMax = 0;
@@ -45,7 +46,7 @@ struct CardFacts {
     int rank = 0;
 };
 
-enum class CardStatus { None, Broken, Lit, Calling, Answering, Guarding, Hold, Guarded, Idle };
+enum class CardStatus { None, Broken, Lit, Calling, Answering, Guarding, Hold, Posted, Guarded, Idle };
 
 inline CardStatus cardStatus(const CardFacts& f) {
     if (f.rallyIn != 0) return CardStatus::Broken;
@@ -54,6 +55,7 @@ inline CardStatus cardStatus(const CardFacts& f) {
     if (f.answering) return CardStatus::Answering;
     if (f.guarding) return CardStatus::Guarding;
     if (f.hold) return CardStatus::Hold;
+    if (f.posted) return CardStatus::Posted;
     if (f.guarded) return CardStatus::Guarded;
     if (f.idle) return CardStatus::Idle;
     return CardStatus::None;
@@ -66,6 +68,7 @@ inline std::string cardStatusWord(const CardFacts& f) {
         case CardStatus::Answering: return "ANSWER";
         case CardStatus::Guarding: return "GUARD";
         case CardStatus::Hold: return "HOLD";
+        case CardStatus::Posted: return "POSTED";
         case CardStatus::Guarded: return "GUARDED";
         case CardStatus::Idle: return "IDLE";
         case CardStatus::None: break;

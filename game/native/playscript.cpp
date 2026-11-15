@@ -50,7 +50,7 @@ int buttonOf(const std::string& s) {
 bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
     const std::string& verb = w[0];
     const size_t n = w.size() - 1;  // arguments
-    double v[4] = {};
+    double v[6] = {};  // (was 4: `sandbox squad` reads five, and wrote past it)
     // Arguments from..from+count-1 as numbers.
     const auto nums = [&](size_t from, size_t count) {
         if (n < from + count - 1) return why = verb + " needs more arguments", false;
@@ -167,10 +167,13 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
         if (n) return usage("stats");
     } else if (verb == "deaths") {
         c.op = Op::Deaths;
-        static const char* kUsage = "deaths spawn X Y | foes X Y | melee X Y | satchel X Y | charge X Y | bottle X Y | fire X Y | blast | fell | burn | cut | shot";
+        static const char* kUsage = "deaths spawn X Y | foes X Y | melee X Y | satchel X Y | charge X Y | bottle X Y | fire X Y | tree X Y [DEG] | trees X Y | blast | fell | burn | cut | shot";
         if (n < 1) return usage(kUsage);
         c.text = w[1];
-        if (c.text == "spawn" || c.text == "foes" || c.text == "melee" || c.text == "satchel" || c.text == "charge" || c.text == "bottle" || c.text == "fire") {
+        if (c.text == "tree" || c.text == "trees") {
+            c.c = -1000;  // (no way given: the dice's)
+            if ((n != 3 && !(n == 4 && c.text == "tree")) || !number(w[2], c.a) || !number(w[3], c.b) || (n == 4 && !number(w[4], c.c))) return usage(kUsage);
+        } else if (c.text == "spawn" || c.text == "foes" || c.text == "melee" || c.text == "satchel" || c.text == "charge" || c.text == "bottle" || c.text == "fire") {
             if (n != 3 || !number(w[2], c.a) || !number(w[3], c.b)) return usage(kUsage);
         } else if (n != 1 || (c.text != "blast" && c.text != "fell" && c.text != "burn" && c.text != "cut" && c.text != "shot")) {
             return usage(kUsage);

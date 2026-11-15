@@ -45,6 +45,8 @@ void illyria_paths_demo();  // --paths-demo: see game/app/app.cpp
 void illyria_garrison_demo();  // --garrison-demo: see game/app/app.cpp
 void illyria_set_shader_time(double seconds);  // --time-step: the renderer's clock (the water's animation) moved on by this much
 const char* illyria_death_demo(int stage, float x, float y);  // --play's `deaths`: see game/app/app.cpp
+int illyria_particles();  // --play's `stats`: the battle's particles alive
+const char* illyria_tree_demo(float x, float y, float degrees, int list);  // --play's `deaths tree` and `deaths trees`: see game/app/app.cpp
 const char* illyria_boulder_demo(int stage, float a, float b, float c, float d, int n, int own);  // --play's `boulder`: see game/app/app.cpp
 const char* illyria_works_demo(const char* what, int side, int count, float x, float y, float tx, float ty, int garrison);  // --play's `works`: see game/app/app.cpp
 const char* illyria_sandbox_place(int type, int side, int count, float dx, float dy);  // --play's `sandbox squad`: see game/app/app.cpp

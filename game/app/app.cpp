@@ -73,9 +73,9 @@ void playSounds(Sfx& sfx, uint32_t& ambienceSeen) {
         ambienceSeen = sfx.ambienceVersion();
         const Ambience& a = sfx.ambience();
         set_sfx_ambience(a.windMountain, a.windValley, a.swamp, a.swampPan, a.flies, a.fliesPan, a.drums, a.drumsPan, a.rain);
-        // The loops sent by name (sfx.h kLayerNames): the far battle, the columns, the day's air, fire.
-        const float level[4] = {a.battle, a.march, a.bed, a.fire}, pan[4] = {a.battlePan, a.marchPan, 0, a.firePan};
-        for (int i = 0; i < 4; ++i) platform::sfxLayer(kLayerNames[i], level[i] * ambienceScale, pan[i]);
+        // The loops sent by name (sfx.h kLayerNames): the far battle, the columns, the day's air, fire, a big fire's roar.
+        const float level[5] = {a.battle, a.march, a.bed, a.fire, a.roar}, pan[5] = {a.battlePan, a.marchPan, 0, a.firePan, a.firePan};
+        for (int i = 0; i < 5; ++i) platform::sfxLayer(kLayerNames[i], level[i] * ambienceScale, pan[i]);
     }
 }
 // The player's pause, told to the sound when it changes: nothing new starts and what is in flight fades (platform.h).
@@ -1057,6 +1057,9 @@ extern "C" {
 ILLYRIA_API const char* illyria_version() { return ILLYRIA_VERSION; }
 
 // The frame rate and where a frame's time goes, for the title panel (battle and conquest alike).
+// How many particles the battle has alive (fire, smoke, sparks...): --play's `stats`.
+ILLYRIA_API int illyria_particles() { return app && app->battle ? static_cast<int>(app->battle->particles().size()) : 0; }
+
 ILLYRIA_API const char* illyria_perf() {
     static char buf[96];
     if (!app) return "";
@@ -1482,6 +1485,47 @@ ILLYRIA_API void illyria_queue_demo() {
     rightClick(mine[1], 25, 40, true);
     rightClick(mine[1], 60, 45, true);
     b.clearSelection();
+}
+
+// Test hook (the --play script's `deaths tree X Y [DEG]` and `deaths trees X Y`, docs/PLAYTEST.md): the tree nearest (x, y)
+// set alight, to fall toward DEG (degrees anticlockwise from east) 4 s later (without DEG the dice's way and time, World::setFall);
+// or the trees within 30 m listed with the ground's grade at each and the way it rises, for finding a tree on a slope.
+ILLYRIA_API const char* illyria_tree_demo(float x, float y, float degrees, int list) {
+    using namespace illyria::sim;
+    static std::string out;
+    if (!app || !app->battle) return "deaths: no battle";
+    World& w = app->battle->mutableWorld();
+    const auto& obstacles = app->battle->worldRegion().obstacles();
+    const auto h = [&](float px, float py) { return static_cast<float>(w.groundHeight(Fixed::fromRatio(static_cast<int64_t>(px * 100), 100), Fixed::fromRatio(static_cast<int64_t>(py * 100), 100)).toDouble()); };
+    out.clear();
+    long best = -1;
+    float bestD = 1e9f;
+    char line[200];
+    for (size_t k = 0; k < obstacles.size(); ++k) {
+        const Obstacle& o = obstacles[k];
+        if (o.kind != Obstacle::Kind::Pine && o.kind != Obstacle::Kind::Oak) continue;
+        const float ox = static_cast<float>(o.pos.x.toDouble()), oy = static_cast<float>(o.pos.y.toDouble()), d = std::hypot(ox - x, oy - y);
+        if (list && d < 30.0f) {
+            const float gx = (h(ox + 2, oy) - h(ox - 2, oy)) / 4, gy = (h(ox, oy + 2) - h(ox, oy - 2)) / 4;
+            std::snprintf(line, sizeof line, "  tree %zu at %.1f,%.1f %.1f m tall%s: grade %.2f rising toward %.0f deg\n", k, ox, oy, o.height.toDouble(), w.sceneryFire(k) ? " (burnt)" : "", std::hypot(gx, gy),
+                          std::atan2(gy, gx) * 57.2958);
+            out += line;
+        }
+        if (d < bestD && !w.sceneryFire(k)) bestD = d, best = static_cast<long>(k);
+    }
+    if (list) return out.c_str();
+    if (best < 0) return "deaths: no tree";
+    w.igniteObstacle(static_cast<size_t>(best));
+    if (degrees > -999.0f) {
+        // (Given a way, it comes down in 4 s, so a script knows when to look.)
+        const float a = degrees / 57.2958f;
+        w.setFall(static_cast<size_t>(best), Vec3{Fixed::fromRatio(static_cast<int64_t>(std::cos(a) * 65536.0f), 65536), Fixed::fromRatio(static_cast<int64_t>(std::sin(a) * 65536.0f), 65536), Fixed::zero()},
+                  4 * kTicksPerSecond);
+    }
+    const Obstacle& o = obstacles[static_cast<size_t>(best)];
+    std::snprintf(line, sizeof line, "deaths: tree %ld at %.1f,%.1f (%.1f m tall) alight, to fall toward %.0f deg", best, o.pos.x.toDouble(), o.pos.y.toDouble(), o.height.toDouble(), degrees);
+    out = line;
+    return out.c_str();
 }
 
 // Test hook (the --play script's `deaths`, docs/PLAYTEST.md): the death demo. Stage 0 stands one soldier of every unit type
@@ -3587,13 +3631,13 @@ ILLYRIA_API const char* illyria_hud() {
         std::snprintf(buf, sizeof buf,
                       "%s{\"i\":%zu,\"key\":\"%s%u\",\"name\":\"%s\",\"type\":\"%s\",\"owner\":%d,\"role\":\"%s\",\"formation\":\"%s\",\"alive\":%d,\"total\":%d,"
                       "\"strength\":%d,\"rank\":%d,\"level\":%d,\"blessings\":%d,\"kills\":%d,\"battles\":%d,\"broken\":%d,\"sel\":%d,\"mine\":%s,"
-                      "\"ally\":%s,\"rare\":%s,\"hired\":%s,\"command\":%d,\"arms\":\"%s\",\"idle\":%s,\"hold\":%s,\"rallyIn\":%d,\"calling\":%s,\"answering\":%s,\"ground\":\"%s\","
+                      "\"ally\":%s,\"rare\":%s,\"hired\":%s,\"command\":%d,\"arms\":\"%s\",\"idle\":%s,\"hold\":%s,\"posted\":%s,\"rallyIn\":%d,\"calling\":%s,\"answering\":%s,\"ground\":\"%s\","
                       "\"sat\":%d,\"satMax\":%d,\"ammo\":%d,\"ammoMax\":%d,\"holdFire\":%s,\"lit\":%s,\"guards\":\"%s\",\"guarded\":%s}",
                       firstSquad ? "" : ",", i, q.army ? "a" : "s", q.army ? q.army : static_cast<uint32_t>(i), q.name.c_str(), illyria::sim::unitTypeName(q.type), q.owner,
                       kRoles[static_cast<int>(roleOf(q.type))], formationName(q.formation), b.aliveCount(q), b.totalCount(q), st.strength, st.rank,
                       st.level, st.blessings, st.kills, st.battles, st.broken, mine ? b.squadSelection(q) : 0, mine ? "true" : "false", !mine ? "true" : "false",
                       q.rare ? "true" : "false", q.hired ? "true" : "false", q.command, q.arms.c_str(), mine && state.idle ? "true" : "false",
-                      state.hold ? "true" : "false", state.rally, state.calling ? "true" : "false", state.answering ? "true" : "false", state.ground, load.satchels, load.satchelsMax, load.ammo, load.ammoMax, load.holdFire ? "true" : "false", load.lit ? "true" : "false",
+                      state.hold ? "true" : "false", state.posted ? "true" : "false", state.rally, state.calling ? "true" : "false", state.answering ? "true" : "false", state.ground, load.satchels, load.satchelsMax, load.ammo, load.ammoMax, load.holdFire ? "true" : "false", load.lit ? "true" : "false",
                       b.guards(q).c_str(), b.guarded(q) ? "true" : "false");
         s += buf;
         if (load.bought) s.pop_back(), s += ",\"bought\":true}";  // (the fire option's arrows: the card counts them always)
