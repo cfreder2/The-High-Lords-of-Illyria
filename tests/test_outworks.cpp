@@ -243,7 +243,7 @@ TEST(outworks_in_battle_a_garrisons_light_horse_sally_against_an_unguarded_engin
     for (size_t g = 0; g < w.gates().size(); ++g) w.keepGate(g, 0, false);
     for (size_t g = 0; g < w.gates().size(); ++g) w.setGateGarrisoned(g, true, true);
     std::vector<const UnitStats*> stats;
-    const UnitStats lc = unitStats(UnitType::LightCavalry), foot = unitStats(UnitType::HeavyInfantry);
+    const UnitStats lc = unitStats(UnitType::LightCavalry, true), foot = unitStats(UnitType::HeavyInfantry);  // (riders with the fire option: a bottle each)
     for (int i = 0; i < 6; ++i) stats.push_back(&lc);
     for (int i = 0; i < 12; ++i) stats.push_back(&foot);
     std::vector<EntityId> riders;

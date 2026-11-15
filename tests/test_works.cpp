@@ -210,7 +210,7 @@ TEST(a_palisade_bars_horse_and_slows_foot_and_abatis_falls_to_stones_and_the_way
 TEST(fire_arrows_set_a_palisade_alight_and_it_burns_down) {
     World w = field();
     fence(w, Work::Kind::Palisade, 160, 180, 204, 1);
-    const EntityId bow = w.spawnUnit(0, at(120, 192), kEast, unitStats(UnitType::Archers));
+    const EntityId bow = w.spawnUnit(0, at(120, 192), kEast, unitStats(UnitType::Archers, true));  // (with the fire option: five fire arrows)
     Command c{0, bow, Command::Type::AttackObject, at(160, 192)};
     c.object = Command::Object::Work;
     c.objectIndex = 1;
@@ -219,19 +219,18 @@ TEST(fire_arrows_set_a_palisade_alight_and_it_burns_down) {
     bool burning = false;
     for (const WorkState& ws : w.works()) burning = burning || ws.fire > 0 || !ws.standing();
     std::printf("  fire arrows left %d; a run alight or down: %d\n", u.fireArrows, burning);
-    CHECK(u.fireArrows < unitStats(UnitType::Archers).fireArrows);
+    CHECK(u.fireArrows < unitStats(UnitType::Archers, true).fireArrows);
     CHECK(burning);
     run(w, 90);
     int down = 0;
     for (const WorkState& ws : w.works()) down += !ws.standing();
     std::printf("  %d of %zu runs burned down\n", down, w.works().size());
     CHECK(down >= 2);  // (it spread)
-    // Plain arrows do nothing to it: a bowman with none is refused.
+    // Plain arrows do nothing to it: a plain bowman (no fire option) is refused.
     World x = field();
     fence(x, Work::Kind::Palisade, 160, 180, 204, 1);
-    UnitStats noFire = unitStats(UnitType::Archers);
-    noFire.fireArrows = 0;
-    const EntityId plain = x.spawnUnit(0, at(120, 192), kEast, noFire);
+    CHECK(unitStats(UnitType::Archers).fireArrows == 0);
+    const EntityId plain = x.spawnUnit(0, at(120, 192), kEast, unitStats(UnitType::Archers));
     Command p{0, plain, Command::Type::AttackObject, at(160, 192)};
     p.object = Command::Object::Work;
     p.objectIndex = 1;
@@ -242,7 +241,7 @@ TEST(fire_arrows_set_a_palisade_alight_and_it_burns_down) {
 TEST(a_molotov_burns_a_palisade) {
     World w = field();
     fence(w, Work::Kind::Palisade, 160, 186, 198, 1);
-    const EntityId rider = w.spawnUnit(0, at(140, 192), kEast, unitStats(UnitType::LightCavalry));
+    const EntityId rider = w.spawnUnit(0, at(140, 192), kEast, unitStats(UnitType::LightCavalry, true));  // (with the fire option: one bottle)
     CHECK(w.findUnit(rider)->ammo == 1);
     Command c{0, rider, Command::Type::AttackGround, at(160, 192)};
     run(w, 6, {c});
@@ -294,7 +293,7 @@ TEST(a_sortie_burns_an_unescorted_engine_and_rides_home_and_an_escort_turns_it_b
         std::vector<Command> orders;
         std::vector<EntityId> riders;
         for (int i = 0; i < 4; ++i) {
-            riders.push_back(w.spawnUnit(0, at(100, 186 + i * 4), kEast, unitStats(UnitType::LightCavalry)));
+            riders.push_back(w.spawnUnit(0, at(100, 186 + i * 4), kEast, unitStats(UnitType::LightCavalry, true)));  // (with the fire option: a bottle each)
             Command c{0, riders.back(), Command::Type::Sortie, at(230, 192)};
             c.targetUnit = engine;
             orders.push_back(c);

@@ -1,6 +1,6 @@
 # A sortie burns an unescorted engine (docs/GAME_DESIGN.md, "Outworks and timber"). Grathmaw, attacked: your second siege
 # train has set up 132 m before the side door (the sally port, at 475,562), out in front of its company with nobody by it.
-# The garrison is given eight light horse, each with one Molotov. It sees engines in reach and weakly guarded, sends the
+# The garrison is given eight light horse with the fire option (`light_cavalry_fire`: one Molotov each). It sees engines in reach and weakly guarded, sends the
 # horse out by the sally port, they throw their oil at the nearer engine (it burns: one bottle is enough), and, the engine
 # alight and their bottles thrown, they ride back in. `works count` gives the engines' strength (side:hp, * burning).
 #
@@ -9,7 +9,7 @@
 size 1600 900
 start skirmish capital easy
 wait 1
-works squad 1 light_cavalry 8 481 545 475 562 garrison
+works squad 1 light_cavalry_fire 8 481 545 475 562 garrison
 works count
 camera 432 622 120 2.75
 wait 0.5
