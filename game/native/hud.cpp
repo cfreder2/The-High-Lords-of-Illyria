@@ -1842,7 +1842,7 @@ void Hud::draw(Overlay& o, float w, float h) {
               {"K", "hold: keep their place (again: support friends near)"},
               {"J", "the next squad standing idle"},
               {". (full stop)", "send the nearest free squad to a call for help"},
-              {"Y", "the lord rallies broken men within 40 m"},
+              {"Y", "the lord rallies broken men within 60 m"},
               {"T, X, C", "special, scatter, find selection"},
               {"T + click", "lay a satchel (Shift: a line)"},
               {"L + click", "detonate a satchel"},

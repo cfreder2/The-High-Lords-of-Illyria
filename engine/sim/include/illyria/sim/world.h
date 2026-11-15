@@ -578,6 +578,11 @@ struct Unit {
     // an order, or breaking, ends it.
     bool fireAway = false;
     Vec3 fireHome;
+    // Where he stood when he broke (brokeAt). Turned back with no post to go to (rallyBack), he walks back to the men of
+    // his squad who still stand, or with none to where it stood, if no foe holds that ground; an order, or breaking
+    // again, ends it. (A posted man goes back to his post: returnToPost.)
+    bool rallyBack = false;
+    Vec3 brokeAt;
     // A blast thrower holding his fire for a friend in the way (world_aoe.cpp): ticks held so far in this wait, and the
     // tick he last held. Both rest at zero once he fires (or is left alone for a while).
     int32_t aoeHeld = 0;
@@ -992,10 +997,12 @@ public:
     // A lord: whether he may call the Rally now, the ticks until he may, and how many broken men of his are in earshot.
     bool canRally(const Unit& lord) const;
     int32_t rallyHeard(const Unit& lord) const;
-    // (A minute at first. Broken men now come back to him in waves: half a minute lets him call to the next one.)
-    static constexpr int32_t kRallyCooldownTicks = 30 * kTicksPerSecond;
-    // How far the lord's Rally carries.
-    static constexpr Fixed kRallyEarshot = Fixed::fromInt(40);
+    // (A minute at first, then half of one. Broken men come back to him in waves a quarter of a minute apart: a press
+    // made twenty seconds after one that turned men back found the next wave at his feet and the lord silent.)
+    static constexpr int32_t kRallyCooldownTicks = 15 * kTicksPerSecond;
+    // How far the lord's Rally carries. (40 m at first: the men of a wing that broke were 57 to 70 m from a lord who
+    // stood behind the middle of his line, and three presses in four with men broken reached nobody.)
+    static constexpr Fixed kRallyEarshot = Fixed::fromInt(60);
     // A broken man with no foe near to run from falls back on his lord, if one of his side stands unbroken within
     // kFallBackReach: he walks to within kFallBackNear of him and stops there, where the Rally reaches him and he comes
     // back sooner (true: he walks). Without it a lord's call found nobody: his broken men stopped wherever the last foe
@@ -1798,6 +1805,8 @@ private:
     bool leaveFire(Unit& u);
     // Back to where he stood when the fire drove him off (Unit::fireAway), once it is out there (true: he is walking).
     bool returnFromFire(Unit& u);
+    // A man turned back from a rout (Unit::rallyBack) goes back to his squad's place (true: he is walking).
+    bool returnFromRout(Unit& u);
     // A satchel's blast shakes those it leaves standing near it (twice its reach), of every side.
     void blastShock(const Vec3& at, const Explosive& ex);
     // Idle with satchels left and the enemy coming: lays one in their path (true).

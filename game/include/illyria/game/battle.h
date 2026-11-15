@@ -1156,12 +1156,23 @@ private:
         // `receive`: his blades come on in a body (a third of them on the march within a charge of its front): it stands
         // to receive them. `head`: how near the foremost is to its front; `massLo`, `massHi`: the body's ends, across.
         // `letGo`: his host has quit the field; nobody is ridden down.
-        bool receive = false, letGo = false;
+        // `charge`: and its head has come on kChargeCome since it was first seen (a line being set a few strides forward
+        // is not a charge: ground is not left for that).
+        bool receive = false, letGo = false, charge = false;
         V3 armyAt, foeAt, axis{1, 0, 0}, across{0, 1, 0}, wingAt;
         float hisReach = 0, bowFront = 0, head = 1e30f, massLo = 0, massHi = 0;
+        // Ground it has chosen to stand on (aiGround): its bowmen draw up there, and the foot about them as ever.
+        bool stand = false;
+        V3 standAt;
         std::vector<uint8_t> bare;
     };
     AiField aiReadField(bool siege);
+    // Ground worth a walk, weighed at each look until it has gone in: a crest the foe must come up at (nearer to it than to
+    // him), firm ground with soft ground before it, the edge of a wood on its own side for its bowmen. Worth it only if its
+    // bows reach him from there, or he is coming on and it can be there first; each metre of the walk costs. Chosen once,
+    // told on the strip, and given up if he does not come and its bows reach nobody from it for half a minute.
+    // 0: none worth it; 1: a crest; 2: behind soft ground; 3: a wood's edge. `myReach`: its bows' reach.
+    int aiGround(const AiField& field, float myReach, V3& at) const;
     // Its orders for one squad of foot, horse, bowmen or engines by that reading. False: the squad is handled as every
     // computer seat handles one (aiFight).
     bool aiFieldSquad(size_t squad, const AiField& field);
@@ -1572,6 +1583,11 @@ private:
     bool rallyAim_ = false;               // the Rally key is held: its ring is drawn (rallyRing)
     int aiBareLooks_ = 0;                 // looks running at which the foe's bowmen stood with nobody guarding them
     int aiWing_ = 0;              // the wing of the foe's line it goes in on (-1, 1; 0: not chosen)
+    int aiStandKind_ = 0;         // the ground it has taken (aiGround; -1: given up, 0: none yet)
+    V3 aiStand_;                  // ... and where
+    int aiStandIdle_ = 0;         // looks at which that ground did nothing for it
+    bool aiHeadSeen_ = false;     // a body of his is coming on, and where along the field its head was when first seen
+    float aiHeadFirst_ = 0;
     std::vector<AiMemo> aiMemo_;
     std::map<uint32_t, AiMemo> armyAi_;  // the computer's memory of each squad (aiMemo_), by army, kept across the frames' fresh squads
     // The per-soldier presentation state grown for soldiers raised mid-battle.

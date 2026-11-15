@@ -31,6 +31,7 @@ struct Played {
     int rallies = 0, rallied = 0, rallyRefused = 0;  // presses of Y: that turned men back, the men, and refused
     // The refusals: the battle was over; nobody of his was broken; broken men, none in his call; men in his call, but he had just called.
     int rallyOver = 0, rallyNone = 0, rallyFar = 0, rallyWait = 0;
+    int rallyNoLord = 0;                             // ... or his lord was dead
     int answers = 0, answerNone = 0;                 // presses of the full stop: a squad sent, and nobody calling or free
     int foeIn = 0, foeWing = 0;                      // when the computer's host went in (s; 0: never), and on which wing
     std::vector<std::pair<int, int>> every15;        // the living of each side every 15 s
@@ -302,7 +303,9 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
             late();
             if (key == "period") {
                 V3 at;
-                if (b->answerCall(at)) camera.lookAt(at.x, at.y, camera.distance());
+                // (PLAY_KEEP_CAMERA: the view stays, so the clicks that follow land where the script's author saw them;
+                // the game takes the player to the caller, and a script's fixed clicks then land somewhere else.)
+                if (b->answerCall(at) && std::getenv("PLAY_KEEP_CAMERA") == nullptr) camera.lookAt(at.x, at.y, camera.distance());
                 (b->notice().find("answer the call") != std::string::npos && b->noticeTick() == b->world().tick() ? out.answers : out.answerNone) += 1;
             } else if (key == "y") {
                 const int heard = b->rallyState().heard;
@@ -323,6 +326,7 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
                                 broken ? nearest : 0.0, b->rallyState().cooldown);
                 }
                 int broken = 0, inCall = 0;
+                bool lordLives = false;
                 {
                     const sim::Unit* lord = nullptr;
                     for (const sim::Unit& u : b->world().units())
@@ -332,9 +336,10 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
                         ++broken;
                         inCall += lord != nullptr && (u.pos - lord->pos).flat().length() < sim::World::kRallyEarshot;
                     }
+                    lordLives = lord != nullptr;
                 }
                 if (b->orderRally()) ++out.rallies, out.rallied += heard;
-                else ++out.rallyRefused, ++(b->decided() ? out.rallyOver : broken == 0 ? out.rallyNone : inCall == 0 ? out.rallyFar : out.rallyWait);
+                else ++out.rallyRefused, ++(b->decided() ? out.rallyOver : !lordLives ? out.rallyNoLord : broken == 0 ? out.rallyNone : inCall == 0 ? out.rallyFar : out.rallyWait);
             } else if (key == "z") {
                 b->setOrderMode(b->orderMode() == Battle::OrderMode::Attack ? Battle::OrderMode::Normal : Battle::OrderMode::Attack);
             } else if (key == "b") {
@@ -383,8 +388,8 @@ void playScripts(const char* path, const std::vector<uint64_t>& seeds, int shift
             std::printf("  seed %llu shift %d: %s %d:%02d, lost %d, killed %d", static_cast<unsigned long long>(seed), shift, p.outcome == 1 ? "won" : p.outcome == 2 ? "lost" : "undecided",
                         p.seconds / 60, p.seconds % 60, p.lost, p.killed);
             if (p.rallies + p.rallyRefused > 0)
-                std::printf("; Rally pressed %d: %d turned men back (%d men), %d refused (battle over %d, nobody broken %d, none in his call %d, he had just called %d)",
-                            p.rallies + p.rallyRefused, p.rallies, p.rallied, p.rallyRefused, p.rallyOver, p.rallyNone, p.rallyFar, p.rallyWait);
+                std::printf("; Rally pressed %d: %d turned men back (%d men), %d refused (battle over %d, nobody broken %d, none in his call %d, he had just called %d, his lord dead %d)",
+                            p.rallies + p.rallyRefused, p.rallies, p.rallied, p.rallyRefused, p.rallyOver, p.rallyNone, p.rallyFar, p.rallyWait, p.rallyNoLord);
             if (p.answers + p.answerNone > 0) std::printf("; full stop %d: %d sent", p.answers + p.answerNone, p.answers);
             std::printf("; cut down broken: mine %d (%d by horse), the foe's %d (%d by horse)", p.brokenDead[0], p.brokenToHorse[0], p.brokenDead[1], p.brokenToHorse[1]);
             std::printf("; the foe went in at %d s, wing %d\n", p.foeIn, p.foeWing);

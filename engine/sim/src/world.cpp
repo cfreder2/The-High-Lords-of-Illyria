@@ -1552,6 +1552,7 @@ void World::updateUnit(Unit& u) {
 
     // In burning ground with no order taking him through it: out of it first (world_fire.cpp).
     if (u.fireAway && (hasOrder(u) || u.routed)) u.fireAway = false;
+    if (u.rallyBack && (hasOrder(u) || u.routed || u.posted)) u.rallyBack = false;
     if (!fireCells_.empty() && leaveFire(u)) {
         u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
         return;
@@ -1722,6 +1723,8 @@ void World::updateUnit(Unit& u) {
         support(u, *helped);
     } else if (u.fireAway && returnFromFire(u)) {
         // Back to where fire drove him from, now it is out there (world_fire.cpp).
+    } else if (u.rallyBack && returnFromRout(u)) {
+        // Turned back from a rout: to his squad's place (world_tactics.cpp).
     } else if (returnToPost(u)) {
         // Back to the ground he was posted on (world_tactics.cpp).
     } else if (seekWounded(u)) {
@@ -3156,6 +3159,10 @@ uint64_t World::checksum() const {
         if (u.fireAway) {
             h.addU64(0xF12E);
             hashVec(h, u.fireHome);
+        }
+        if (u.routed || u.rallyBack) {
+            h.addU64(u.rallyBack ? 0xBAC2 : 0xBAC1);
+            hashVec(h, u.brokeAt);
         }
         // The works and sorties (world_works.cpp, world_sortie.cpp): only once a man has them, so battles without hash as before.
         if (u.stats.fireArrows > 0) h.addI64(u.fireArrows);

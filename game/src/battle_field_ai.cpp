@@ -52,9 +52,16 @@ constexpr float kWingClose = 45.0f;
 // His blades coming on in a body: a third of them (eight men at least) on the march within kChargeSeen of its front.
 // Its squads off the ends of that body go in at its flank when its head is within kFlankGo of the front (a flank that
 // lands with the front wins; one that lands late finds the front beaten: docs/BALANCE.md, the tactics lab).
-constexpr float kChargeSeen = 100.0f, kFlankGo = 14.0f, kMassBeside = 6.0f;
+constexpr float kChargeSeen = 100.0f, kFlankGo = 14.0f, kMassBeside = 6.0f, kChargeCome = 25.0f;
 // Higher ground worth walking to, to shoot from: this much above the place straight ahead, within this far to a side.
 constexpr float kHillWorth = 1.5f, kHillAside = 16.0f;
+
+// Ground worth a walk (aiGround): looked for this far about its host, a point every kGroundStep. A crest: this much
+// higher than the ground kCrestRun before it toward the foe. Each metre of the walk costs kWalkCost of the worth; it
+// goes for nothing worth less than kGroundLeast. Its foot march at kMyPace, and he is taken to come at kHisPace.
+constexpr float kGroundAbout = 108.0f, kGroundStep = 12.0f, kCrestRun = 25.0f, kCrestUp = 2.0f, kWalkCost = 0.25f, kGroundLeast = 6.0f;
+constexpr float kCrestWorth = 20.0f, kCrestPerMetre = 4.0f, kBogWorth = 24.0f, kWoodWorth = 14.0f, kMyPace = 2.0f, kHisPace = 3.0f;
+constexpr int kStandIdleLooks = 15;
 
 float dot2(const V3& a, const V3& b) { return a.x * b.x + a.y * b.y; }
 V3 flat2(const V3& v) { return {v.x, v.y, 0}; }
@@ -148,6 +155,70 @@ V3 Battle::aiShootStand(const V3& from, const V3& mark, float range) const {
     return best;
 }
 
+int Battle::aiGround(const AiField& f, float myReach, V3& at) const {
+    const auto ground = [&](const V3& p) { return worldRegion().groundAt(toFixed(p.x), toFixed(p.y)); };
+    const auto soft = [](sim::Ground g) { return g == sim::Ground::Swamp || g == sim::Ground::Mud || g == sim::Ground::Shallows; };
+    // His squad nearest a place, and his foremost man coming on.
+    const auto hisNearest = [&](const V3& p) {
+        float best = 1e30f;
+        for (const Squad& t : squads_)
+            if (t.owner == kPlayer && aliveCount(t) > 0 && !t.garrison) best = std::min(best, flat2(squadCentre(t, false) - p).length());
+        return best;
+    };
+    // (What it stands on now, so that it does not walk for ground no better.)
+    // (Soft ground before its line is worth something only while he must cross it to come at it: to a host that will
+    // have to go in itself it is in its own way. Counted for every stand at first, it drew the host up to one side of a
+    // line that stood still, for a bog nobody was going to cross.)
+    const auto worth = [&](const V3& p, int& kind, bool defend) {
+        kind = 0;
+        if (!inWorld(p.x, p.y) || !world_->standable(toSim(p))) return 0.0f;
+        const sim::Ground g = ground(p);
+        if (soft(g) || g == sim::Ground::DeepWater) return 0.0f;
+        const V3 to = flat2(f.foeAt - p);
+        const float far = to.length();
+        if (far < 30.0f) return 0.0f;
+        const V3 dir = to * (1.0f / far);
+        float w = 0;
+        const V3 below = p + dir * kCrestRun;
+        if (inWorld(below.x, below.y)) {
+            const float up = heightAt(p.x, p.y) - heightAt(below.x, below.y);
+            if (up >= kCrestUp) w += kCrestWorth + std::min(up - kCrestUp, 4.0f) * kCrestPerMetre, kind = 1;
+        }
+        int wet = 0;
+        for (float d = 6.0f; d <= 30.0f; d += 6.0f) {
+            const V3 q = p + dir * d;
+            wet += inWorld(q.x, q.y) && soft(ground(q));
+        }
+        if (defend && wet >= 2) w += kBogWorth, kind = kind == 0 ? 2 : kind;
+        const V3 out = p + dir * 8.0f, in = p - dir * 8.0f;
+        if (g == sim::Ground::Forest && inWorld(out.x, out.y) && ground(out) != sim::Ground::Forest && inWorld(in.x, in.y) && ground(in) == sim::Ground::Forest)
+            w += kWoodWorth, kind = kind == 0 ? 3 : kind;
+        return w;
+    };
+    int hereKind = 0;
+    const float here = worth(f.armyAt, hereKind, f.charge);
+    float best = kGroundLeast;
+    int bestKind = 0;
+    for (float dx = -kGroundAbout; dx <= kGroundAbout; dx += kGroundStep)
+        for (float dy = -kGroundAbout; dy <= kGroundAbout; dy += kGroundStep) {
+            const V3 p = f.armyAt + f.axis * dx + f.across * dy;
+            const float walk = std::sqrt(dx * dx + dy * dy);
+            if (walk < kGroundStep) continue;
+            // Nearer to it than to him.
+            if (walk + 10.0f >= flat2(f.foeAt - p).length()) continue;
+            // Of use: its bows reach him from there, or he is coming on and it is there first.
+            const float his = hisNearest(p);
+            const bool shoots = myReach > 0 && his <= myReach * kBowsHold;
+            const bool first = f.charge && walk / kMyPace + 6.0f < his / kHisPace;
+            if (!shoots && !first) continue;
+            int kind = 0;
+            const float w = worth(p, kind, first) - here - walk * kWalkCost;
+            if (kind == 0 || w <= best) continue;
+            best = w, bestKind = kind, at = p;
+        }
+    return bestKind;
+}
+
 Battle::AiField Battle::aiReadField(bool siege) {
     AiField f;
     if (aiSkill_ == AiSkill::Easy || siege || capture_.active()) return f;
@@ -215,7 +286,7 @@ Battle::AiField Battle::aiReadField(bool siege) {
     {
         const float front = f.bows ? f.bowFront : dot2(f.armyAt, f.axis);
         int blades = 0, coming = 0;
-        float lo = 1e30f, hi = -1e30f;
+        float lo = 1e30f, hi = -1e30f, headAt = 1e30f;
         for (const sim::Unit& u : world_->units()) {
             if (!u.alive() || u.owner != kPlayer || u.routed || u.inAir() || !blade(u) || u.stats.type == static_cast<uint8_t>(UnitType::Hero)) continue;
             ++blades;
@@ -223,13 +294,40 @@ Battle::AiField Battle::aiReadField(bool siege) {
             if (!u.hasMoveTarget || u.engaged || ahead > kChargeSeen || world_->concealed(u, kEnemy)) continue;
             ++coming;
             f.head = std::min(f.head, ahead);
+            headAt = std::min(headAt, dot2(toV3(u.pos), f.axis));
             const float lat = dot2(toV3(u.pos), f.across);
             lo = std::min(lo, lat), hi = std::max(hi, lat);
         }
         f.receive = coming >= 8 && coming * 3 >= blades;
         f.massLo = lo, f.massHi = hi;
+        // (By where his head is on the field, not by how far it is from a front that is itself walking up.)
+        if (!f.receive) aiHeadSeen_ = false;
+        else if (!aiHeadSeen_) aiHeadSeen_ = true, aiHeadFirst_ = headAt;
+        f.charge = f.receive && aiHeadFirst_ - headAt >= kChargeCome;
     }
     f.letGo = world_->sideBroken(kPlayer);
+
+    // Ground worth a walk: weighed until it has gone in or has chosen; told once.
+    {
+        float myReach = 0;
+        for (const Squad& t : squads_)
+            if (t.owner == kEnemy && aliveCount(t) > 0 && bowman(sim::unitStats(t.type))) myReach = std::max(myReach, static_cast<float>(sim::unitStats(t.type).ranged.autoRange.toDouble()));
+        if (!aiAssault_ && aiStandKind_ == 0 && f.bows && world_->tick() >= 2 * sim::kTicksPerSecond) {
+            V3 at;
+            // (Bows that are shooting already do not leave their stand for a better one: `myReach` 0.)
+            if (const int kind = aiGround(f, loosing > 0 ? 0.0f : myReach, at); kind > 0) {
+                aiStandKind_ = kind, aiStand_ = at, aiStandIdle_ = 0;
+                if (local_ == kPlayer && sees(kEnemy, f.armyAt.x, f.armyAt.y))
+                    announce(kind == 1 ? "Their host makes for the high ground" : kind == 2 ? "Their host draws up behind the soft ground" : "Their bowmen make for the wood's edge");
+            }
+        }
+        if (aiStandKind_ > 0) {
+            const bool walking = flat2(f.armyAt - aiStand_).length() > 20.0f;
+            aiStandIdle_ = f.charge || loosing > 0 || walking ? 0 : aiStandIdle_ + 1;
+            if (aiAssault_ || aiStandIdle_ > kStandIdleLooks) aiStandKind_ = -1;
+        }
+        f.stand = aiStandKind_ > 0, f.standAt = aiStand_;
+    }
 
     // Shoot, or go in. It shoots while shooting pays: it has bows, his do not out-number them by much, and the exchange
     // of arrows is not being lost. It goes in when his bowmen stand bare and it has horse to ride at them; when his bows
@@ -361,10 +459,11 @@ bool Battle::aiFieldSquad(size_t q, const AiField& f) {
             if (marching && threatD > kBowsThreat) aiHalt(q);  // in reach: they stand and shoot
             return true;
         }
-        // Out of reach: up to a bowshot, on the higher ground if there is some. Not past the foot when a blade would be
-        // within a charge of them there (with only his bowmen before them they go up and shoot at once, and the foot
-        // comes through them).
+        // Out of reach: up to a bowshot, on the higher ground if there is some; or to the ground the host has chosen to
+        // stand on, each squad keeping its place across the line. Not past the foot when a blade would be within a charge
+        // of them there (with only his bowmen before them they go up and shoot at once, and the foot comes through them).
         V3 stand = aiShootStand(c, fp, range);
+        if (f.stand) stand = f.standAt + f.across * std::clamp(dot2(c - f.armyAt, f.across), -60.0f, 60.0f);
         bool exposed = threat != sim::kNoEntity;
         for (const sim::Unit& u : world_->units()) {
             if (exposed) break;
