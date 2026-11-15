@@ -1,6 +1,7 @@
 // Facing, charges, veterans and height in battle (world_combat.cpp).
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <tuple>
 #include <vector>
@@ -119,8 +120,10 @@ TEST(soldiers_turn_at_a_limited_rate) {
     CHECK(w.findUnit(t)->facing.x < -r(9, 10));
 }
 
-TEST(a_charge_downhill_hurts_more_than_on_the_flat_more_than_uphill) {
-    // Heavy cavalry charges a still soldier 28 m away down, along and up a 1 in 4 slope.
+TEST(a_charge_downhill_hurts_more_than_on_the_flat_and_uphill_as_much_as_on_the_flat) {
+    // Heavy cavalry charges a still soldier 28 m away down, along and up a 1 in 4 slope. Down it the weight of horse and
+    // rider is in the blow; up it nothing is lost: a slope is nothing to a rider (units.h slopePct; it took three quarters
+    // of the charge before).
     const auto chargeBlow = [](int dirSign, bool flat) {
         WorldConfig cfg;
         cfg.terrain = ramp(flat ? Fixed::zero() : r(1, 4));
@@ -138,9 +141,8 @@ TEST(a_charge_downhill_hurts_more_than_on_the_flat_more_than_uphill) {
     const int32_t standing = firstBlow(w, w.spawnUnit(1, {}, kEast, dummy()));
     std::printf("  heavy cavalry: standing blow %d, charge uphill %d, flat %d, downhill %d\n", standing, up, flat, down);
     CHECK(flat > standing * 3 / 2);
-    CHECK(down > flat);
-    CHECK(up < flat);
-    CHECK(down > up * 2);
+    CHECK(down * 10 > flat * 12);
+    CHECK(std::abs(up - flat) <= 2);
 }
 
 TEST(a_charge_into_the_rear_hurts_more_than_into_the_front) {

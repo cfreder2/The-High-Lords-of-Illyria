@@ -48,6 +48,11 @@ constexpr Fixed gaitClearance(Gait gait) {
 Fixed gaitSpeed(Gait gait, Ground ground);
 // Percent of the usual slowdown when climbing.
 int32_t gaitClimbPct(Gait gait);
+// What a slope does to a rider (a horse's gait or a wolf's: cavalry, wolf riders, unicorns), in percent of what it does to a
+// man on foot: his pace up it, his blows up and down it and the blows on him, his charge up it. Nothing (docs/BALANCE.md,
+// "Slopes": half was measured too, and a hill held by pikes or closed foot is held against horse either way).
+inline constexpr int32_t kRiderSlopePct = 0;
+inline bool ridersGait(Gait gait) { return gait == Gait::Horse || gait == Gait::Wolf; }
 const char* gaitName(Gait gait);
 
 }  // namespace illyria::sim
