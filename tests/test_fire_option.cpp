@@ -829,7 +829,13 @@ TEST(fire_option_a_conquest_lord_raises_bottles_in_a_fortified_seat_when_a_foe_k
     ConquestOrders::runAi(c, elf);
     training(type, fire);
     CHECK(!fire);
-    // Rich, with walled places not his within a march (timber to burn): one squad of archers with fire arrows.
+    // Rich, with walled places not his within a march (timber to burn): no fire arrows in the first weeks, which are
+    // the villages'; from the fortieth day, when the walled towns are worked at, one squad of archers with them.
+    ConquestOrders::gold(c, elf) = 600;
+    ConquestOrders::runAi(c, elf);
+    training(type, fire);
+    CHECK(!fire && c.day() < 40);
+    ConquestOrders::tick(c) += 40 * Conquest::kTicksPerDay;
     ConquestOrders::gold(c, elf) = 600;
     ConquestOrders::runAi(c, elf);
     training(type, fire);

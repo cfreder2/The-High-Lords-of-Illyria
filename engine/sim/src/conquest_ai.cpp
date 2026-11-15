@@ -807,7 +807,8 @@ private:
             const C::CityState& cs = c_.cities_[static_cast<size_t>(v.index)];
             engines += cs.producing >= 0 && cs.options[static_cast<size_t>(cs.producing)].type == UnitType::Catapult;
         }
-        bool wantEngines = t_.thrifty && engines * 8 < static_cast<int32_t>(mine_.size()) && c_.day() >= 40;
+        constexpr uint32_t kSiegeDay = 40;  // the later war: the walled towns are worked at from here (engines, and fire for their timber)
+        bool wantEngines = t_.thrifty && engines * 8 < static_cast<int32_t>(mine_.size()) && c_.day() >= kSiegeDay;
         // The fire option (Conquest::wantsFire, the judgement a Skirmish's host buys by too). Gold already on fire: the
         // squads with it that the lord keeps. An enemy who keeps engines is one whose siege will bring them.
         int32_t fireGold = 0, fireBows = c_.keptFire(side_, UnitType::Archers), fireHorse = c_.keptFire(side_, UnitType::LightCavalry);
@@ -856,13 +857,14 @@ private:
             }
             // A squad with fire, where the return is plain and the lord has none of the kind: bottles for the light horse
             // of a fortified place when a foe keeps engines (its sortie); fire arrows for the archers of a town with a
-            // walled place not ours within a march of it (timber to burn: its watchtowers, palisade, tower engines).
+            // walled place not ours within a march of it (timber to burn: its watchtowers, palisade, tower engines), from
+            // the day the walled towns are worked at (kSiegeDay: the first weeks are the villages', and fire is no use there).
             // Raised on purpose, as the engines are; nowhere else, never a second of a kind, never with a foe at the gates.
             UnitType fireWant = UnitType::Count;
             if (!danger && (cs.progress == 0 || cs.producing < 0)) {
                 const Continent::City& here = c_.continent_.cities()[static_cast<size_t>(v.index)];
                 bool timber = false;
-                for (size_t j = 0; j < c_.cities_.size() && !timber; ++j) {
+                for (size_t j = 0; j < c_.cities_.size() && !timber && c_.day() >= kSiegeDay; ++j) {
                     const Continent::City& there = c_.continent_.cities()[j];
                     timber = c_.cities_[j].owner != side_ && there.walled && !there.works.empty() && cityDays10(v.index, static_cast<int32_t>(j)) <= t_.rangeDays10;
                 }

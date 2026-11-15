@@ -493,7 +493,7 @@ bool Conquest::produce(int32_t city, int32_t option) {
     CityState& c = cities_[static_cast<size_t>(city)];
     if (option >= static_cast<int32_t>(c.options.size())) return false;
     if (option >= 0 && option != c.producing && c.owner != kNeutral && atCap(c.owner, c.options[static_cast<size_t>(option)].type)) return false;
-    if (option != c.producing) c.fire = false;  // (the option is asked for with each kind: plain unless it is)
+    c.fire = false;  // (plain unless fire is asked for after it: Order::Kind::Fire)
     c.producing = option;
     c.progress = 0;
     return true;

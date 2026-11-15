@@ -23,6 +23,7 @@ struct ConquestOrders {
     static void council(Conquest& c) { c.council(); }  // (as at a tenth dawn)
     // A side's chest, and a man of a stack's army, to set a scene (tests/test_fire_option.cpp).
     static int32_t& gold(Conquest& c, uint8_t side) { return c.sides_[side].gold; }
+    static uint32_t& tick(Conquest& c) { return c.tick_; }  // (the clock put on by whole days, for a rule that waits for a day of the war)
     static Man& man(Conquest& c, uint32_t stack, size_t army, size_t man) { return c.stackById(stack)->armies[army].men[man]; }
 };
 

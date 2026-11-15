@@ -225,7 +225,8 @@ again as the keeper):
 | 500 and over | none | archers with fire arrows, riders with bottles | riders with bottles |
 
 In the Conquest a lord raises such a squad on purpose, as he does engines: bottles in a fortified seat once a foe keeps a
-siege train, fire arrows in a town with a walled place not his within a march; he refills a squad standing in a town of
+siege train, fire arrows in a town with a walled place not his within a march, from the fortieth day (when he builds
+engines for the walled towns: the first weeks are the villages'); he refills a squad standing in a town of
 his when his chest holds five times the price. It uses what it buys (`Battle::aiBurn`).
 
 ### Not measured, not done
