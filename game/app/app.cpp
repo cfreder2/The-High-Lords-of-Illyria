@@ -1473,6 +1473,22 @@ ILLYRIA_API const char* illyria_death_demo(int stage, float x, float y) {
         std::snprintf(line, sizeof line, "deaths: a melee of 17 a side at %.0f,%.0f", x, y);
         return line;
     }
+    if (stage >= 8) {
+        // For looking at a blast and a fire where the script wants them (tools/playtest/fire-look.txt): a satchel with its
+        // fuse lit (8), one laid and waiting for a blast or fire (9: a line of them goes up as a chain), and a dwarf of the
+        // player's with bottles only (10), who throws at the foe in his reach as any grenadier does.
+        Vec3 p{Fixed::fromRatio(static_cast<int64_t>(x * 10.0f), 10), Fixed::fromRatio(static_cast<int64_t>(y * 10.0f), 10), Fixed::zero()};
+        p.z = w.groundHeight(p.x, p.y);
+        UnitStats dwarf = unitStats(UnitType::DwarfGrenadier);
+        if (stage == 10) {
+            dwarf.satchels.count = 0;
+            w.spawnUnit(0, p, Vec3{Fixed::one(), Fixed::zero(), Fixed::zero()}, dwarf);
+        } else {
+            w.placeSatchel(0, p, dwarf.satchels.charge, stage == 8 ? 15 : 0);
+        }
+        std::snprintf(line, sizeof line, "deaths: %s at %.1f,%.1f", stage == 8 ? "a lit satchel" : stage == 9 ? "a satchel laid" : "a dwarf with bottles", x, y);
+        return line;
+    }
     if (stage == 0 || stage == 7) {
         if (stage == 0) men.clear();
         for (int t = 0; t < kUnitTypeCount; ++t) {
