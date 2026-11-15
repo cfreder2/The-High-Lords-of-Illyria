@@ -21,6 +21,7 @@ using namespace illyria::sim;
 // Whole battles through the game's own Battle (balance_battle.cpp): no orders, a planned defence, plan plus micro, a charge.
 void tacticsBattles(int seeds);
 void tacticsMap(bool ford, int plan, int seconds);
+void playScripts(const char* path, const std::vector<uint64_t>& seeds, int shifts);
 
 namespace {
 Fixed m(int64_t v) { return Fixed::fromInt(v); }
@@ -402,6 +403,16 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(mode, "tactics")) {
         tactics(argc > 2 ? std::atoi(argv[2]) : 8);
         tacticsBattles(argc > 3 ? std::atoi(argv[3]) : 3);
+    }
+    else if (!std::strcmp(mode, "play") && argc > 2) {
+        // illyria_balance play SCRIPT [seed,seed,...] [shifts]: a desktop play script headless (balance_play.cpp); the menu's seed by default.
+        std::vector<uint64_t> seeds;
+        for (const char* q = argc > 3 ? argv[3] : "20261027"; *q;) {
+            seeds.push_back(std::strtoull(q, nullptr, 10));
+            while (*q && *q != ',') ++q;
+            if (*q == ',') ++q;
+        }
+        playScripts(argv[2], seeds, argc > 4 ? std::max(1, std::atoi(argv[4])) : 1);
     }
     else if (!std::strcmp(mode, "duel") && argc > 3)
         duel(typeAt(byName(argv[2])), typeAt(byName(argv[3])), argc > 4 ? std::atoi(argv[4]) : 6, argc > 5 ? std::atoi(argv[5]) : 60);
