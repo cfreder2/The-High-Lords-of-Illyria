@@ -29,7 +29,10 @@ namespace {
 struct Played {
     int outcome = 0, seconds = 0, killed = 0, lost = 0;
     int rallies = 0, rallied = 0, rallyRefused = 0;  // presses of Y: that turned men back, the men, and refused
+    // The refusals: the battle was over; nobody of his was broken; broken men, none in his call; men in his call, but he had just called.
+    int rallyOver = 0, rallyNone = 0, rallyFar = 0, rallyWait = 0;
     int answers = 0, answerNone = 0;                 // presses of the full stop: a squad sent, and nobody calling or free
+    int foeIn = 0, foeWing = 0;                      // when the computer's host went in (s; 0: never), and on which wing
     std::vector<std::pair<int, int>> every15;        // the living of each side every 15 s
 };
 
@@ -288,8 +291,19 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
                     std::printf("  %5u rally  broken %d: within 40 m %d, 60 m %d, 80 m %d, 120 m %d; nearest %.0f m; cooldown %d s\n", b->world().tick(), broken, in40, in60, in80, in120,
                                 broken ? nearest : 0.0, b->rallyState().cooldown);
                 }
+                int broken = 0, inCall = 0;
+                {
+                    const sim::Unit* lord = nullptr;
+                    for (const sim::Unit& u : b->world().units())
+                        if (u.alive() && u.owner == Battle::kPlayer && u.stats.type == static_cast<uint8_t>(sim::UnitType::Hero)) lord = &u;
+                    for (const sim::Unit& u : b->world().units()) {
+                        if (!u.alive() || u.owner != Battle::kPlayer || !u.routed) continue;
+                        ++broken;
+                        inCall += lord != nullptr && (u.pos - lord->pos).flat().length() < sim::World::kRallyEarshot;
+                    }
+                }
                 if (b->orderRally()) ++out.rallies, out.rallied += heard;
-                else ++out.rallyRefused;
+                else ++out.rallyRefused, ++(b->decided() ? out.rallyOver : broken == 0 ? out.rallyNone : inCall == 0 ? out.rallyFar : out.rallyWait);
             } else if (key == "z") {
                 b->setOrderMode(b->orderMode() == Battle::OrderMode::Attack ? Battle::OrderMode::Normal : Battle::OrderMode::Attack);
             } else if (key == "b") {
@@ -319,6 +333,7 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
     out.outcome = b->outcome();
     out.seconds = b->result().seconds;
     out.killed = startFoe - foe, out.lost = startMine - mine;
+    out.foeIn = static_cast<int>(b->aiPlan().assaultTick / sim::kTicksPerSecond), out.foeWing = b->aiPlan().wing;
     if (diagOn) diag.print(*b);
     return out;
 }
@@ -336,9 +351,11 @@ void playScripts(const char* path, const std::vector<uint64_t>& seeds, int shift
             const Played p = playScript(path, seed, shift, shifts > 1 || seeds.size() > 1);
             std::printf("  seed %llu shift %d: %s %d:%02d, lost %d, killed %d", static_cast<unsigned long long>(seed), shift, p.outcome == 1 ? "won" : p.outcome == 2 ? "lost" : "undecided",
                         p.seconds / 60, p.seconds % 60, p.lost, p.killed);
-            if (p.rallies + p.rallyRefused > 0) std::printf("; Rally pressed %d: %d turned men back (%d men), %d refused", p.rallies + p.rallyRefused, p.rallies, p.rallied, p.rallyRefused);
+            if (p.rallies + p.rallyRefused > 0)
+                std::printf("; Rally pressed %d: %d turned men back (%d men), %d refused (battle over %d, nobody broken %d, none in his call %d, he had just called %d)",
+                            p.rallies + p.rallyRefused, p.rallies, p.rallied, p.rallyRefused, p.rallyOver, p.rallyNone, p.rallyFar, p.rallyWait);
             if (p.answers + p.answerNone > 0) std::printf("; full stop %d: %d sent", p.answers + p.answerNone, p.answers);
-            std::printf("\n");
+            std::printf("; the foe went in at %d s, wing %d\n", p.foeIn, p.foeWing);
             if (std::getenv("PLAY_TRACK")) {
                 std::printf("    mine/foe by 15 s:");
                 for (const auto& [mine, foe] : p.every15) std::printf(" %d/%d", mine, foe);

@@ -542,13 +542,15 @@ public:
     // Answering by hand: the latest call still standing is chosen, and the nearest free squad of the player's selected
     // (false and a notice when nobody calls; `at`: where the caller is, for the camera).
     bool answerCall(V3& at);
+    // The squad of `owner` that the full stop key, or the computer, sends to a call (-1: none can help): see answerCall.
+    int answerSquad(sim::PlayerId owner, int callerSquad, const V3& at, sim::EntityId callerMan, sim::HelpCall::Why why, bool computer) const;
     // The squad a man's world squad number names (World::setSquad), or -1.
     int squadOfNumber(uint32_t number) const;
     SquadState squadState(const Squad& s, bool ground = false) const;
     const char* groundTag(const Squad& s) const;
     // Selects the next of the player's squads standing idle (its index; -1 and a notice when none is).
     int selectNextIdle();
-    // The lord's Rally: every broken man of his within 40 m turns back at once; then he waits a minute. False (and a notice)
+    // The lord's Rally: every broken man of his within 40 m turns back at once; then he waits half a minute. False (and a notice)
     // when there is no lord, he has just called, or nobody broken hears him.
     bool orderRally();
     struct RallyState {
@@ -557,6 +559,16 @@ public:
         int heard = 0;      // broken men in his earshot now
     };
     RallyState rallyState() const;
+    // The lord's call shown on the ground while the Rally key is held (the app sets it): a ring as far as it carries, round
+    // the lord who would call. `on` false: nothing to draw.
+    void setRallyAim(bool on) { rallyAim_ = on; }
+    struct RallyRing {
+        bool on = false;
+        V3 centre;
+        float radius = 0;
+        int heard = 0;  // broken men inside it now
+    };
+    RallyRing rallyRing() const;
     // A word floated over the men it happened to ("Flanked", "In the ford", "Braced"): where, and whether it is good news
     // for the viewer. Only what he can see (sees()).
     struct Float {
@@ -856,10 +868,25 @@ public:
     // casters, engines, archers, the lord, the wounded), the army massed
     // before it engages, missile troops and the lord behind the foot, the
     // shattered pulled back to mend. The conquest's Easy/Hard map onto them.
-    // Hard: Normal, and it goes in on one point, answers its calls with horse round the flank, and gives the bows less time.
+    // Hard: Normal, with a larger purse in the open and less time for the bows; it answers its calls with horse round the flank as Normal does.
     enum class AiSkill : uint8_t { Easy, Normal, Hard };
     void setAiSkill(AiSkill s) { aiSkill_ = s; }
     AiSkill aiSkill() const { return aiSkill_; }
+    // What the computer's host is about in the open (runEnemyAi), for the tests and the balance harness: whether it has
+    // gone in and when (the world's tick; 0: not yet), and the wing of the foe's line it goes in on (-1, 1; 0: none chosen).
+    struct AiPlan {
+        bool assault = false;
+        uint32_t assaultTick = 0;
+        int wing = 0;
+    };
+    AiPlan aiPlan() const { return {aiAssault_, aiAssaultTick_, aiWing_}; }
+    // A squad of bowmen as a commander across the field reads it (battle_field_ai.cpp): guarded when foot of its side
+    // stands beside it or before it (`toward`: the way to whoever would ride at it), when pikes or horse of its side are
+    // within a charge of it, or when it stands in a wood. Bowmen nobody guards are ridden at.
+    bool aiBowsGuarded(size_t squad, const V3& toward) const;
+    // Where bowmen at `from` go to shoot at `mark` with this reach: a bowshot off, on the higher ground within a few
+    // strides to a side when there is some worth the walk.
+    V3 aiShootStand(const V3& from, const V3& mark, float range) const;
     // Whether the squad is shattered enough that the computer pulls it back
     // (a third of its men left, or half of them wavering), with a friend to fall back on.
     bool aiShattered(const Squad& s) const;
@@ -1081,6 +1108,20 @@ private:
                     V3 facing);
     void step();
     void runEnemyAi();
+    // The computer's host in the open on Normal and Hard (battle_field_ai.cpp): what it reads of the field at a look, and
+    // what it has made of it. `goIn`: it comes on (else its bows shoot and its foot stands behind them); `wing`, `wingAt`:
+    // the end of his line it goes in on; `bare`: by squad, his bowmen nobody guards; `foeComes`: his blades are within a
+    // charge of its bow line; `bowFront`: how far toward him its bow line reaches (metres along `axis`).
+    struct AiField {
+        bool on = false, goIn = false, wing = false, bows = false, foeComes = false;
+        V3 armyAt, foeAt, axis{1, 0, 0}, across{0, 1, 0}, wingAt;
+        float hisReach = 0, bowFront = 0;
+        std::vector<uint8_t> bare;
+    };
+    AiField aiReadField(bool siege);
+    // Its orders for one squad of foot, horse, bowmen or engines by that reading. False: the squad is handled as every
+    // computer seat handles one (aiFight).
+    bool aiFieldSquad(size_t squad, const AiField& field);
     // A computer side with engines at a standing gate of the other's: where its battery nearest `from` is and the gate being
     // battered. Its other squads escort the battery nearest them (aiEscort) until the gate is down.
     bool aiSiege(sim::PlayerId owner, const V3& from, V3& engines, V3& gate) const;
@@ -1438,11 +1479,17 @@ private:
         V3 mineAt;
         int bridge = -1;  // Oakhaven Ford: the bridge it goes round by, once it has set off for it; and how far it has got
         int flank = 0;    // (0 to its own end, 1 over, 2 across and loose)
+        int ride = -1;    // horse in the open: the foe's bow squad it rides at (battle_field_ai.cpp; -1: none)
+        int meet = -1;    // ... and the squad of his horse it has gone to meet
     };
     AiSkill aiSkill_ = AiSkill::Normal;
     mutable bool aiDryFoes_ = false;  // pickFoe leaves out the men standing in water (aiIsle: nobody wades in after them)
     bool aiAssault_ = false;      // the computer's host has gone in (runEnemyAi: the bows first, then all together)
     uint32_t aiDuelSince_ = 0;    // when its bows first loosed (0: not yet)
+    uint32_t aiAssaultTick_ = 0;  // when it went in (0: not yet)
+    int aiDuelMine_ = 0, aiDuelHis_ = 0;  // the living of each host at its first look: what the exchange of arrows is reckoned from
+    bool rallyAim_ = false;               // the Rally key is held: its ring is drawn (rallyRing)
+    int aiBareLooks_ = 0;                 // looks running at which the foe's bowmen stood with nobody guarding them
     int aiWing_ = 0;              // the wing of the foe's line it goes in on (-1, 1; 0: not chosen)
     std::vector<AiMemo> aiMemo_;
     std::map<uint32_t, AiMemo> armyAi_;  // the computer's memory of each squad (aiMemo_), by army, kept across the frames' fresh squads

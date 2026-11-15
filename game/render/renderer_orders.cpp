@@ -87,6 +87,22 @@ void pushRangeRings(const Battle& battle, float seconds, std::vector<float>& dec
     }
 }
 
+// The lord's call while the Rally key is held (Battle::rallyRing): a ring of dots as far as it carries, gold with broken men
+// inside it, pale with none.
+void pushRallyRing(const Battle& battle, float seconds, std::vector<float>& decals) {
+    const Battle::RallyRing ring = battle.rallyRing();
+    if (!ring.on) return;
+    constexpr float kGold[3] = {1.0f, 0.85f, 0.3f}, kPale[3] = {0.85f, 0.85f, 0.85f};
+    const float* c = ring.heard > 0 ? kGold : kPale;
+    const int dots = std::max(24, static_cast<int>(6.2831853f * ring.radius / 2.5f));
+    for (int i = 0; i < dots; ++i) {
+        const float a = 6.2831853f * (static_cast<float>(i) + 0.3f * seconds) / static_cast<float>(dots);
+        V3 p{ring.centre.x + std::cos(a) * ring.radius, ring.centre.y + std::sin(a) * ring.radius, 0};
+        p.z = battle.floorAt(p);
+        decals.insert(decals.end(), {p.x, p.y, p.z, 0, 1.1f, 0, kDecalDot, c[0], c[1], c[2], 0.1f});
+    }
+}
+
 // The charges the viewer's side has laid (Battle::satchelMarks): a mark on each and a ring of dots as wide as its blast, amber;
 // red, and pulsing, with a friend standing inside; grey for one lying dead in water.
 void pushSatchelMarks(const Battle& battle, float seconds, std::vector<float>& decals) {

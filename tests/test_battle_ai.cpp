@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <string>
 
 #include "illyria/game/battle.h"
 #include "illyria/game/mode.h"
@@ -147,4 +148,275 @@ TEST(ai_is_deterministic) {
         return b->world().checksum();
     };
     CHECK(world() == world());
+}
+
+// --- The host in the open (game/src/battle_field_ai.cpp; docs/BALANCE.md, "The field plan") ----------------------------
+
+namespace {
+
+// Open ground for the tests of the host in the open: the Skirmish's own open field (level grass with a road through it,
+// no wood or water between the hosts), empty. `open()` is a field centred between where its two hosts muster; `kMid`
+// its middle. (The first battle place of the continent is a wooded hillside: a wood guards bowmen and hides men, and a
+// slope of one in five slows horse to a walk.)
+std::unique_ptr<Battle> open(Battle::AiSkill skill) {
+    static const sim::Vec3 centre = [] {
+        const Battle muster(5, Scenario::Field, SkirmishSetup{});
+        V3 sum;
+        int n = 0;
+        for (const Squad& q : muster.squads()) sum += muster.squadCentre(q, false), ++n;
+        return toSim(muster.origin() + sum * (1.0f / static_cast<float>(std::max(1, n))));
+    }();
+    auto b = std::make_unique<Battle>(5, centre, continent());
+    b->setAiSkill(skill);
+    return b;
+}
+const V3 kMid{Battle::kWorldSize / 2, Battle::kWorldSize / 2, 0};
+
+
+void toughen(Battle& b, int q, int hp) {
+    for (sim::EntityId id : b.squads()[static_cast<size_t>(q)].members) {
+        sim::Unit& u = const_cast<sim::Unit&>(*b.world().findUnit(id));
+        u.stats.maxHp = hp;
+        u.hp = hp;
+    }
+}
+
+int alive(const Battle& b, int q) { return b.aliveCount(b.squads()[static_cast<size_t>(q)]); }
+
+// Of the squad's living men, how many are on the march this tick.
+int marching(const Battle& b, int q) {
+    int n = 0;
+    for (sim::EntityId id : b.squads()[static_cast<size_t>(q)].members) n += b.world().units()[id - 1].alive() && b.world().units()[id - 1].hasMoveTarget;
+    return n;
+}
+
+}  // namespace
+
+TEST(ai_reads_bowmen_as_guarded_by_foot_before_them_or_pikes_and_horse_near) {
+    // Bowmen with their foot 24 m behind them are bare; with foot beside them or before them, pikes or horse within a
+    // charge, they are guarded. `toward`: east, where the reader stands.
+    const auto guarded = [](UnitType guard, V3 at) {
+        auto b = open(Battle::AiSkill::Normal);
+        const int bows = b->addSquad("Bows", kMe, UnitType::Archers, 12, kMid + V3{-60, 0, 0}, kEast);
+        b->addSquad("Guard", kMe, guard, 12, kMid + V3{-60, 0, 0} + at, kEast);
+        return b->aiBowsGuarded(static_cast<size_t>(bows), kEast);
+    };
+    CHECK(!guarded(UnitType::HeavyInfantry, V3{-28, 0, 0}));  // foot behind them: no guard
+    CHECK(guarded(UnitType::HeavyInfantry, V3{10, 0, 0}));    // before them
+    CHECK(guarded(UnitType::HeavyInfantry, V3{0, 16, 0}));    // beside them
+    CHECK(!guarded(UnitType::HeavyInfantry, V3{0, 40, 0}));   // a squad's width away: a gap to ride through
+    CHECK(guarded(UnitType::Pikemen, V3{-24, 0, 0}));         // pikes within a charge, wherever they stand
+    CHECK(guarded(UnitType::HeavyCavalry, V3{-20, 20, 0}));   // horse to meet horse
+    CHECK(!guarded(UnitType::HeavyCavalry, V3{-45, 45, 0}));
+}
+
+TEST(ai_rides_at_bowmen_nobody_guards_and_leaves_guarded_ones) {
+    // Twelve of the player's bowmen in the open, the computer's heavy horse 95 m off with foot beside it: the horse ride
+    // at the bowmen at once and are among them inside 20 s. With pikes standing by the bowmen it keeps its distance.
+    const auto ride = [](bool pikes, float& nearest, bool& went) {
+        auto b = open(Battle::AiSkill::Normal);
+        const int bows = b->addSquad("Bows", kMe, UnitType::Archers, 12, kMid + V3{-50, 0, 0}, kEast);
+        if (pikes) b->addSquad("Pikes", kMe, UnitType::Pikemen, 12, kMid + V3{-50, 14, 0}, kEast);
+        const int horse = b->addSquad("Horse", kThem, UnitType::HeavyCavalry, 8, kMid + V3{45, 20, 0}, kWest);
+        b->addSquad("Foot", kThem, UnitType::HeavyInfantry, 12, kMid + V3{45, -10, 0}, kWest);
+        nearest = 1e9f;
+        for (int t = 0; t < 20 * sim::kTicksPerSecond; ++t) {
+            run(*b, 1);
+            if (alive(*b, horse) > 0 && alive(*b, bows) > 0) nearest = std::min(nearest, (centreOf(*b, horse) - centreOf(*b, bows)).length());
+        }
+        went = b->aiPlan().assault;
+    };
+    float bare, guarded;
+    bool wentBare, wentGuarded;
+    ride(false, bare, wentBare);
+    ride(true, guarded, wentGuarded);
+    std::printf("  horse and bowmen 95 m apart, 20 s: bare bowmen ridden to within %.0f m, guarded ones %.0f m\n", bare, guarded);
+    CHECK(wentBare);
+    CHECK(bare < 15.0f);  // (squad's middle to squad's middle: they are among them)
+    CHECK(guarded > 45.0f);
+}
+
+TEST(ai_bowmen_walk_up_once_and_stand_to_shoot) {
+    // The computer's bowmen and foot against a line that stands: once they have loosed, the bowmen are on the march for
+    // under a tenth of the next 40 s (a bowman marching looses nothing; they were marching a third to a half of it).
+    auto b = open(Battle::AiSkill::Normal);
+    const int mark = b->addSquad("Line", kMe, UnitType::HeavyInfantry, 12, kMid + V3{-40, 0, 0}, kEast);
+    b->addSquad("Bows", kMe, UnitType::Archers, 12, kMid + V3{-52, 0, 0}, kEast);
+    toughen(*b, mark, 20000);
+    const int bows = b->addSquad("Bows", kThem, UnitType::Archers, 12, kMid + V3{40, 0, 0}, kWest);
+    b->addSquad("Foot", kThem, UnitType::HeavyInfantry, 12, kMid + V3{64, 0, 0}, kWest);
+    int loosed = -1, marched = 0, looked = 0;
+    for (int t = 0; t < 70 * sim::kTicksPerSecond && looked < 40 * sim::kTicksPerSecond; ++t) {
+        run(*b, 1);
+        if (loosed < 0) {
+            for (sim::EntityId id : b->squads()[static_cast<size_t>(bows)].members)
+                if (b->world().units()[id - 1].reloadRemaining > 0) loosed = t;
+            continue;
+        }
+        if (alive(*b, bows) == 0) break;
+        ++looked;
+        marched += marching(*b, bows) * 2 >= alive(*b, bows);
+    }
+    std::printf("  bowmen first loosed at %.1f s; on the march %d of the next %d ticks\n", loosed / 30.0, marched, looked);
+    CHECK(loosed >= 0 && loosed < 30 * sim::kTicksPerSecond);
+    CHECK(looked > 0 && marched * 10 < looked);
+}
+
+TEST(ai_stops_standing_under_bows_that_are_beating_it) {
+    // Bows against bows, his guarded by pikes. His bowmen cannot be hurt: it has lost eight men for none inside a minute
+    // and goes in. Its own cannot be hurt: it stands and shoots on.
+    const auto duel = [](bool winning, uint32_t& went) {
+        auto b = open(Battle::AiSkill::Normal);
+        const int his1 = b->addSquad("Bows 1", kMe, UnitType::Archers, 12, kMid + V3{-40, -8, 0}, kEast);
+        const int his2 = b->addSquad("Bows 2", kMe, UnitType::Archers, 12, kMid + V3{-40, 8, 0}, kEast);
+        b->addSquad("Pikes", kMe, UnitType::Pikemen, 12, kMid + V3{-36, 26, 0}, kEast);
+        const int mine1 = b->addSquad("Bows 1", kThem, UnitType::Archers, 12, kMid + V3{30, -8, 0}, kWest);
+        const int mine2 = b->addSquad("Bows 2", kThem, UnitType::Archers, 12, kMid + V3{30, 8, 0}, kWest);
+        const int foot = b->addSquad("Foot", kThem, UnitType::HeavyInfantry, 12, kMid + V3{54, 0, 0}, kWest);
+        if (winning) toughen(*b, mine1, 20000), toughen(*b, mine2, 20000), toughen(*b, foot, 20000);
+        else toughen(*b, his1, 20000), toughen(*b, his2, 20000);
+        run(*b, 45 * sim::kTicksPerSecond);
+        went = b->aiPlan().assault ? b->aiPlan().assaultTick : 0;
+    };
+    uint32_t losing, winning;
+    duel(false, losing);
+    duel(true, winning);
+    std::printf("  bows against bows: losing the exchange it went in at %.0f s; winning it, %s\n", losing / 30.0, winning ? "it went in too" : "it stood and shot");
+    CHECK(losing > 0 && losing < 45 * sim::kTicksPerSecond);
+    CHECK(winning == 0);
+}
+
+TEST(ai_goes_in_on_the_end_of_the_line_no_horse_keeps) {
+    // Three squads of the player's foot in a line across the field, his horse behind one end of it: the computer's foot go
+    // in on the other end, whichever that is.
+    const auto end = [](float horseY) {
+        auto b = open(Battle::AiSkill::Normal);
+        for (int i = -1; i <= 1; ++i) b->addSquad("Line", kMe, UnitType::HeavyInfantry, 12, kMid + V3{-40, 30.0f * static_cast<float>(i), 0}, kEast);
+        b->addSquad("Horse", kMe, UnitType::HeavyCavalry, 8, kMid + V3{-52, horseY, 0}, kEast);
+        std::vector<int> foot;
+        for (int i = -1; i <= 1; ++i) foot.push_back(b->addSquad("Foot", kThem, UnitType::HeavyInfantry, 12, kMid + V3{60, 16.0f * static_cast<float>(i), 0}, kWest));
+        run(*b, 45 * sim::kTicksPerSecond);
+        float y = 0;
+        for (int q : foot) y += centreOf(*b, q).y - kMid.y;
+        return y / 3.0f;
+    };
+    const float north = end(-50.0f), south = end(50.0f);
+    std::printf("  his horse behind the south end: its foot %.0f m north of the middle; behind the north end: %.0f m south\n", north, -south);
+    CHECK(north > 12.0f);
+    CHECK(south < -12.0f);
+}
+
+TEST(ai_bowmen_shoot_from_the_higher_ground_when_there_is_some) {
+    // Wherever on the land the stand is asked for: it is within the bows' reach of the mark, never lower than the place
+    // straight ahead, and where a place a few strides to a side is a man's height and more above that, it is taken.
+    auto b = open(Battle::AiSkill::Normal);
+    int asked = 0, higher = 0;
+    for (float y = 100; y < Battle::kWorldSize - 100; y += 24)
+        for (float x = 100; x < Battle::kWorldSize - 160; x += 24) {
+            const V3 from{x + 90, y, 0}, mark{x, y, 0};
+            const V3 stand = b->aiShootStand(from, mark, 55.0f);
+            const V3 ahead = mark + V3{55.0f * 0.82f, 0, 0};
+            ++asked;
+            CHECK((stand - mark).length() <= 55.0f * 0.94f + 0.01f);
+            CHECK(b->heightAt(stand.x, stand.y) >= b->heightAt(ahead.x, ahead.y) - 0.001f);
+            if ((stand - ahead).length() > 1.0f) {
+                ++higher;
+                CHECK(b->heightAt(stand.x, stand.y) >= b->heightAt(ahead.x, ahead.y) + 1.5f);
+            }
+        }
+    std::printf("  a place to shoot from, asked %d times across the land: %d times on higher ground to a side\n", asked, higher);
+    CHECK(higher > 0);
+}
+
+TEST(the_answer_key_sends_no_bowmen_who_are_shooting_and_no_horse_at_guarded_bowmen) {
+    // The player's foot under arrows from bowmen 45 m off (a third side's, so that nobody commands them), his own bowmen
+    // behind the foot shooting back, his horse free on the wing. The bowmen guarded by their pikes: the key sends
+    // nobody, and says so. The bowmen bare: the key sends the horse at them (the world never does of itself).
+    const auto press = [](bool pikes, std::string& notice, float& nearest) {
+        auto b = open(Battle::AiSkill::Normal);
+        const sim::PlayerId other = 2;
+        const int foot = b->addSquad("Foot", kMe, UnitType::HeavyInfantry, 12, kMid, kEast);
+        toughen(*b, foot, 20000);
+        const int bows = b->addSquad("Bows", kMe, UnitType::Archers, 12, kMid + V3{-8, 0, 0}, kEast);
+        const int horse = b->addSquad("Horse", kMe, UnitType::HeavyCavalry, 8, kMid + V3{-20, 40, 0}, kEast);
+        toughen(*b, horse, 20000);
+        const int foe = b->addSquad("Their bows", other, UnitType::Archers, 12, kMid + V3{45, 0, 0}, kWest);
+        toughen(*b, foe, 20000);
+        if (pikes) toughen(*b, b->addSquad("Their pikes", other, UnitType::Pikemen, 12, kMid + V3{45, 12, 0}, kWest), 20000);
+        (void)bows;
+        nearest = 1e9f;
+        notice.clear();
+        for (int t = 0; t < 40 * sim::kTicksPerSecond; ++t) {
+            run(*b, 1);
+            nearest = std::min(nearest, (centreOf(*b, horse) - centreOf(*b, foe)).length());
+            if (notice.empty() && !b->calls().empty() && b->calls().back().why == sim::HelpCall::Why::Shot) {
+                V3 at;
+                b->answerCall(at);
+                notice = b->notice();
+                CHECK(notice != "Bows answer the call");  // (his bowmen are shooting back already)
+            }
+        }
+    };
+    std::string guarded, bare;
+    float nearGuarded, nearBare;
+    press(true, guarded, nearGuarded);
+    press(false, bare, nearBare);
+    std::printf("  the key under arrows: guarded bowmen \"%s\" (horse no nearer than %.0f m); bare \"%s\" (%.0f m)\n", guarded.c_str(), nearGuarded, bare.c_str(), nearBare);
+    CHECK(guarded == "No squad can reach the bowmen shooting them");
+    CHECK(nearGuarded > 40.0f);
+    CHECK(bare == "Horse answer the call");
+    CHECK(nearBare < 25.0f);  // (they rode for the bowmen's flank and are at them)
+}
+
+TEST(the_rally_button_counts_what_a_press_would_turn_back_and_a_refusal_says_where_they_are) {
+    // The lord with broken men 70 m off: nobody in his call, the button counts none, and the refusal tells how many are
+    // broken and how far off the nearest is. They fall back on him; then the button counts them and the Rally turns them.
+    auto b = std::make_unique<Battle>(5, Scenario::Field, SkirmishSetup{});
+    b->setAiSkill(Battle::AiSkill::Easy);
+    int lord = -1, foot = -1;
+    for (size_t i = 0; i < b->squads().size(); ++i) {
+        const Squad& s = b->squads()[i];
+        if (s.owner != kMe) continue;
+        if (s.type == UnitType::Hero) lord = static_cast<int>(i);
+        else if (foot < 0 && roleOf(s.type) == Role::Melee && !sim::unitStats(s.type).mounted && (b->squadCentre(s, false) - b->squadCentre(b->squads()[0], false)).length() >= 0) foot = static_cast<int>(i);
+    }
+    CHECK(lord >= 0 && foot >= 0);
+    if (lord < 0 || foot < 0) return;
+    // The squad of foot farthest from the lord.
+    for (size_t i = 0; i < b->squads().size(); ++i) {
+        const Squad& s = b->squads()[i];
+        if (s.owner == kMe && s.type != UnitType::Hero && roleOf(s.type) == Role::Melee &&
+            (centreOf(*b, static_cast<int>(i)) - centreOf(*b, lord)).length() > (centreOf(*b, foot) - centreOf(*b, lord)).length())
+            foot = static_cast<int>(i);
+    }
+    const float far = (centreOf(*b, foot) - centreOf(*b, lord)).length();
+    const auto breakThem = [&] {
+        for (sim::EntityId id : b->squads()[static_cast<size_t>(foot)].members) const_cast<sim::World&>(b->world()).shakeMorale(const_cast<sim::Unit&>(*b->world().findUnit(id)), 5000);
+    };
+    breakThem();
+    run(*b, 2);
+    CHECK(far > 45.0f);
+    CHECK(b->rallyState().heard == 0);
+    CHECK(!b->orderRally());
+    std::printf("  broken %.0f m from the lord: \"%s\"\n", far, b->notice().c_str());
+    CHECK(b->notice().find("broken, the nearest") != std::string::npos);
+    CHECK(b->notice().find("His call carries 40 m") != std::string::npos);
+    int heard = 0;
+    for (int t = 0; t < 60 * sim::kTicksPerSecond && heard == 0; ++t) {
+        breakThem();  // (kept broken: this is about where they go)
+        run(*b, 1);
+        heard = b->rallyState().heard;
+    }
+    CHECK(heard > 0);
+    CHECK(b->orderRally());
+    run(*b, 2);
+    int broken = 0;
+    for (sim::EntityId id : b->squads()[static_cast<size_t>(foot)].members) broken += b->world().units()[id - 1].alive() && b->world().units()[id - 1].routed;
+    std::printf("  they fell back on him: the button counted %d, and after the Rally %d of them are still broken\n", heard, broken);
+    CHECK(broken < alive(*b, foot));
+    // The ring on the ground while the key is held.
+    CHECK(!b->rallyRing().on);
+    b->setRallyAim(true);
+    CHECK(b->rallyRing().on);
+    CHECK(std::abs(b->rallyRing().radius - 40.0f) < 0.01f);
 }

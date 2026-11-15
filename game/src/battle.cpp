@@ -1400,62 +1400,9 @@ void Battle::runEnemyAi() {
     V3 anyEngines, anyDoor;
     const bool siege = aiSiege(kEnemy, {}, anyEngines, anyDoor);
     constexpr float kEasyNearM = 60.0f;  // Easy: a foe this near a squad is fought at once, however early
-    // Normal and Hard, in the open: the bows first. The host comes up to a bowshot and stands, its foot in front of its
-    // bowmen, and shoots (its foot in loose order under the arrows that come back: aiFormation); whoever comes out at
-    // it is met by all of it. Then it goes in together: when the foe's bows are beaten or its own are, when the fight
-    // is joined anyway, or after kDuelSeconds. (A host that walks in piecemeal under a standing line's arrows loses to
-    // an army nobody commands.)
-    V3 armyAt, wingAt;
-    bool wing = false;
-    float standM = 0;
-    if (aiSkill_ != AiSkill::Easy && !siege && !capture_.active()) {
-        int mine = 0, myBows = 0, hisBows = 0, fighting = 0, loosing = 0;
-        for (const sim::Unit& u : world_->units()) {
-            if (!u.alive() || u.routed) continue;
-            const bool bow = u.stats.ranged.muzzleSpeed > sim::Fixed::zero() && u.stats.ranged.autoRange > sim::Fixed::zero() && u.stats.gait != sim::Gait::Wheeled;
-            if (u.owner != kEnemy) {
-                hisBows += bow && u.owner == kPlayer;
-                continue;
-            }
-            ++mine;
-            myBows += bow;
-            fighting += u.engaged || u.foe != sim::kNoEntity;
-            loosing += bow && u.reloadRemaining > 0;
-            armyAt += toV3(u.pos);
-        }
-        if (mine > 0) armyAt = armyAt * (1.0f / static_cast<float>(mine));
-        const uint32_t now = world_->tick();
-        if (loosing > 0 && aiDuelSince_ == 0) aiDuelSince_ = now;
-        const uint32_t duel = (aiSkill_ == AiSkill::Hard ? 40u : 60u) * sim::kTicksPerSecond;
-        if (!aiAssault_ && (myBows == 0 || hisBows * 3 <= myBows || myBows * 2 < hisBows || fighting * 5 >= mine || (aiDuelSince_ != 0 && now - aiDuelSince_ > duel)))
-            aiAssault_ = true;
-        if (!aiAssault_) standM = static_cast<float>(sim::unitStats(UnitType::Archers).ranged.autoRange.toDouble()) * 0.8f - 10.0f;
-        // Going in, it goes in on one wing: the end of the foe's line nearer to it, every squad of foot together, and rolls
-        // the line up from there (the end squad of what is left, look by look). A line nobody commands is beaten in detail.
-        if (aiAssault_) {
-            V3 foeAt;
-            int foes = 0;
-            for (const Squad& t : squads_)
-                if (t.owner == kPlayer && aliveCount(t) > 0 && !t.garrison) foeAt += squadCentre(t, false), ++foes;
-            if (foes > 0) {
-                foeAt = foeAt * (1.0f / static_cast<float>(foes));
-                const V3 axis = V3{foeAt.x - armyAt.x, foeAt.y - armyAt.y, 0}.normalized();
-                const V3 across{-axis.y, axis.x, 0};
-                float lo = 0, hi = 0;
-                V3 loAt = foeAt, hiAt = foeAt;
-                for (const Squad& t : squads_) {
-                    if (t.owner != kPlayer || aliveCount(t) == 0 || t.garrison || standing(t).broken == aliveCount(t)) continue;
-                    const V3 tc = squadCentre(t, false);
-                    const float lat = V3{tc.x - foeAt.x, tc.y - foeAt.y, 0}.dot(across);
-                    if (lat < lo) lo = lat, loAt = tc;
-                    if (lat > hi) hi = lat, hiAt = tc;
-                }
-                if (aiWing_ == 0) aiWing_ = (loAt - armyAt).length() <= (hiAt - armyAt).length() ? -1 : 1;
-                wingAt = aiWing_ < 0 ? loAt : hiAt;
-                wing = true;
-            }
-        }
-    }
+    // Normal and Hard, in the open: the host is commanded as one (battle_field_ai.cpp). It shoots first while shooting
+    // pays, rides at bowmen nobody guards, and goes in together on one end of the foe's line.
+    const AiField field = aiReadField(siege);
     for (const Squad& s : squads_) {
         if (s.owner != kEnemy || aliveCount(s) == 0 || standing(s).broken == aliveCount(s)) continue;  // routed: beyond orders
         const V3 c = squadCentre(s, false);
@@ -1482,7 +1429,9 @@ void Battle::runEnemyAi() {
         if (easyMarch && world_->tick() < kEasyWaitTicks && !capture_.neutral()) continue;
         if (role == Role::Siege) {
             // Engines never march at the foe; they throw from where they stand: at a gate in their throw, or (a battery set
-            // before a side wall, the gate beyond its throw) at the men on the walks until none are left in its reach.
+            // before a side wall, the gate beyond its throw) at the men on the walks until none are left in its reach. In the
+            // open, with nobody in their throw, they come up until the foe's line is (aiFieldSquad).
+            if (!s.garrison && aiFieldSquad(q, field)) continue;
             if (!s.garrison && !aiShellsWalls(s)) aimEngines(s);
             continue;
         }
@@ -1499,38 +1448,10 @@ void Battle::runEnemyAi() {
             continue;
         }
         if (aiIsle(q)) continue;  // Oakhaven Ford: the isle, the bridges and the banks (battle_isle.cpp)
-        if (standM > 0 && role == Role::Melee && s.type != UnitType::Hero) {
-            // Standing off: up to the line and no farther, unless a foe has come within a charge of it.
-            const sim::EntityId near = nearestFoe(kEnemy, c, 1e4f);
-            if (near != sim::kNoEntity) {
-                const V3 fp = toV3(world_->units()[near - 1].pos);
-                const float gap = V3{fp.x - c.x, fp.y - c.y, 0}.length();
-                if (gap > 32.0f && gap < standM + 60.0f) {  // (farther off: the march as ever, massed: aiFight)
-                    if (gap > standM + 4.0f) aiSteer(q, c + (fp - c) * ((gap - standM) / gap));
-                    else aiHalt(q);
-                    continue;
-                }
-            }
-        }
+        if (!s.garrison && aiFieldSquad(q, field)) continue;
         // Healers behind the nearest friend, the hyena-folk let loose (aiRaid), the rest as every computer seat plays: one code
         // path.
-        if (wing && !s.garrison && role == Role::Melee && s.type != UnitType::Hero) {
-            // To the wing together; once there its men are let go, and fight as men with no order do (they close with what
-            // is near, go to the help of friends, answer calls, horse by the flank: world_tactics.cpp, world_help.cpp). The
-            // computer's hand on each squad in a melee did worse than that. Horse stop a charge short and wait to be called.
-            const sim::EntityId near = nearestFoe(kEnemy, c, 1e4f);
-            const V3 fp = near != sim::kNoEntity ? toV3(world_->units()[near - 1].pos) : wingAt;
-            const float gap = V3{fp.x - c.x, fp.y - c.y, 0}.length();
-            bool answering = false;
-            for (sim::EntityId id : s.members) answering = answering || (world_->units()[id - 1].alive() && world_->units()[id - 1].helping != sim::kNoEntity);
-            if (answering) continue;  // (gone to a call: left to it)
-            const float close = sim::unitStats(s.type).mounted ? 60.0f : 20.0f;
-            if (gap > 120.0f || aiShattered(s)) aiFight(q, wingAt, c, 1e4f);  // (far off: the march as ever, massed; shattered: it falls back to mend)
-            else if (gap <= close) aiHalt(q);
-            else aiSteer(q, gap < 70.0f ? c + (fp - c) * ((gap - close + 4.0f) / gap) : wingAt);
-            continue;
-        }
-        if (wing && !s.garrison) aiFight(q, wingAt, c, 1e4f);  // (bowmen and the rest: toward the wing, behind the foot, shooting what is in reach)
+        if (field.wing && !s.garrison) aiFight(q, field.wingAt, c, 1e4f);  // (the lord and the rest: toward the wing, behind the foot)
         else aiFight(q, goal, c, 1e4f);
     }
 }

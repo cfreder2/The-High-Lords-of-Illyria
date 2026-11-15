@@ -163,6 +163,12 @@ void Input::key(const SDL_KeyboardEvent& k) {
     const bool ctrl = (k.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0, alt = (k.mod & SDL_KMOD_ALT) != 0;
 
     if (!k.down) {
+        // The Rally: the key held shows how far the lord's call carries; let go, he calls.
+        if (c == SDL_SCANCODE_Y && rallyHeld_) {
+            rallyHeld_ = false;
+            illyria_rally_aim(0);
+            illyria_rally();
+        }
         if (c == SDL_SCANCODE_LSHIFT || c == SDL_SCANCODE_RSHIFT) illyria_set_shift(0);
         if (c == SDL_SCANCODE_LCTRL || c == SDL_SCANCODE_RCTRL || c == SDL_SCANCODE_LGUI || c == SDL_SCANCODE_RGUI || c == SDL_SCANCODE_LALT ||
             c == SDL_SCANCODE_RALT)
@@ -251,7 +257,10 @@ void Input::key(const SDL_KeyboardEvent& k) {
             if (shift) illyria_hold_fire();
             else illyria_hold();
             break;
-        case SDL_SCANCODE_Y: illyria_rally(); break;      // the lord's Rally
+        case SDL_SCANCODE_Y:  // the lord's Rally: its ring on the ground while the key is held, the call when it is let go
+            rallyHeld_ = true;
+            illyria_rally_aim(1);
+            break;
         case SDL_SCANCODE_J: illyria_next_idle(); break;  // the next squad standing idle
         case SDL_SCANCODE_COMMA: illyria_guard(); break;  // the next click is the squad of yours to guard
         case SDL_SCANCODE_SEMICOLON: illyria_take(); break;     // hyena-folk: the next click is the satchel to take up

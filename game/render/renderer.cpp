@@ -2673,6 +2673,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     // Where the player's soldiers are going, and what they are after.
     pushOrderMarks(battle, static_cast<float>(timeSeconds), decals);
     pushRangeRings(battle, static_cast<float>(timeSeconds), decals);
+    pushRallyRing(battle, static_cast<float>(timeSeconds), decals);
     pushSatchelMarks(battle, static_cast<float>(timeSeconds), decals);
     pushStoneForecasts(battle, static_cast<float>(timeSeconds), decals);
     pushPathLines(battle, camera, static_cast<float>(timeSeconds), decals);

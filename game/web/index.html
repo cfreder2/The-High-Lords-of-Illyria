@@ -553,6 +553,7 @@
       stop: Module.cwrap("illyria_stop", null, []),
       hold: Module.cwrap("illyria_hold", null, []),
       rally: Module.cwrap("illyria_rally", "number", []),
+      rallyAim: Module.cwrap("illyria_rally_aim", null, ["number"]),
       nextIdle: Module.cwrap("illyria_next_idle", "number", []),
       answerCall: Module.cwrap("illyria_answer_call", "number", []),
       gate: Module.cwrap("illyria_gate", null, ["number"]),
@@ -1184,7 +1185,7 @@
       case "Semicolon": api.take(); break;  // hyena-folk: the next click is the satchel to take up
       case "Quote": api.light(); break;     // a satchel carrier: the next click is whom he runs at, fuse lit
       case "KeyK": if (e.shiftKey) api.holdFire(); else api.hold(); break;  // Hold: keep their place (again: back to support); with Shift, hold fire
-      case "KeyY": api.rally(); break;     // the lord's Rally
+      case "KeyY": rallyHeld = true; api.rallyAim(1); break;  // the lord's Rally: its ring while held, the call on letting go
       case "KeyJ": api.nextIdle(); break;  // the next squad standing idle
       case "Period": api.answerCall(); break;  // to a call for help, the nearest free squad picked
       case "KeyO": api.gate(e.shiftKey ? 1 : 0); break;  // open or shut a gate of ours; Shift lets it go
@@ -1217,7 +1218,9 @@
     e.preventDefault();
     updateHud();
   });
+  let rallyHeld = false;
   document.addEventListener("keyup", (e) => {
+    if (e.code === "KeyY" && api && rallyHeld) { rallyHeld = false; api.rallyAim(0); api.rally(); updateHud(); }
     if (e.key === "Shift" && api) api.setShift(0);
     if (api && (e.key === "Control" || e.key === "Meta" || e.key === "Alt")) { keys(e); lastIntent = -1; }
     if (e.key === "Meta") heldArrows.clear();
@@ -1225,6 +1228,8 @@
   });
   window.addEventListener("blur", () => {
     if (!api) return;
+    rallyHeld = false;
+    api.rallyAim(0);
     api.setShift(0);
     heldArrows.clear();
     sendCameraKeys(false);

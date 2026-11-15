@@ -72,6 +72,7 @@ const char* illyria_formations();
 void illyria_stop();
 void illyria_hold();
 int illyria_rally();
+void illyria_rally_aim(int on);
 int illyria_next_idle();
 int illyria_answer_call();
 const char* illyria_ground_at(float x, float y);
