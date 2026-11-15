@@ -81,6 +81,12 @@ public:
     void setWorkBars(int32_t cell, uint8_t bars);
     Vec3 cellCentre(int32_t cell) const;
     int32_t cells() const { return n_; }
+    // Burning ground (World, world_fire.cpp): a cell with fire in it costs every gait kFireCost times the time, so a
+    // route goes round it where that is quicker and through it where it is not; no straight line is taken across it
+    // unplanned. The World sets it as the fire spreads and clears it as it burns out.
+    static constexpr int32_t kFireCost = 4;
+    void setFire(int32_t cell, bool on);
+    bool fireAt(int32_t cell) const { return cell >= 0 && !fire_.empty() && fire_[static_cast<size_t>(cell)] != 0; }
 
 private:
     // A raised floor walked on its own fine grid (half-metre cells over the
@@ -130,6 +136,7 @@ private:
     int32_t sub_ = 1;  // terrain cells across a nav cell
     std::vector<uint8_t> open_;     // 0: blocked (water, cliff, wall, house, shut gate)
     std::vector<uint8_t> ditch_, bars_;  // per cell: the region's ditches' bars, and those with the works' (setWorkBars)
+    std::vector<uint8_t> fire_;          // per cell: burning ground in it (setFire); empty until the first fire
     std::vector<uint16_t> mask_;    // bit per walkable ground found in the cell
     std::vector<uint8_t> steep_;    // slopes that slow walkers
     std::vector<Fixed> height_;     // ground at the cell's centre

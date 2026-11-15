@@ -928,7 +928,7 @@ The owner's direction: the dwarf is the play of the battle, as in Myth; one is a
 | A Molotov thrower left alone 15 m from a foe's catapult | one bottle; the engine burned to nothing at 15.9 s | | |
 | The same before a town gate (2000) for 40 s, no satchels | three bottles; the gate at 1400 (200 a bottle), standing | | the old blast smashed 60 a bottle at once |
 
-(The rows above the last two were measured with one dwarf carrying the old load; they were not re-measured with a pair.) A pair used well is worth a squad and more; left alone it is worth a quarter of one and dies.
+(The four fire rows above are of the round 3 m patch and are superseded by "Fire that spreads", below; the mined road's first row is now 11 of 12 and the dwarf dead, see there.) (The rows above the last two were measured with one dwarf carrying the old load; they were not re-measured with a pair.) A pair used well is worth a squad and more; left alone it is worth a quarter of one and dies.
 
 ### Played (tools/playtest/satchel-trap.txt, satchel-trap-guarded.txt: Oakhaven Ford, 300 gold a side, Normal)
 
@@ -954,6 +954,76 @@ Earlier findings on the classic Ford, with the lone dwarf (why the trap swung no
 - The matrix below was run before this change: its **Wizard, Dragon, Dwarven Grenadier and Catapult rows and columns are stale** (three wizards, six grenadiers, no stores). `illyria_balance` was not re-run. At equal gold one pair (60) now meets 51 light foot or 42 heavy; the matrix has no player in it, so it will read him as lost.
 - The Conquest's pace with dearer, capped grenadiers and catapults (`illyria_conquestsim`) was not re-run; the Ironhold Dwarves lose their cheap blast squads, and the computer lords will rarely choose a 60-gold dwarf.
 - Siege lengths: one script each (above); a capital's three gates against two trains' sixteen stones was played once, not to its end.
+
+## Fire that spreads (2026-11-15)
+
+The owner's direction: "Fire should spread, basically fire needs a makeover as well. Fire should probably spread outward in uneven rates making it 'pool' more naturally. Start at say a 5 foot radius and spread to 15 - 20 feet unevenly over time, and it should look like fire and char the ground black, shrubs should catch fire, plants should disappear, and trees should catch fire and fall (after an appropriate burn time). A fallen tree has a 35% chance to catch the ground where it falls on fire, restarting the fire. Forest fires can be a real hazard. Molotovs should not explode, it's oil burning coating things." Rules: docs/GAME_DESIGN.md, "Fire on the ground"; code: `engine/sim/src/world_fire.cpp`; every figure below is printed by `tests/test_fire.cpp` (and the tests named), deterministic. How it is drawn is another change.
+
+| Change | Was | Now | Why |
+|---|---|---|---|
+| A bottle's fire | one round patch, 3 m, all of it alight for 8 s | **a pool: 1.5 m at once, running out to 4.5 to 6 m** along twelve uneven spokes over 8 to 16 s, a square metre at a time; each square burns 8 to 12 s; the middle is out while the edge burns | the owner's figures (5 feet, 15 to 20 feet), uneven so it pools |
+| Where it burns | anywhere not a hand deep in water | grass and woods; **not** water, shallows, swamp, mud, bare rock, sand, a road, a bridge (the first splash of oil burns where it lies and goes no further) | fire runs over what can burn and stops at what cannot |
+| Woods | as grass | 0.75 m further, each square 4 s longer | litter |
+| Slope | none | uphill up to half as fast again, downhill as much slower; the reach is the same | fire climbs; the pool is no bigger for it |
+| Burnt ground | none | black for the rest of the game, does not burn again | the owner |
+| A man in it | 10 at each second's turn while he stood in it; he stood | **10 as it takes the ground under him, 10 each second he stays**; burned, he gets out and keeps clear for 30 s | a real hazard to the man who stays; the man who walks out lives |
+| Men and fire | walked through it where their way lay | nobody walks into it of his own accord; a march is planned round it (four times the time through it); an order into it is obeyed | the same for the computer's men: one world |
+| Shrubs, logs | drawn only | burn 4 to 8 s and are gone; logs char | the owner |
+| Trees | stood | in the fire or within 2.5 m of it: burn 15 to 30 s, fall, the trunk burns 10 to 20 s more and lies | the owner: "an appropriate burn time" |
+| A fallen tree | | 35 in 100 lights a new pool where it lies (where the ground there can burn) | the owner's figure |
+| A burning or fallen tree | cover | no cover from arrows, hides no one; alight, only its trunk stops a missile; down, nothing | it is not a standing tree |
+| A falling tree on a man | | 40 hp and his nerve | the smallest rule; cut it by `kTreeCrush` |
+| Driven off by fire | | he goes back to where he stood when it is out there (a man on Hold too) | found in play: men stood in burning oil; they now step out and return |
+| Whose kill | nobody's | the hand that lit the pool: its dead of other sides, and those of a tree it felled and the pool that tree lit | the results sheet counts them; no rank earned, as for a blast |
+| A rider's one bottle | thrown of his own accord, standing, at an engine or a close rank in his throw | **never of his own accord**: an order (engine, ground, gate, timber) or a sortie's mark | found in play: he spent it on a standing rank; with one ever it is the player's to spend (`World::keepsBottle`, in `worthAShot` and `burnGate`) |
+| A gate with fire against it | 25 a second for 8 s | 18 a second for 8 to 12 s | the same 200 a bottle |
+| A fireball on dry ground | its blast only | its blast, and a small pool: 1 m at once, 2 to 3.5 m | the same fire; on water steam, on rock nothing |
+| Fire arrows | timber only | timber only | they light no ground and no living tree |
+| A satchel | set off anywhere in the 3 m patch | set off within the bottle's 3 m of oil as it breaks, and by any burning square after | the trap goes up as it did |
+| Limits | | 3,000 squares alight: fallen trees light no more; 120,000 burnt squares remembered | a burning wood cannot stall a phone |
+| Saved | not kept (a save cleared it) | kept with the land: layout 9 (layout 8 loads with nothing burning) | a wood burns for minutes, and burnt ground is for good |
+
+### Measured
+
+| | |
+|---|---|
+| A pool on open grass, 40 seeds (`a_pool_of_oil_starts_small_...`) | 7 squares at once; **76 to 96 m2** in the end; its edge 4.0 to 6.0 m from the bottle (never past 6.0; a pool's nearest and furthest edge differ by 0.7 m or more); burned **22.9 to 27.6 s** |
+| The same in woods, 20 seeds | 115 m2 (grass 88), 29.3 s (25.2), 6.7 m at the furthest |
+| On a 1 in 5 slope, 30 seeds | 4 m uphill alight after 6.2 s, 4 m downhill after 9.4 s; 4.8 m up it and 5.0 m down in the end |
+| A road 3 m from the bottle | 70 m2 burnt on the near side, none on it, none beyond |
+| A second bottle on burnt ground | 9 squares of oil for 11.8 s; nothing more burnt |
+| A man standing where the bottle breaks, no order, 10 seeds each (worst) | light foot loses **20 of 60**, heavy foot 30 of 90, a bowman 20 of 45, heavy horse 10 of 130; in it 0.5 to 2.0 s; none dead |
+| **Twelve light foot (720 hp) in two ranks, a bottle in their middle, on grass**, 20 seeds | **120 hp lost (median), 150 (worst); none dead** |
+| **The same in a wood**, three minutes | **280 hp lost (median), 380 (worst); 1 dead (median), 4 (worst)**; 2 men struck by falling trees (median), 5 (worst) |
+| The old patch on four men who stood (before men got out of fire) | 240 hp, all four dead |
+| Four heavy foot, two of them on Hold, a bottle among them (`men_driven_from_their_place_by_fire_...`) | driven 5.3 m off at the furthest; 40 hp lost between them; **back in their places at 29.0 s**, when the pool was out |
+| A bottle on a foe and a friend, both near death; a tree his bottle lit falling on a foe | the foe's death is the dwarf's kill, the friend's is not; the man under the tree is his kill |
+| A light rider on Hold, six foes in a rank and an engine within his throw, 30 s | no bottle thrown; ordered at the ground, one, and none left |
+| The mined road (`a_mined_road_one_dwarf_and_a_column`: three satchels, one bottle, twelve light foot) | **11 of 12 down, and the twelfth kills the dwarf held to his place** (was 12 of 12 and the dwarf alive: the old 3 m of fire at once under the column's head burned its last man; the new fire begins 1.5 m wide). Left alone with nothing laid: 8 of 12 (was 6), the dwarf dead as before |
+| Heavy foot marching 60 m, a pool across the way | 33.6 s and no burn (31.6 s on open ground): round it; lit in his way after he set out: the same; ordered into its middle: 30 hp |
+| A foe 18 m off beyond a pool; a routed man with it in his way | reached round it, never in it; ran round it, never in it |
+| A tree with a bottle at its foot | caught at once, fell at 25.2 s, trunk out at 40.3 s |
+| Trees alight alone on unburnt woods, 936 falls | **34.0%** lit the ground |
+| **A bottle in a wood, 40 seeds** (`a_wood_can_carry_a_fire_and_it_ends`: four woods 48 to 68 m deep) | **travelled 17 m (median), 87 m (worst)** from the bottle; 3 pools (median), 22 (worst); 235 m2 burnt (median), 2,061 (worst); out in 83 s (median), 372 s (worst); 30% of the trees that fell lit the ground (the rest fell on what had burnt); 282 squares alight at most. Ten of the 40 went no further than the bottle's own pool. |
+| A man by a tree, every tree within 6 m alight | in woods no more, hidden no more; the man 30 m off is both |
+| A catapult 3 m from a burning tree; a satchel 4 m from the bottle | alight within a second; off at 6.5 s, when the fire reached it |
+| A fireball on grass / on bare rock | 22 m2, 3.2 m at the furthest, out at 15.9 s / nothing |
+| A bottle at a town gate (`a_molotov_burns_a_wooden_gate_slowly_...`); at a catapult | 210 a bottle (was 200); burned to nothing at 18.9 s on one bottle (was 15.9) |
+| A Conquest saved 12 s into a fire in a wood, and loaded | 99 squares alight, 3 trees and shrubs caught; both games the same every second for 240 s (10 trees fell, 3 lit the ground; 376 m2 burnt) |
+
+**The tick** (`illyria_tickbench fire`: about 3,100 men in the Conquest's one world, stepped turn about with its twin that has no fire; the process's own CPU time). Eighty-one bottles broken at once in the island's thickest wood: 7,000 to 8,300 squares alight (nearly three times what fallen trees are let light) cost **0.2 to 0.35 ms a tick** while they burned (two runs: +0.34 and +0.13 ms over the first and second 10 s on a tick of 4.1 to 4.5 ms; +0.21 and +0.34 ms on a busy machine where the tick was 8.6 to 8.9 ms), and nothing that can be told from the noise after (under 0.02 to 0.12 ms). The worst single tick of either world is the Conquest's own (its lords' thinking, 20 to 140 ms on that machine), not the fire's. Lighting the first fire of a game sorts the island's 66,569 trees, shrubs and rocks by place once: 1.1 to 2.9 ms with the 81 bottles. One bottle's wood fire at its worst (22 pools, 282 squares alight) is a thirtieth of that load.
+
+### Reading it
+
+- A bottle on men who can move is now a wound and a denial, not a killing: two men's worth of hit points off a squad, 100 m2 of ground nobody of either side will cross unordered for 25 s, and nerve off everyone it touched. What it kills is the man who cannot or will not get out, the wounded, and what cannot walk: timber, powder, a wood.
+- In a wood it is a different weapon: the same bottle cost a squad four men's worth and sometimes four men, most of it from the trees coming down a quarter of a minute later and the ground relit under them. The squad that stays to watch a wood burn pays for it.
+- A fire in a wood goes nowhere one time in four (10 of 40), most often 15 to 35 m, and once in 40 it took 2,000 m2 and six minutes. It never took the wood: every one of the 40 ended.
+
+### Not measured
+
+- The dwarf's and the rider's own judgement of when to throw is unchanged (three men within the weapon's 3 m): with the fire now starting 1.5 m wide the throw is worth less against men than that reckons, and more against a wood. Not retuned.
+- No battle with both hosts and a wood alight between them was played; the play scripts were not re-run.
+- The computer does not light woods on purpose, nor keep its men out of a wood that is burning near them until the fire reaches them.
 
 ## Matrix
 

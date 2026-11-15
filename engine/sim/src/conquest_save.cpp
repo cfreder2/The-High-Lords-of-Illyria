@@ -28,7 +28,10 @@ constexpr const char* kMagic8 = "ILC8.";
 // 8: what each man still carries; 7: the orders waiting behind each man's own (Unit::queue); 6: where a stack's men are
 // middled (px, py), which a stack afloat keeps as it last was on land; 5: the gates the player holds open or shut; 4: every
 // man is a unit, saved where he stands; 3: who plays (Conquest::Setup)
-constexpr uint32_t kFormat = 8;
+// 9: the fire: what burns (pools, squares alight, trees and shrubs) and what has burnt (the ground, the fallen trees).
+// A save of layout 8 has none of it and is read as it was written: nothing burning, nothing burnt.
+constexpr uint32_t kFormat = 9;
+constexpr uint32_t kFormatBeforeFire = 8;
 constexpr uint32_t kFormatBeforeStores = 7;
 
 class Writer {
@@ -455,6 +458,66 @@ std::string Conquest::save() {
         w.u(h.owner);
         w.i(h.claim);
     }
+    {
+        // The fire (world_fire.cpp), as the world holds it after reseatAll: times from the world's tick 0.
+        const World& wd = *world_;
+        w.u(wd.firePools().size());
+        for (const FirePool& f : wd.firePools()) {
+            w.u(f.id);
+            w.u(static_cast<uint64_t>(f.source));
+            w.u(f.owner);
+            w.i(f.at.x.raw);
+            w.i(f.at.y.raw);
+            w.i(f.at.z.raw);
+            w.i(f.lit);
+            w.i(f.ends);
+            w.i(f.burn);
+            w.i(f.burnTicks);
+            w.i(f.start.raw);
+            for (const Fixed v : f.reach) w.i(v.raw);
+            for (const int32_t v : f.grow) w.i(v);
+            w.u(f.seed);
+            // (The squares it has lit or found bare: 0, 1 or 2 each, four to a byte.)
+            for (size_t k = 0; k < f.reached.size(); k += 4) {
+                uint64_t b = 0;
+                for (size_t j = 0; j < 4 && k + j < f.reached.size(); ++j) b |= static_cast<uint64_t>(f.reached[k + j] & 3) << (2 * j);
+                w.u(b);
+            }
+        }
+        w.u(wd.fireCells().size());
+        for (const FireCell& c : wd.fireCells()) {
+            w.i(c.x);
+            w.i(c.y);
+            w.i(c.lit);
+            w.i(c.out);
+            w.u(c.pool);
+            w.b(c.again);
+        }
+        // Burnt ground, row by row (the world keeps it so once it is cleared): runs of squares side by side.
+        const std::vector<BurntCell>& burnt = wd.burntGround();
+        size_t runs = 0;
+        for (size_t k = 0; k < burnt.size(); ++k) runs += k == 0 || burnt[k].y != burnt[k - 1].y || burnt[k].x != burnt[k - 1].x + 1;
+        w.u(runs);
+        for (size_t k = 0; k < burnt.size();) {
+            size_t n = 1;
+            while (k + n < burnt.size() && burnt[k + n].y == burnt[k].y && burnt[k + n].x == burnt[k + n - 1].x + 1) ++n;
+            w.i(burnt[k].x);
+            w.i(burnt[k].y);
+            w.u(n);
+            k += n;
+        }
+        w.u(wd.sceneryFires().size());
+        for (const SceneryFire& sf : wd.sceneryFires()) {
+            w.u(sf.obstacle);
+            w.u(static_cast<uint64_t>(sf.state));
+            w.i(sf.lit);
+            w.i(sf.falls);
+            w.i(sf.out);
+            w.i(sf.dir.x.raw);
+            w.i(sf.dir.y.raw);
+            w.b(sf.rekindled);
+        }
+    }
     w.u(checksum());
     // And the bytes' own hash, for damage to what the checksum does not cover (names, the news).
     std::vector<uint8_t> bytes = w.bytes();
@@ -482,9 +545,9 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     if (seal != sealOf(bytes)) return fail("damaged");
     Reader r(std::move(bytes));
     const uint64_t format = r.u();
-    if (format != kFormat && format != kFormatBeforeStores) return fail("saved by another version of the game");
+    if (format != kFormat && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
     if (before && format != kFormatBeforeStores) return fail("saved by another version of the game");
-    r.stores = format == kFormat;
+    r.stores = format >= kFormatBeforeFire;
     const uint64_t seed = r.u();
     Conquest::Setup setup;
     setup.player = static_cast<uint8_t>(r.u());
@@ -624,6 +687,60 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     for (Hex& h : c->hexes_) {
         h.owner = r.u8();
         h.claim = r.i32();
+    }
+    if (format >= kFormat) {
+        Conquest::SavedFire& fire = c->fireSaved_;
+        fire.pools.resize(r.count());
+        for (FirePool& f : fire.pools) {
+            f.id = r.u32();
+            const uint64_t source = r.u();
+            if (source > static_cast<uint64_t>(FirePool::Source::Tree)) return fail("damaged (fire)");
+            f.source = static_cast<FirePool::Source>(source);
+            f.owner = r.u8();
+            f.at.x.raw = r.i();
+            f.at.y.raw = r.i();
+            f.at.z.raw = r.i();
+            f.lit = r.i32();
+            f.ends = r.i32();
+            f.burn = r.i32();
+            f.burnTicks = r.i32();
+            f.start.raw = r.i();
+            for (Fixed& v : f.reach) v.raw = r.i();
+            for (int32_t& v : f.grow) v = r.i32();
+            f.seed = r.u32();
+            for (size_t k = 0; k < f.reached.size(); k += 4) {
+                const uint64_t b = r.u();
+                for (size_t j = 0; j < 4 && k + j < f.reached.size(); ++j) f.reached[k + j] = static_cast<uint8_t>((b >> (2 * j)) & 3);
+            }
+        }
+        fire.cells.resize(r.count());
+        for (FireCell& fc : fire.cells) {
+            fc.x = r.i32();
+            fc.y = r.i32();
+            fc.lit = r.i32();
+            fc.out = r.i32();
+            fc.pool = r.u32();
+            fc.again = r.b();
+        }
+        for (size_t runs = r.count(); runs > 0 && r.ok(); --runs) {
+            const int32_t x = r.i32(), y = r.i32();
+            const uint64_t n = r.u();
+            if (n > World::kBurntMost || fire.burnt.size() + n > World::kBurntMost + World::kBurntMost / 10) return fail("damaged (fire)");
+            for (uint64_t k = 0; k < n; ++k) fire.burnt.push_back({x + static_cast<int32_t>(k), y, BurntCell::kLongAgo});
+        }
+        fire.scenery.resize(r.count());
+        for (SceneryFire& sf : fire.scenery) {
+            sf.obstacle = r.u32();
+            const uint64_t state = r.u();
+            if (state > static_cast<uint64_t>(SceneryFire::State::Gone)) return fail("damaged (fire)");
+            sf.state = static_cast<SceneryFire::State>(state);
+            sf.lit = r.i32();
+            sf.falls = r.i32();
+            sf.out = r.i32();
+            sf.dir.x.raw = r.i();
+            sf.dir.y.raw = r.i();
+            sf.rekindled = r.b();
+        }
     }
     const uint64_t sum = r.u();
     if (!r.ok() || !r.done()) return fail("damaged (cut short)");

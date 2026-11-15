@@ -81,7 +81,8 @@ World::Footing World::footing(const Unit& u) const {
 }
 
 bool World::inWoods(const Unit& u) const {
-    return config_.region && u.alive() && !u.inAir() && groundAt(u.pos.x, u.pos.y) == Ground::Forest;
+    // (Not where the trees about him have burnt: world_fire.cpp.)
+    return config_.region && u.alive() && !u.inAir() && groundAt(u.pos.x, u.pos.y) == Ground::Forest && !woodsBurnt(u.pos);
 }
 
 bool World::concealed(const Unit& u, PlayerId side) const {

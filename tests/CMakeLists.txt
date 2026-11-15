@@ -109,6 +109,7 @@ add_executable(illyria_tests
     test_water_rocks.cpp
     test_site_clearance.cpp
     test_satchels.cpp
+    test_fire.cpp
     test_friendly_fire.cpp
     test_boulder.cpp
     test_scavenge.cpp
