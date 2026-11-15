@@ -379,7 +379,7 @@
     return st.stage === undefined ? null : st;
   }
   function marchNote() {
-    const saved = store.get(marchKey), m = saved && /^march1;\d+;\d;(\d);\d+;(\d)/.exec(saved);
+    const saved = store.get(marchKey), m = saved && /^march[12];\d+;\d;(\d);\d+;(\d)/.exec(saved);
     return m && m[2] === "0" && +m[1] < 5 ? `Carry on: battle ${+m[1] + 1} of 5` : "Five battles, one army";
   }
   function marchSaved() {
@@ -398,18 +398,24 @@
       : st.over ? `The march ended at battle ${Math.min(st.stage + 1, st.of)} of ${st.of}: ${st.stages[Math.min(st.stage, st.of - 1)]}.`
       : `Battle ${st.stage + 1} of ${st.of}: ${st.next}${st.fighting ? " (being fought)" : ""}`;
     const rank = (q) => q.type === "Hero" ? `level ${q.rank + 1}` : q.veterans > 0 ? `${q.veterans} ${q.veterans === 1 ? "veteran" : "veterans"}` : rankNames[Math.max(0, Math.min(3, q.rank))];
+    // The fire option in camp (light cavalry, archers), a row under the squad: given to a plain squad ("Molotovs: 1 each,
+    // +40 gold"), or what a squad with it has left and what making that up costs.
+    const fireRow = (q) => !plain || !(q.fireCost > 0) ? "" :
+      `<tr><td colspan="5"><small>${esc(q.fire ? `${q.fireName}: ${q.load} of ${q.loadFull} left. Refill: +${q.fireCost} gold` : q.fireLine)}</small></td><td>` +
+      `<button data-fire="${q.i}" style="min-height:36px"${st.purse >= q.fireCost ? "" : " disabled"}>${q.fire ? "Refill" : "Buy"}</button></td></tr>`;
     body.innerHTML = `<p class="lead">${esc(head)}</p>` +
       ((st.stage > 0 || st.over) && st.last.survivors + st.last.lost > 0 ? `<p class="note">Last battle: ${st.last.lost} lost, ${st.last.survivors} came through, ${st.last.promoted} promoted.</p>` : "") +
       (plain ? `<p class="note">Purse: ${st.purse} gold. Fill a squad's gaps with recruits. The lord, the magi and dwarves are never replaced.</p>` : "") +
       `<table style="width:100%;border-collapse:collapse;text-align:left"><tr><th>Squad</th><th>Men</th><th>Rank</th><th>Kills</th><th>Battles</th><th></th></tr>` +
-      st.squads.map((q) => `<tr><td>${esc(q.name)}</td><td>${q.men} / ${q.full}</td><td>${rank(q)}</td><td>${q.kills}</td><td>${q.battles}</td><td>` +
-        (plain && q.cost > 0 ? `<button data-fill="${q.i}" style="min-height:36px"${st.purse > 0 ? "" : " disabled"}>Fill, ${q.cost} gold</button>` : plain && q.fixed && q.men < q.full ? "never" : "") + `</td></tr>`).join("") +
+      st.squads.map((q) => `<tr><td>${esc(q.name)}${q.fire && q.loadFull > 0 && !(q.fireCost > 0) ? ` <small>(${q.load} of ${q.loadFull} ${esc(q.fireName.toLowerCase())})</small>` : ""}</td><td>${q.men} / ${q.full}</td><td>${rank(q)}</td><td>${q.kills}</td><td>${q.battles}</td><td>` +
+        (plain && q.cost > 0 ? `<button data-fill="${q.i}" style="min-height:36px"${st.purse > 0 ? "" : " disabled"}>Fill, ${q.cost} gold</button>` : plain && q.fixed && q.men < q.full ? "never" : "") + `</td></tr>` + fireRow(q)).join("") +
       `</table>` + (st.gone.length ? `<p class="note">Gone for good: ${st.gone.map(esc).join(", ")}</p>` : "") +
       `<button class="big primary" data-on="1" style="margin-top:14px"><span>${st.fighting ? "Back to the battle" : st.over ? "Put the march away" : "March on"}</span><small>${plain ? esc(st.next) : ""}</small></button>` +
       (plain ? `<button data-fillall="1" style="margin-top:8px;min-height:44px"${st.purse > 0 ? "" : " disabled"}>Fill what the purse can</button> <button data-giveup="1" style="margin-top:8px;min-height:44px">Give up the march</button>` : "");
     const fillAll = body.querySelector("[data-fillall]");
     if (fillAll) fillAll.onclick = () => { if (api().marchReinforce(-1) > 0) marchSaved(); render.march(el); };
     body.querySelectorAll("[data-fill]").forEach((b) => { b.onclick = () => { if (api().marchReinforce(+b.dataset.fill) > 0) marchSaved(); render.march(el); }; });
+    body.querySelectorAll("[data-fire]").forEach((b) => { b.onclick = () => { if (api().marchFire(+b.dataset.fire) > 0) marchSaved(); render.march(el); }; });
     const away = () => { api().marchEnd(); store.remove(marchKey); back(); renderTitle(); };
     body.querySelector("[data-on]").onclick = () => {
       if (st.fighting) return closeAll();
@@ -427,15 +433,27 @@
     if (giveUp) giveUp.onclick = away;
     focusFirst(el);
   };
-  const skirmish = { map: 0, defend: false, purse: 2, hard: true, bought: {} };
-  const parseArmy = (text) => { const out = {}; for (const p of text.split(",")) { const [t, n] = p.split(":"); if (t !== "") out[+t] = +n; } return out; };
+  // bought: squads of each kind; fire: how many of them carry the fire option (light cavalry, archers).
+  const skirmish = { map: 0, defend: false, purse: 2, hard: true, bought: {}, fire: {} };
+  // "type:squads,..." (a kind's squads with the fire option are an item of their own, "typef:squads").
+  const parseArmy = (text) => {
+    const bought = {}, fire = {};
+    for (const p of text.split(",")) {
+      const [t, n] = p.split(":");
+      if (t === "") continue;
+      const type = parseInt(t, 10);
+      bought[type] = (bought[type] || 0) + +n;
+      if (t.endsWith("f")) fire[type] = (fire[type] || 0) + +n;
+    }
+    return { bought, fire };
+  };
   // `march`: the same page buys a march's army (the ground and the side are the march's own).
   render.skirmish = (el, march) => {
     const offers = game().skirmishOffers();
     const body = el.querySelector(".body");
     el.querySelector("h2").textContent = march ? "The March" : "Skirmish";
-    const spent = () => offers.reduce((g, o) => g + o.price * (skirmish.bought[o.type] || 0), 0);
-    const fill = () => { skirmish.bought = parseArmy(game().skirmishBuy(skirmishPurses[skirmish.purse])); };
+    const spent = () => offers.reduce((g, o) => g + o.price * (skirmish.bought[o.type] || 0) + (o.fire || 0) * (skirmish.fire[o.type] || 0), 0);
+    const fill = () => { const a = parseArmy(game().skirmishBuy(skirmishPurses[skirmish.purse])); skirmish.bought = a.bought; skirmish.fire = a.fire; };
     if (!Object.keys(skirmish.bought).length) fill();
     body.innerHTML = (march ? `<p class="lead">Five battles: a field, a village stormed, the Ford, a village held, the capital. One army, bought once. The living go on with their wounds half mended, their kills and rank; a squad wiped out is gone. A lord and three magi march with you; they, and dwarves, are never replaced. Lose a battle and the march is over.</p>`
       : `<p class="lead">A battle fought out in full, built as a Conquest is. Nothing carries over.</p>`) +
@@ -450,7 +468,11 @@
     const army = body.querySelector("[data-army]");
     army.innerHTML = offers.map((o) => `<div class="choice" style="margin-bottom:6px;align-items:center"><span style="flex:2"><b>${o.name}</b> <small>${o.men} ${o.men === 1 ? "man" : "men"}, ${o.price} gold${o.cap ? `, ${o.cap} at most` : ""}</small></span>` +
       `<button data-less="${o.type}" aria-label="Fewer ${o.name}" style="min-height:44px;flex:0 0 52px">-</button><b data-count="${o.type}" style="flex:0 0 36px;text-align:center"></b>` +
-      `<button data-more="${o.type}" aria-label="More ${o.name}" style="min-height:44px;flex:0 0 52px">+</button></div>`).join("");
+      `<button data-more="${o.type}" aria-label="More ${o.name}" style="min-height:44px;flex:0 0 52px">+</button></div>` +
+      // Its fire option, one line under it: how many of those squads carry it.
+      (o.fire ? `<div class="choice" style="margin:-2px 0 6px 18px;align-items:center"><span style="flex:2"><small>${o.fireLine}</small></span>` +
+        `<button data-lessfire="${o.type}" aria-label="Fewer ${o.name} with ${o.fireName}" style="min-height:44px;flex:0 0 52px">-</button><b data-firecount="${o.type}" style="flex:0 0 36px;text-align:center"></b>` +
+        `<button data-morefire="${o.type}" aria-label="More ${o.name} with ${o.fireName}" style="min-height:44px;flex:0 0 52px">+</button></div>` : "")).join("");
     const sync = () => {
       const map = skirmishMaps[skirmish.map];
       if (!map.siege) skirmish.defend = false;
@@ -464,6 +486,10 @@
         body.querySelector(`[data-count="${o.type}"]`).textContent = skirmish.bought[o.type] || 0;
         body.querySelector(`[data-more="${o.type}"]`).disabled = o.price > left || (o.cap > 0 && (skirmish.bought[o.type] || 0) >= o.cap);
         body.querySelector(`[data-less="${o.type}"]`).disabled = !(skirmish.bought[o.type] > 0);
+        if (!o.fire) continue;
+        body.querySelector(`[data-firecount="${o.type}"]`).textContent = skirmish.fire[o.type] || 0;
+        body.querySelector(`[data-morefire="${o.type}"]`).disabled = o.fire > left || (skirmish.fire[o.type] || 0) >= (skirmish.bought[o.type] || 0);
+        body.querySelector(`[data-lessfire="${o.type}"]`).disabled = !(skirmish.fire[o.type] > 0);
       }
       body.querySelector("[data-startnote]").textContent = march ? "The open field" : map.name;
       body.querySelector("[data-start]").disabled = spent() === 0;
@@ -473,14 +499,19 @@
     body.querySelectorAll("[data-purse]").forEach((b) => { b.onclick = () => { skirmish.purse = +b.dataset.purse; fill(); sync(); }; });
     body.querySelectorAll("[data-hard]").forEach((b) => { b.onclick = () => { skirmish.hard = b.dataset.hard === "1"; sync(); }; });
     body.querySelectorAll("[data-more]").forEach((b) => { b.onclick = () => { skirmish.bought[+b.dataset.more] = (skirmish.bought[+b.dataset.more] || 0) + 1; sync(); }; });
-    body.querySelectorAll("[data-less]").forEach((b) => { b.onclick = () => { skirmish.bought[+b.dataset.less] -= 1; sync(); }; });
+    body.querySelectorAll("[data-less]").forEach((b) => { b.onclick = () => { const t = +b.dataset.less; skirmish.bought[t] -= 1; skirmish.fire[t] = Math.min(skirmish.fire[t] || 0, skirmish.bought[t]); sync(); }; });
+    body.querySelectorAll("[data-morefire]").forEach((b) => { b.onclick = () => { skirmish.fire[+b.dataset.morefire] = (skirmish.fire[+b.dataset.morefire] || 0) + 1; sync(); }; });
+    body.querySelectorAll("[data-lessfire]").forEach((b) => { b.onclick = () => { skirmish.fire[+b.dataset.lessfire] -= 1; sync(); }; });
     sync();
     if (window.IllyriaPalette) IllyriaPalette.picker(body.querySelector("[data-colour]"), 6, null, lords.map((l) => l.name));  // (a skirmish leads the Moonward seat)
     body.querySelector("[data-start]").onclick = () => {
       const map = skirmishMaps[skirmish.map];
       busy("Raising the banners", march ? "The open field" : map.name);
       setTimeout(() => {
-        const army = offers.filter((o) => skirmish.bought[o.type] > 0).map((o) => `${o.type}:${skirmish.bought[o.type]}`).join(",");
+        const army = offers.flatMap((o) => {
+          const with_ = o.fire ? Math.min(skirmish.fire[o.type] || 0, skirmish.bought[o.type] || 0) : 0, plain = (skirmish.bought[o.type] || 0) - with_;
+          return [plain > 0 ? `${o.type}:${plain}` : "", with_ > 0 ? `${o.type}f:${with_}` : ""].filter(Boolean);
+        }).join(",");
         const ok = march ? game().startMode("march", { hard: skirmish.hard ? 1 : 0, deploy: 1, army })
           : game().startMode("skirmish", { scenario: skirmish.map, budget: skirmishPurses[skirmish.purse], defend: skirmish.defend ? 1 : 0, hard: skirmish.hard ? 1 : 0, deploy: 1, army });
         unbusy();

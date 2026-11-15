@@ -320,11 +320,28 @@ V3 middleOf(const Battle& b, const std::vector<illyria::sim::EntityId>& ids) {
     return sum * (1.0f / static_cast<float>(ids.size()));
 }
 
-// Where the archers stand from the knights.
+// The middle of where a squad's men were put: each man's post (where his last order's march ended), or where he stands
+// if he has none.
+V3 placedMiddle(const Battle& b, const Squad& s) {
+    V3 sum;
+    int n = 0;
+    for (illyria::sim::EntityId id : s.members) {
+        const illyria::sim::Unit& u = b.world().units()[id - 1];
+        if (!u.alive()) continue;
+        sum += toV3(u.posted ? u.postAt : u.pos);
+        ++n;
+    }
+    return n > 0 ? sum * (1.0f / static_cast<float>(n)) : sum;
+}
+
+// Where the archers were put from the knights. (Was where they stood at the instant of the check. These battles have
+// their foe: by 80 s the Red Hand is within the leash of the archers' posts, and a posted bowman steps up to a bowshot of
+// him and walks back after, 92a6969. Whether six of them were five metres forward at that tick was the dice's, and the two
+// tests that measure the shape an order keeps went red and green with any change to the battle. The shape is the posts'.)
 V3 bowsFromKnights(const Battle& b) {
     const Squad& watch = b.squads()[static_cast<size_t>(squadNamed(b, "The Grey Watch"))];
     const Squad& bows = b.squads()[static_cast<size_t>(squadNamed(b, "Silverwood Archers"))];
-    const V3 d = b.squadCentre(bows, false) - b.squadCentre(watch, false);
+    const V3 d = placedMiddle(b, bows) - placedMiddle(b, watch);
     return {d.x, d.y, 0};
 }
 
@@ -566,10 +583,30 @@ TEST(a_selection_marches_as_it_stands) {
     // Turned to face north: the archers end up south of the knights.
     const V3 to2 = to + V3{0, -20, 0};
     b.orderMoveFacing(to2, V3{0, 1, 0});
-    run(b, 45);
+    // (Which of the knights a foe drew round: a man of the Red Hand at grips with one of ours within a posted knight's
+    // tether turns him to it, World::support, and he is left looking that way when it is over. These battles have their
+    // foe, and since the slopes pass, 751ea19, his men are at the line about 120 s in, before this check: four of the
+    // twelve were found turned to them. The front the order gave every man is his arriveFacing; the facing is asked of
+    // those no foe drew round.)
+    std::vector<uint8_t> drawn(knights.size(), 0);
+    for (double t = 0; t < 45; t += 0.1) {
+        b.advance(0.1);
+        for (size_t i = 0; i < knights.size(); ++i) {
+            const illyria::sim::Unit& u = b.world().units()[knights[i] - 1];
+            drawn[i] |= u.support != illyria::sim::kNoEntity || u.foe != illyria::sim::kNoEntity || u.engaged || u.targetUnit != illyria::sim::kNoEntity;
+        }
+    }
     const V3 turned{-gap.y, gap.x, 0};
     CHECK((bowsFromKnights(b) - turned).length() < 2.5f);
-    for (illyria::sim::EntityId id : knights) CHECK(facingOf(b, id).dot(V3{0, 1, 0}) > 0.95f);
+    int free = 0;
+    for (size_t i = 0; i < knights.size(); ++i) {
+        CHECK(toV3(b.world().units()[knights[i] - 1].arriveFacing).dot(V3{0, 1, 0}) > 0.95f);
+        if (drawn[i]) continue;
+        ++free;
+        CHECK(facingOf(b, knights[i]).dot(V3{0, 1, 0}) > 0.95f);
+    }
+    std::printf("  %d of %zu knights faced north by the order and no foe drew them round\n", free, knights.size());
+    CHECK(free * 2 >= static_cast<int>(knights.size()));  // (eight of twelve here)
 }
 
 TEST(dragged_to_face_a_way_every_one_of_them_faces_it) {

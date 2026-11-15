@@ -2,7 +2,13 @@
  "unit": "heavy_cavalry",
  "mount": {
   "body": "armored_horse_56c79ca9",
-  "length_m": 2.6
+  "length_m": 2.6,
+  "gaits": {
+   "gallop": {
+    "half": 26.0,
+    "fold": 0.75
+   }
+  }
  },
  "body": "medieval_knight_70d8bebe",
  "rider_height_m": 2.0,

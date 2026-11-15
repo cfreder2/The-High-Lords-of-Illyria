@@ -132,6 +132,7 @@ void Battle::presentConquest(const std::vector<sim::Conquest::Soldier>& men) {
             q.rare = sim::Conquest::rare(a.type) && !a.hero();
             q.hired = a.ally;
             q.command = sim::Conquest::command(a);
+            q.fire = a.fire;
             squad = static_cast<int>(squads_.size());
             squads_.push_back(std::move(q));
         }
@@ -187,6 +188,7 @@ void Battle::conquestAi(std::vector<sim::Command>& out) {
         const sim::Conquest::Stack* st = conquest_->findStack(s.stack);
         if (!st || !st->path.empty() || st->commanded || conquest_->holdsTown(*st) || roleOf(s.type) == Role::Siege) continue;
         const V3 c = squadCentre(s, false);
+        if (aiBurn(q)) continue;  // its squad with fire: at the foe's timber in reach (as a skirmish's computer: one rule)
         if (nearestFoe(s.owner, c, kHoldM) == sim::kNoEntity) continue;  // nothing near: stand
         aiFormation(q);  // (a square against horse, loose under arrows: the same rules as a skirmish's computer)
         aiFight(q, c, c, kHoldM);

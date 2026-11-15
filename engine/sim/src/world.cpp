@@ -456,11 +456,21 @@ void World::restoreUnit(EntityId id, int32_t hp, int32_t kills, int32_t morale) 
     u->morale = std::clamp(morale, 0, kMoraleFull);
 }
 
-void World::restoreLoad(EntityId id, int32_t satchels, int32_t ammo) {
+void World::restoreLoad(EntityId id, int32_t satchels, int32_t ammo, int32_t fireArrows) {
     Unit* u = mutableUnit(id);
     if (!u) return;
     if (satchels >= 0) u->satchels = std::min(satchels, u->stats.satchels.count);
     if (ammo >= 0) u->ammo = std::min(ammo, u->stats.ranged.ammo);
+    if (fireArrows >= 0) u->fireArrows = std::min(fireArrows, u->stats.fireArrows);
+}
+
+void World::armFire(EntityId id, const UnitStats& with) {
+    Unit* u = mutableUnit(id);
+    if (!u) return;
+    u->stats.ranged = with.ranged;
+    u->stats.fireArrows = with.fireArrows;
+    u->ammo = with.ranged.ammo;
+    u->fireArrows = with.fireArrows;
 }
 
 void World::restoreQueue(EntityId id, std::vector<Command> queue) {
@@ -1470,6 +1480,12 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
     return dist <= stepLen && !aside;
 }
 
+bool World::filing(const Unit& u) {
+    // (As followPath has it: a waypoint on his way with its height given. Not the last: where he is going he takes his
+    // place, with room.)
+    return u.hasMoveTarget && u.pathIndex + 1 < u.path.size() && u.path[u.pathIndex].z != Fixed::zero();
+}
+
 bool World::followPath(Unit& u, Fixed pace) {
     if (u.path.empty()) return true;
     const Vec3& waypoint = u.path[std::min<size_t>(u.pathIndex, u.path.size() - 1)];
@@ -1534,6 +1550,10 @@ void World::updateUnit(Unit& u) {
         if (std::find(felled_.begin(), felled_.end(), u.id) != felled_.end()) partingBlow(u);
         return;
     }
+    // A man the garrison has stationed is the garrison's: the post an earlier order of the player's left him (Unit::posted)
+    // is over, as the next order would end it. (Kept, it walked him back from his embrasure or his place in the horseshoe
+    // to where the order had left him, and the keepers sent him up again, to and fro for as long as a foe was near.)
+    if (u.stationed) u.posted = false;
     if (u.reloadRemaining > 0) --u.reloadRemaining;
     if (u.meleeCooldown > 0) --u.meleeCooldown;
     if (u.healCooldown > 0) --u.healCooldown;
@@ -1873,6 +1893,7 @@ void World::separateBodies() {
         Unit& a = units_[i];
         if (!a.alive() || a.inAir() || a.perch >= 0) continue;  // (a man on a watchtower stands on its platform: world_works.cpp)
         const Fixed radius = a.stats.radius;
+        const bool aFiles = filing(a);
         unitGrid_.queryRuns(a.pos.x, a.pos.y, radius + maxRadius, [&](uint32_t first, uint32_t last) {
             for (uint32_t m = first; m < last; ++m) {
                 const Body& body = bodies_[m];
@@ -1882,7 +1903,12 @@ void World::separateBodies() {
                 // is kept off by his body alone.
                 Unit& b = units_[j];
                 const bool friends = b.owner == a.owner;
-                const Fixed reach = radius + body.radius + (friends ? kPersonalSpace : Fixed::zero());
+                // ... but a file closes up: two men bound for the same gate's mouth, ramp's foot or place on the walk (a
+                // waypoint that must be reached, followPath) are kept apart by their bodies alone, as all men were before
+                // there was room between them. With the room, men who came to such a place together stood round it, each
+                // kept out of reach of it by the others for good (of four pikemen sent in through their own gate, one got in).
+                const bool file = friends && aFiles && filing(b) && a.path[a.pathIndex] == b.path[b.pathIndex];
+                const Fixed reach = radius + body.radius + (friends && !file ? kPersonalSpace : Fixed::zero());
                 const Fixed distSq = d.lengthSq();
                 if (j <= i || distSq >= reach * reach) continue;  // each pair once, and only the touching
                 Fixed dist = sqrt(distSq);

@@ -143,6 +143,14 @@ folder needed (they are cut from the idle, as above). Example
   die_crumple, die_burn and (the hyena-folk) pickup and throw, each falling
   back when missing: run to walk, celebrate to idle, die_front and
   die_crumple to die_back, die_burn to die_crumple, pickup and throw to attack.
+  A sheet may list a clip the game does not yet choose of itself: the Light
+  Cavalry's `throw` (the one bottle of oil, lobbed overarm from the saddle,
+  the sword in its scabbard meanwhile; `release` is when it leaves his hand)
+  is played by name (the sandbox, the audit page). The game plays a throw
+  only to a scavenger today (`sprites::Deeds::toThrow`, `sinceThrow`); for a
+  rider it would be set from his attack tick when that attack was the bottle
+  and not the blade (`Battle::attackTick`: his reload rose, not his melee
+  cooldown).
 - `frames` (1 to 100), `seconds` (once through), `loop`.
 - `stride`: metres of ground one loop of a moving clip covers. The walk and
   run advance by the distance walked over it, so the feet do not skate; a

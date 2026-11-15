@@ -626,7 +626,7 @@ TEST(a_battle_with_a_queue_is_deterministic_and_hashes_the_queue_only_while_ther
     CHECK(play(true) == play(true));
     CHECK(play(false) == play(false));
     CHECK(play(true) != play(false));
-    constexpr uint64_t kGolden = 0x730f7d4d7c645fc6;  // (was 0x9e76becec350c7ef before the tactics lab (the men's turn in a tick by the toss of a coin, the time between blows swaying, closed ranks covering each other man to man, the wedge through one rank, softer squad shocks for a flank, a running man let go: docs/BALANCE.md); was 0xa13807e3b5d2af5c before bowmen carried fire arrows: docs/GAME_DESIGN.md §4.2.2.1; the first with a queue)
+    constexpr uint64_t kGolden = 0x30c7d5949b3ce239;  // (was 0x730f7d4d7c645fc6 before fire was bought: light cavalry and archers are raised plain, with no bottle and no fire arrows, and a squad is given fire for gold (the scene's one archer has no fire arrows: docs/BALANCE.md, "Fire is bought"); was 0x9e76becec350c7ef before the tactics lab (the men's turn in a tick by the toss of a coin, the time between blows swaying, closed ranks covering each other man to man, the wedge through one rank, softer squad shocks for a flank, a running man let go: docs/BALANCE.md); was 0xa13807e3b5d2af5c before bowmen carried fire arrows: docs/GAME_DESIGN.md §4.2.2.1; the first with a queue)
     if (play(true) != kGolden) std::printf("  queue checksum: 0x%016llx\n", static_cast<unsigned long long>(play(true)));
     CHECK(play(true) == kGolden);
 }

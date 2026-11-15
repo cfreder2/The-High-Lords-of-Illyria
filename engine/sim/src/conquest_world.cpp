@@ -357,7 +357,7 @@ void Conquest::seat(Stack& s) {
         if (gate != World::kNoGate) {
             std::vector<UnitStats> kinds;
             for (const Army& a : s.armies) {
-                const UnitStats stats = unitStats(a.type);
+                const UnitStats stats = statsOf(a);
                 for (const Man& m : a.men)
                     if (m.alive() && !m.unit && !m.placed && stats.flyAltitude == Fixed::zero()) kinds.push_back(stats);  // (a flier stands as it did: it wants room to take wing)
             }
@@ -388,7 +388,7 @@ void Conquest::seat(Stack& s) {
     for (Army& a : s.armies) {
         int32_t arms = 0;
         for (uint8_t art : a.artifacts) arms += artifacts()[art].battle;
-        const UnitStats stats = unitStats(a.type);
+        const UnitStats stats = statsOf(a);
         for (Man& m : a.men) {
             if (!m.alive()) continue;
             const std::pair<int32_t, int32_t> slot = slots[k++];
@@ -416,7 +416,7 @@ void Conquest::seat(Stack& s) {
             world_->setSquad(m.unit, a.id, musterFormation(a.type));  // (its army is its squad: formations, calls for help)
             world_->setVeterancy(m.unit, m.rank, a.blessings + arms + command);
             world_->restoreUnit(m.unit, m.hp < 0 ? INT32_MAX : m.hp, m.kills, m.morale);
-            world_->restoreLoad(m.unit, m.satchels, m.ammo);
+            world_->restoreLoad(m.unit, m.satchels, m.ammo, m.arrows);
             m.ax = m.bx = toMm(at.x + origin.x);
             m.ay = m.by = toMm(at.y + origin.y);
             m.fx = fx;
@@ -560,6 +560,7 @@ void Conquest::syncMen(Stack& s) {
             // (What he has laid or thrown stays spent: -1, his full load, only while nothing is.)
             if (u->satchels < u->stats.satchels.count) m.satchels = u->satchels;
             if (u->ammo < u->stats.ranged.ammo) m.ammo = u->ammo;
+            if (u->fireArrows < u->stats.fireArrows) m.arrows = u->fireArrows;
             if (u->engaged || m.struckTick == tick_ || m.hurtTick == tick_) m.fightTick = tick_;
         }
         // Its history: men of it fought this tick; after kBattleGapTicks of quiet that is another battle.
@@ -766,7 +767,7 @@ void Conquest::fightAi(Stack& s, std::vector<Command>& commands) {
             if (isFoe(w.units()[i])) foeItems_[fill[slot(w.units()[i])]++] = i;
     }
     for (const Army& a : s.armies) {
-        const UnitStats stats = unitStats(a.type);
+        const UnitStats stats = statsOf(a);
         if (stats.healing.amount > 0) continue;  // healers tend, and follow
         const bool missiles = stats.ranged.muzzleSpeed > Fixed::zero();
         for (const Man& m : a.men) {

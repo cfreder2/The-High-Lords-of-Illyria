@@ -945,11 +945,11 @@ TEST(an_answer_by_command_keeps_the_post) {
 }
 
 TEST(a_rider_goes_in_with_his_blade_and_keeps_his_bottle) {
-    // Light horse carry one bottle of oil, for an engine or for timber. Ordered at a bowman he rides him down: he does not
-    // halt at a bowshot to throw it. And with no order he goes for a foe in his reach of sight as other horse do.
+    // Light horse with the fire option carry one bottle of oil, for an engine or for timber. Ordered at a bowman he rides him
+    // down: he does not halt at a bowshot to throw it. And with no order he goes for a foe in his reach of sight as other horse do.
     for (int ordered = 0; ordered < 2; ++ordered) {
         World w(WorldConfig{});
-        const EntityId rider = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::LightCavalry));
+        const EntityId rider = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::LightCavalry, true));
         UnitStats mark = unitStats(UnitType::Archers);
         mark.ranged.autoRange = Fixed::zero();  // (he does not shoot back: the test is the rider's)
         const EntityId bowman = w.spawnUnit(1, {m(ordered ? 45 : 28), m(0), m(0)}, kWest, mark);
@@ -965,16 +965,17 @@ TEST(a_rider_goes_in_with_his_blade_and_keeps_his_bottle) {
         CHECK(!thrown);
         CHECK(w.findUnit(rider)->ammo == 1);
     }
-    CHECK(!missileTroop(unitStats(UnitType::LightCavalry)));
+    CHECK(!missileTroop(unitStats(UnitType::LightCavalry)) && !missileTroop(unitStats(UnitType::LightCavalry, true)));
     CHECK(missileTroop(unitStats(UnitType::Archers)) && missileTroop(unitStats(UnitType::DwarfGrenadier)));
 }
 
 TEST(a_light_rider_has_one_bottle_ever) {
-    // One Molotov for the whole battle. Ordered to throw it at a place he throws it, once; then he is a swordsman: no second
-    // bottle from a new order, no standing at the mark, no wait to make another ready, and he rides down the man he is sent at.
-    CHECK(unitStats(UnitType::LightCavalry).ranged.ammo == 1);
+    // One Molotov for the whole battle (a rider of a squad with the fire option; a plain rider has none). Ordered to throw it
+    // at a place he throws it, once; then he is a swordsman: no second bottle from a new order, no standing at the mark, no
+    // wait to make another ready, and he rides down the man he is sent at.
+    CHECK(unitStats(UnitType::LightCavalry, true).ranged.ammo == 1 && unitStats(UnitType::LightCavalry).ranged.ammo == 0);
     World w(WorldConfig{});
-    const EntityId rider = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::LightCavalry));
+    const EntityId rider = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::LightCavalry, true));
     CHECK(w.findUnit(rider)->ammo == 1);
     Command at;
     at.player = 0, at.unit = rider, at.type = Command::Type::AttackGround, at.target = {m(12), m(0), m(0)};

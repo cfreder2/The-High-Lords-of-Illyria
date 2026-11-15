@@ -77,7 +77,7 @@ UNITS = {
     'heavy_infantry': (1, 'man', 1.90, 0.90, False, False, _MAN + ('shield',), 'mail and plate swordsman, great helm with plume, kite shield with a cross'),
     'archers': (2, 'man', 1.80, 0.90, False, True, _MAN, 'young longbowman, no hood, quiver'),
     'pikemen': (3, 'large', 1.80, 0.90, False, False, _MAN, 'pikeman with a 5 m pike, open helm, tabard'),
-    'light_cavalry': (4, 'large', 2.50, 0.72, False, False, _RIDER, 'light horseman with lance on a brown horse'),
+    'light_cavalry': (4, 'large', 2.50, 0.72, False, False, _RIDER, 'light horseman in leather with a drawn sword on a brown horse'),
     'heavy_cavalry': (5, 'large', 2.70, 0.90, False, False, _RIDER, 'armoured knight with couched lance on a barded horse'),
     'dwarves': (6, 'man', 1.35, 0.90, False, False, _MAN + ('shield',), 'stocky dwarf axeman, round shield, long beard'),
     'wolf_riders': (7, 'large', 1.90, 0.66, False, False, _RIDER, 'goblin rider with spear on a grey wolf'),

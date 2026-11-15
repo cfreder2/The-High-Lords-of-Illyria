@@ -830,9 +830,9 @@ TEST(a_man_the_fire_kills_is_the_kill_of_whoever_lit_it) {
 
 TEST(a_light_rider_does_not_throw_his_one_bottle_of_his_own_accord) {
     // Standing on hold with a rank of foes, an engine and nothing else within his throw for half a minute: the bottle is
-    // kept. Ordered at the ground, it is thrown.
+    // kept. Ordered at the ground, it is thrown. (A rider of a squad with the fire option: a plain one has no bottle.)
     World w(WorldConfig{});
-    const EntityId rider = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::LightCavalry));
+    const EntityId rider = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::LightCavalry, true));
     Command hold{0, rider, Command::Type::SetStance, {}};
     hold.hold = true;
     w.step(std::span(&hold, 1));

@@ -141,31 +141,40 @@ TEST(bowmen_are_spread_round_the_whole_ring_with_the_first_beside_the_doors) {
     const Gate& g = w.region()->gates()[s.gate];
     const Rampart& ring = w.region()->ramparts()[static_cast<size_t>(g.ring)];
     const Vec3 mid = (g.a + g.b) * Fixed::fromRatio(1, 2);
+    // A bowman on the ring's walk: at one of its embrasures (as inspect() has it).
+    const auto onWalk = [&](const Unit& u) {
+        for (const Rampart::Embrasure& e : ring.embrasures)
+            if ((u.pos - e.pos).flat().length() < Fixed::fromRatio(6, 5) && abs(u.pos.z - e.pos.z) < Fixed::fromRatio(3, 2)) return true;
+        return false;
+    };
     std::vector<double> nearGate;
     double sx = 0, sy = 0;
-    int n = 0;
+    int n = 0, bowmen = 0, far = 0;
     for (const Army& a : s.stack->armies)
         for (const Man& m : a.men) {
             const Unit* u = unitOf(w, m);
             if (!u || World::garrisonRole(u->stats) != World::GarrisonRole::Wall) continue;
-            // (Those forward on the outworks, up the watchtowers by the doors, are not on the ring: a third of the
-            // bowmen now, and their weight pulled the middle 20 m toward the doors. Was every bowman before that.)
-            if (!Gate::inside(ring, u->pos)) continue;
+            ++bowmen;
+            // (Those forward on the outworks, on the bank over the ditch and up the watchtowers by the doors, are not on the
+            // ring: a third of the bowmen, and their weight pulled the middle 20 m toward the doors. Was every bowman before
+            // the outworks, 3810769. The first adapting, c83658c, took "on the ring" for Gate::inside(ring), the polygon of
+            // the wall's corners: an embrasure is on the parapet, a metre outside it, so nobody was counted and front() of
+            // an empty list brought the test down. The walk's embrasures are the measure.)
+            if (!onWalk(*u)) continue;
             nearGate.push_back((u->pos - mid).flat().length().toDouble());
             sx += u->pos.x.toDouble(), sy += u->pos.y.toDouble(), ++n;
+            // ... and those on the far half of the ring.
+            far += (u->pos - mid).flat().dot(g.out) < -(ring.centre - mid).flat().length() * Fixed::fromRatio(6, 5);
         }
     std::sort(nearGate.begin(), nearGate.end());
-    CHECK(n >= 12);
+    std::printf("  %d bowmen, %d on the walk, %d of them on the far half\n", bowmen, n, far);
+    CHECK(bowmen >= 12);
+    CHECK(n * 3 >= bowmen * 2);  // two thirds at least on the walk (World::forwardPosts takes a third at most)
+    if (nearGate.empty()) return;
     CHECK(nearGate.front() < 6.0);  // the walk over the doors first
     // Spread: their middle is the ring's, not a wall's (a clump on one side would sit well off it).
     CHECK(std::hypot(sx / n - ring.centre.x.toDouble(), sy / n - ring.centre.y.toDouble()) < 20.0);
     // ... and at least a quarter of them are on the far half of the ring.
-    int far = 0;
-    for (const Army& a : s.stack->armies)
-        for (const Man& m : a.men) {
-            const Unit* u = unitOf(w, m);
-            far += u && World::garrisonRole(u->stats) == World::GarrisonRole::Wall && (u->pos - mid).flat().dot(g.out) < -(ring.centre - mid).flat().length() * Fixed::fromRatio(6, 5);
-        }
     CHECK(far * 4 >= n);
 }
 
@@ -193,6 +202,7 @@ TEST(men_sent_out_of_their_stations_go_back_to_them_when_stationed_again) {
     for (const Army& a : s.stack->armies)
         for (const Man& m : a.men)
             if (m.unit) ids.push_back(m.unit);
+    const Layout first = inspect(s);  // as the garrison was put
     // Sent off across the courtyard (the way a stack left standing by a battle is), the bowmen down off the walk ...
     std::vector<Command> away;
     for (const EntityId id : ids) away.push_back({0, id, Command::Type::Move, mid - g.out * Fixed::fromInt(40) + Vec3{Fixed::fromInt(static_cast<int64_t>(id % 9)), Fixed::zero(), Fixed::zero()}});
@@ -203,8 +213,12 @@ TEST(men_sent_out_of_their_stations_go_back_to_them_when_stationed_again) {
     w.stationMen(s.gate, ids);
     for (int t = 0; t < 150 * static_cast<int>(kTicksPerSecond); ++t) w.step({});
     const Layout l = inspect(s);
+    std::printf("  %d bowmen: %zu at embrasures, %d forward\n", l.wall, l.embrasures.size(), l.forward);
     CHECK(l.wall >= 12);
     CHECK(l.wallOnWalk);
-    CHECK(static_cast<int>(l.embrasures.size()) == l.wall);
+    // (Was one to an embrasure, every bowman, before a seat's outworks: a third of them now stand forward, on the bank over
+    // the ditch and up the watchtowers, 3810769, and those are stations too. They go back to as many of each as they left.)
+    CHECK(l.forward == first.forward);
+    CHECK(static_cast<int>(l.embrasures.size()) == l.wall - l.forward);
     CHECK(l.groundInside);
 }

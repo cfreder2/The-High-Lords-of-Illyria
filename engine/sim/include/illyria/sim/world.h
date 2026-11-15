@@ -1136,7 +1136,10 @@ public:
     static constexpr Fixed kDouseDepth = Fixed::fromRatio(1, 10);
     bool douses(const Vec3& at) const { return waterDepth(at.x, at.y) >= kDouseDepth; }
     // What a man carries, as the conquest kept it between fights (a negative count: his full load).
-    void restoreLoad(EntityId id, int32_t satchels, int32_t ammo);
+    void restoreLoad(EntityId id, int32_t satchels, int32_t ammo, int32_t fireArrows = -1);
+    // A man given the fire option where he stands (a squad refitted in a town of its own: Conquest::refit): his missile
+    // and his fire arrows become those of `with` (unitStats(type, true)), and he carries them full. Nothing else of him changes.
+    void armFire(EntityId id, const UnitStats& with);
     // A standing attack on the ground, a wall, a house or a tree never ends of itself: with orders waiting it is over after this long.
     static constexpr uint32_t kStandingAttackTicks = 10 * kTicksPerSecond;
     // The rest of his route: the waypoints of his path still ahead of him, the last where he can get to (a hunter's: the
@@ -1561,6 +1564,9 @@ private:
     Fixed offRoute(const Unit& u, const Vec3& p) const;
     // Walks along u.path; returns true at its end.
     bool followPath(Unit& u, Fixed pace);
+    // He is walking to a place on his way that must be reached, not cut (a gate's mouth, a ramp's foot, the walk). Two
+    // such men bound for the same place are a file: no room between them beyond their bodies (separateBodies).
+    static bool filing(const Unit& u);
     // A marching soldier struck by `by` remembers it (to answer him).
     void noteAttack(Unit& target, const Unit& by);
     void updateUnit(Unit& unit);

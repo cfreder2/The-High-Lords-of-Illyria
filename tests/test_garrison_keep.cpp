@@ -216,14 +216,25 @@ TEST(a_lord_stays_behind_the_foot_for_a_computer_side_and_the_player) {
         if (lord == kNoEntity) continue;
         const Vec3 at = k.unit(lord).pos;
         k.foe();
-        k.run(150);
+        int called = 0;
+        for (int t = 0; t < 150 * kTps; ++t) {
+            k.w->step({});
+            called += k.unit(lord).stationed || k.unit(lord).hasMoveTarget;
+        }
         const Unit& u = k.unit(lord);
         double footDepth = 0;
         for (const EntityId id : k.grounded(World::GarrisonRole::Foot))
             if (k.atMainDoor(k.unit(id))) footDepth = std::max(footDepth, k.depthOf(k.unit(id)));
-        std::printf("  side %d: lord moved %.2f m, at depth %.1f, foot to %.1f\n", side, moved(u.pos, at), k.depthOf(u), footDepth);
+        std::printf("  side %d: lord moved %.2f m, at depth %.1f, foot to %.1f; ticks with a station or a move %d\n", side, moved(u.pos, at), k.depthOf(u), footDepth, called);
         CHECK(u.alive());
-        CHECK(moved(u.pos, at) < 0.5);  // not called into the horseshoe
+        // Not called into the horseshoe: the gate's stations never give him a place or a move. (Was that he stood within
+        // half a metre of where he began, which he did while men were kept apart by their bodies alone. Men of a side
+        // keep half a metre of room between them since 74ea667, and the player's foot, whose rear rank forms 1.4 m
+        // before him, shoulder him a metre back as they take their places: 0.98 m, with no station and no move in any
+        // tick. A crowd may nudge him, as it may the healers and casters of this file's first test; under two metres
+        // is a nudge.)
+        CHECK(called == 0);
+        CHECK(moved(u.pos, at) < 2.0);
         CHECK(k.depthOf(u) > footDepth);  // behind the foot
     }
 }
