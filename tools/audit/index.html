@@ -9,7 +9,7 @@
 </head>
 <body>
 <div class="bar" id="topbar">
-  <nav><a class="here" href="index.html">Audit</a><a href="sprites.html">Sprites</a><a class="repo-only" href="../sound-editor/index.html">Sound Editor</a><a href="sounds.html" title="the Sound Editor's inspecting half: what is there, measured, as the game plays it">Inspect</a><a class="repo-only" href="../sound-editor/effects.html">Effects</a><a class="repo-only" href="../sound-editor/voices.html">Voices</a></nav>
+  <nav><a class="here" href="index.html">Audit</a><a href="sprites.html">Sprites</a><a class="repo-only" href="../sound-editor/index.html">Sound Editor</a><a href="sounds.html" title="the Sound Editor's inspecting half: what is there, measured, as the game plays it">Inspect</a><a class="repo-only" href="../sound-editor/effects.html">Effects</a><a class="repo-only" href="../sound-editor/voices.html">Voices</a><a class="repo-only" href="tactics.html">Tactics</a></nav>
 </div>
 <main>
   <p class="note" style="margin-top:16px">The game's own files, shown and played by the game's own rules, so they can be judged outside a battle.</p>
@@ -19,6 +19,7 @@
     <a class="card" href="sounds.html"><h3>Sound Editor: inspect</h3><p id="sounds-n">Every sound effect with what asks for it, its waveform and its faults, played as the game plays it; the 12-strip mix under load.</p></a>
     <a class="card" href="sounds.html#events"><h3>Silent events</h3><p id="events-n">What a player expects to hear and nothing plays.</p></a>
     <a class="card" href="sounds.html#voices"><h3>Voices</h3><p id="voices-n">Each voice set's lines, and what plays for each today.</p></a>
+    <a class="card repo-only" href="tactics.html"><h3>Tactics lab</h3><p id="tactics-n">Small battles by scenario (<code>illyria_tacticslab</code>): who wins of N, men left, every fight a dot on the spread, formation against formation.</p></a>
   </div>
 </main>
 <script>
@@ -37,6 +38,8 @@
     const n = lines.sets.reduce((k, s) => k + s.situations.reduce((j, x) => j + x.lines.length, 0), 0);
     say("voices-n", `${lines.sets.length} voice sets, ${n} lines, ${(have || []).length} recorded. What plays for each today: a file, or the browser's speech.`);
   }
+  const lab = await json("/_tactics-lab/sets.json");
+  if (lab && lab.sets) say("tactics-n", `Small battles by scenario, ${lab.sets.join(" and ")}: who wins of N, men left, every fight a dot on the spread, formation against formation (~/Desktop/tactics-lab).`);
   if (!location.pathname.includes("/tools/audit")) for (const a of document.querySelectorAll(".repo-only")) a.remove();  // (beside a web build there is no editor)
   // Things outside the repository that serve.sh also serves, when they are there.
   const hub = document.getElementById("hub");

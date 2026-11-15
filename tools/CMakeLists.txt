@@ -64,4 +64,11 @@ target_link_libraries(illyria_clumpcheck PRIVATE illyria_sim)
 # Why formations and orders do or do not matter (docs/BALANCE.md): spacing, frontage, flanks, arrows by speed, horse.
 #   illyria_ordersdiag spacing|frontage|flank|arrows|charge|all [seeds]
 add_executable(illyria_ordersdiag orders_diag.cpp)
-target_link_libraries(illyria_ordersdiag PRIVATE illyria_sim)
+target_link_libraries(illyria_ordersdiag PRIVATE illyria_game)
+
+# The tactics lab (tools/lab.h, docs/BALANCE.md): small battles by named scenario, N seeds, both ways round, a CSV row a
+# fight; tools/audit/tactics.html shows them. Every tools/lab_*.cpp adds its groups of scenarios to the one table.
+#   illyria_tacticslab [--seeds N] [--out DIR] [--list] [group | group/scenario ...]
+file(GLOB ILLYRIA_LAB_GROUPS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lab_*.cpp")
+add_executable(illyria_tacticslab tactics_lab.cpp ${ILLYRIA_LAB_GROUPS})
+target_link_libraries(illyria_tacticslab PRIVATE illyria_game)
