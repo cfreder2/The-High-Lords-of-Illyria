@@ -318,7 +318,7 @@ the barrier before that door stands; odds above nothing, it goes in; none, it ca
 | `c2` at the menu's purse | keeper wins at 3:30 | keeper wins at 5:50, a storm fought (55 lost, 64 killed) |
 
 - At an even purse the sum is right (the host is spared a storm it loses). At 150% the computer wins nothing where it won all three, and why was not traced (the storm goes in, since 109 men fall; the two rules that changed are the weighing and the call-off). Not to be merged until that is understood.
-- Weighed as the lords weigh it (every keeper counted, four times behind outworks), a computer at 150% never has the men for a capital (162 against 127 wants 254) and withdrew at 0:44 every time; so did one given twice the keepers' purse (238, three short). Hence the keepers' foot and horse only.
+- Weighed as the lords weigh it (every keeper counted, four times behind outworks), a computer at 150% never has the men for a capital (162 against 127 wants 254 while the doors and the barrier are whole) and withdrew at 0:44 every time; so did one given twice the keepers' purse (238 against 127, in the one run made). Hence the keepers' foot and horse only.
 - **Engines at the barrier and the manned towers first** (when the door will not open to the stones on the carts) was tried and taken out: both trains' stones were spent by 0:44 with every door whole, and the host withdrew. Door first, the stones leave a door at about 40% to 60% for the axes; the foot hack the barrier in a minute or two (six men, 109 s). By stones, the barrier is not the cheaper way in.
 
 ## The boulder (2026-11-14)
