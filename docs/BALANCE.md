@@ -178,16 +178,16 @@ points, a watchtower 280, a 6 m run of palisade 500, of abatis 400.
 
 | Set piece | With fire | Plain |
 |---|---|---|
-| Eight riders at a bare train of two engines, 130 m off | both burnt at 34 s; 8 of 8 riders unhurt | **swords: both cut down at 24 s; 8 of 8 unhurt** |
-| The same train with 16 pikes before it, the riders sent round the flank | 8 with bottles (60 gold): both engines burnt at 25 s; **6 of 8 riders alive** (470 of 680 hit points) | 8 plain (20 gold): both down at 12 s, **1 of 8 alive**; 24 plain (60 gold): both down at 9 s, **4 of 24 alive**. No pike fell in any of the three |
-| Eight bottles along 48 m of palisade (eight runs) | **all eight runs down at 48 s** | 24 heavy infantry (34 gold) marched through it: none down in 150 s (foot climb it; horse and wheels cannot) |
+| Eight riders at a bare train of two engines, 130 m off | both burnt at 34 s and 35 s; 8 of 8 riders unhurt | **swords: both cut down at 24 s; 8 of 8 unhurt** |
+| The same train with 16 pikes before it, the riders sent round the flank | 8 with bottles (60 gold): both engines burnt at 24 s; **4 of 8 riders alive** (340 of 680 hit points) | 8 plain (20 gold): both down at 11 s, **0 of 8 alive**; 24 plain (60 gold): both down at 9 s, **4 of 24 alive** (111 of 2,040 hit points). No pike fell in any of the three |
+| Eight bottles along 48 m of palisade (eight runs) | **all eight runs down by 48 s** (the first at 47 s) | 24 heavy infantry (34 gold) marched through it: none down in 150 s (foot climb it; horse and wheels cannot) |
 | Twelve archers at a watchtower | down at 26 s | plain arrows: standing after 150 s |
-| ... at 30 m of abatis (five runs) | first down at 36 s, all five at 44 s | standing |
-| ... at 48 m of palisade (eight runs) | first down at 44 s, all eight at 52 s | standing |
-| ... at a train of two engines 50 m off, no order | both wrecked at 27 s and 30 s **by plain arrows; no fire arrow loosed** (60 of 60 left) | the same: 27 s and 30 s |
-| A watchtower with two bowmen up it, from 60 m | 12 with fire arrows (90 gold): tower down at 27 s, its bowmen dead by 73 s; 9 of 12 ours alive | 12 plain (30 gold): the bowmen shot off it by 36 s, the tower stands, 12 of 12 alive (372 of 540 hit points). 36 plain (90 gold): shot off it by 13 s, 36 of 36 alive |
-| The computer besieging the capital with its one squad of fire archers (`fire_option_the_computers_besiegers_...`) | all 60 fire arrows loosed in 20 s, two bowmen a work; 23 works alight at 20 s; **52 of the 287 runs and towers burnt at 150 s** (the fire spreads along the line) | |
-| The computer besieging the village | one of its two watchtowers burnt, 16 fire arrows | |
+| ... at 30 m of abatis (five runs) | first down at 36 s, all five at 40 s | standing |
+| ... at 48 m of palisade (eight runs) | first down at 44 s, all eight at 64 s | standing |
+| ... at a train of two engines 50 m off, no order | both wrecked at 22 s and 26 s **by plain arrows; no fire arrow loosed** (60 of 60 left) | the same: 22 s and 26 s |
+| A watchtower with two bowmen up it, from 60 m, 90 s | 12 with fire arrows (90 gold): tower down at 27 s, one of its bowmen dead and one left; 8 of 12 ours alive (280 of 540 hit points) | 12 plain (30 gold): the tower stands, one of its bowmen dead and one left; 12 of 12 alive (413 of 540). 36 plain (90 gold): both shot off it by 15 s, 36 of 36 alive (1,578 of 1,620) |
+| The computer besieging the capital with its one squad of fire archers (`fire_option_the_computers_besiegers_...`), 150 s | all 60 fire arrows loosed in the first 20 s, two bowmen a work; **68 of the keeper's 287 runs and towers burnt**, 23 more alight (the fire spreads along the line) | |
+| The computer besieging the village, 150 s | one watchtower burnt (the village has no palisade); 22 fire arrows loosed, 38 kept | |
 
 From "Fire on the ground" (below, measured there): one bottle among twelve light foot costs them 120 hit points on grass
 and 280 in a wood, with a man dead in the wood as often as not.
@@ -198,11 +198,12 @@ and 280 in a wood, with a man dead in the wood as often as not.
   and engines stop at it, plain arrows do nothing. Eight bottles clear 48 m of it in under a minute; sixty fire arrows,
   two a work, light more works than a castle shows to one side, and the fire runs on from each.
 - **Against an engine it buys men, not the engine.** Swords cut a bare engine down as fast as oil burns it, and plain
-  arrows wreck one inside a bowshot. With a guard in the way, the riders with bottles lose two men where plain riders
-  lose seven of eight: the bottle is thrown from 16 to 19 m and the rider rides off. So a keeper's sortie with plain
+  arrows wreck one inside a bowshot. With a guard in the way, the riders with bottles lose four men of eight where the
+  same squad plain is lost to a man, and three plain squads lose twenty of twenty-four: the bottle is thrown from 16 to
+  19 m and the rider rides off. So a keeper's sortie with plain
   riders still makes sense (they ride at a bare engine with their swords); the bottles are for the guarded one.
 - **It is not worth its gold in a plain fight.** 60 gold of plain riders or 90 gold of plain archers beat the squad with
-  fire at everything that is not timber (the manned tower: 36 plain bowmen clear it in 13 s without loss). That is the
+  fire at everything that is not timber (the manned tower: 36 plain bowmen clear it in 15 s without loss). That is the
   intent: a player who ticks it on every squad has a third of the army he could have had.
 - **Why three times, and not two or four.** The owner's range was two to three times the plain squad. At twice (+20,
   +30) a 300 gold army gives up one squad of foot for each: cheap enough to take both without thought. At three times,

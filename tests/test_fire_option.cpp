@@ -212,14 +212,9 @@ TEST(fire_option_measured_eight_riders_bottles_at_a_palisade_and_the_same_gold_i
 }
 
 TEST(fire_option_measured_a_squad_of_archers_fire_arrows_at_a_watchtower_an_abatis_a_palisade_and_an_engine) {
-    struct Piece {
-        const char* name;
-        int runs;  // works placed
-    };
     for (const int piece : {0, 1, 2, 3}) {
         for (const bool fire : {true, false}) {
             World w = field(7);
-            EntityId engine = kNoEntity;
             const char* name = "";
             if (piece == 0) {
                 name = "a watchtower (280)";
@@ -234,7 +229,7 @@ TEST(fire_option_measured_a_squad_of_archers_fire_arrows_at_a_watchtower_an_abat
                 name = "a train of two engines at 50 m (380 each)";
                 UnitStats cat = unitStats(UnitType::Catapult);
                 cat.ranged.autoRange = Fixed::zero();
-                engine = w.spawnUnit(1, at(190, 186), -kEast, cat);
+                w.spawnUnit(1, at(190, 186), -kEast, cat);
                 w.spawnUnit(1, at(190, 198), -kEast, cat);
             }
             const std::vector<EntityId> bows = squad(w, 0, UnitType::Archers, fire, 12, at(140, 192));
@@ -266,9 +261,11 @@ TEST(fire_option_measured_a_squad_of_archers_fire_arrows_at_a_watchtower_an_abat
             for (const EntityId id : bows) arrows += w.findUnit(id)->fireArrows;
             std::printf("  %s, %s: the first down at %d s, all down at %d s (-1: not in 150 s); %d of %d standing; fire arrows left %d of %d\n", name, fire ? "fire arrows" : "plain arrows", first, last,
                         left(), whole, arrows, fire ? 60 : 0);
-            (void)engine;
-            if (!fire) CHECK(left() == whole);  // (plain arrows burn nothing)
+            // Plain arrows burn no timber. An engine is another matter: a bowman takes one in his reach as he takes any
+            // foe, and plain arrows wreck it; with the option the same, and no fire arrow is loosed at it.
+            if (!fire && piece != 3) CHECK(left() == whole);
             if (fire && piece != 2) CHECK(left() == 0);
+            if (piece == 3) CHECK(left() == 0 && (!fire || arrows == 60));
         }
     }
 }
