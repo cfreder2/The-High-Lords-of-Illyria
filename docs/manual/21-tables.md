@@ -111,8 +111,8 @@ Each gait's pace on the Conquest map's ground, as a share of the army's speed on
 | Gait | Road | Plain | Forest | Marsh | Climb | Armies |
 |---|---|---|---|---|---|---|
 | Foot | 2 | 1 | 0.70 | 0.50 | 100% | infantry, pikes, warriors, berserkers, wizards, journeymen, heroes; fliers on foot |
-| Horse | 2 | 1 | 0.50 | 0.30 | 120% | light and heavy cavalry, unicorns |
-| Wolf | 2 | 1 | 0.85 | 0.35 | 90% | wolf riders |
+| Horse | 2 | 1 | 0.50 | 0.30 | 0% | light and heavy cavalry, unicorns |
+| Wolf | 2 | 1 | 0.85 | 0.35 | 0% | wolf riders |
 | Dwarf | 2 | 1 | 0.70 | 0.50 | 50% | grenadiers |
 | Woodland | 2 | 1 | 0.95 | 0.55 | 100% | archers, giant spiders |
 | Giant | 2 | 1 | 0.65 | 0.60 | 80% | giants, minotaurs, elephants, devils, demons |

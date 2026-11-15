@@ -274,3 +274,115 @@ TEST(the_open_field_has_a_hill_a_wood_each_and_a_bog_the_same_for_both_hosts) {
             CHECK(image != Ground::Forest);
         }
 }
+
+// ---------------------------------------------------------------------------------------------------------------- slopes
+
+namespace {
+// Seconds for one of `type` to walk 40 m east from the foot of a slope of `per1000` (0: level ground).
+double climbSeconds(UnitType type, int32_t per1000) {
+    WorldConfig cfg;
+    MadeGround g;
+    g.slopes.push_back({-60, 60, per1000});
+    cfg.region = makeGround(g);
+    World w(cfg);
+    UnitStats st = unitStats(type);
+    st.flyAltitude = st.flyAltitude > Fixed::zero() ? st.flyAltitude : Fixed::zero();
+    st.minFlight = m(1000);  // (a flier here walks: the test is his feet on the slope)
+    const EntityId id = w.spawnUnit(0, {m(140), m(160), m(0)}, kEast, st);
+    Command c = order(0, id, Command::Type::Move);
+    c.target = {m(180), m(160), m(0)};
+    c.force = true;
+    int ticks = 0;
+    for (; ticks < 60 * kTicksPerSecond && w.findUnit(id)->pos.x < m(179); ++ticks) w.step(ticks == 0 ? std::span(&c, 1) : std::span<const Command>{});
+    return static_cast<double>(ticks) / kTicksPerSecond;
+}
+}  // namespace
+
+TEST(a_slope_is_nothing_to_a_rider_or_a_flier_and_a_quarter_less_to_a_man_on_foot) {
+    CHECK(slopePct(unitStats(UnitType::LightInfantry)) == 100 && slopePct(unitStats(UnitType::Archers)) == 100 && slopePct(unitStats(UnitType::Elephants)) == 100);
+    for (UnitType t : {UnitType::LightCavalry, UnitType::HeavyCavalry, UnitType::WolfRiders, UnitType::Unicorns}) CHECK(slopePct(unitStats(t)) == 0);
+    for (UnitType t : {UnitType::Griffins, UnitType::Pegasi, UnitType::Archons, UnitType::Dragons}) CHECK(slopePct(unitStats(t)) == 0);
+    // The climb. A man on foot up 1 in 8 walks at 1 / (1 + 0.125 x 1.875) of his pace, 81% (76% before: kClimbCost 2.5);
+    // up 1 in 12, 86% (83%). A rider and a flier on his feet walk it as they walk the level.
+    const double flat = climbSeconds(UnitType::LightInfantry, 0), oneIn12 = climbSeconds(UnitType::LightInfantry, 83), oneIn8 = climbSeconds(UnitType::LightInfantry, 125);
+    std::printf("  light foot, 40 m: level %.1f s, up 1 in 12 %.1f s, up 1 in 8 %.1f s\n", flat, oneIn12, oneIn8);
+    CHECK_NEAR(oneIn8 / flat, 1.234, 0.03);
+    CHECK_NEAR(oneIn12 / flat, 1.156, 0.03);
+    for (UnitType t : {UnitType::LightCavalry, UnitType::WolfRiders, UnitType::Griffins}) {
+        const double level = climbSeconds(t, 0), up = climbSeconds(t, 125);
+        std::printf("  %s, 40 m: level %.1f s, up 1 in 8 %.1f s\n", unitTypeName(t), level, up);
+        CHECK_NEAR(up / level, 1.0, 0.03);
+    }
+}
+
+TEST(the_high_ground_tells_between_men_on_foot_and_not_for_or_against_riders_and_fliers) {
+    // Two men 2 m apart on a 1 in 8 slope: the one above strikes 37% harder, the one below 35% weaker (3% a hundredth of
+    // grade, 40 and 35 at most). With a rider or a flier for either of them the slope is nothing to the blow, up or down.
+    WorldConfig cfg;
+    MadeGround g;
+    g.slopes.push_back({-60, 60, 125});
+    cfg.region = makeGround(g);
+    World w(cfg);
+    const auto pair = [&](UnitType lowType, UnitType highType, int32_t& down, int32_t& up) {
+        const EntityId low = w.spawnUnit(0, {m(150), m(160), m(0)}, kEast, unitStats(lowType));
+        const EntityId high = w.spawnUnit(1, {m(152), m(160), m(0)}, kWest, unitStats(highType));
+        const Unit& lo = *w.findUnit(low);
+        const Unit& hi = *w.findUnit(high);
+        const Fixed dist = (hi.pos - lo.pos).flat().length();
+        down = w.positionPct(hi, lo, dist, lo.pos.z - hi.pos.z);
+        up = w.positionPct(lo, hi, dist, hi.pos.z - lo.pos.z);
+        w.removeUnit(low);
+        w.removeUnit(high);
+    };
+    int32_t down = 0, up = 0;
+    pair(UnitType::LightInfantry, UnitType::LightInfantry, down, up);
+    std::printf("  foot above foot on 1 in 8: %+d%% striking down, %+d%% striking up\n", down, up);
+    CHECK(down >= 36 && down <= 38);
+    CHECK(up == -35);
+    const UnitType free[] = {UnitType::LightCavalry, UnitType::HeavyCavalry, UnitType::WolfRiders, UnitType::Griffins, UnitType::Pegasi};
+    for (UnitType t : free) {
+        pair(t, UnitType::LightInfantry, down, up);  // the rider or flier below, attacking up
+        CHECK(down == 0 && up == 0);
+        pair(UnitType::LightInfantry, t, down, up);  // ... and above
+        CHECK(down == 0 && up == 0);
+    }
+}
+
+TEST(a_fliers_height_is_not_high_ground_for_him_or_against_him) {
+    // A griffin in the air 6.5 m over level ground and a bowman 30 m off: the arrow shot up at him loses nothing and
+    // carries as far as on the level; what he would loose from up there gains nothing. A bowman on a 6 m slope's top keeps
+    // his height over a man at its foot.
+    WorldConfig cfg;
+    MadeGround g;
+    g.slopes.push_back({0, 48, 125});
+    cfg.region = makeGround(g);
+    World w(cfg);
+    const EntityId bow = w.spawnUnit(0, {m(100), m(160), m(0)}, kEast, unitStats(UnitType::Archers));
+    const EntityId grif = w.spawnUnit(1, {m(130), m(160), m(0)}, kWest, unitStats(UnitType::Griffins));
+    Unit& gu = const_cast<Unit&>(*w.findUnit(grif));
+    gu.flight = Unit::Flight::Flying;
+    gu.pos.z = gu.pos.z + gu.stats.flyAltitude;
+    const Unit& b = *w.findUnit(bow);
+    const Vec3 chest = gu.pos + Vec3{Fixed::zero(), Fixed::zero(), gu.stats.height * 3 / 5};
+    const Fixed muzzle = b.pos.z + r(3, 2);
+    CHECK(World::heightShotPct(w.heightOver(b, muzzle, chest)) == 100);  // (70 before: 6.5 m "uphill")
+    CHECK(World::heightShotPct(w.heightOver(gu, gu.pos.z + m(1), b.pos + Vec3{Fixed::zero(), Fixed::zero(), m(1)})) == 100);  // (127 before)
+    // The land's own height still tells.
+    const EntityId top = w.spawnUnit(0, {m(160 + 50), m(160), m(0)}, kWest, unitStats(UnitType::Archers));
+    const EntityId foot = w.spawnUnit(1, {m(160 - 2), m(160), m(0)}, kEast, unitStats(UnitType::LightInfantry));
+    const Unit& t = *w.findUnit(top);
+    const Unit& f = *w.findUnit(foot);
+    CHECK(t.pos.z - f.pos.z > m(5));
+    CHECK(World::heightShotPct(w.heightOver(t, t.pos.z + r(3, 2), f.pos + Vec3{Fixed::zero(), Fixed::zero(), m(1)})) >= 120);
+    CHECK(World::heightShotPct(w.heightOver(f, f.pos.z + r(3, 2), t.pos + Vec3{Fixed::zero(), Fixed::zero(), m(1)})) <= 80);
+}
+
+TEST(horse_takes_a_hill_from_bowmen_and_not_from_pikes) {
+    // The lab's slope rows, a few fights each: riders up a 1 in 8 slope ride bowmen and loose foot down as on the level;
+    // pikes and closed heavy foot on the crest hold it by the brace alone; and on foot the high ground still wins.
+    CHECK(fights("slopes", "3 light horse at 6 bowmen, up a 1 in 8 slope").a >= 9);
+    CHECK(fights("slopes", "6 light horse at 6 light foot in loose order, up a 1 in 8 slope").a >= 9);
+    CHECK(fights("slopes", "6 light horse at 6 pikes standing, up a 1 in 8 slope").b >= 9);
+    CHECK(fights("slopes", "6 light horse at 6 heavy foot standing closed, up a 1 in 8 slope").b >= 6);
+    CHECK(fights("high-ground", "6 light foot attack 6 up a 1 in 8 slope").b >= 8);
+}

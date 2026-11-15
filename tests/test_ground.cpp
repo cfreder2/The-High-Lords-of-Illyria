@@ -48,7 +48,8 @@ TEST(climbing_is_slow_and_going_down_is_quick) {
     const WorldConfig flat = shaped([](int64_t) { return Fixed::zero(); });
     const int level = ticksToWalk(flat, 60, 160), up = ticksToWalk(hill, 60, 160), down = ticksToWalk(hill, 160, 60);
     CHECK(level > 0 && up > 0 && down > 0);
-    CHECK(up > level * 3 / 2);
+    CHECK(up > level * 7 / 5);  // (1 + 0.25 x 1.875 times as long: nav.h's kClimbCost, 2.5 before the slopes pass)
+    CHECK(up < level * 8 / 5);
     CHECK(down < level);
 }
 

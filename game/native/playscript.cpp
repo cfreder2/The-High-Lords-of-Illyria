@@ -92,6 +92,23 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
             else if (w[i] == "place" && i < n && number(w[i + 1], v[0]) && v[0] >= 0 && v[0] <= 999) c.place = static_cast<int>(v[0]), ++i;
             else return why = "start: what is '" + w[i] + "'? (lord 0-7, easy, budget 50-2000, defend, deploy)", false;
         }
+    } else if (verb == "lab") {
+        c.op = Op::Lab;
+        static const char* kUsage = "lab menu | list | drill N [side 0|1] [watch]";
+        if (n < 1) return usage(kUsage);
+        c.text = w[1];
+        c.a = 0, c.b = -2, c.c = 0;  // the drill (from 0), the side (-2: the drill's own), watching
+        if (c.text == "drill") {
+            if (n < 2 || !number(w[2], v[0]) || v[0] < 1 || v[0] > 99) return usage(kUsage);
+            c.a = v[0] - 1;
+            for (size_t i = 3; i <= n; ++i) {
+                if (w[i] == "watch") c.c = 1;
+                else if (w[i] == "side" && i < n && number(w[i + 1], v[1]) && (v[1] == 0 || v[1] == 1)) c.b = v[1], ++i;
+                else return usage(kUsage);
+            }
+        } else if ((c.text != "menu" && c.text != "list") || n != 1) {
+            return usage(kUsage);
+        }
     } else if (verb == "key") {
         c.op = Op::Key;
         if (n < 1 || n > 2) return usage("key NAME [down|up|SECONDS]");

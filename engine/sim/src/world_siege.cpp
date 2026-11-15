@@ -22,6 +22,11 @@ constexpr Fixed kEscortAheadShooter = Fixed::fromInt(5);
 constexpr Fixed kEscortAheadHealer = Fixed::fromInt(-3);
 constexpr Fixed kEscortSlack = Fixed::fromInt(4);
 constexpr int32_t kEscortFile = 13;              // men to the width of a line, then they double up
+// The mantlet: of the escort's foot with real shields (three in ten or better: the shield wall's, world_formation.cpp),
+// this many to an engine at work stand shoulder to shoulder close before it, facing the door: within the shield wall's
+// cover (3 m) of the crew, whom the bows of the towers and the walks now reach.
+constexpr int32_t kMantletMen = 5;
+constexpr Fixed kMantletShield = Fixed::fromRatio(3, 10), kMantletGap = Fixed::fromInt(1), kMantletClose = Fixed::fromRatio(2, 5);
 constexpr Fixed kEscortGap = Fixed::fromInt(3);  // between men along the line
 // A foe this near an engine is a sortie: the escort meets it.
 constexpr Fixed kSortieReach = Fixed::fromInt(45);
@@ -162,6 +167,24 @@ bool World::escortSpot(Unit& u) {
         const int32_t slot = static_cast<int32_t>(u.id % static_cast<uint32_t>(kEscortFile)) - kEscortFile / 2;
         const int32_t rank = static_cast<int32_t>((u.id / static_cast<uint32_t>(kEscortFile)) % 2);
         const Vec3 side{-b.toward.y, b.toward.x, Fixed::zero()};
+        // A shield-bearer of the first rank whose number falls to an engine: the mantlet before it (kMantletMen).
+        if (rank == 0 && u.stats.shield.blockChance >= kMantletShield && !u.stats.mounted && u.stats.ranged.muzzleSpeed == Fixed::zero()) {
+            std::vector<uint32_t> engines;  // (this battery's, in the world's order)
+            nearby(b.centre.x, b.centre.y, Fixed::fromInt(30), [&](uint32_t i) {
+                const Unit& e = units_[i];
+                if (e.owner == u.owner && e.attackGate == b.gate && battering(e)) engines.push_back(i);
+            });
+            std::sort(engines.begin(), engines.end());
+            const int32_t k = slot + kEscortFile / 2;
+            if (k < kMantletMen * static_cast<int32_t>(engines.size())) {
+                const Unit& e = units_[engines[static_cast<size_t>(k / kMantletMen)]];
+                Vec3 at = e.pos + b.toward * (e.stats.radius + u.stats.radius + kMantletClose) + side * (kMantletGap * Fixed::fromInt(k % kMantletMen - kMantletMen / 2));
+                at.z = u.pos.z;
+                if ((at - u.pos).flat().lengthSq() > Fixed::fromRatio(1, 4)) walk(u, at);
+                else turnToward(u, b.toward);
+                return true;
+            }
+        }
         Vec3 spot = b.centre + b.toward * (ahead - Fixed::fromInt(3 * rank)) + side * (kEscortGap * Fixed::fromInt(slot));
         spot.z = u.pos.z;
         if ((spot - u.pos).flat().lengthSq() > kEscortSlack * kEscortSlack) walk(u, spot);
@@ -215,7 +238,8 @@ Unit* World::wallShooter(const Unit& u, Fixed reach) {
 
 bool World::creepToWall(Unit& u) {
     // An engine with nothing in reach and the garrison's men on the wall-walks a little beyond it: closer, to its own reach and no
-    // nearer (the walls' archers shoot 70 m, an engine's throw is twice that). The men behind the walls cannot be hit from outside.
+    // nearer (the walls' archers shoot 70 m and more from their height: at its 72 m the crew is under their bows, and wants
+    // its escort's shields before it: escortSpot). The men behind the walls cannot be hit from outside.
     if (!isEngine(u) || u.hasMoveTarget || u.hasAttackTarget) return false;
     const Unit* mark = wallShooter(u, autoReach(u) + kCreepMore);
     if (mark == nullptr) return false;

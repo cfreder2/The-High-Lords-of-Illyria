@@ -187,12 +187,27 @@ void Input::key(const SDL_KeyboardEvent& k) {
             case SDL_SCANCODE_RIGHT: hud_.menuKey(Key::Right); break;
             case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: hud_.menuKey(Key::Enter); break;
             case SDL_SCANCODE_ESCAPE: hud_.menuKey(Key::Back); break;
+            case SDL_SCANCODE_W:
+                if (hud_.labListOpen()) hud_.labWatchRow();  // the Tactics Lab's list: watch the drill under the cursor
+                break;
             case SDL_SCANCODE_D: hud_.menuToggleDifficulty(); break;
             case SDL_SCANCODE_C: hud_.menuCycleColour(shift ? -1 : 1); break;
             default:
                 if (const int d = digitOf(c); d >= 1) hud_.menuDigit(d);
         }
         return;
+    }
+
+    // The Tactics Lab's result card is up: its own keys (before the camera's, which W and S are while a fight runs).
+    if (hud_.labResultOpen() && !k.repeat && !ctrl && !alt) {
+        switch (c) {
+            case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: hud_.labAfter(Hud::LabAfter::Again); return;
+            case SDL_SCANCODE_S: hud_.labAfter(Hud::LabAfter::Swap); return;
+            case SDL_SCANCODE_N: hud_.labAfter(Hud::LabAfter::Next); return;
+            case SDL_SCANCODE_W: hud_.labAfter(Hud::LabAfter::Watch); return;
+            case SDL_SCANCODE_ESCAPE: hud_.labAfter(Hud::LabAfter::Back); return;
+            default: break;
+        }
     }
 
     if (c == SDL_SCANCODE_LSHIFT || c == SDL_SCANCODE_RSHIFT) {

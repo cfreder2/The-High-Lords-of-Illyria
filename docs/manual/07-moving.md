@@ -41,14 +41,14 @@ Metres a day on level ground are the speed times 120: heavy infantry 228, light 
 
 ## The ground {#terrain-costs}
 
-Each kind of army has its **gait**, the battlefield's, and each gait its pace on each ground. A road doubles everyone's pace, horse and wheel alike. A hill is plain ground with a climb: going up divides the pace by 1 + 2.5 × the slope × the gait's share of the climb (a man up a slope of one in ten takes a quarter longer over it), going down is up to 15% quicker, and slopes steeper than about one in three slow everyone a further fifth. Each step from one cell to the next is half over each cell's ground; a diagonal step is 1.4 times as long.
+Each kind of army has its **gait**, the battlefield's, and each gait its pace on each ground. A road doubles everyone's pace, horse and wheel alike. A hill is plain ground with a climb: going up divides the pace by 1 + 1.875 × the slope × the gait's share of the climb (a man up a slope of one in ten takes a fifth longer over it; horse and wolf riders no longer at all), going down is up to 15% quicker, and slopes steeper than about one in three slow everyone a further fifth. Each step from one cell to the next is half over each cell's ground; a diagonal step is 1.4 times as long.
 
 ::: keep
 | Gait | Road | Plain | Forest | Marsh | Climb | Armies |
 |---|---|---|---|---|---|---|
 | Foot | 2 | 1 | 0.70 | 0.50 | 100% | light and heavy infantry, pikemen, warriors, berserkers, wizards, journeymen, heroes; fliers on foot |
-| Horse | 2 | 1 | 0.50 | 0.30 | 120% | light and heavy cavalry, unicorns |
-| Wolf | 2 | 1 | 0.85 | 0.35 | 90% | wolf riders |
+| Horse | 2 | 1 | 0.50 | 0.30 | 0% | light and heavy cavalry, unicorns |
+| Wolf | 2 | 1 | 0.85 | 0.35 | 0% | wolf riders |
 | Dwarf | 2 | 1 | 0.70 | 0.50 | 50% | dwarven grenadiers |
 | Woodland | 2 | 1 | **0.95** | 0.55 | 100% | archers, giant spiders |
 | Giant | 2 | 1 | 0.65 | 0.60 | 80% | giants, minotaurs, elephants, devils, demons |
