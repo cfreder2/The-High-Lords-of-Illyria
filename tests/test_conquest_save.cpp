@@ -311,7 +311,7 @@ std::string base64(const std::vector<uint8_t>& in) {
 // Today's save of a game with no fire, as the layout before fire had it ("" if it is not such a save).
 std::string asLayout8(const std::string& today) {
     std::vector<uint8_t> bytes = unBase64(today, 5);
-    if (bytes.size() < 32 || bytes[0] != 9) return {};
+    if (bytes.size() < 32 || bytes[0] != 10) return {};  // (today's layout: was 9 before a fallen tree's pose was kept)
     bytes.resize(bytes.size() - 8);  // (the seal)
     size_t sum = bytes.size() - 1;   // the checksum's first byte: those before its last all carry on
     while (sum > 0 && (bytes[sum - 1] & 0x80)) --sum;
@@ -353,7 +353,7 @@ TEST(a_save_of_the_layout_before_fire_was_kept_loads_with_nothing_burning) {
     // A layout it does not know is refused in plain words.
     std::vector<uint8_t> next = unBase64(today, 5);
     next.resize(next.size() - 8);
-    next[0] = 10;
+    next[0] = 11;  // (was 10, before layout 10 kept a fallen tree's pose)
     StateHasher h;
     for (const uint8_t b : next) h.addU64(b);
     for (int k = 0; k < 8; ++k) next.push_back(static_cast<uint8_t>(h.value() >> (8 * k)));

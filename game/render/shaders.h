@@ -1245,7 +1245,8 @@ void main() {
                        textureLod(uBurn, (w + vec2(-0.4, 1.6)) / size, 0.0).r + textureLod(uBurn, (w - vec2(-0.4, 1.6)) / size, 0.0).r) * 0.25;
         if (f.r + f.g + f.b + glowAround + nearR < 0.004) discard;  // (most of a quad at a fire's edge: nothing here)
         float alight = smoothstep(0.02, 0.16, f.g);
-        float n1 = valueNoise2(w * 0.8 + 11.0), n2 = valueNoise2(w * 3.3 + 5.0), n3 = hash12(floor(w * 22.0)), grain = hash12(floor(w * 9.0) + 3.0);
+        float n1 = valueNoise2(w * 0.8 + 11.0), n2 = valueNoise2(w * 3.3 + 5.0), n3 = hash12(floor(w * 22.0));
+        float grain = valueNoise2(w * 11.0 + 3.0) * 0.6 + valueNoise2(w * 27.0 + 9.0) * 0.4;  // (soft: no square cells to be seen close to)
         float black = max(f.r, alight) + (n2 - 0.5) * 0.28;
         float cover = smoothstep(0.3, 0.56, black);
         float deep = smoothstep(0.48, 0.8, black);
@@ -1254,7 +1255,8 @@ void main() {
         burnt = mix(burnt, vec3(0.25, 0.245, 0.235), smoothstep(0.6, 0.85, valueNoise2(w * 2.3 + 40.0)) * 0.55);
         burnt *= 0.78 + 0.44 * grain;  // stubble and cinders
         vec3 c = mix(vec3(0.17, 0.115, 0.05), burnt, deep);
-        c = mix(c, vec3(0.3, 0.29, 0.28), step(0.94, n3) * deep * 0.45);  // flecks of white ash
+        vec2 fleck = fract(w * 22.0) - 0.5;
+        c = mix(c, vec3(0.3, 0.29, 0.28), step(0.94, n3) * (1.0 - smoothstep(0.2, 0.4, length(fleck))) * deep * 0.45);  // flecks of white ash
         float out_ = smoothstep(0.3, 0.8, f.r);  // burnt out here (B is then its warmth; while alight, how lately it caught)
         if (f.b > 0.0 && out_ > 0.0) {
             float ember = smoothstep(0.87, 0.94, valueNoise2(w * 9.0 + vec2(0.0, uTime * 0.04))) * smoothstep(0.35, 0.95, f.b) * deep * out_;
@@ -1272,7 +1274,8 @@ void main() {
             c = mix(c, soot, under);
             a = max(a, under);
             // Pin-points of stubble glowing in it, winking.
-            float pin = step(0.975, hash12(floor(w * 7.0) + floor(t * 3.0 + n3 * 5.0))) * under * (0.3 + 0.7 * f.g);
+            vec2 pinAt = fract(w * 7.0) - 0.5;
+            float pin = step(0.975, hash12(floor(w * 7.0) + floor(t * 3.0 + n2 * 5.0))) * (1.0 - smoothstep(0.12, 0.3, length(pinAt))) * under * (0.3 + 0.7 * f.g);
             c = mix(c, vec3(0.9, 0.34, 0.05), pin * 0.65);
             float fresh = smoothstep(0.15, 0.7, f.b) * (1.0 - out_);
             float front = smoothstep(0.01, 0.05, f.g) * (1.0 - smoothstep(0.12, 0.26, f.g)) * fresh;
