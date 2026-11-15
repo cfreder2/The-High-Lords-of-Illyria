@@ -58,6 +58,10 @@ constexpr Fixed kChargeKnock = Fixed::fromRatio(1, 3);
 constexpr int32_t kBracedPct = 150, kBracedShock = 250;
 // Any other foot standing formed (bracedFoot) and met head on: this share of the impact lands, and of the pike's shock on the rider.
 constexpr int32_t kBracedFootImpactPct = 25;
+// ... and the rider whose charge broke on them is out of order this long (kChargeDisorder after any other charge).
+constexpr int32_t kStuckDisorder = 8 * kTicksPerSecond;
+// The front of closed ranks, to a charge: the way the man's squad-mates within this of him face together.
+constexpr Fixed kLineReach = Fixed::fromInt(6);
 // A blow from this much above (hundredths of grade: 0.06, about 1 in 16) is told as the high ground's.
 constexpr int32_t kHighToldGrade = 6;
 // A man wading, struck by a man on dry ground: what each such blow does to his nerve.
@@ -203,9 +207,17 @@ HitSide World::sideStruck(Unit& target, const Vec3& dir, EntityId by, bool& busy
         // A square has no flank.
         side = HitSide::Front;
         tell(TacticEvent::Kind::Square, target);
-    } else if (side == HitSide::Flank && closed && target.facing.dot(dir) <= Fixed::zero()) {
-        // A charge into closed ranks from anywhere ahead of the line meets its front: the men at his shoulder cover him.
-        side = HitSide::Front;
+    } else if (side != HitSide::Front && closed) {
+        // A charge into closed ranks from anywhere ahead of the line meets its front: the men at his shoulder cover him. The
+        // line's front is the way its men face together (his squad-mates in his ranks, he among them): one man turned to
+        // strike at a rider who got past is not the line turned about.
+        Vec3 front = target.facing;
+        nearby(target.pos.x, target.pos.y, kLineReach, [&](uint32_t i) {
+            const Unit& o = units_[i];
+            if (o.id == target.id || o.owner != target.owner || o.squad != target.squad || !o.alive() || o.routed || !formed(o)) return;
+            if ((o.pos - target.pos).flat().lengthSq() < kLineReach * kLineReach) front += o.facing;
+        });
+        if (front.dot(dir) < Fixed::zero()) side = HitSide::Front;
     }
     behind = side == HitSide::Rear;  // truly at his back
     // Busy with someone else, he is off guard: a flank is as open as his back (a rider's charge excepted into closed ranks).
@@ -407,6 +419,16 @@ bool World::bracedFoot(const Unit& u) const {
            (!u.hasMoveTarget || u.engageFoe != kNoEntity) && u.stride.lengthSq() * 4 < Fixed::fromRatio(1, 100);
 }
 
+bool World::standsToHorse(const Unit& u) const {
+    // Closed foot standing formed, or pikes in order on firm ground and not on the march (as charge() takes them): men who
+    // meet horse on their points and shields. In a melee they are still such: the ranks that stood.
+    if (u.stats.mounted || u.stats.melee.damage <= 0 || !u.alive() || u.inAir() || u.routed) return false;
+    if (bracedFoot(u)) return true;
+    const bool standing = !u.hasMoveTarget || u.engageFoe != kNoEntity;
+    if (u.stats.melee.bonusVsMountedPct > 0 && u.disorder == 0 && footing(u) == Footing::Firm && standing) return true;
+    return u.engaged && formed(u) && formationRule(u.formation).tight && footing(u) == Footing::Firm;
+}
+
 bool World::chargeReady(const Unit& u) const {
     return u.stats.mounted && u.momentum >= max(kChargeMinSpeed, u.stats.moveSpeed * kChargeSpeedShare);
 }
@@ -464,9 +486,11 @@ void World::charge(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) 
         const bool caught = shieldBlocks(enemy, dir, kMeleeBlockScale);
         const int32_t amount = (caught ? 0 : scaledDamage(u.stats.melee.damage, blowPct(u, enemy, dist, dz))) + impact * kBracedFootImpactPct / 100;
         const bool killed = damage(enemy, amount, &u, {u.stats.melee.damageType, dir, at});
-        chargeShock(enemy, side, false);
+        // (No shock to the man who stood: he has stopped a charge. The rider is in the press, his horse standing among
+        // closed ranks: out of order for as long as that fight is likely to last.)
         knock(u, -dir, weight * kChargeKnock / 2);  // (thrown back off the shields: he does not ride through)
         shakeMorale(u, kBracedShock);
+        disorder(u, kStuckDisorder);
         impacts_.push_back({caught ? ImpactEvent::Kind::Blocked : ImpactEvent::Kind::Hit, at, dir, kNoEntity, enemy.id, killed, {}, -1, u.stats.melee.damageType});
         return;
     }

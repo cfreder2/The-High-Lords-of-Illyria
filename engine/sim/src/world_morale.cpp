@@ -121,6 +121,7 @@ void World::updateMorale() {
             int32_t steady = 0;
             bool hero = false, lordClose = false;
             const int32_t grade = veteranGrade(u);
+            const bool braced = standsToHorse(u);
             nearby(u.pos.x, u.pos.y, kLeadReach, [&](uint32_t i) {
                 const Unit& o = units_[i];
                 if (!o.alive() || o.id == u.id) return;
@@ -135,7 +136,9 @@ void World::updateMorale() {
                 }
                 // (A broken man is no help to his friends and no threat to his foes: he is running.)
                 if (d2 >= kCensusReach * kCensusReach || o.routed) return;
-                (o.owner == u.owner ? friends : foes) += censusWeight(o);
+                // (To foot that stands to him a rider is a man: they take him on their points and shields, world_combat.cpp.)
+                const bool asAMan = o.stats.mounted && o.owner != u.owner && braced;
+                (o.owner == u.owner ? friends : foes) += asAMan ? kWeightOfAMan : censusWeight(o);
                 if (dry && o.owner != u.owner && wet_[i]) wetFoes += censusWeight(o);
             });
             foes -= wetFoes / 2;
