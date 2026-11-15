@@ -1102,6 +1102,9 @@ public:
     uint32_t lightFire(const Vec3& at, PlayerId owner = 0, EntityId by = kNoEntity);
     // Sets the region's obstacle `i` alight if it is a tree, a shrub or a log not burnt already, as fire touching it does (tests).
     void igniteObstacle(size_t obstacle);
+    // The way a tree alight (and not yet falling) will fall, and (`inTicks` > 0) how soon, set (tests and tools: the dice
+    // choose both as it catches).
+    void setFall(size_t obstacle, const Vec3& flatUnit, int32_t inTicks = 0);
     // The fire as it is, put back as it was (a saved Conquest): pools, squares alight, burnt ground, scenery.
     void restoreFire(std::vector<FirePool> pools, std::vector<FireCell> cells, std::vector<BurntCell> burnt, std::vector<SceneryFire> scenery);
     // A hash of all of it (0: there has been no fire), in World::checksum.

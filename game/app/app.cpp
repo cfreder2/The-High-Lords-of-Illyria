@@ -1050,6 +1050,9 @@ extern "C" {
 ILLYRIA_API const char* illyria_version() { return ILLYRIA_VERSION; }
 
 // The frame rate and where a frame's time goes, for the title panel (battle and conquest alike).
+// How many particles the battle has alive (fire, smoke, sparks...): --play's `stats`.
+ILLYRIA_API int illyria_particles() { return app && app->battle ? static_cast<int>(app->battle->particles().size()) : 0; }
+
 ILLYRIA_API const char* illyria_perf() {
     static char buf[96];
     if (!app) return "";
@@ -1475,6 +1478,47 @@ ILLYRIA_API void illyria_queue_demo() {
     rightClick(mine[1], 25, 40, true);
     rightClick(mine[1], 60, 45, true);
     b.clearSelection();
+}
+
+// Test hook (the --play script's `deaths tree X Y [DEG]` and `deaths trees X Y`, docs/PLAYTEST.md): the tree nearest (x, y)
+// set alight, to fall toward DEG (degrees anticlockwise from east) 4 s later (without DEG the dice's way and time, World::setFall);
+// or the trees within 30 m listed with the ground's grade at each and the way it rises, for finding a tree on a slope.
+ILLYRIA_API const char* illyria_tree_demo(float x, float y, float degrees, int list) {
+    using namespace illyria::sim;
+    static std::string out;
+    if (!app || !app->battle) return "deaths: no battle";
+    World& w = app->battle->mutableWorld();
+    const auto& obstacles = app->battle->worldRegion().obstacles();
+    const auto h = [&](float px, float py) { return static_cast<float>(w.groundHeight(Fixed::fromRatio(static_cast<int64_t>(px * 100), 100), Fixed::fromRatio(static_cast<int64_t>(py * 100), 100)).toDouble()); };
+    out.clear();
+    long best = -1;
+    float bestD = 1e9f;
+    char line[200];
+    for (size_t k = 0; k < obstacles.size(); ++k) {
+        const Obstacle& o = obstacles[k];
+        if (o.kind != Obstacle::Kind::Pine && o.kind != Obstacle::Kind::Oak) continue;
+        const float ox = static_cast<float>(o.pos.x.toDouble()), oy = static_cast<float>(o.pos.y.toDouble()), d = std::hypot(ox - x, oy - y);
+        if (list && d < 30.0f) {
+            const float gx = (h(ox + 2, oy) - h(ox - 2, oy)) / 4, gy = (h(ox, oy + 2) - h(ox, oy - 2)) / 4;
+            std::snprintf(line, sizeof line, "  tree %zu at %.1f,%.1f %.1f m tall%s: grade %.2f rising toward %.0f deg\n", k, ox, oy, o.height.toDouble(), w.sceneryFire(k) ? " (burnt)" : "", std::hypot(gx, gy),
+                          std::atan2(gy, gx) * 57.2958);
+            out += line;
+        }
+        if (d < bestD && !w.sceneryFire(k)) bestD = d, best = static_cast<long>(k);
+    }
+    if (list) return out.c_str();
+    if (best < 0) return "deaths: no tree";
+    w.igniteObstacle(static_cast<size_t>(best));
+    if (degrees > -999.0f) {
+        // (Given a way, it comes down in 4 s, so a script knows when to look.)
+        const float a = degrees / 57.2958f;
+        w.setFall(static_cast<size_t>(best), Vec3{Fixed::fromRatio(static_cast<int64_t>(std::cos(a) * 65536.0f), 65536), Fixed::fromRatio(static_cast<int64_t>(std::sin(a) * 65536.0f), 65536), Fixed::zero()},
+                  4 * kTicksPerSecond);
+    }
+    const Obstacle& o = obstacles[static_cast<size_t>(best)];
+    std::snprintf(line, sizeof line, "deaths: tree %ld at %.1f,%.1f (%.1f m tall) alight, to fall toward %.0f deg", best, o.pos.x.toDouble(), o.pos.y.toDouble(), o.height.toDouble(), degrees);
+    out = line;
+    return out.c_str();
 }
 
 // Test hook (the --play script's `deaths`, docs/PLAYTEST.md): the death demo. Stage 0 stands one soldier of every unit type

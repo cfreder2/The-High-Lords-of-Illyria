@@ -512,6 +512,17 @@ void World::igniteObstacle(size_t obstacle) {
     if (config_.region && obstacle < config_.region->obstacles().size() && fuel(config_.region->obstacles()[obstacle])) igniteScenery(static_cast<uint32_t>(obstacle), kNoEntity);
 }
 
+void World::setFall(size_t obstacle, const Vec3& flatUnit, int32_t inTicks) {
+    const auto it = sceneryIndex_.find(static_cast<uint32_t>(obstacle));
+    if (it == sceneryIndex_.end() || sceneryFires_[it->second].state != SceneryFire::State::Burning) return;
+    SceneryFire& s = sceneryFires_[it->second];
+    s.dir = flatUnit;
+    if (inTicks <= 0) return;
+    const int32_t trunk = s.out - s.falls;
+    s.falls = static_cast<int32_t>(tick_) + inTicks;
+    s.out = s.falls + trunk;
+}
+
 void World::igniteScenery(uint32_t obstacle, EntityId by) {
     if (sceneryIndex_.count(obstacle) != 0) return;
     const Obstacle& o = config_.region->obstacles()[obstacle];

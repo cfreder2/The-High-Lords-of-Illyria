@@ -1046,3 +1046,28 @@ TEST(a_tree_falling_up_a_slope_strikes_the_man_under_it_and_not_the_man_beyond_i
     CHECK(struckUnder == 1 && struckBeyond == 0);
     CHECK(aboveLand(w, s));
 }
+
+TEST(a_fallen_tree_from_a_save_made_before_trees_fell_as_logs_is_laid_where_it_would_have_come_to_rest) {
+    // (A save of layout 9 keeps a fallen tree's way and times but not its pose: conquest_save.cpp marks it unposed and
+    // World::restoreFire lays it.) Up a 1 in 2 slope, as it fell in this game and as such a save would bring it back.
+    const Fixed rise = m(2);
+    const int32_t from = 20;
+    const auto rg = hillside(rise, from, {pine(kMid.x, kMid.y, hillAt(rise, from, kMid.x), m(14))});
+    const uint64_t seed = seedFalling(rg, 0, kEastward);
+    World w = worldOn(rg, seed);
+    w.igniteObstacle(0);
+    const SceneryFire fell = fallen(w, 0);
+    SceneryFire old = fell;
+    old.stage = SceneryFire::kUnposed;
+    old.tipFrom = old.lean = Fixed::zero();
+    old.landTop = old.foot = old.top = Vec3{};
+    old.lands = old.settles = 0;
+    old.leansOn = -1;
+    World loaded = worldOn(rg, seed);
+    loaded.restoreFire({}, {}, {}, {old});
+    const SceneryFire& s = *loaded.sceneryFire(0);
+    std::printf("  laid as it loads at %.0f degrees (it fell at %.0f), its top %.2f m from where it came to rest\n", deg(s.lean), deg(fell.lean), (s.top - fell.top).length().toDouble());
+    CHECK(s.stage == 2 && s.lands == s.falls && s.settles == s.falls);
+    CHECK(abs(s.lean - fell.lean) < r(1, 50) && (s.top - fell.top).length() < r(1, 10));
+    CHECK(aboveLand(loaded, s));
+}

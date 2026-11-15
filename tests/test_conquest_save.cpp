@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <set>
 #include <string>
 
 #include <memory>
@@ -249,11 +250,16 @@ TEST(a_conquest_saved_in_mid_fire_loads_burning_the_same) {
     // Both burn on: the same every second, to the end of the fire and a while past it.
     bool same = true;
     int secs = 0, fell = 0, relit = 0;
+    std::set<int32_t> felled;
     for (; secs < 240 && same; ++secs) {
         for (int t = 0; t < kTicksPerSecond; ++t) {
             c.step();
             r->step();
-            for (const FireEvent& e : w.fireEvents()) fell += e.kind == FireEvent::Kind::Fall, relit += e.kind == FireEvent::Kind::Rekindle;
+            // (was: every Fall counted. A trunk hung on a tree comes down again when that one falls: the trees are counted.)
+            for (const FireEvent& e : w.fireEvents()) {
+                if (e.kind == FireEvent::Kind::Fall && felled.insert(e.obstacle).second) ++fell;
+                relit += e.kind == FireEvent::Kind::Rekindle;
+            }
         }
         same = c.checksum() == r->checksum() && w.fireSum() == rw.fireSum();
     }

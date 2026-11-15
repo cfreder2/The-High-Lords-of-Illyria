@@ -1,0 +1,77 @@
+# A burning tree's fall, as a long rigid log (docs/GAME_DESIGN.md, "Fire on the ground"): up a slope, down one, on level
+# ground, into a neighbour and across a steep slope, in the sandbox's wood west of the ford. Presentation: nothing here is
+# a test of the rules (tests/test_fire.cpp is).
+#
+#   Illyria --play tools/playtest/fire-falling.txt --play-out out/falling
+#
+# `deaths tree X Y DEG` sets the tree nearest (X, Y) alight to come down 4 s later toward DEG (docs/PLAYTEST.md).
+
+size 1600 900
+start sandbox
+wait 1
+
+# Up a slope of 0.65: it ends leaning on the hill.
+camera 503.8 530.9 24 0.66
+wait 1
+deaths tree 500.7 534.8 -52
+wait_ticks 120
+shot falling-uphill-alight
+wait_ticks 24
+shot falling-uphill-falling
+wait_ticks 50
+shot falling-uphill-down
+wait_ticks 120
+shot falling-uphill-after
+
+# Down the same hillside.
+camera 492.3 533.2 24 4.07
+wait 1
+deaths tree 496.3 530.2 143
+wait_ticks 120
+shot falling-downhill-alight
+wait_ticks 24
+shot falling-downhill-falling
+wait_ticks 50
+shot falling-downhill-down
+wait_ticks 120
+shot falling-downhill-after
+
+# On level ground.
+camera 492.5 537.6 24 5.06
+wait 1
+deaths tree 497.2 539.3 200
+wait_ticks 120
+shot falling-level-alight
+wait_ticks 24
+shot falling-level-falling
+wait_ticks 50
+shot falling-level-down
+wait_ticks 120
+shot falling-level-after
+
+# Into the tree 5.1 m west of it: it hangs there and lights it.
+camera 485.7 534.2 24 4.83
+wait 1
+deaths tree 490.7 534.8 186.7
+wait_ticks 120
+shot falling-neighbour-alight
+wait_ticks 24
+shot falling-neighbour-falling
+wait_ticks 50
+shot falling-neighbour-down
+wait_ticks 120
+shot falling-neighbour-after
+
+# Across a slope of 0.58: it rolls down it.
+camera 483.4 547.4 24 2.46
+wait 1
+deaths tree 480.3 543.5 51
+wait_ticks 120
+shot falling-rolling-alight
+wait_ticks 24
+shot falling-rolling-falling
+wait_ticks 50
+shot falling-rolling-down
+wait_ticks 120
+shot falling-rolling-after
+quit
