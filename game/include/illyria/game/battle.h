@@ -1153,8 +1153,12 @@ private:
     // charge of its bow line; `bowFront`: how far toward him its bow line reaches (metres along `axis`).
     struct AiField {
         bool on = false, goIn = false, wing = false, bows = false, foeComes = false;
+        // `receive`: his blades come on in a body (a third of them on the march within a charge of its front): it stands
+        // to receive them. `head`: how near the foremost is to its front; `massLo`, `massHi`: the body's ends, across.
+        // `letGo`: his host has quit the field; nobody is ridden down.
+        bool receive = false, letGo = false;
         V3 armyAt, foeAt, axis{1, 0, 0}, across{0, 1, 0}, wingAt;
-        float hisReach = 0, bowFront = 0;
+        float hisReach = 0, bowFront = 0, head = 1e30f, massLo = 0, massHi = 0;
         std::vector<uint8_t> bare;
     };
     AiField aiReadField(bool siege);

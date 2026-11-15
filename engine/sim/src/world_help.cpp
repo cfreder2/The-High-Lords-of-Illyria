@@ -209,7 +209,7 @@ void World::callForHelp() {
         auto [best, bestSquad] = pick(shot, shot, false);
         bool reserve = false;
         if (best == nullptr && shot && bare) std::tie(best, bestSquad) = pick(false, false, false);
-        if (best == nullptr && !shot) std::tie(best, bestSquad) = pick(false, false, true), reserve = best != nullptr;
+        if (best == nullptr && (!shot || bare)) std::tie(best, bestSquad) = pick(false, false, true), reserve = best != nullptr;
         if (best == nullptr && !shot) std::tie(best, bestSquad) = pick(false, true, false);
         if (best == nullptr && shot && bare && s.free > 0 && s.free * 2 >= s.alive && !s.shooters && !s.hero) {
             const Unit* first = nullptr;

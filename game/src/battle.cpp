@@ -1420,6 +1420,33 @@ void Battle::runEnemyAi() {
         // "by one road", was tried: that is a concentration, and it cost a player who gave no orders 86 men for 57.)
         // (Not at Oakhaven Ford, where a flag left alone for a minute is the battle: there only its squads that go round wait. aiIsle.)
         if (easyMarch && world_->tick() < kEasyWaitTicks && !capture_.neutral()) continue;
+        // ... and its horse are kept behind its foot and sent in where the foot is fighting (the riders alone, a minute
+        // ahead of the foot, rode down sixty bowmen who had been given no order: that is the first lesson of Normal, not
+        // of Easy. Held to the foot's pace and let go with it, they did the same a minute later).
+        if (aiSkill_ == AiSkill::Easy && !siege && !s.garrison && role == Role::Melee && sim::unitStats(s.type).mounted && s.type != UnitType::Hero && !capture_.active()) {
+            const Squad* fight = nullptr;
+            const Squad* lead = nullptr;
+            float fightD = 1e30f, leadD = 1e30f;
+            for (const Squad& t : squads_) {
+                if (t.owner != kEnemy || t.garrison || aliveCount(t) == 0 || roleOf(t.type) != Role::Melee || sim::unitStats(t.type).mounted || t.type == UnitType::Hero) continue;
+                bool engaged = false;
+                for (sim::EntityId id : t.members) engaged = engaged || (world_->units()[id - 1].alive() && world_->units()[id - 1].engaged);
+                const float d = (squadCentre(t, false) - c).length();
+                if (engaged && d < fightD) fightD = d, fight = &t;
+                if (d < leadD) leadD = d, lead = &t;
+            }
+            if (fight != nullptr) {
+                aiFight(q, squadCentre(*fight, false), squadCentre(*fight, false), 30.0f);
+                continue;
+            }
+            if (lead != nullptr && dist > 12.0f) {
+                const V3 lc = squadCentre(*lead, false);
+                const V3 back{lc.x - goal.x, lc.y - goal.y, 0};
+                const V3 behind = lc + back * (20.0f / std::max(back.length(), 0.001f));
+                if (V3{behind.x - c.x, behind.y - c.y, 0}.length() > 8.0f) aiSteer(q, behind);
+                continue;
+            }
+        }
         if (role == Role::Siege) {
             // Engines never march at the foe; they throw from where they stand: at a gate in their throw, or (a battery set
             // before a side wall, the gate beyond its throw) at the men on the walks until none are left in its reach. In the

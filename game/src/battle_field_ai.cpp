@@ -49,6 +49,10 @@ constexpr float kEndKept = 40.0f, kEndAlike = 12.0f, kSlopeRun = 30.0f;
 // Going in, the foot make for the end of his line until a foe is this near, then close with what is before them (70 m
 // at first: from a hundred metres off they had not reached the end, and met the middle of his line).
 constexpr float kWingClose = 45.0f;
+// His blades coming on in a body: a third of them (eight men at least) on the march within kChargeSeen of its front.
+// Its squads off the ends of that body go in at its flank when its head is within kFlankGo of the front (a flank that
+// lands with the front wins; one that lands late finds the front beaten: docs/BALANCE.md, the tactics lab).
+constexpr float kChargeSeen = 100.0f, kFlankGo = 14.0f, kMassBeside = 6.0f;
 // Higher ground worth walking to, to shoot from: this much above the place straight ahead, within this far to a side.
 constexpr float kHillWorth = 1.5f, kHillAside = 16.0f;
 
@@ -206,6 +210,27 @@ Battle::AiField Battle::aiReadField(bool siege) {
             }
         }
 
+    // His blades coming on in a body: it stands to receive them (men who stand posted beat the same men marching on
+    // them two fights in three, and the squads off the ends of his body take it in the flank as it lands).
+    {
+        const float front = f.bows ? f.bowFront : dot2(f.armyAt, f.axis);
+        int blades = 0, coming = 0;
+        float lo = 1e30f, hi = -1e30f;
+        for (const sim::Unit& u : world_->units()) {
+            if (!u.alive() || u.owner != kPlayer || u.routed || u.inAir() || !blade(u) || u.stats.type == static_cast<uint8_t>(UnitType::Hero)) continue;
+            ++blades;
+            const float ahead = dot2(toV3(u.pos), f.axis) - front;
+            if (!u.hasMoveTarget || u.engaged || ahead > kChargeSeen || world_->concealed(u, kEnemy)) continue;
+            ++coming;
+            f.head = std::min(f.head, ahead);
+            const float lat = dot2(toV3(u.pos), f.across);
+            lo = std::min(lo, lat), hi = std::max(hi, lat);
+        }
+        f.receive = coming >= 8 && coming * 3 >= blades;
+        f.massLo = lo, f.massHi = hi;
+    }
+    f.letGo = world_->sideBroken(kPlayer);
+
     // Shoot, or go in. It shoots while shooting pays: it has bows, his do not out-number them by much, and the exchange
     // of arrows is not being lost. It goes in when his bowmen stand bare and it has horse to ride at them; when his bows
     // are beaten; when the fight is joined anyway; and when the bows have had their time.
@@ -218,8 +243,9 @@ Battle::AiField Battle::aiReadField(bool siege) {
     // (Bare at two looks running: a line being set at the first moment is not yet read.)
     aiBareLooks_ = bare ? aiBareLooks_ + 1 : 0;
     bare = aiBareLooks_ >= 2 && world_->tick() >= 3 * sim::kTicksPerSecond;
-    if (!aiAssault_ && (myBows == 0 || hisBows * 3 <= myBows || myBows * 5 < hisBows * 4 || fighting * 5 >= mine || losing || (bare && horse) ||
-                        (aiDuelSince_ != 0 && now - aiDuelSince_ > duel)))
+    // (While he comes on it does not go to meet him: the fight will be joined where it stands.)
+    if (!aiAssault_ && !f.receive && (myBows == 0 || hisBows * 3 <= myBows || myBows * 5 < hisBows * 4 || fighting * 5 >= mine || losing || (bare && horse) ||
+                                      (aiDuelSince_ != 0 && now - aiDuelSince_ > duel)))
         aiAssault_ = true, aiAssaultTick_ = now;
     f.goIn = aiAssault_;
     if (!f.goIn) return f;
@@ -283,15 +309,24 @@ bool Battle::aiFieldSquad(size_t q, const AiField& f) {
     if (near == sim::kNoEntity) return false;
     const V3 fp = toV3(world_->units()[near - 1].pos);
     const float gap = flat2(fp - c).length();
-    bool answering = false, marching = false, fighting = false;
+    // `fighting`: a man of it has a foe who stands. `chasing`: the only foes its men have are running.
+    bool answering = false, marching = false, fighting = false, chasing = false;
     for (sim::EntityId id : s.members) {
         const sim::Unit& u = world_->units()[id - 1];
         if (!u.alive()) continue;
         answering = answering || u.helping != sim::kNoEntity;
         marching = marching || u.hasMoveTarget;
-        fighting = fighting || u.engaged || u.foe != sim::kNoEntity;
+        const sim::Unit* foe = u.foe != sim::kNoEntity ? world_->findUnit(u.foe) : u.targetUnit != sim::kNoEntity ? world_->findUnit(u.targetUnit) : nullptr;
+        if (foe != nullptr && foe->alive() && foe->fleeing()) chasing = true;
+        else fighting = fighting || u.engaged || u.foe != sim::kNoEntity;
     }
+    chasing = chasing && !fighting;
     if (answering) return true;  // (gone to a call: left to it)
+    // His host has quit the field: it is let go. Nobody is sent after running men, and its riders are called off them.
+    if (f.letGo && role != Role::Siege) {
+        if (marching || chasing) aiHalt(q);
+        return true;
+    }
 
     if (role == Role::Siege) {
         // An engine with nobody in its throw comes up until his line is; then it throws of itself (World::autoTarget).
@@ -440,7 +475,12 @@ bool Battle::aiFieldSquad(size_t q, const AiField& f) {
         if (guard >= 0) {
             const V3 post = squadCentre(squads_[static_cast<size_t>(guard)], false) - f.axis * kHorseBehind;
             if (flat2(post - c).length() > 8.0f) aiSteer(q, post);
-            else if (marching) aiHalt(q);
+            else if (marching || chasing) aiHalt(q);
+            return true;
+        }
+        // (Riders with only running men before them are called off: they re-form, and the broken are left to run.)
+        if (chasing) {
+            aiHalt(q);
             return true;
         }
         const float keep = std::max(60.0f, f.hisReach + 8.0f);
@@ -451,6 +491,28 @@ bool Battle::aiFieldSquad(size_t q, const AiField& f) {
     }
 
     // The foot.
+    if (f.receive && !f.goIn && !fighting) {
+        // He comes on: it stands to receive him, every squad in the line before the bows, posted where its march ends
+        // (a posted man fights what comes within 20 m of his post, of himself). A squad off the end of his body goes in
+        // at its flank as his head reaches the line.
+        const float lat = dot2(c, f.across);
+        const bool beside = lat < f.massLo - kMassBeside || lat > f.massHi + kMassBeside;
+        if (beside && f.head <= kFlankGo && gap <= 60.0f) {
+            aiAttack(q, near);
+            return true;
+        }
+        if (f.bows) {
+            const float want = f.bowFront + kFootBefore, at = dot2(c, f.axis);
+            if (std::fabs(want - at) > 4.0f && gap > 16.0f) aiSteer(q, c + f.axis * (want - at));
+        } else if (marching && gap < 40.0f) {
+            aiHalt(q);
+        }
+        return true;
+    }
+    if (chasing && !f.goIn) {
+        aiHalt(q);
+        return true;
+    }
     if (!f.goIn) {
         // Whoever comes within a charge of it is met (below, as the foot going in meets him).
         if (gap > 32.0f) {
