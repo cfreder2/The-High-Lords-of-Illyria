@@ -663,8 +663,9 @@ TEST(woods_hide_men_and_stop_arrows_and_mud_mires) {
 }
 
 TEST(a_squad_keeps_the_ground_it_was_ordered_to) {
-    // A man marched to a place by an order is posted there: a friend fighting 30 m off does not draw him away (with no
-    // order he would go). Stop frees him, and he goes.
+    // A man marched to a place by an order is posted there: a friend fighting 55 m off (beyond his post's tether of 40 m)
+    // does not draw him away. Stop frees him: he is a man with no order again.
+    // (30 m before the field plan: a posted man then helped nobody beyond 20 m of his post, his own line's next squad included.)
     World w(WorldConfig{});
     UnitStats tough = unitStats(UnitType::HeavyInfantry);
     tough.maxHp = 5000;
@@ -673,14 +674,218 @@ TEST(a_squad_keeps_the_ground_it_was_ordered_to) {
     for (int i = 0; i < 8 * kTicksPerSecond; ++i) w.step({});
     CHECK(w.findUnit(posted)->posted);
     CHECK(!w.freeToAnswer(*w.findUnit(posted)));
-    w.spawnUnit(0, {m(30), m(0), m(0)}, kEast, tough);
+    w.spawnUnit(0, {m(55), m(0), m(0)}, kEast, tough);
     UnitStats weak = tough;
     weak.melee.damage = 1;
-    const EntityId foe = w.spawnUnit(1, {m(32), m(0), m(0)}, kWest, weak);
+    const EntityId foe = w.spawnUnit(1, {m(57), m(0), m(0)}, kWest, weak);
     for (int i = 0; i < 8 * kTicksPerSecond; ++i) w.step({});
     CHECK((w.findUnit(posted)->pos - Vec3{m(0), m(0), m(0)}).flat().length() < m(3));  // he kept his ground
+    (void)foe;
     w.step(std::vector<Command>{{0, posted, Command::Type::Stop, {}}});
     CHECK(!w.findUnit(posted)->posted);
-    for (int i = 0; i < 14 * kTicksPerSecond; ++i) w.step({});
-    CHECK((w.findUnit(posted)->pos - w.findUnit(foe)->pos).flat().length() < m(6));
+    CHECK(w.freeToAnswer(*w.findUnit(posted)));
+}
+
+TEST(a_posted_man_helps_the_next_squad_of_his_line_and_goes_back_to_his_post) {
+    // Posted, with a friend fighting 28 m along the line (a foe within 40 m of his post): he goes to him, fights, and
+    // when the foe is dead walks back to where he was put.
+    World w(WorldConfig{});
+    UnitStats tough = unitStats(UnitType::HeavyInfantry);
+    tough.maxHp = 5000;
+    const EntityId posted = w.spawnUnit(0, {m(0), m(8), m(0)}, kEast, unitStats(UnitType::HeavyInfantry));
+    w.step(std::vector<Command>{{0, posted, Command::Type::Move, {m(0), m(0), m(0)}}});
+    for (int i = 0; i < 8 * kTicksPerSecond; ++i) w.step({});
+    CHECK(w.findUnit(posted)->posted);
+    w.spawnUnit(0, {m(0), m(28), m(0)}, kEast, tough);
+    UnitStats weak = unitStats(UnitType::LightInfantry);
+    weak.melee.damage = 1;
+    weak.maxHp = 400;
+    weak.moraleShockPct = 0;  // (he stands: a man who ran would be let run)
+    const EntityId foe = w.spawnUnit(1, {m(2), m(28), m(0)}, kWest, weak);
+    bool fought = false;
+    Fixed out;
+    for (int i = 0; i < 40 * kTicksPerSecond && w.findUnit(foe)->alive(); ++i) {
+        w.step({});
+        fought = fought || w.findUnit(posted)->engaged;
+        out = max(out, w.findUnit(posted)->pos.flat().length());
+    }
+    CHECK(fought);
+    CHECK(out > m(20) && out < m(36));
+    CHECK(w.findUnit(posted)->posted);  // the post is still his
+    const_cast<Unit&>(*w.findUnit(foe)).hp = 0;
+    for (int i = 0; i < 20 * kTicksPerSecond; ++i) w.step({});
+    std::printf("  posted man: out to %.0f m to help, back to %.1f m of his post\n", out.toDouble(), w.findUnit(posted)->pos.flat().length().toDouble());
+    CHECK(w.findUnit(posted)->pos.flat().length() < m(3));
+}
+
+TEST(a_posted_reserve_answers_its_line_when_no_free_squad_can_and_keeps_its_post) {
+    // Three foot beset by nine; six friends posted 50 m behind them with nothing near (beyond the 40 m of their tether):
+    // no free squad is on the field, so the posted six answer the call, fight, and are still posted where they were put.
+    // A posted squad with a foe before its own post does not leave it.
+    const auto run = [](bool pressed, int& answered, int& fought, bool& posted) {
+        World w(WorldConfig{});
+        UnitStats tough = unitStats(UnitType::HeavyInfantry);
+        tough.maxHp = 4000;
+        tough.aggroRange = m(3);
+        squadAt(w, 0, 1, FormationKind::DoubleLine, tough, 3, m(0), m(0), kEast);
+        const auto reserve = squadAt(w, 0, 2, FormationKind::DoubleLine, unitStats(UnitType::HeavyInfantry), 6, -m(52), m(0), kEast);
+        std::vector<Command> cmds;
+        for (EntityId id : reserve) cmds.push_back({0, id, Command::Type::Move, {w.findUnit(id)->pos.x + m(2), w.findUnit(id)->pos.y, m(0)}});
+        w.step(cmds);
+        for (int i = 0; i < 4 * kTicksPerSecond; ++i) w.step({});
+        cmds.clear();
+        for (int i = 0; i < 9; ++i) {
+            const EntityId f = w.spawnUnit(1, {m(22), Fixed::fromRatio(3 * i, 2) - m(5), m(0)}, kWest, unitStats(UnitType::LightInfantry));
+            w.setSquad(f, 1, FormationKind::Line);
+            cmds.push_back({1, f, Command::Type::Move, {m(0), m(1), m(0)}});
+        }
+        // (A foe standing 12 m before the reserve's own post, who never comes on: its own fight is there.)
+        if (pressed) {
+            UnitStats still = dummy();
+            still.melee.damage = 0;
+            still.moraleShockPct = 0;
+            w.spawnUnit(1, {-m(38), m(4), m(0)}, kWest, still);
+        }
+        w.step(cmds);
+        answered = fought = 0;
+        posted = true;
+        for (int i = 0; i < 60 * kTicksPerSecond; ++i) {
+            w.step({});
+            for (const HelpCall& c : w.helpCalls())
+                if (c.owner == 0 && c.squad == 1 && c.answer == 2) ++answered;
+            for (EntityId id : reserve) {
+                const Unit& u = *w.findUnit(id);
+                fought += u.alive() && u.engaged && u.pos.x > -m(20);
+                posted = posted && (!u.alive() || u.posted);
+            }
+        }
+    };
+    int answered, fought;
+    bool posted;
+    run(false, answered, fought, posted);
+    std::printf("  posted reserve 50 m behind its line: %d answers, fought %d man-ticks at the line, still posted %d\n", answered, fought, posted);
+    CHECK(answered >= 1);
+    CHECK(fought > 0);
+    CHECK(posted);
+    run(true, answered, fought, posted);
+    CHECK(answered == 0);  // a foe before its own post: it stays
+}
+
+TEST(under_arrows_horse_ride_at_bowmen_nobody_guards_and_at_no_others) {
+    // Twelve foot shot at by six bowmen 45 m off, with no bow of their own; eight light horse of theirs stand free 40 m
+    // behind. The bowmen bare: the foot call, the horse answer and ride at the bowmen. Four foot of the bowmen's side
+    // standing beside them: the call goes unanswered, and no rider leaves his place.
+    const auto run = [](bool guarded, int& answered, Fixed& nearest) {
+        World w(WorldConfig{});
+        UnitStats shield = unitStats(UnitType::HeavyInfantry);
+        shield.maxHp = 4000;
+        squadAt(w, 0, 1, FormationKind::DoubleLine, shield, 12, m(0), -m(9), kEast);
+        UnitStats rider = unitStats(UnitType::HeavyCavalry);
+        const auto horse = squadAt(w, 0, 2, FormationKind::Wedge, rider, 8, -m(40), -m(6), kEast);
+        UnitStats bow = unitStats(UnitType::Archers);
+        bow.maxHp = 4000;
+        std::vector<EntityId> bows;
+        for (int i = 0; i < 6; ++i) {
+            bows.push_back(w.spawnUnit(1, {m(45), Fixed::fromInt(2 * i) - m(5), m(0)}, kWest, bow));
+            w.setSquad(bows.back(), 1, FormationKind::Loose);
+        }
+        if (guarded) {
+            UnitStats guard = dummy();
+            for (int i = 0; i < 4; ++i) w.setSquad(w.spawnUnit(1, {m(42), Fixed::fromInt(3 * i) - m(4), m(0)}, kWest, guard), 2, FormationKind::DoubleLine);
+        }
+        answered = 0;
+        nearest = m(1000);
+        for (int i = 0; i < 40 * kTicksPerSecond; ++i) {
+            w.step({});
+            for (const HelpCall& c : w.helpCalls())
+                if (c.owner == 0 && c.squad == 1 && c.why == HelpCall::Why::Shot && c.answer == 2) ++answered;
+            for (EntityId id : horse)
+                if (w.findUnit(id)->alive()) nearest = min(nearest, (w.findUnit(id)->pos - w.findUnit(bows[2])->pos).flat().length());
+        }
+    };
+    int answered;
+    Fixed nearest;
+    run(false, answered, nearest);
+    std::printf("  under arrows from bare bowmen: %d answers by the horse, who came within %.0f m of them\n", answered, nearest.toDouble());
+    CHECK(answered >= 1);
+    CHECK(nearest < m(6));
+    run(true, answered, nearest);
+    std::printf("  ... from guarded bowmen: %d answers, the horse no nearer than %.0f m\n", answered, nearest.toDouble());
+    CHECK(answered == 0);
+    CHECK(nearest > m(70));
+}
+
+TEST(a_broken_man_with_a_blade_at_his_back_is_helped) {
+    // A broken friend struck from behind 25 m from a man with no order: the man goes for the striker. (Before: only a
+    // friend still fighting drew help, so bowmen ridden down were left to it by horse standing a charge away.)
+    World w(WorldConfig{});
+    UnitStats tough = unitStats(UnitType::LightInfantry);
+    tough.maxHp = 5000;
+    const EntityId victim = w.spawnUnit(0, {m(25), m(0), m(0)}, kWest, tough);
+    UnitStats striker = unitStats(UnitType::HeavyInfantry);
+    striker.maxHp = 5000;
+    striker.melee.damage = 1;
+    const EntityId foe = w.spawnUnit(1, {m(27), m(0), m(0)}, kWest, striker);
+    const EntityId helper = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::HeavyInfantry));
+    for (int i = 0; i < kTicksPerSecond; ++i) w.step({});
+    shake(w, victim, 5000);
+    bool reached = false;
+    for (int i = 0; i < 20 * kTicksPerSecond; ++i) {
+        // (He is kept broken and where he is, so that the blade stays at his back.)
+        Unit& v = const_cast<Unit&>(*w.findUnit(victim));
+        v.morale = 0;
+        v.pos = {m(25), m(0), m(0)};
+        w.step({});
+        reached = reached || (w.findUnit(helper)->pos - w.findUnit(foe)->pos).flat().length() < m(4);
+    }
+    CHECK(w.findUnit(victim)->routed);
+    CHECK(reached);
+}
+
+TEST(a_broken_man_falls_back_on_his_lord_and_the_rally_finds_him_there) {
+    // Broken 90 m from his lord with no foe near: he walks back to within 15 m of him and stops, where the Rally (40 m)
+    // reaches him. With no lord on the field he stands where he stopped.
+    const auto run = [](bool lordThere, Fixed& from, int& heard) {
+        World w(WorldConfig{});
+        const EntityId lord = lordThere ? w.spawnUnit(0, {}, kEast, unitStats(UnitType::Hero)) : kNoEntity;
+        const EntityId man = w.spawnUnit(0, {m(90), m(0), m(0)}, kEast, unitStats(UnitType::LightInfantry));
+        heard = 0;
+        for (int i = 0; i < 40 * kTicksPerSecond; ++i) {
+            const_cast<Unit&>(*w.findUnit(man)).morale = 0;  // (kept broken: this is about where he goes)
+            for (const Unit& u : w.units()) const_cast<Unit&>(u).callCooldown = 100;
+            w.step({});
+        }
+        from = w.findUnit(man)->pos.flat().length();
+        if (lordThere) heard = w.rallyHeard(*w.findUnit(lord));
+    };
+    Fixed from;
+    int heard;
+    run(true, from, heard);
+    std::printf("  broken 90 m from his lord: after 40 s %.0f m from him, %d in the Rally's earshot\n", from.toDouble(), heard);
+    CHECK(from < m(17) && from > m(8));
+    CHECK(heard == 1);
+    run(false, from, heard);
+    CHECK(from > m(85));
+}
+
+TEST(an_answer_by_command_keeps_the_post) {
+    World w(WorldConfig{});
+    const EntityId caller = w.spawnUnit(0, {m(50), m(0), m(0)}, kEast, dummy());
+    const EntityId man = w.spawnUnit(0, {m(0), m(6), m(0)}, kEast, unitStats(UnitType::HeavyInfantry));
+    w.step(std::vector<Command>{{0, man, Command::Type::Move, {m(0), m(0), m(0)}}});
+    for (int i = 0; i < 6 * kTicksPerSecond; ++i) w.step({});
+    CHECK(w.findUnit(man)->posted);
+    CHECK(w.postedReserve(*w.findUnit(man)));
+    Command c{0, man, Command::Type::Answer, {}};
+    c.targetUnit = caller;
+    w.step(std::vector<Command>{c});
+    CHECK(w.findUnit(man)->helping == caller);
+    CHECK(w.findUnit(man)->posted);
+    Fixed out;
+    for (int i = 0; i < 60 * kTicksPerSecond; ++i) {
+        w.step({});
+        out = max(out, w.findUnit(man)->pos.flat().length());
+    }
+    CHECK(out > m(40));                                    // he went
+    CHECK(w.findUnit(man)->pos.flat().length() < m(3));    // and with nothing to fight there came back
 }

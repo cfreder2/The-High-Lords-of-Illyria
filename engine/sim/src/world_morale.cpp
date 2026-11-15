@@ -215,8 +215,8 @@ void World::flee(Unit& u) {
         away += d * ((kFleeReach - len) / (len * kFleeReach));
     });
     const Fixed len = away.length();
-    if (len == Fixed::zero()) {  // nobody near: catch its breath
-        u.cornered = true;
+    if (len == Fixed::zero()) {  // nobody near: back to his lord if he has one (world_tactics.cpp), else catch its breath
+        u.cornered = !fallBackOnLord(u);
         return;
     }
     const Vec3 from = u.pos;
