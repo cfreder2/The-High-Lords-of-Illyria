@@ -248,8 +248,9 @@ sim::WorldConfig Fight::config(const Scenario& sc, uint64_t seed) {
     return c;
 }
 
-Fight::Fight(const Scenario& sc, World& world, uint64_t seed, bool swapped, int human) : w_(world), human_(human) {
-    const Field field = fieldOf(sc, seed);
+Fight::Fight(const Scenario& sc, World& world, uint64_t seed, bool swapped, int human, const Placement* at) : w_(world), human_(human) {
+    Field field = fieldOf(sc, seed);
+    if (at != nullptr) field.cx = at->cx + sc.middle, field.cy = at->cy, field.ax = at->ax, field.ay = at->ay, field.mirror = false;
     const bool flip = field.mirror && seed % 2 == 0;  // A at the far end on even seeds
     const P2 mid{field.cx, field.cy}, axis{field.ax, field.ay};
     owners_[0] = swapped ? 1 : 0, owners_[1] = swapped ? 0 : 1;

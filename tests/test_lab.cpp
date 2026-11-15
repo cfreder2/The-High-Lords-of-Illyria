@@ -1,10 +1,13 @@
 // The tactics lab's claims, pinned (game/include/illyria/game/lab.h, docs/BALANCE.md "The tactics lab"): each formation's
 // purpose as the lab measures it, over a few seeds both ways round, small and quick. The full figures are the runner's
 // (illyria_tacticslab); these fail when a rule change takes a purpose away.
+#include <algorithm>
+#include <cmath>
 #include <set>
 #include <string>
 
 #include "illyria/game/lab.h"
+#include "illyria/game/mode_lab.h"
 #include "test.h"
 
 using namespace illyria::game;
@@ -268,4 +271,99 @@ TEST(a_posted_line_is_flanked_when_it_is_drawn_out_and_a_neighbour_coming_to_hel
     CHECK(shaken * 10 >= fights * 9 && unordered * 10 >= fights * 8);
     CHECK(set * 10 >= fights * 8 && helped * 2 >= fights);
     CHECK(takenBack == 0);
+}
+
+// --- The Tactics Lab on the menu: the drills, and one played in a battle (mode_lab.h) ----------------------------------
+
+TEST(the_drills_are_of_the_table_in_short_words_and_each_is_measured) {
+    const std::vector<lab::Drill>& all = lab::drills();
+    CHECK(all.size() >= 18 && all.size() <= 24);
+    std::set<std::string> names;
+    for (const lab::Drill& d : all) {
+        const lab::Scenario* sc = lab::table().find(d.group, d.scenario);
+        const lab::Scenario* ref = lab::table().find(d.refGroup, d.refScenario);
+        CHECK(sc != nullptr && ref != nullptr);
+        if (sc == nullptr || ref == nullptr) std::printf("  not of the table: %s/%s or %s/%s\n", d.group.c_str(), d.scenario.c_str(), d.refGroup.c_str(), d.refScenario.c_str());
+        CHECK(names.insert(d.name).second);  // (no two alike on the list)
+        CHECK(!d.name.empty() && d.name.size() <= 28 && !d.brief.empty() && d.brief.size() <= 80);
+        CHECK(!d.shows.empty() && std::count(d.shows.begin(), d.shows.end(), ' ') < 6);  // six words or fewer
+        CHECK(d.side == 0 || d.side == 1);
+        // Measured, both the drill as it is set and the way it is held beside (game/src/lab_spread.inc).
+        const lab::Spread* own = lab::spreadOf(d.group, d.scenario), * right = lab::spreadOf(d.refGroup, d.refScenario);
+        CHECK(own != nullptr && right != nullptr);
+        if (own == nullptr || right == nullptr) continue;
+        CHECK(own->fights == 80 && own->a + own->b + own->draws == own->fights && own->q1 <= own->q2 && own->q2 <= own->q3);
+        // A choice of formation: he starts in a wrong one (the scenario's own orders lose with it more often than not) and the
+        // right one wins two fights in three or more.
+        if (d.choose) {
+            CHECK((d.side == 0 ? own->a : own->b) * 2 < own->fights);
+            CHECK((d.refSide == 0 ? right->a : right->b) * 3 >= right->fights * 2);
+        }
+    }
+}
+
+TEST(a_drill_is_played_in_a_battle_on_its_own_ground_and_called_by_the_labs_rule) {
+    static const auto continent = std::make_shared<const illyria::sim::Continent>(Battle::kRegionSeed);
+    const std::vector<lab::Drill>& all = lab::drills();
+    const auto drillOf = [&](const char* name) {
+        for (size_t k = 0; k < all.size(); ++k)
+            if (all[k].name == name) return static_cast<int>(k);
+        return -1;
+    };
+    // Watched: both sides by the scenario's orders, in the battle's own world, to the lab's call.
+    {
+        LabOptions o;
+        o.drill = drillOf("Front and flank");
+        o.seed = 3;
+        o.side = LabOptions::kWatch;
+        CHECK(o.drill >= 0);
+        std::unique_ptr<Battle> b = LabMode::make(o, continent);
+        CHECK(b != nullptr);
+        if (!b) return;
+        const LabMode& m = static_cast<const LabMode&>(*b->mode());
+        CHECK(b->squads().size() == 3 && b->deploying());  // two squads of three and a line of six, waiting
+        int men = 0;
+        for (const Squad& q : b->squads()) {
+            men += b->aliveCount(q);
+            CHECK(!b->controllable(q));
+        }
+        CHECK(men == 12);
+        // The made ground: level under both lines (the field's own land is not).
+        const float mid = Battle::kWorldSize / 2, h0 = b->heightAt(mid, mid);
+        for (float dx : {-60.0f, -20.0f, 20.0f, 60.0f})
+            for (float dy : {-60.0f, 0.0f, 60.0f}) CHECK(std::abs(b->heightAt(mid + dx, mid + dy) - h0) < 0.01f);
+        // It waits: nothing moves until the clock is started.
+        for (int i = 0; i < 60; ++i) b->advance(1.0 / kTicksPerSecond + 1e-6);
+        CHECK(b->world().tick() == 0 && !m.finished());
+        b->beginBattle();
+        for (int i = 0; i < 160 * kTicksPerSecond && !m.finished(); ++i) b->advance(1.0 / kTicksPerSecond + 1e-6);
+        CHECK(m.finished() && b->outcome() == 1);
+        const lab::Result r = m.result();
+        std::printf("  watched in a battle: winner %c, %d of %d against %d of %d, %.0f s\n", r.winner, r.aLeft, r.aStart, r.bLeft, r.bStart, r.seconds);
+        CHECK(r.aStart == 6 && r.bStart == 6 && r.seconds > 5 && r.seconds < 150);
+        const std::string hud = m.hudJson(*b);
+        CHECK(hud.find("\"lab\":true") != std::string::npos && hud.find("\"over\":true") != std::string::npos && hud.find("\"spread\":{\"fights\":80") != std::string::npos);
+    }
+    // Played: his side takes no orders from the scenario, the other does; doing nothing loses a drill whose foe comes on.
+    {
+        LabOptions o;
+        o.drill = drillOf("Against a wedge");
+        o.seed = 5;
+        CHECK(o.drill >= 0);
+        std::unique_ptr<Battle> b = LabMode::make(o, continent);
+        CHECK(b != nullptr);
+        if (!b) return;
+        const LabMode& m = static_cast<const LabMode&>(*b->mode());
+        CHECK(m.side() == 0 && b->squads().size() == 2 && b->controllable(b->squads()[0]) && !b->controllable(b->squads()[1]));
+        CHECK(b->localSide() == Battle::kPlayer);
+        const V3 mine = b->squadCentre(b->squads()[0], false), theirs = b->squadCentre(b->squads()[1], false);
+        b->beginBattle();
+        for (int i = 0; i < 2 * kTicksPerSecond; ++i) b->advance(1.0 / kTicksPerSecond + 1e-6);
+        const V3 mineNow = b->squadCentre(b->squads()[0], false), theirsNow = b->squadCentre(b->squads()[1], false);
+        CHECK((mineNow - mine).length() < 0.5f);     // his men have no order (they go for a foe only once he is near)
+        CHECK((theirsNow - theirs).length() > 2.0f); // the wedge comes on
+        for (int i = 0; i < 160 * kTicksPerSecond && !m.finished(); ++i) b->advance(1.0 / kTicksPerSecond + 1e-6);
+        CHECK(m.finished());
+        std::printf("  a line left standing before a wedge: winner %c, outcome %d\n", m.result().winner, b->outcome());
+    }
 }

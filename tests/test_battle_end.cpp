@@ -510,12 +510,26 @@ TEST(battle_end_a_besieger_who_does_nothing_has_his_siege_called_off) {
 }
 
 TEST(battle_end_a_computer_that_does_not_come_on_withdraws_and_the_keeper_has_won) {
-    // The village kept, the computer's host told to give no orders: its engines throw what they have, its men stand.
+    // The village kept, the computer's host told to give no orders and marched off 150 m (its battery stands 78 m from
+    // the door now, under the walks' bows, where a host that only stands is shot at for as long as it stands: it stood
+    // 132 m out, beyond them, when an engine threw 150 m): nobody is in anybody's reach.
     illyria::game::SkirmishSetup setup;
     setup.budget = 200;
     setup.defend = true;
     Battle b(42, illyria::game::Scenario::Siege, setup);
     b.testHoldComputer(true);
+    {
+        illyria::game::V3 town;
+        int n = 0;
+        for (const Unit& u : b.world().units())
+            if (u.alive() && u.owner == Battle::kPlayer) town += illyria::game::toV3(u.pos), ++n;
+        town = town * (1.0f / static_cast<float>(std::max(1, n)));
+        for (const Unit& u : b.world().units()) {
+            if (!u.alive() || u.owner != Battle::kEnemy) continue;
+            const illyria::game::V3 p = illyria::game::toV3(u.pos);
+            b.testMove(u.id, p + illyria::game::V3{p.x - town.x, p.y - town.y, 0}.normalized() * 150.0f);
+        }
+    }
     std::string line;
     for (int k = 0; k < 400 * kTicksPerSecond && b.outcome() == 0; ++k) {
         b.advance(1.0 / kTicksPerSecond + 1e-6);

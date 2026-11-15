@@ -13,7 +13,7 @@ namespace illyria::sim {
 // climb percent); going down is a little quicker: speed x (1 + grade x
 // kDescentGain), to kDescentMax more at most. The conquest marches by the
 // same rule (conquest_march.cpp).
-inline constexpr Fixed kClimbCost = Fixed::fromRatio(5, 2);
+inline constexpr Fixed kClimbCost = Fixed::fromRatio(15, 8);  // (5/2 before: a quarter off the climb's cost in pace)
 inline constexpr Fixed kDescentGain = Fixed::fromRatio(1, 2);
 inline constexpr Fixed kDescentMax = Fixed::fromRatio(3, 20);
 // Slopes steeper than this slow walkers down even across them.

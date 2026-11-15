@@ -1391,7 +1391,9 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
     Fixed speed = u.stats.moveSpeed * speedScale * gaitSpeed(u.stats.gait, under);
     if (speed == Fixed::zero()) speed = u.stats.moveSpeed / 4;  // wading out of deep water
     else if (onOwnLand(u, under)) speed = speed * (100 + kRealmPacePct) / 100;  // his realm's own kind of country
-    if (steeperThan(u.pos.x, u.pos.y, kSteepSlope)) speed *= kSteepSpeed;
+    // (A slope is nothing to wings: a flier on his feet hops what a man climbs. units.h slopePct.)
+    const bool winged = u.stats.flyAltitude > Fixed::zero();
+    if (!winged && steeperThan(u.pos.x, u.pos.y, kSteepSlope)) speed *= kSteepSpeed;
     if (!fireCells_.empty()) speed = speed * fireWalkPct(u.pos) / 100;  // through burning ground (world_fire.cpp)
     if (!works_.empty()) speed = speed * workPacePct(u) / 100;  // over a palisade, through abatis (world_works.cpp)
     if (u.scav.lit) speed = speed * kSprintPct / 100;  // a fuse burning in his hands: he sprints (the satchel run)
@@ -1399,7 +1401,7 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
     u.facing = delta / dist;
     // Uphill is slow going; downhill a little quicker.
     const Fixed here = standingHeight(u.pos.x, u.pos.y, u.pos.z);
-    {
+    if (!winged) {
         const Fixed probe = Fixed::one();
         const Fixed grade = standingHeight(u.pos.x + u.facing.x * probe, u.pos.y + u.facing.y * probe, u.pos.z) - here;
         if (grade > Fixed::zero()) speed = speed / (Fixed::one() + grade * kClimbCost * gaitClimbPct(u.stats.gait) / 100);
@@ -2501,7 +2503,7 @@ bool World::fire(Unit& u, const Vec3& target, bool atWalk, Placed placed, Fixed 
         }
     }
     // (From a height over the mark the shot tells more: world_tactics.cpp.)
-    p.damage = scaledDamage(w.damage, prowessPct(u), heightShotPct(origin.z - target.z) * loosePct(u) / 100);
+    p.damage = scaledDamage(w.damage, prowessPct(u), heightShotPct(heightOver(u, origin.z, target)) * loosePct(u) / 100);
     p.explosive = w.explosive;
     p.fuse = w.explosive.fuseTicks;
     p.cause = w.damageType;

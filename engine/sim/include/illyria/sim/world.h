@@ -987,6 +987,11 @@ public:
     int32_t positionPct(const Unit& attacker, const Unit& target, Fixed dist, Fixed dz) const;
     // A missile's share more for the height it was loosed from over its mark, in percent (100: none).
     static int32_t heightShotPct(Fixed above);
+    // The share of a slope's effect that counts in a blow between these two (units.h slopePct: the lesser of theirs; none
+    // with either in the air), and how far a missile's start (`from`, a height) stands over its mark as high ground: a
+    // flier's height in the air is not ground, for him or against him.
+    static int32_t slopeBetween(const Unit& a, const Unit& b);
+    Fixed heightOver(const Unit& shooter, Fixed from, const Vec3& mark) const;
     // ... and for a mark who is wading.
     int32_t wadeShotPct(const Unit& mark) const;
     // Whether a man with no order stands idle: nothing in hand, nobody to fight or shoot, not broken (for the cards).

@@ -423,9 +423,11 @@ TEST(outworks_in_battle_a_barrier_stops_a_foe_until_he_has_hacked_it_down_and_it
     w.step(go);
     bool through = false;
     int tick = 0;
-    // (was within 120 s, falling at 109 s with three of the six at the timber. With the men's turn in a tick by the toss
-    // of a coin (the tactics lab) two find a place at it on this causeway and four mill behind them: 154 to 156 s in
-    // eight worlds. That only two or three of six get to hack is the press at a barrier, not this test's claim.)
+    // (was within 120 s, falling at 109 s: three men's work. The six first cut down the holder's man, who is passing as
+    // they come; the tactics lab changed how places round one man are taken (by where each stands), and that little
+    // melee now leaves four of them on the far side of the causeway from their way in, behind the two at the timber,
+    // where they mill without a place: 154 to 156 s in eight worlds. That men behind the hackers do not spread along a
+    // barrier is the press at it, not this test's claim.)
     for (; tick < 240 * kTicksPerSecond && w.works()[static_cast<size_t>(barrier)].standing(); ++tick) {
         w.step({});
         // (By the causeway: a man may climb the palisade beside it, slowly, as he always could.)
@@ -441,4 +443,83 @@ TEST(outworks_in_battle_a_barrier_stops_a_foe_until_he_has_hacked_it_down_and_it
     int in = 0;
     for (const EntityId id : foes) in += beyond(id) < -mm(1);
     CHECK(in >= 4);
+}
+
+TEST(outworks_in_battle_a_battery_in_reach_of_a_door_is_in_reach_of_that_doors_tower_bowmen) {
+    // (The owner's decision: a catapult throws 90 m, 150 before. Where an engine can batter a door, the bowmen up the
+    // watchtowers by that door can shoot its crew: an engine set at the farthest it batters from is hit.)
+    World w = capitalWorld(6);
+    const Door road = roadDoor(w);
+    const int32_t ring = w.region()->gates()[road.gate].ring;
+    for (size_t g = 0; g < w.region()->gates().size(); ++g)
+        if (w.region()->gates()[g].ring == ring) w.keepGate(g, 0, false);
+    int doors = 0;
+    for (size_t g = 0; g < w.region()->gates().size(); ++g) {
+        const Gate& gate = w.region()->gates()[g];
+        const Vec3 mid = (gate.a + gate.b) * Fixed::fromRatio(1, 2);
+        if (gate.ring != ring || (mid - road.mid).flat().length() > mm(140)) continue;
+        ++doors;
+        // Two bowmen up each watchtower by this door.
+        int towers = 0;
+        for (size_t i = 0; i < w.works().size(); ++i) {
+            const WorkState& k = w.works()[i];
+            if (k.def.kind != Work::Kind::Watchtower || (k.def.a - mid).flat().length() > mm(45)) continue;
+            ++towers;
+            for (int n = 0; n < 2; ++n) w.spawnUnit(0, k.def.a, k.def.out, unitStats(UnitType::Archers));
+        }
+        CHECK(towers >= 1);
+        // The engine where a siege's battery is set before a door (Battle::kBatteryM, 78 m: inside its 90 m less the
+        // margin it keeps, with room for ground that falls away from the door), told to batter.
+        Vec3 at = mid + gate.out * mm(78);
+        at.z = w.groundHeight(at.x, at.y);
+        const EntityId engine = w.spawnUnit(1, at, -gate.out, unitStats(UnitType::Catapult));
+        const Command batter{1, engine, Command::Type::AttackGate, mid};
+        w.step(std::span(&batter, 1));
+        const int before = w.gates()[g].hp;
+        for (int t = 0; t < 60 * kTicksPerSecond; ++t) w.step({});
+        const Unit& e = *w.findUnit(engine);
+        std::printf("  door %zu: the engine %.0f m from it took %d off the door and is at %d of %d under %d towers' bows\n", g, (e.pos - mid).flat().length().toDouble(), before - w.gates()[g].hp,
+                    e.hp, e.stats.maxHp, towers);
+        CHECK((e.pos - mid).flat().length() > mm(70));  // (it battered from there: it did not have to come nearer)
+        CHECK(w.gates()[g].hp < before);
+        CHECK(e.hp < e.stats.maxHp);
+    }
+    CHECK(doors == 2);
+}
+
+TEST(outworks_in_battle_the_escorts_shield_bearers_close_up_before_an_engine_at_work_and_their_shields_lock) {
+    // (The besieger's answer to the bows that reach his crews now: the mantlet. world_siege.cpp escortSpot.)
+    World w = capitalWorld(7);
+    const Door door = roadDoor(w);
+    for (size_t g = 0; g < w.region()->gates().size(); ++g)
+        if (w.region()->gates()[g].ring == w.region()->gates()[door.gate].ring) w.keepGate(g, 0, false);
+    Vec3 at = door.mid + door.out * mm(80);
+    at.z = w.groundHeight(at.x, at.y);
+    const EntityId engine = w.spawnUnit(1, at, -door.out, unitStats(UnitType::Catapult));
+    // A squad of heavy foot in double line standing 20 m behind it, given no order.
+    const Vec3 side{-door.out.y, door.out.x, Fixed::zero()};
+    std::vector<EntityId> foot;
+    for (int i = 0; i < 12; ++i) {
+        Vec3 p = at + door.out * mm(20 + (i / 6) * 2) + side * (mm(i % 6) * 3 / 2 - mm(4));
+        p.z = w.groundHeight(p.x, p.y);
+        foot.push_back(w.spawnUnit(1, p, -door.out, unitStats(UnitType::HeavyInfantry)));
+        w.setSquad(foot.back(), 7, FormationKind::DoubleLine);
+    }
+    const Command batter{1, engine, Command::Type::AttackGate, door.mid};
+    w.step(std::span(&batter, 1));
+    for (int t = 0; t < 40 * kTicksPerSecond; ++t) w.step({});
+    const Unit& e = *w.findUnit(engine);
+    int before = 0, locked = 0;
+    for (const EntityId id : foot) {
+        const Unit& u = *w.findUnit(id);
+        const Vec3 rel = (u.pos - e.pos).flat();
+        const Fixed ahead = -rel.dot(door.out);  // (toward the door)
+        if (!u.alive() || ahead <= Fixed::zero() || ahead > mm(3) || abs(rel.dot(side)) > mm(3)) continue;
+        ++before;
+        locked += w.shieldWall(u);
+    }
+    std::printf("  %d of 12 heavy foot within 3 m before the engine, %d of them with shields locked\n", before, locked);
+    CHECK(w.battering(e));
+    CHECK(before >= 3);
+    CHECK(locked >= 2);
 }

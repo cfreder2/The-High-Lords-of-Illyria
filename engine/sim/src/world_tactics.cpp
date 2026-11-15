@@ -88,6 +88,22 @@ bool World::miry(const Unit& u, const Vec3& at) const {
     return (g == Ground::Swamp || g == Ground::Mud) && !familiarGround(u.stats.gait, g);
 }
 
+int32_t World::slopeBetween(const Unit& a, const Unit& b) {
+    if (a.inAir() || b.inAir()) return 0;
+    return std::min(slopePct(a.stats), slopePct(b.stats));
+}
+
+Fixed World::heightOver(const Unit& shooter, Fixed from, const Vec3& mark) const {
+    // How far a missile's start stands over its mark, as high ground: a flier's height is not ground. A shooter in the air is
+    // reckoned from the surface under him, and a mark more than kAloft over the surface under it (a flier's chest) from
+    // that surface.
+    constexpr Fixed kAloft = Fixed::fromInt(4), kChest = Fixed::one();
+    if (shooter.inAir()) from = surfaceBelow(shooter.pos.x, shooter.pos.y, shooter.pos.z) + (from - shooter.pos.z);
+    Fixed to = mark.z;
+    if (const Fixed under = surfaceBelow(mark.x, mark.y, mark.z); to - under > kAloft) to = under + kChest;
+    return from - to;
+}
+
 int32_t World::positionPct(const Unit& u, const Unit& enemy, Fixed dist, Fixed dz) const {
     int32_t pct = 0;
     const Footing mine = footing(u), his = footing(enemy);
@@ -98,9 +114,11 @@ int32_t World::positionPct(const Unit& u, const Unit& enemy, Fixed dist, Fixed d
     // Horse among trees: no room to swing or to turn.
     if (mine == Footing::Woods && u.stats.mounted) pct -= kWoodsHorseBlowPct;
     if (his == Footing::Woods && enemy.stats.mounted) pct += kWoodsHorseStruckPct;
-    if (dist > Fixed::zero() && !u.inAir() && !enemy.inAir()) {
+    // The slope between them: as much as it is to the one of them it is least to (nothing to a flier or to those who
+    // strike at him; a rider's share to a rider and to those who strike at him: units.h slopePct).
+    if (const int32_t share = slopeBetween(u, enemy); dist > Fixed::zero() && share > 0) {
         const int32_t grade = static_cast<int32_t>((-dz * kHighPctPerGrade / dist).floorToInt());
-        pct += std::clamp(grade, -kLowMaxPct, kHighMaxPct);
+        pct += std::clamp(grade, -kLowMaxPct, kHighMaxPct) * share / 100;
     }
     return pct;
 }
