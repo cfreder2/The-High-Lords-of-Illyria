@@ -842,6 +842,9 @@ public:
         bool allRound, tight;
     };
     static const FormationRule& formationRule(FormationKind f);
+    // Braced for horse (bracedFoot, below), or pikes in order, or closed ranks already in the melee: to these a rider counts as
+    // one man in the census of numbers (world_morale.cpp), not as his horse's weight.
+    bool standsToHorse(const Unit& u) const;
     // Position (world_tactics.cpp). A man wading (in the shallows, on his feet, his kind not at home in water) strikes at
     // kWadeBlowPct less and is struck harder by a man on dry ground and by missiles.
     bool wading(const Unit& u) const;

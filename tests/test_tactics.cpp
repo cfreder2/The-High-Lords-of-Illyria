@@ -763,3 +763,64 @@ TEST(a_light_rider_has_one_bottle_ever) {
     w.restoreLoad(rider, 0, 99);
     CHECK(w.findUnit(rider)->ammo == 1);
 }
+
+TEST(foot_braced_for_horse_is_not_cowed_by_its_weight) {
+    // Six heavy foot stand formed with six knights standing 9 m off (holding: nobody strikes): their nerve holds. In loose
+    // order the same six are shaken by the horses' weight in the census of numbers.
+    const auto nerve = [](FormationKind form) {
+        World w(WorldConfig{});
+        std::vector<EntityId> foot;
+        std::vector<Command> c;
+        const auto holds = [&](PlayerId p, EntityId id) {
+            Command h;
+            h.player = p, h.unit = id, h.type = Command::Type::SetStance, h.hold = true;
+            c.push_back(h);
+        };
+        for (int i = 0; i < 6; ++i) {
+            foot.push_back(w.spawnUnit(0, {-Fixed::fromRatio(18 * (i / 3), 10), Fixed::fromRatio(18 * (i % 3), 10), m(0)}, kEast, unitStats(UnitType::HeavyInfantry)));
+            w.setSquad(foot.back(), 1, form);
+            holds(0, foot.back());
+        }
+        for (int i = 0; i < 6; ++i) holds(1, w.spawnUnit(1, {m(9), Fixed::fromRatio(26 * (i % 3), 10), m(0)}, kWest, unitStats(UnitType::HeavyCavalry)));
+        w.step(c);
+        for (int i = 0; i < 4 * kTicksPerSecond; ++i) w.step({});
+        int32_t least = kMoraleFull;
+        for (EntityId id : foot) least = std::min(least, w.findUnit(id)->morale);
+        return least;
+    };
+    const int32_t closed = nerve(FormationKind::DoubleLine), loose = nerve(FormationKind::Loose);
+    std::printf("  nerve of 6 heavy foot with 6 horse 9 m off, after 4 s: closed %d, loose %d\n", closed, loose);
+    CHECK(closed == kMoraleFull);
+    CHECK(loose < kMoraleFull - 200);
+}
+
+TEST(a_charge_into_closed_ranks_reads_the_lines_front_not_one_mans) {
+    // Six heavy foot stand in two ranks facing east; the middle man of the front rank has turned to look behind him. A knight
+    // charges him from the east: it is the line's front he meets (Braced, charge told as front), not a man's back.
+    World w(WorldConfig{});
+    std::vector<EntityId> foot;
+    for (int i = 0; i < 6; ++i) {
+        const bool turned = i == 1;
+        foot.push_back(w.spawnUnit(1, {-Fixed::fromRatio(18 * (i / 3), 10), Fixed::fromRatio(18 * (i % 3 - 1), 10), m(0)}, turned ? kWest : kEast, unitStats(UnitType::HeavyInfantry)));
+        w.setSquad(foot.back(), 1, FormationKind::DoubleLine);
+    }
+    UnitStats still = unitStats(UnitType::HeavyInfantry);
+    (void)still;
+    const EntityId knight = w.spawnUnit(0, {m(30), m(0), m(0)}, kWest, unitStats(UnitType::HeavyCavalry));
+    Command c;
+    c.player = 0, c.unit = knight, c.type = Command::Type::AttackUnit, c.targetUnit = foot[1];
+    int front = 0, aside = 0;
+    bool braced = false;
+    for (int i = 0; i < 8 * kTicksPerSecond && front + aside == 0; ++i) {
+        // (He keeps his back turned until the charge lands: the test is where it is read to land.)
+        const_cast<Unit*>(w.findUnit(foot[1]))->facing = kWest;
+        w.step(i == 0 ? std::span(&c, 1) : std::span<const Command>{});
+        for (const TacticEvent& e : w.tactics()) {
+            if (e.kind == TacticEvent::Kind::Charge) (e.detail == 0 ? front : aside) += 1;
+            braced = braced || e.kind == TacticEvent::Kind::Braced;
+        }
+    }
+    CHECK(front == 1 && aside == 0);
+    CHECK(braced);
+    CHECK(!w.findUnit(foot[1])->routed);
+}
