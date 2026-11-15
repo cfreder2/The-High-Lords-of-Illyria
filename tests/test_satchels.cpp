@@ -835,12 +835,14 @@ TEST(a_guard_goes_to_nobody_elses_help_and_an_order_ends_his_duty) {
 // --- The Molotov: burning ground, no blast (world_fire.cpp) -------------------------------------------------------
 
 TEST(a_molotov_burns_the_ground_where_it_falls_and_has_no_blast) {
-    // A bottle at four men standing together 14 m off; a fifth 6 m beyond them; a sixth walks across the patch later.
+    // A bottle at four men standing together 14 m off; a fifth 9 m beyond them. No blast: nobody is thrown, nobody is
+    // hurt at the burst. The oil burns: 1.5 m at once, spreading (tests/test_fire.cpp); the four are burned as they get
+    // out of it (they do, with no order holding them there), and the man beyond its reach is untouched.
     World w(WorldConfig{});
     const EntityId dwarf = w.spawnUnit(0, {m(-14), m(0), m(0)}, kEast, unitStats(UnitType::DwarfGrenadier));
     std::vector<EntityId> in;
     for (int k = 0; k < 4; ++k) in.push_back(w.spawnUnit(1, {m(k % 2), m(k / 2), m(0)}, kWest, dummy(UnitType::LightInfantry)));
-    const EntityId beyond = w.spawnUnit(1, {m(7), m(0), m(0)}, kWest, dummy(UnitType::LightInfantry));
+    const EntityId beyond = w.spawnUnit(1, {m(9), m(0), m(0)}, kWest, dummy(UnitType::LightInfantry));
     const Command fire{0, dwarf, Command::Type::AttackGround, {m(0), m(0), m(0)}};
     w.step(std::span(&fire, 1));
     int bursts = 0, blasts = 0, burnedFor = 0, thrown = 0;
@@ -852,21 +854,22 @@ TEST(a_molotov_burns_the_ground_where_it_falls_and_has_no_blast) {
     const Command stop{0, dwarf, Command::Type::Stop, {}};
     w.step(std::span(&stop, 1));
     const int hpAtBurst = w.findUnit(in[0])->hp;
-    for (int i = 0; i < 12 * kTicksPerSecond; ++i) {
+    for (int i = 0; i < 40 * kTicksPerSecond; ++i) {
         w.step({});
         blasts += count(w, ImpactEvent::Kind::Explosion);
         burnedFor += !w.fires().empty();
         for (EntityId id : in) thrown += w.findUnit(id)->airborne;
     }
-    int lost = 0;
-    for (EntityId id : in) lost += unitStats(UnitType::LightInfantry).maxHp - std::max(0, w.findUnit(id)->hp);
-    std::printf("  a bottle among four: %d hp lost by them in 12 s (the first %d at the burst), the man 7 m off %d; burned %.1f s; blasts %d\n", lost,
+    int lost = 0, alive = 0;
+    for (EntityId id : in) lost += unitStats(UnitType::LightInfantry).maxHp - std::max(0, w.findUnit(id)->hp), alive += w.findUnit(id)->alive();
+    std::printf("  a bottle among four: %d hp lost by them getting out of it, %d of 4 alive (the first lost %d at the burst), the man 9 m off %d; burned %.1f s; blasts %d\n", lost, alive,
                 unitStats(UnitType::LightInfantry).maxHp - hpAtBurst, unitStats(UnitType::LightInfantry).maxHp - w.findUnit(beyond)->hp, burnedFor / 30.0, blasts);
     CHECK(bursts == 1 && blasts == 0 && thrown == 0);
     CHECK(hpAtBurst > unitStats(UnitType::LightInfantry).maxHp - 15);  // no blast: the hurt comes as it burns
-    CHECK(lost >= 4 * 40);                                             // and it burns: 10 a second for 8 s to each who stands in it
+    CHECK(lost >= 4 * 10);                                             // and it burns: 10 a second to each while he is in it
+    CHECK(alive == 4);                                                 // a man who walks out lives
     CHECK(w.findUnit(beyond)->hp == unitStats(UnitType::LightInfantry).maxHp);
-    CHECK(burnedFor >= 7 * kTicksPerSecond && burnedFor <= 9 * kTicksPerSecond);
+    CHECK(burnedFor >= 18 * kTicksPerSecond && burnedFor <= 30 * kTicksPerSecond);  // (it burned 8 s when it was one round patch)
     CHECK(w.fires().empty());
 }
 

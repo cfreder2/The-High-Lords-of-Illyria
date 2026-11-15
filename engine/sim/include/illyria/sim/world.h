@@ -286,14 +286,111 @@ struct Command {
 };
 
 // One soldier (or beast). Squads are a conquest-layer grouping of these.
-// A patch of burning ground where a Molotov shattered (world_fire.cpp): its middle, how wide, hit points a second to a man
-// standing in it, ticks left, and whose bottle it was.
+// --- Fire on the ground (world_fire.cpp) ---------------------------------------------------------------------------
+// Oil (a Molotov), a fireball or a fallen burning tree lights a pool: fire that starts small and runs outward over the
+// ground a square metre at a time, further and faster one way than another, then burns out from where it began. What it
+// leaves is burnt ground, which does not burn again. Shrubs in it burn away; trees in it or touching it catch, burn, and
+// fall. Everything below is what a renderer and the sound need to show it; all of it is simulation state (or, the events,
+// derived from it), the same on every machine.
+//
+// Times are world ticks (World::tick()) as int32_t, and may be NEGATIVE: a Conquest's world goes back to tick 0 when it is
+// cleared (a save, a load) and what burns is carried over with its times moved back by as much. Take an age as
+// `static_cast<int32_t>(world.tick()) - lit`, never as unsigned.
+
+// A pool as a rough disc, for the sound and for anything that wants no more than "there is fire about here": its middle,
+// how far its furthest burning square is from it now, hit points a second to a man standing in it, ticks until its last
+// square is out, and whose it was. The fire's true shape is World::fireCells().
 struct GroundFire {
     Vec3 at;
     Fixed radius;
     int32_t burn = 0;
     int32_t ticks = 0;
     PlayerId owner = 0;
+};
+
+// One square metre alight: the square [x, x + 1) by [y, y + 1), in the region's metres (its middle is x + 1/2, y + 1/2).
+struct FireCell {
+    int32_t x = 0, y = 0;
+    int32_t lit = 0;    // the tick it caught
+    int32_t out = 0;    // the tick it goes out (then it is a BurntCell)
+    uint32_t pool = 0;  // whose fire it is (FirePool::id)
+    bool again = false; // oil burning on ground already burnt black (it is not added to the burnt ground twice)
+    // How fiercely it burns at `tick`, 0 to 100: it flares up over its first second, burns at its height for the first
+    // half of its life and sinks to embers by the end. A pool's fresh edge is high and its old middle low.
+    int32_t heat(int32_t tick) const {
+        const int32_t age = tick - lit, life = std::max(1, out - lit), left = out - tick;
+        if (age < 0 || left <= 0) return 0;
+        const int32_t up = std::min(100, 20 + age * 80 / kTicksPerSecond);
+        const int32_t down = left * 2 >= life ? 100 : 15 + left * 2 * 85 / life;
+        return std::min(up, down);
+    }
+};
+
+// One square metre burnt black, as FireCell: nothing grows on it and it does not burn again.
+struct BurntCell {
+    int32_t x = 0, y = 0;
+    int32_t since = 0;  // the tick it went out (kLongAgo: burnt before this game was loaded; it is cold)
+    static constexpr int32_t kLongAgo = -(int32_t{1} << 30);
+};
+
+// A pool of fire: where it was lit and how far it will run. Its reach and its speed differ by direction: twelve spokes
+// round its middle (spoke k points along World::fireSpoke(k)), between which both are blended.
+struct FirePool {
+    static constexpr int kSpokes = 12;
+    // The grid of squares it may reach: kSpan across, its middle square the one `at` is in.
+    static constexpr int32_t kHalf = 8, kSpan = 2 * kHalf + 1;
+    enum class Source : uint8_t { Oil, Fireball, Tree };
+    uint32_t id = 0;
+    Source source = Source::Oil;
+    PlayerId owner = 0;
+    Vec3 at;              // where it was lit
+    int32_t lit = 0;      // the tick it was lit
+    int32_t ends = 0;     // the tick its last square goes out, as far as is known now
+    int32_t burn = 0;     // hit points a second to a man in it
+    int32_t burnTicks = 0;  // how long a square of it burns (each a little more or less)
+    Fixed start;          // the radius alight at once
+    std::array<Fixed, kSpokes> reach{};   // how far it runs along each spoke
+    std::array<int32_t, kSpokes> grow{};  // ticks it takes to get there
+    uint32_t seed = 0;    // each square's own unevenness
+    int32_t alight = 0;   // squares of it burning now
+    Fixed extent;         // its furthest burning square from `at`, now
+    std::array<uint8_t, kSpan * kSpan> reached{};  // the squares it has lit (1), row by row from (x0 - kHalf, y0 - kHalf)
+};
+
+// A tree, a shrub or a fallen log that has caught fire, and what has become of it. A tree burns where it stands
+// (Burning) until `falls`, comes down along `dir` (its top lands at its foot + dir * its height) and lies alight (Fallen)
+// until `out`, then lies there charred for good (Out). A shrub burns (Burning) until `falls` and is then gone (Gone).
+// A log burns (Burning) until `falls` and lies charred (Out). Once it has caught it is never again as it was.
+struct SceneryFire {
+    enum class State : uint8_t { Burning, Fallen, Out, Gone };
+    uint32_t obstacle = 0;  // which: Region::obstacles()[obstacle]
+    State state = State::Burning;
+    int32_t lit = 0;        // the tick it caught
+    int32_t falls = 0;      // the tick a tree falls, a shrub is burnt away, a log goes out
+    int32_t out = 0;        // the tick a fallen tree's trunk goes out (trees only)
+    Vec3 dir;               // a tree: the way it falls (flat, unit), known from the moment it catches
+    bool rekindled = false; // a fallen tree: it set the ground alight where it came down
+    // How far burnt at `tick`, 0 to 100, while it stands burning.
+    int32_t burntPct(int32_t tick) const { return falls <= lit ? 100 : std::clamp((tick - lit) * 100 / (falls - lit), 0, 100); }
+};
+
+// Something the fire did this tick, for the picture and the sound (World::fireEvents). Not state; derived only from it.
+struct FireEvent {
+    // Shatter: a bottle of oil broke here and its pool was lit (radius: the pool's first reach).
+    // Flash: a fireball lit the ground here (radius likewise).
+    // Catch: a tree, shrub or log caught (obstacle; pos its foot).
+    // Fall: a burning tree came down (obstacle; pos its foot; dir the way it fell; radius its length).
+    // Rekindle: a fallen tree set the ground alight (obstacle; pos where; radius the new pool's first reach).
+    // Gone: a shrub burnt away (obstacle; pos).
+    // Crush: a falling tree struck a man (unit; pos his).
+    enum class Kind : uint8_t { Shatter, Flash, Catch, Fall, Rekindle, Gone, Crush };
+    Kind kind = Kind::Shatter;
+    Vec3 pos;
+    Vec3 dir;
+    int32_t obstacle = -1;
+    Fixed radius;
+    EntityId unit = kNoEntity;
+    uint32_t pool = 0;  // Shatter, Flash, Rekindle: the pool lit (FirePool::id)
 };
 
 struct Unit {
@@ -906,11 +1003,40 @@ public:
     static constexpr Fixed kPrepareReach = Fixed::fromInt(160);
     static constexpr Fixed kPrepareClear = Fixed::fromInt(50);
     bool canPrepare(const Unit& u, const Vec3& at) const;
-    // Burning ground (world_fire.cpp): the patches alight now (for drawing), whether `p` is in one, and the pace of a
-    // walk there in percent (100 out of the fire).
+    // --- Fire (world_fire.cpp): what burns now, what has burnt, and what the fire did this tick. ---
+    // The pools as rough discs (GroundFire), one for each still alight.
     const std::vector<GroundFire>& fires() const { return fires_; }
+    // The pools themselves, in the order they were lit, each until its last square is out.
+    const std::vector<FirePool>& firePools() const { return pools_; }
+    // Every square metre alight now, in the order they caught.
+    const std::vector<FireCell>& fireCells() const { return fireCells_; }
+    // Every square metre burnt out, in the order they went out. Only ever added to at its end, while burntEpoch() stays
+    // the same: a reader may keep how many it has seen and take the rest. When the epoch changes, read it all again.
+    const std::vector<BurntCell>& burntGround() const { return burnt_; }
+    uint32_t burntEpoch() const { return burntEpoch_; }
+    // Every tree, shrub and log that has caught, in the order they caught; none is ever taken out, only its state moves on.
+    const std::vector<SceneryFire>& sceneryFires() const { return sceneryFires_; }
+    // The one for the region's obstacle `i`, or null while it stands unburnt.
+    const SceneryFire* sceneryFire(size_t obstacle) const;
+    // What the fire did this tick.
+    const std::vector<FireEvent>& fireEvents() const { return fireEvents_; }
+    // The unit direction of spoke `k` of a pool.
+    static Vec3 fireSpoke(int k);
+    // Whether the ground at `p` is alight, or burnt out; and the pace of a walk there in percent (100 out of the fire).
     bool inFire(const Vec3& p) const;
+    bool burntAt(const Vec3& p) const;
     int32_t fireWalkPct(const Vec3& p) const;
+    // Whether fire could take hold of the ground at `p`: grass or woods, not burnt, not wet (see world_fire.cpp).
+    bool canBurn(const Vec3& p) const;
+    // Lights a pool of oil at `at` as a Molotov does (tests and tools); its id, or 0 if the place is under water.
+    uint32_t lightFire(const Vec3& at, PlayerId owner = 0);
+    // The fire as it is, put back as it was (a saved Conquest): pools, squares alight, burnt ground, scenery.
+    void restoreFire(std::vector<FirePool> pools, std::vector<FireCell> cells, std::vector<BurntCell> burnt, std::vector<SceneryFire> scenery);
+    // No more than this many squares burn at once of fires that fallen trees began: past it a fallen tree lights nothing
+    // (a bottle and a fireball always light theirs). And no more than kBurntMost squares are remembered as burnt: past it
+    // the oldest are forgotten (the grass is back).
+    static constexpr int32_t kFireCellsMost = 3000;
+    static constexpr size_t kBurntMost = 120000;
     // Whether anyone guards this man's squad (for the cards, and for where a hunted dwarf runs).
     bool guarded(const Unit& u) const;
     const Unit* wardOf(const Unit& u) const;  // the man he guards now (the one named, or a living fellow of that squad), or null
@@ -1266,7 +1392,8 @@ private:
     // too far to matter, so a query reads little of the obstacles themselves.
     class ObstacleGrid {
     public:
-        void build(const std::vector<Obstacle>& obstacles);
+        // (`keep`: which obstacles go in; null: the solid ones.)
+        void build(const std::vector<Obstacle>& obstacles, bool (*keep)(const Obstacle&) = nullptr);
         // Calls fn(index) for obstacles whose cell overlaps the square of `radius` round (x, y), cell by cell.
         template <typename Fn>
         void query(Fixed x, Fixed y, Fixed radius, Fn&& fn) const {
@@ -1561,11 +1688,37 @@ private:
     // then the duty is over. A tick of it for a man with no order: to his place by the ward, between him and the nearest
     // threat within kGuardWatch; at a foe within kGuardMeet of the ward; else standing (true: he has done his tick).
     bool guardStep(Unit& u);
-    // Fire (world_fire.cpp): a Molotov's patch lit at `at`; a tick of the patches and of timber alight; a fire thrower
+    // Fire (world_fire.cpp): a Molotov's pool lit at `at`; a tick of the fire and of timber alight; a fire thrower
     // with nothing better to do throws at a foe's gate in his reach not burning already (true: he is about it).
     void kindle(const Vec3& at, const Explosive& ex, PlayerId owner);
     void updateFires();
     bool burnGate(Unit& u);
+    // A pool lit at `at` (0: nothing could burn there). Its squares lit as its front reaches them; a square lit; a
+    // square gone out. Scenery within reach of a square catches; a tree comes down.
+    uint32_t lightPool(const Vec3& at, FirePool::Source source, PlayerId owner, int32_t burn, int32_t burnTicks);
+    void spreadPool(FirePool& pool);
+    bool lightCell(FirePool& pool, int32_t x, int32_t y, bool oil);
+    void catchScenery(const Vec3& at, Fixed reach);
+    void igniteScenery(uint32_t obstacle);
+    void updateScenery();
+    void fellTree(SceneryFire& s);
+    void rebuildFireIndex();
+    // The clock set back by `by` ticks (World::clearFight): what burns goes on burning.
+    void rebaseFires(int32_t by);
+    static uint64_t fireKey(int32_t x, int32_t y) { return (static_cast<uint64_t>(static_cast<uint32_t>(y)) << 32) | static_cast<uint32_t>(x); }
+    // What the ground at a square is to the fire: 0 untouched, > 0 alight (hit points a second), kBurnt burnt out.
+    static constexpr int32_t kBurnt = -1;
+    int32_t groundFire(int32_t x, int32_t y) const {
+        const auto it = fireGround_.find(fireKey(x, y));
+        return it == fireGround_.end() ? 0 : it->second;
+    }
+    void markFireNav(int32_t x, int32_t y, bool on, bool replan);
+    // Men and fire. Of his own accord a man does not go into burning ground: one with no order taking him through it
+    // (a march, an attack on a man he was sent at, a lit fuse in his hands) shuns it (World::walk goes round its edge
+    // or stands; a man running for his life goes through only if there is no other way), and one standing in it gets
+    // out by the nearest way before anything else (true: that was his tick).
+    static bool shunsFire(const Unit& u);
+    bool leaveFire(Unit& u);
     // A satchel's blast shakes those it leaves standing near it (twice its reach), of every side.
     void blastShock(const Vec3& at, const Explosive& ex);
     // Idle with satchels left and the enemy coming: lays one in their path (true).
@@ -1928,7 +2081,22 @@ private:
         DamageType cause;
     };
     std::vector<PendingExplosion> pendingExplosions_;
-    std::vector<GroundFire> fires_;
+    std::vector<GroundFire> fires_;  // (derived from pools_ each tick)
+    std::vector<FirePool> pools_;
+    std::vector<FireCell> fireCells_;
+    std::vector<BurntCell> burnt_;
+    std::vector<SceneryFire> sceneryFires_;
+    std::vector<FireEvent> fireEvents_;
+    uint32_t burntEpoch_ = 0;
+    uint32_t nextPool_ = 1;
+    // Looked up, never walked: each square's state by place (groundFire), and each caught obstacle's place in sceneryFires_.
+    std::unordered_map<uint64_t, int32_t> fireGround_;
+    std::unordered_map<uint32_t, uint32_t> sceneryIndex_;
+    std::vector<uint32_t> sceneryAlight_;  // those of sceneryFires_ still Burning or Fallen, ascending
+    int32_t fireX0_ = 0, fireX1_ = -1, fireY0_ = 0, fireY1_ = -1;  // the box of the squares alight (empty: x1 < x0)
+    std::map<int32_t, int32_t> fireNav_;  // nav cells with squares alight in them: how many
+    ObstacleGrid fuelGrid_;  // the trees, shrubs and logs by place, built at the first fire
+    bool fuelBuilt_ = false;
     struct TestBlow {
         EntityId id;
         int32_t amount;
