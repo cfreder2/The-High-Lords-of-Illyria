@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Tactics lab: The High Lords of Illyria</title>
+<link rel="stylesheet" href="audit.css">
+<style>
+/* The tactics lab's own: the hub's look (audit.css), with a light side and the two sides' colours. */
+:root { --a: #3987e5; --b: #d95926; --draw: #898781; --mid: #383835; --grid: #2c2c2a; --cellink: #f0efec; color-scheme: dark; }
+:root[data-theme=light] { --bg: #f9f9f7; --panel: #ffffff; --panel2: #f1f0ec; --line: #dcdad2; --text: #0b0b0b; --dim: #52514e; --link: #1c5cab;
+  --red: #c22f2f; --amber: #8a5a00; --green: #006300; --a: #2a78d6; --b: #eb6834; --mid: #f0efec; --grid: #e1e0d9; --cellink: #0b0b0b; color-scheme: light; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme=dark]) { --bg: #f9f9f7; --panel: #ffffff; --panel2: #f1f0ec; --line: #dcdad2; --text: #0b0b0b; --dim: #52514e; --link: #1c5cab;
+    --red: #c22f2f; --amber: #8a5a00; --green: #006300; --a: #2a78d6; --b: #eb6834; --mid: #f0efec; --grid: #e1e0d9; --cellink: #0b0b0b; color-scheme: light; }
+}
+html, body { background: var(--bg); color: var(--text); }
+button, select { background: var(--panel2); color: var(--text); }
+button:hover { background: var(--line); }
+code { color: var(--text); }
+nav a:hover, nav a.here { background: color-mix(in srgb, var(--text) 9%, transparent); }
+tr.row:hover td { background: color-mix(in srgb, var(--text) 5%, transparent); }
+main { max-width: 1500px; }
+.layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+#groups { position: sticky; top: 56px; max-height: calc(100vh - 70px); overflow: auto; padding: 12px 0; }
+#groups a { display: block; padding: 3px 8px; border-radius: 5px; color: var(--dim); }
+#groups a.here { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
+#groups a .n { float: right; font-variant-numeric: tabular-nums; }
+#groups h3 { margin: 12px 8px 4px; color: var(--dim); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.legend { display: flex; gap: 14px; align-items: center; color: var(--dim); }
+.key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: baseline; }
+.missing { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--amber); padding: 10px 14px; border-radius: 4px; margin: 14px 0; max-width: 110ch; }
+.missing li { margin: 2px 0; }
+table.runs td { vertical-align: middle; }
+table.runs td.name { max-width: 300px; }
+table.runs .lab { color: var(--dim); font-size: 12px; }
+td.strip { width: 46%; min-width: 300px; padding: 2px 8px; }
+svg.strip { display: block; width: 100%; overflow: visible; }
+svg.strip .zero { stroke: var(--dim); stroke-width: 1; }
+svg.strip .axis { stroke: var(--grid); stroke-width: 1; }
+svg.strip .box { stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+svg.strip .med { stroke: var(--text); stroke-width: 2; }
+svg.strip text { fill: var(--dim); font-size: 10px; font-variant-numeric: tabular-nums; }
+svg.strip circle { stroke: var(--panel); stroke-width: 1; }
+svg.strip circle:hover { stroke: var(--text); }
+.setname { color: var(--dim); font-size: 11px; }
+.share { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.share b { font-weight: 650; }
+.bar2 { display: flex; height: 6px; width: 110px; border-radius: 3px; overflow: hidden; gap: 2px; margin-top: 3px; }
+.bar2 i { display: block; height: 100%; }
+table.matrix { width: auto; border-collapse: separate; border-spacing: 2px; margin: 8px 0 4px; }
+table.matrix th, table.matrix td { border: 0; padding: 0; }
+table.matrix th { padding: 3px 8px; font-weight: 600; color: var(--dim); }
+table.matrix th.rowh { text-align: right; color: var(--text); }
+table.matrix td.mcell { width: 74px; height: 44px; text-align: center; vertical-align: middle; border-radius: 4px; cursor: pointer; color: var(--cellink);
+  font-variant-numeric: tabular-nums; font-weight: 650; font-size: 14px; }
+table.matrix td.mcell small { display: block; font-weight: 400; font-size: 10px; opacity: .8; }
+table.matrix td.mcell:hover, table.matrix td.mcell.on { outline: 2px solid var(--text); }
+table.matrix td.none { background: none; color: var(--dim); cursor: default; }
+table.matrix td.mean { width: 60px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text); }
+.detail { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; margin: 8px 0 14px; }
+.detail .kv { margin-top: 6px; }
+.tick { color: var(--green); font-weight: 650; } .cross { color: var(--red); font-weight: 650; }
+#tip { position: fixed; z-index: 9; pointer-events: none; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px;
+  font-size: 12px; box-shadow: 0 4px 14px #0005; max-width: 340px; display: none; }
+h1 { margin: 16px 0 2px; }
+</style>
+</head>
+<body>
+<div class="bar" id="topbar">
+  <nav><a href="index.html">Audit</a><a href="sprites.html">Sprites</a><a href="sounds.html">Inspect</a><a class="here">Tactics</a></nav>
+  <div class="ctl">Data <select id="set"></select></div>
+  <div class="legend"><span><i class="key" style="background:var(--a)"></i>side A won</span><span><i class="key" style="background:var(--b)"></i>side B won</span><span><i class="key" style="background:var(--draw)"></i>undecided</span></div>
+  <div class="ctl"><button id="theme" title="Light or dark">Light / dark</button></div>
+  <span id="status"></span>
+</div>
+<main>
+  <div id="missing"></div>
+  <div class="layout">
+    <div id="groups"></div>
+    <div id="view"><p class="note" style="margin-top:16px">Loading the lab's files.</p></div>
+  </div>
+</main>
+<div id="tip"></div>
+<script>
+// The tactics lab's report (tools/lab.h, tools/tactics_lab.cpp). It reads what illyria_tacticslab wrote:
+//   <base>/sets.json            {"sets": ["before", "after"]}     (tools/audit/build_tactics.py writes it)
+//   <base>/<set>/index.json     {"groups": ["mirror-6", ...]}     (the runner writes it)
+//   <base>/<set>/<group>.csv, .detail.csv, .meta.csv
+// <base> is /_tactics-lab/ under the audit hub's server (~/Desktop/tactics-lab), or, in the copy build_tactics.py makes,
+// the data is in the page itself (#lab-inline) so that it opens from the folder with no server.
+(async () => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const svgEl = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  const missing = [];
+
+  // ---- theme
+  const theme = (() => { try { return localStorage.getItem("lab-theme"); } catch (e) { return null; } })();
+  if (theme) document.documentElement.dataset.theme = theme;
+  $("theme").onclick = () => {
+    const now = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    const next = now === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("lab-theme", next); } catch (e) { /* (a private window) */ }
+  };
+
+  // ---- reading
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], cell = "", quoted = false;
+    for (let i = 0; i < text.length; ++i) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { cell += '"'; ++i; } else if (c === '"') quoted = false; else cell += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ",") { row.push(cell); cell = ""; }
+      else if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+      else if (c !== "\r") cell += c;
+    }
+    if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+    if (!rows.length) return [];
+    const head = rows[0];
+    return rows.slice(1).filter((r) => r.length === head.length).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])));
+  }
+  const inline = $("lab-inline");
+  const base = location.pathname.includes("/tools/audit") ? "/_tactics-lab/" : "./";
+  const where = base === "/_tactics-lab/" ? "~/Desktop/tactics-lab/" : "";
+  async function text(path, needed) {
+    try {
+      const r = await fetch(base + path);
+      if (r.ok) return await r.text();
+    } catch (e) { /* (opened from a folder: no fetch) */ }
+    if (needed) missing.push(where + path);
+    return null;
+  }
+  // sets: [{name, groups: [{name, title, note, matrix, scenarios: [{name, a, b, expect, note, runs: [...], detail: [...]}]}]}]
+  const sets = [];
+  function buildGroup(name, csv, detail, meta) {
+    const g = { name, title: name, note: "", matrix: false, scenarios: [], by: new Map() };
+    const scen = (n) => { if (!g.by.has(n)) { const s = { name: n, a: "A", b: "B", expect: "", note: "", shows: "", runs: [], detail: [] }; g.by.set(n, s); g.scenarios.push(s); } return g.by.get(n); };
+    for (const r of parseCsv(csv || "")) {
+      const s = scen(r.scenario);
+      s.a = r.side_a; s.b = r.side_b;
+      s.runs.push({ seed: +r.seed, swapped: +r.swapped, winner: r.winner, a0: +r.a_start, a: +r.a_left, b0: +r.b_start, b: +r.b_left, secs: +r.seconds });
+    }
+    for (const r of parseCsv(detail || "")) if (g.by.has(r.scenario)) g.by.get(r.scenario).detail.push(r);
+    for (const r of parseCsv(meta || "")) {
+      if (r.scenario === "*") { g.matrix = r.expect === "matrix"; const [t, ...rest] = r.note.split(" | "); g.title = t || name; g.note = rest.join(" | "); }
+      else if (g.by.has(r.scenario)) { const sc = g.by.get(r.scenario); sc.expect = r.expect; sc.note = r.note; sc.shows = r.shows || ""; }
+    }
+    return g;
+  }
+  if (inline) {
+    const data = JSON.parse(inline.textContent);
+    for (const s of data.sets) sets.push({ name: s.name, groups: s.groups.map((g) => buildGroup(g.name, g.csv, g.detail, g.meta)) });
+    for (const m of data.missing || []) missing.push(m);
+  } else {
+    let names = null;
+    const listed = await text("sets.json", false);
+    if (listed) { try { names = JSON.parse(listed).sets; } catch (e) { missing.push(where + "sets.json (not JSON)"); } }
+    if (!names) names = ["before", "after"];
+    for (const name of names) {
+      const index = await text(name + "/index.json", true);
+      if (!index) continue;
+      let groups = [];
+      try { groups = JSON.parse(index).groups; } catch (e) { missing.push(where + name + "/index.json (not JSON)"); continue; }
+      const set = { name, groups: [] };
+      for (const g of groups) {
+        const [csv, detail, meta] = await Promise.all([text(`${name}/${g}.csv`, true), text(`${name}/${g}.detail.csv`, false), text(`${name}/${g}.meta.csv`, false)]);
+        if (csv) set.groups.push(buildGroup(g, csv, detail, meta));
+      }
+      sets.push(set);
+    }
+  }
+
+  // ---- what is missing, said
+  if (missing.length || !sets.length) {
+    const box = el("div", "missing");
+    box.append(el("b", null, sets.length ? "Some of the lab's files are missing:" : "No lab data found."));
+    const ul = el("ul");
+    for (const m of missing) ul.append(el("li", null, m));
+    if (!missing.length) ul.append(el("li", null, where + "before/index.json or after/index.json"));
+    box.append(ul);
+    const how = el("p", "note");
+    how.innerHTML = "Fight the scenarios and build the page: <code>build-native/tools/illyria_tacticslab --out ~/Desktop/tactics-lab/after</code>, then <code>python3 tools/audit/build_tactics.py</code>. " +
+      "Under the audit hub (<code>tools/audit/serve.sh</code>) the folder is served as <code>/_tactics-lab/</code>; the copy in the folder itself opens with no server.";
+    box.append(how);
+    $("missing").append(box);
+  }
+  if (!sets.length) { $("view").textContent = ""; $("status").textContent = "no data"; return; }
+
+  // ---- numbers
+  const quant = (sorted, p) => { if (!sorted.length) return 0; const i = (sorted.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo); };
+  const mean = (v) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
+  function stats(s) {
+    const n = s.runs.length, aw = s.runs.filter((r) => r.winner === "a").length, bw = s.runs.filter((r) => r.winner === "b").length;
+    const margins = s.runs.map((r) => r.a - r.b).sort((x, y) => x - y);
+    return { n, aw, bw, draws: n - aw - bw, share: n ? aw / n : 0, bshare: n ? bw / n : 0, aLeft: mean(s.runs.map((r) => r.a)), bLeft: mean(s.runs.map((r) => r.b)),
+      q1: quant(margins, 0.25), med: quant(margins, 0.5), q3: quant(margins, 0.75), margin: mean(margins), secs: mean(s.runs.map((r) => r.secs)),
+      top: Math.max(1, ...s.runs.map((r) => Math.max(r.a0, r.b0))) };
+  }
+  function verdict(s, st) {
+    const e = (s.expect || "").trim();
+    if (!e || !st.n) return null;
+    if (e === "even") return { ok: st.share >= 0.43 && st.share <= 0.57 && st.bshare >= 0.43 && st.bshare <= 0.57, text: "even (each 43 to 57%)" };
+    const m = /^([ab])\s*>=\s*(\d+)$/.exec(e);
+    if (!m) return { ok: null, text: e };
+    const share = m[1] === "a" ? st.share : st.bshare;
+    return { ok: share * 100 >= +m[2], text: `${m[1] === "a" ? s.a : s.b} wins ${m[2]}% or more` };
+  }
+  const pc = (x) => Math.round(x * 100) + "%";
+
+  // ---- the spread: every fight a dot at its margin (A's men left less B's), stacked; the box is the quartiles, the tick the median
+  const tip = $("tip");
+  function showTip(ev, html) { tip.innerHTML = html; tip.style.display = "block"; tip.style.left = Math.min(ev.clientX + 12, innerWidth - 350) + "px"; tip.style.top = ev.clientY + 14 + "px"; }
+  function hideTip() { tip.style.display = "none"; }
+  function strip(s, st, label) {
+    const W = 520, top = st.top, cols = 2 * top + 1, colW = W / cols, r = Math.max(1.6, Math.min(3, colW / 2 - 0.4)), per = Math.max(1, Math.floor(colW / (2 * r + 0.6)));
+    const byMargin = new Map();
+    for (const run of s.runs) { const m = run.a - run.b; if (!byMargin.has(m)) byMargin.set(m, []); byMargin.get(m).push(run); }
+    let tallest = 1;
+    for (const v of byMargin.values()) tallest = Math.max(tallest, Math.ceil(v.length / per));
+    const dotsH = tallest * (2 * r + 0.6) + 2, H = dotsH + 22;
+    const svg = svgEl("svg", { class: "strip", viewBox: `0 0 ${W} ${H}`, role: "img" });
+    svg.append(el("title", null, `${label}: A's men left less B's, every fight; quartiles ${st.q1} to ${st.q3}, median ${st.med}`));
+    const x = (m) => (m + top + 0.5) * colW;
+    svg.append(svgEl("line", { class: "axis", x1: 0, x2: W, y1: dotsH, y2: dotsH }));
+    svg.append(svgEl("line", { class: "zero", x1: x(0), x2: x(0), y1: 0, y2: dotsH + 9 }));
+    for (const [m, list] of byMargin) {
+      list.sort((p, q) => (p.winner < q.winner ? -1 : p.winner > q.winner ? 1 : 0));
+      list.forEach((run, i) => {
+        const cx = x(m) + ((i % per) - (per - 1) / 2) * (2 * r + 0.6), cy = dotsH - r - 1 - Math.floor(i / per) * (2 * r + 0.6);
+        const c = svgEl("circle", { cx, cy, r, fill: run.winner === "a" ? "var(--a)" : run.winner === "b" ? "var(--b)" : "var(--draw)" });
+        c.addEventListener("mousemove", (ev) => showTip(ev, `seed ${run.seed}${run.swapped ? ", A as player 1" : ", A as player 0"}<br>${s.a}: ${run.a} of ${run.a0} left<br>${s.b}: ${run.b} of ${run.b0} left<br>${run.winner === "draw" ? "undecided" : (run.winner === "a" ? s.a : s.b) + " won"} in ${run.secs} s`));
+        c.addEventListener("mouseleave", hideTip);
+        svg.append(c);
+      });
+    }
+    const by = dotsH + 9;
+    svg.append(svgEl("line", { class: "box", x1: x(st.q1), x2: x(st.q3), y1: by, y2: by }));
+    svg.append(svgEl("line", { class: "med", x1: x(st.med), x2: x(st.med), y1: by - 5, y2: by + 5 }));
+    const t0 = svgEl("text", { x: 0, y: H - 1 }); t0.textContent = `-${top}  ${s.b} ahead`; svg.append(t0);
+    const t1 = svgEl("text", { x: W, y: H - 1, "text-anchor": "end" }); t1.textContent = `${s.a} ahead  +${top}`; svg.append(t1);
+    return svg;
+  }
+
+  // ---- the page
+  let setName = sets[sets.length - 1].name, groupName = null, openScenario = null;
+  const sel = $("set");
+  for (const s of sets) sel.append(new Option(s.name, s.name));
+  if (sets.length > 1) sel.append(new Option(sets.map((s) => s.name).join(" and "), "*"));
+  sel.value = sets.length > 1 ? "*" : setName;
+  sel.onchange = () => render();
+  const shown = () => (sel.value === "*" ? sets : sets.filter((s) => s.name === sel.value));
+  const groupIn = (set, name) => set.groups.find((g) => g.name === name);
+  function allGroups() {
+    const names = [];
+    for (const s of sets) for (const g of s.groups) if (!names.includes(g.name)) names.push(g.name);
+    return names.sort((x, y) => x.localeCompare(y, "en", { numeric: true }));  // (mirror-6 before mirror-12)
+  }
+
+  function share(s, st) {
+    const d = el("div", "share");
+    d.innerHTML = `<b></b> ${st.aw} · <b></b> ${st.bw}` + (st.draws ? ` · undecided ${st.draws}` : "") + ` <span class="lab">of ${st.n}</span>`;
+    d.children[0].textContent = s.a; d.children[1].textContent = s.b;
+    const bar = el("div", "bar2");
+    for (const [n, c] of [[st.aw, "var(--a)"], [st.draws, "var(--draw)"], [st.bw, "var(--b)"]]) if (n) { const i = el("i"); i.style.width = (100 * n / st.n) + "%"; i.style.background = c; bar.append(i); }
+    d.append(bar);
+    return d;
+  }
+  function detailBox(s, st, set) {
+    const box = el("div", "detail");
+    const h = el("h3", null, `${s.name}${sets.length > 1 ? " (" + set.name + ")" : ""}`);
+    box.append(h);
+    if (s.shows) box.append(el("p", "note", s.shows));
+    if (s.note) box.append(el("p", "note", s.note));
+    const kv = el("div", "kv");
+    const add = (k, v) => { const sp = el("span"); sp.append(k + " ", el("b", null, v)); kv.append(sp); };
+    const won = (f) => { const r = s.runs.filter(f); return `${r.filter((x) => x.winner === "a").length} of ${r.length}`; };
+    add(`${s.a} won as player 0`, won((r) => !r.swapped)); add("as player 1", won((r) => r.swapped));
+    add("at the near end (odd seeds)", won((r) => r.seed % 2 === 1)); add("at the far end", won((r) => r.seed % 2 === 0));
+    add("men left, mean", `${st.aLeft.toFixed(1)} v ${st.bLeft.toFixed(1)}`); add("margin quartiles", `${st.q1} / ${st.med} / ${st.q3}`); add("length", st.secs.toFixed(0) + " s");
+    if (s.detail.length) {
+      const m = (k) => mean(s.detail.map((d) => +d[k]));
+      add("first blow at", m("contact_s").toFixed(1) + " s");
+      add("men striking (first 20 s)", `${pc(m("a_striking"))} v ${pc(m("b_striking"))}`);
+      add("off their places at contact", `${m("a_shape_m").toFixed(1)} m v ${m("b_shape_m").toFixed(1)} m`);
+      add("shape kept after contact", `${m("a_shape_s").toFixed(1)} s v ${m("b_shape_s").toFixed(1)} s`);
+      add("blows taken in flank or back", `${pc(m("a_aside"))} v ${pc(m("b_aside"))}`);
+    }
+    box.append(kv);
+    return box;
+  }
+  function matrix(g, set, other) {
+    const rows = [], cols = [];
+    for (const s of g.scenarios) { if (!rows.includes(s.a)) rows.push(s.a); if (!cols.includes(s.b)) cols.push(s.b); }
+    const all = [...new Set([...rows, ...cols])];
+    const square = cols.every((c) => all.includes(c));
+    const R = square && rows.length < cols.length ? cols : rows;
+    const find = (grp, a, b) => {
+      if (!grp) return null;
+      const s = grp.scenarios.find((x) => x.a === a && x.b === b);
+      if (s) { const st = stats(s); return { s, share: st.share, st, mirrored: false }; }
+      const m = grp.scenarios.find((x) => x.a === b && x.b === a);
+      if (m) { const st = stats(m); return { s: m, share: st.bshare, st, mirrored: true }; }
+      return null;
+    };
+    const t = el("table", "matrix");
+    const head = el("tr"); head.append(el("th"));
+    for (const c of cols) head.append(el("th", null, c));
+    head.append(el("th", null, "mean"));
+    t.append(head);
+    for (const a of R) {
+      const tr = el("tr"); tr.append(el("th", "rowh", a));
+      const shares = [];
+      for (const b of cols) {
+        const hit = find(g, a, b), td = el("td", "mcell");
+        if (!hit) { td.className = "mcell none"; td.textContent = ""; tr.append(td); continue; }
+        shares.push(hit.share);
+        const lean = Math.min(1, Math.abs(hit.share - 0.5) * 2);
+        td.style.background = `color-mix(in oklab, ${hit.share >= 0.5 ? "var(--a)" : "var(--b)"} ${Math.round(lean * 85)}%, var(--mid))`;
+        td.textContent = Math.round(hit.share * 100);
+        const was = other ? find(groupIn(other, g.name), a, b) : null;
+        if (was) td.append(el("small", null, `${other.name} ${Math.round(was.share * 100)}`));
+        if (openScenario === hit.s.name) td.classList.add("on");
+        const med = hit.mirrored ? -hit.st.med : hit.st.med, q1 = hit.mirrored ? -hit.st.q3 : hit.st.q1, q3 = hit.mirrored ? -hit.st.q1 : hit.st.q3;
+        td.addEventListener("mousemove", (ev) => showTip(ev, `<b>${a}</b> against <b>${b}</b><br>${a} won ${hit.mirrored ? hit.st.bw : hit.st.aw} of ${hit.st.n}, ${b} ${hit.mirrored ? hit.st.aw : hit.st.bw}` +
+          (hit.st.draws ? `, undecided ${hit.st.draws}` : "") + `<br>men left ${(hit.mirrored ? hit.st.bLeft : hit.st.aLeft).toFixed(1)} v ${(hit.mirrored ? hit.st.aLeft : hit.st.bLeft).toFixed(1)}` +
+          `<br>margin: quartiles ${q1} to ${q3}, median ${med}` + (hit.mirrored ? "<br>(the same fights as the cell across the diagonal)" : "") + "<br>click for every fight"));
+        td.addEventListener("mouseleave", hideTip);
+        td.onclick = () => { openScenario = openScenario === hit.s.name ? null : hit.s.name; render(); const row = document.querySelector(`[data-scenario="${CSS.escape(hit.s.name)}"]`); if (row && openScenario) row.scrollIntoView({ block: "center" }); };
+        tr.append(td);
+      }
+      tr.append(el("td", "mean", shares.length ? Math.round(mean(shares) * 100) : ""));
+      t.append(tr);
+    }
+    const wrap = el("div");
+    wrap.append(el("div", "setname", `${set.name}: the row's share of the fights, in percent (blue the row wins, orange the column); the last column the row's mean across`));
+    wrap.append(t);
+    return wrap;
+  }
+  function render() {
+    const names = allGroups();
+    if (!groupName || !names.includes(groupName)) groupName = (location.hash && names.includes(decodeURIComponent(location.hash.slice(1)))) ? decodeURIComponent(location.hash.slice(1)) : names[0];
+    const side = $("groups"); side.textContent = "";
+    side.append(el("h3", null, "Groups"));
+    for (const n of names) {
+      const g = sets.map((s) => groupIn(s, n)).filter(Boolean).pop();
+      const a = el("a", n === groupName ? "here" : null);
+      a.append(g.title, el("span", "n", String(g.scenarios.length)));
+      a.title = n;
+      a.onclick = () => { groupName = n; openScenario = null; history.replaceState(null, "", "#" + encodeURIComponent(n)); render(); scrollTo(0, 0); };
+      side.append(a);
+    }
+    const view = $("view"); view.textContent = "";
+    const active = shown().filter((s) => groupIn(s, groupName));
+    const any = sets.map((s) => groupIn(s, groupName)).filter(Boolean).pop();
+    view.append(el("h1", null, any.title));
+    view.append(el("p", "note", (any.note ? any.note + " " : "") + `Files: ${groupName}.csv`));
+    if (!active.length) { view.append(el("p", "missing", `${groupName}.csv is not in ${sel.value}: ${where}${sel.value}/${groupName}.csv`)); return; }
+    for (const s of shown()) if (!groupIn(s, groupName)) view.append(el("p", "missing", `Missing: ${where}${s.name}/${groupName}.csv`));
+    const last = active[active.length - 1], first = active.length > 1 ? active[0] : null;
+    if (any.matrix) { view.append(matrix(groupIn(last, groupName), last, first)); if (first) view.append(matrix(groupIn(first, groupName), first, null)); }
+    const table = el("table", "runs");
+    const head = el("tr");
+    for (const h of ["Scenario", "Won", "Men left (mean); margin quartiles", "The spread: every fight a dot at A's men left less B's; the bar the quartiles, the tick the median", "Claim"]) head.append(el("th", null, h));
+    table.append(head);
+    const scenarios = [];
+    for (const set of active) for (const s of groupIn(set, groupName).scenarios) if (!scenarios.includes(s.name)) scenarios.push(s.name);
+    for (const name of scenarios) {
+      const tr = el("tr", "row"); tr.dataset.scenario = name;
+      const cells = [el("td", "name"), el("td"), el("td", "num"), el("td", "strip"), el("td")];
+      cells[0].append(el("b", null, name));
+      let opened = [];
+      for (const set of active) {
+        const s = groupIn(set, groupName).by.get(name);
+        if (!s) { cells[1].append(el("div", "lab", `${set.name}: not fought`)); continue; }
+        const st = stats(s);
+        if (active.length > 1) { cells[1].append(el("div", "setname", set.name)); cells[3].append(el("div", "setname", set.name)); cells[2].append(el("div", "setname", set.name)); cells[4].append(el("div", "setname", set.name)); }
+        cells[1].append(share(s, st));
+        cells[2].append(el("div", null, `${st.aLeft.toFixed(1)} v ${st.bLeft.toFixed(1)}`));
+        const sg = (v) => (v > 0 ? "+" : "") + (+v.toFixed(1));
+        cells[2].append(el("div", "lab", `margin ${sg(st.q1)} / ${sg(st.med)} / ${sg(st.q3)}`));
+        cells[3].append(strip(s, st, set.name));
+        const v = verdict(s, st);
+        if (v) { const d = el("div"); d.append(el("span", v.ok === null ? "" : v.ok ? "tick" : "cross", v.ok === null ? "" : v.ok ? "met " : "not met "), el("span", "lab", v.text)); cells[4].append(d); }
+        if (!cells[0].querySelector(".lab") && (s.shows || s.note)) cells[0].append(el("div", "lab", s.shows || s.note));
+        opened.push([s, st, set]);
+      }
+      tr.append(...cells);
+      tr.onclick = () => { openScenario = openScenario === name ? null : name; render(); };
+      table.append(tr);
+      if (openScenario === name) {
+        const dr = el("tr"), td = el("td"); td.colSpan = 5;
+        for (const [s, st, set] of opened) td.append(detailBox(s, st, set));
+        dr.append(td); table.append(dr);
+      }
+    }
+    view.append(table);
+    $("status").textContent = sets.map((s) => `${s.name}: ${s.groups.reduce((n, g) => n + g.scenarios.reduce((k, x) => k + x.runs.length, 0), 0)} fights`).join("  ·  ");
+  }
+  render();
+})().catch((e) => {
+  // (Never an empty page: say what went wrong.)
+  const box = document.createElement("div");
+  box.className = "missing";
+  box.textContent = "The page could not be drawn: " + (e && e.message ? e.message : e);
+  document.getElementById("missing").append(box);
+});
+</script>
+</body>
+</html>

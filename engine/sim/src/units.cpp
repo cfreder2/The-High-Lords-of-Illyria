@@ -158,6 +158,8 @@ bool bearsBlade(UnitType type) {
     }
 }
 
+bool missileTroop(const UnitStats& s) { return s.ranged.muzzleSpeed > Fixed::zero() && !(s.mounted && s.melee.damage > 0); }
+
 bool armoured(const UnitStats& s) {
     // A real shield, or the weight of a horse, a beast or plate behind the blows.
     return s.melee.damage > 0 && (s.shield.blockChance >= Fixed::fromRatio(3, 10) || s.mass >= Fixed::fromRatio(13, 10));

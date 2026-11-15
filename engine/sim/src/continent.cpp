@@ -153,6 +153,7 @@ constexpr Fixed kFordClear = Fixed::fromInt(350);
 // either bank; the ford's bar is shallow out to kFairShoalIn from the isle's middle and the water is at its full depth
 // kFairShoalOut off, so between the ford and each bridge it cannot be waded.
 constexpr int64_t kFairX = 1656, kFairY = 2420;
+constexpr int64_t kFieldX = 1472, kFieldY = 2488;  // the open field's middle (the open ground nearest the ford, clear of the towns)
 constexpr Fixed kFairStraight = Fixed::fromInt(204), kFairBend = Fixed::fromInt(272), kFairRiverHalf = Fixed::fromInt(18);
 constexpr Fixed kFairShoalIn = Fixed::fromInt(20), kFairShoalOut = Fixed::fromInt(38), kFairFord = Fixed::fromInt(30);
 constexpr int64_t kFairBridgeOff = 96;
@@ -368,6 +369,17 @@ Fixed Continent::FairGround::isle(Fixed x, Fixed y) const {
 
 Continent::Continent(uint64_t seed, Relief relief) : seed_(seed) {
     fair_ = {{m(kFairX), m(kFairY), Fixed::zero()}, m(200), m(160), m(40), m(13), m(17), r(7, 5), m(kFairBridgeOff), kFairRiverHalf + m(6), m(120), m(40)};
+    // The open field (west of Oakhaven Ford, north of the old east road): its hosts form up 32 m west and east of its
+    // middle, each some 170 m from end to end. Crow Hill on the line between them to the north, 6.5 m high, its long faces
+    // 1 in 8 toward each host and 1 in 6 to the south; the Sump, a bog at the hill's foot on the same line; Crowfoot Wood
+    // on each shoulder of the hill, behind each host's northern flank. (Nothing in the south: its eastern half is the
+    // Ford's west camp and green, 180 m away, and the image of its middle is the Ford's east camp. The Ford's fair ground
+    // mirrors the eastern wood to its east bank: a wood north of each of its camps, beyond the upper bridge.)
+    field_ = {m(kFieldX), m(kFieldY), Fixed::zero()};
+    using SG = SetGround;
+    setGround_.push_back({SG::Kind::Hill, field_.x, Fixed::zero(), field_.y + m(84), m(96), m(70), r(13, 2), "Crow Hill"});
+    setGround_.push_back({SG::Kind::Wood, field_.x, m(102), field_.y + m(57), m(28), m(24), {}, "Crowfoot Wood"});
+    setGround_.push_back({SG::Kind::Bog, field_.x, Fixed::zero(), field_.y + m(30), m(18), m(11), {}, "The Sump"});
     // The sea along the west coast and around the north-west, and an isle.
     sea_.push_back({N(-100, 0), N(-60, 1000), scaled(2100), false});
     sea_.push_back({N(0, 1080), N(400, 1100), scaled(2000), false});
@@ -1347,6 +1359,39 @@ Continent::Sample Continent::sampleAsIs(Fixed x, Fixed y) const {
     return s;
 }
 
+namespace {
+// How far out of a set piece of ground a point is (< 1: in it): its ellipse about either of its two middles.
+Fixed setQ(const Continent::SetGround& f, Fixed x, Fixed y) {
+    const Fixed dx = (abs(abs(x - f.axis) - f.off)) / f.rx, dy = (y - f.y) / f.ry;
+    return sqrt(dx * dx + dy * dy);
+}
+bool setNear(const Continent::SetGround& f, Fixed x, Fixed y) {
+    return abs(x - f.axis) < f.off + f.rx * 2 && abs(y - f.y) < f.ry * 2;
+}
+}  // namespace
+
+Fixed Continent::setRise(Fixed x, Fixed y) const {
+    Fixed rise;
+    for (const SetGround& f : setGround_) {
+        if (f.kind != SetGround::Kind::Hill || !setNear(f, x, y)) continue;
+        // A level top a fifth of the way out, then down to nothing at its foot.
+        rise += f.rise * (Fixed::one() - noise::smoothstep(r(1, 5), Fixed::one(), setQ(f, x, y)));
+    }
+    return rise;
+}
+
+bool Continent::setGroundAt(Fixed x, Fixed y, Ground& g) const {
+    for (const SetGround& f : setGround_) {
+        if (f.kind == SetGround::Kind::Hill || !setNear(f, x, y)) continue;
+        // Its edge wanders (by the distance from the line, so the same on both sides of it).
+        const Fixed n = noise::fbm(noise::nextSeed(seed_ ^ 0x5E76), abs(x - f.axis), y, 24);
+        if (setQ(f, x, y) + (n - r(1, 2)) * r(1, 2) >= Fixed::one()) continue;
+        g = f.kind == SetGround::Kind::Wood ? Ground::Forest : Ground::Mud;
+        return true;
+    }
+    return false;
+}
+
 Continent::Sample Continent::sample(Fixed x, Fixed y) const {
     Sample s = sampleAsIs(x, y);
     // The fair ground: east of the axis the land is the west bank's, mirrored (the river and its isle are the same both ways).
@@ -1572,6 +1617,7 @@ void Continent::carve(Sample& s, Fixed x, Fixed y) const {
         const Fixed edge = noise::smoothstep(Fixed::zero(), m(2), s.riverDist - s.riverHalfWidth);
         z = max(z, s.riverSurface + kRiverMargin * edge - beyond / 4);
     }
+    z += setRise(x, y);  // (a hill set for a battle: on dry land, by where it is put)
     s.height = z;
 }
 
@@ -1702,6 +1748,8 @@ Ground Continent::landGround(Fixed x, Fixed y, Fixed height, Fixed mountain, Fix
     }
     // (The Graycrown's foot comes down to Oakhaven: its bare rock stops at the fair ground, which is meadow to its edge.)
     if (((mountain > peakM(70) && height > peakM(70)) || height > peakM(180)) && fair_.weight(x, y) < Fixed::one()) return Ground::Rock;
+    // Ground set for a battle: a wood, a bog.
+    if (Ground set; setGroundAt(x, y, set)) return set;
     // Beaches: low ground along the sea is sand, wider where the shore is flat.
     if (height < m(5)) {
         const uint64_t sb = noise::nextSeed(seed_ ^ 0xBEAC);
