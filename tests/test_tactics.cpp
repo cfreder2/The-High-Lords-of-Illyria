@@ -1126,6 +1126,22 @@ TEST(an_engine_with_no_order_comes_up_into_its_throw_behind_its_own_line) {
     CHECK(without > m(109));
 }
 
+TEST(a_posted_man_back_at_his_post_turns_to_his_orders_front) {
+    // Posted where his march ended, facing the way he came; turned away by a fight that is over (here by hand), with
+    // nothing to fight he turns back to that front. (He stood turned for good: a line that had helped once faced every way.)
+    World w(WorldConfig{});
+    const EntityId man = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::HeavyInfantry));
+    w.step(std::vector<Command>{{0, man, Command::Type::Move, {m(6), m(0), m(0)}}});
+    for (int i = 0; i < 6 * kTicksPerSecond; ++i) w.step({});
+    CHECK(w.findUnit(man)->posted);
+    const Vec3 front = w.findUnit(man)->postFacing;
+    CHECK(front.dot(kEast) > Fixed::fromRatio(9, 10));
+    const_cast<Unit&>(*w.findUnit(man)).facing = Vec3{Fixed::zero(), Fixed::one(), Fixed::zero()};
+    for (int i = 0; i < 3 * kTicksPerSecond; ++i) w.step({});
+    std::printf("  turned north by hand: after 3 s his facing is %.2f along his front\n", w.findUnit(man)->facing.dot(front).toDouble());
+    CHECK(w.findUnit(man)->facing.dot(front) > Fixed::fromRatio(99, 100));
+}
+
 TEST(an_answer_by_command_keeps_the_post) {
     World w(WorldConfig{});
     const EntityId caller = w.spawnUnit(0, {m(50), m(0), m(0)}, kEast, dummy());

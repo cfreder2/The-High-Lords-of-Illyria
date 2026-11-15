@@ -1735,11 +1735,11 @@ void World::updateUnit(Unit& u) {
         // A thrower of fire: a foe's gate in his reach, alight (world_fire.cpp).
     } else if (creepToWall(u)) {
         // (Closer to the walls' men, to be within the throw.)
-    } else if (comeUpToThrow(u)) {
-        // An engine with no order: up behind its own line until a foe is in its throw (world_help.cpp).
     } else if (const int gate = engineGateInReach(u, u.pos, u.stats.ranged.autoRange); gate >= 0) {
         // An engine with no foe in reach throws at a gate of a foe's that is (never walking up to it).
         batterGate(u, gate);
+    } else if (comeUpToThrow(u)) {
+        // An engine with no order and no gate in its throw: up behind its own line until a foe is in it (world_help.cpp).
     } else if (occupyGround(u)) {
         // Back to the ground he was sent to occupy (world_siege.cpp).
     } else if (escortSpot(u)) {

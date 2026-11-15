@@ -1476,6 +1476,49 @@ Reading it:
 - **The ground is read, not yet used to the full.** The computer shoots from higher ground within 32 m of its stand, does not go in on an end that is up a slope, keeps its horse out of the wood and the bog and its shielded foot in a wall. It does not march for Crow Hill's crest before the player does, does not put its bowmen in the edge of Crowfoot Wood, and does not receive an attack at the Sump's edge: on this field all three lie off the line between the hosts, and a computer that must come to a player who stands has no use for ground 90 m to a side. A player who takes the hill is not yet answered by anything but the choice of end.
 - **On the desktop build** two things were looked at: the Rally's ring with Y held (`~/Desktop/field-plan/ring/ring-held.jpg`), and the review's `f5` played once (`~/Desktop/field-plan/f5-desktop/play.log`: won for 138 lost; of its presses of the Rally one turned a man back, one found the lord waiting out his call, three found nobody broken, and five came after the lord had fallen: "No lord is on the field to rally them"). The rest is the headless player, which repeats the desktop's runs tick for tick.
 
+### The second pass (2026-11-15, on the lab's cycle, flanks and holding rules, slopes and the engines' 90 m)
+
+Measured as the first pass, six seeds, on three builds: **m36** (merge-master 36dc408: the first pass on the merged rules), **pm** (this branch merged on 36dc408 with the previous agent's pass-two commits, before the changes below) and **fin** (this branch on merge-master fa95fb8). Every run, the Hard and Easy rows and the 24-seed runs are in `~/Desktop/field-plan/pass2/` (`tables.md`, `m36`, `pm`, `fin`, `wide`, `tools`). Normal, men lost, battles won:
+
+| The player | m36 | pm | fin | Widest spread on a seed: m36, pm, fin |
+|---|---|---|---|---|
+| no orders | 130, 0 of 6 | 135, 0 of 6 | 130, 0 of 6 | |
+| the line plan | 124, 2 of 6 | 109, 5 of 6 | 117, 4 of 6 | |
+| plan 2 | 143, 1 of 6 | 131, 2 of 6 | 117, 3 of 6 | |
+| reckless charge | 126, 2 of 6 | 144, 2 of 6 | 136, 2 of 6 | |
+| plan + micro | 108, 25 of 30 | 96, 28 of 30 | 98, 26 of 30 | 92, 71, 57 |
+| plan 2 + micro | 146, 2 of 30 | 128, 22 of 30 | 112, 19 of 30 | 43, 77, 86 |
+| counter plan | 120, 20 of 30 | 123, 22 of 30 | 113, 23 of 30 | 83, 74, 88 |
+| Hard, all seven rows: lost / won | 146; 3 of 114 | 143; 5 of 114 | 124; 7 of 114 | 38, 53, 20 |
+| Easy, no orders / the six other rows | 141, 1 of 6 / 53 to 102 | 45, 6 of 6 / 0 to 96 (the lull) | 41, 6 of 6 / 54 to 100 | |
+
+Set and left over 24 seeds (fin): no orders 0 won, 129 lost; the line plan 20 won, 103; plan 2 12 won, 119; the charge 13 won, 122. The line plan loses fewer men than no orders on 21 of 24 seeds.
+
+What changed (game/src/battle_field_ai.cpp, battle.cpp, battle_end.cpp, battle_tactics.cpp; engine/sim/src/world_help.cpp, world_tactics.cpp, world.cpp; tools/balance_play.cpp):
+
+| | Was | Now |
+|---|---|---|
+| The lord with no order | stood where he was mustered, 75 to 100 m behind a line that had come up: the line's broken men were beyond his call | walks up to within 35 m of the middle of his foot (within 150 m of him), never within 40 m of a foe, not toward a garrison at its stations; any order (a march's post) and he keeps it (`World::lordKeepsUp`) |
+| The computer's engines | came up to three quarters of the throw: 67 m, inside a bow's 70 m | beyond his bowmen's reach and 8 m while they stand free, throwing by order at the nearest of his squads within nine tenths of the throw; into their own reach (72 m) when his bows are fighting, broken or gone, or the host has gone in; never before its foot (the squad that guards them not counted: the engine waited on its guard for ever); one squad of foot, pikes first, told off to guard them (`aiFieldSquad`) |
+| The player's engines with no order | sat in the rear rank out of their throw (1 kill with no orders) | come up behind his line into their throw, 10 m behind his nearest blade, a gate in reach battered first (`World::comeUpToThrow`): 4 to 17 kills with no orders |
+| A beaten host | ridden down by the computer's horse to its edge (the pursuit's order every second overrode the computer's "let go") | the field computer (Normal, Hard, in the open) sends nobody after it (`Battle::aiLetsGo`); its riders called off running men ride 20 m back to re-form (a halt left them at the runners' heels). The player's free horse ride a rout down as before |
+| Easy's wait | 45 s, whatever: a player who stood still was given the battle by the lull at a minute (plan 2 left alone: no man lost) | 45 s, or until a quiet field's count has run 15 s (`kEasyLullTicks`) |
+| A posted man who has helped | stood turned the way the fight took him | back at his post with nothing to fight, turns to his order's front (`Unit::postFacing`) |
+| Posted and Hold on the card | posted and free squads both said IDLE | POSTED, HOLD, IDLE; the K key and the manual say what each does |
+
+Each item:
+
+1. **Re-taken**: the m36 and pm columns above and in `tables.md`.
+2. **The line plan against no orders** (fin): fewer men on s11, s33, s44, s55, more on s22 (160 won against 121 lost); on the menu's seed 121 against 119, both lost. Four of the five, not the menu's seed. Over 24 seeds 21 of 24, 103 against 129, 20 battles won against none. Not met on the six as asked: two men on the menu's seed. A lost battle costs about 120 now (the host quits at a third and is not ridden down) and a won one anything from 70 to 160, so the count of men says less than the count of battles.
+3. **Pursuit** (share of each side's dead cut down while broken; by horse in brackets). Normal fin: mine 12 to 25% (1 to 5%), the foe's 8 to 21%; pm 15 to 26% (5 to 10%). Hard fin: mine 19 to 38% (8 to 14%), pm 23 to 51% (11 to 28%); over a third in two rows of seven (plan + micro 37%, the counter plan 38%). Easy: the foe's 23 to 41% (his host ridden down by the player's free horse, by design). What is left is men cut down within 5 s of breaking by the men they were fighting (`PLAY_DIAG` splits them by killer, seconds since they broke, and before or after the quit): a man runs at his own pace and a rider at his heels keeps him in reach.
+4. **Rally** (presses with the lord alive, men broken and the host not quit; those that turned men back). Normal fin 80 of 104 (77%; m36 21 of 123, pm 55 of 114); Hard 77 of 115 (67%); Easy 88 of 139 (63%). Turned back, a man goes to his post or his squad's place (pinned since the first pass). On the desktop build, the line plan at 60 s with Y held (`~/Desktop/field-plan/pass2/ring/ring-held-60s.png`): the gold ring of 60 m about the lord, who has come up behind his line, five broken men inside it ("Rally 5 broken (Y)"), the line's cards POSTED.
+5. **The swing**: the widest seed spans 57 (plan + micro), 86 (plan 2 + micro) and 88 men (the counter plan) on Normal; 20 at most on Hard. Not met. It is not only won against lost: on s11 the counter plan won for 67 and for 155 lost, a few ticks apart. Which squad meets which first, and whether a flank lands with the front or after it (the lab: a narrow moment), sets how dear the win is.
+6. **The ground**: the computer takes a crest nearer to it than to him, a wood's edge on its side and soft ground before it against a charge, weighing the walk (`aiGround`, the previous agent's; `ai_takes_ground_only_when_it_is_of_use_and_nearer_to_it_than_to_the_foe`). On the menu field it went for Crow Hill when the player's bows stood back (plan 2: "Their host makes for the high ground" at 12 s) and not against the line plan. Taking the hill did not decide plan 2: with it switched off plan 2 lost as often (2 of 6).
+7. **Difficulty**: Easy with no orders wins 6 of 6 for 41; the reckless charge at Normal wins 2 of 6 (13 of 24 over the wide seeds: about half, not "usually lose"); plan 2 set and left 117 and 3 of 6 against the line plan's 117 and 4 of 6 (over 24 seeds 12 against 20 won: still the weaker plan, its bows behind the foot strike their own men, 109 arrows on the menu seed against 68); Hard wins 7 battles of 114.
+8. **Bowmen answering a call** (the previous agent's fix: the squad's middle to a bowshot, each man keeping his place; a bowman with nobody found to shoot stays): `ai_bowmen_walk_up_once_and_stand_to_shoot` passes, 12 worlds.
+9. **Posted against hold**: kept as the lab measured it. A posted line goes out 20 m to meet what comes and so is drawn out (two halves marched in from 30 m are beaten one at a time); a held line stands to be struck from two sides and holds against them. Both are wanted, and the player now sees which he has: POSTED and HOLD on the card, K toggling between them with one line saying what each does.
+10. **New rules**: horse is not bound by the 1 in 12 rule (it rides at bare bowmen whatever the slope; never past braced pikes or closed foot: `aiRideClear`); on ground it has taken its pikes stand before its bowmen; engines as above. Not done: a hill counted as no cover from fliers (the computer's reading of ground does not count fliers at all).
+
 ## What changed, and why
 
 | Change | Was | Now | Why |

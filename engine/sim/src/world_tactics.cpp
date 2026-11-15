@@ -488,6 +488,12 @@ bool World::lordKeepsUp(Unit& u) {
     if (far <= kLordKeep + Fixed::fromInt(5)) return false;
     const Vec3 step = u.pos + to / far * min(far - kLordKeep, u.stats.moveSpeed);
     if (isWater(step.x, step.y) || !standable(step)) return false;
+    // (Not at a town: a garrison at its stations within his reach, his or the foe's, is a siege, not a line. Walked up
+    // to the battery, the lord of a besieger who gave no order drew the walls' men out and took the courtyard; a keeper's
+    // lord walked out into the horseshoe of his own gate.)
+    bool walls = false;
+    nearby(u.pos.x, u.pos.y, kFallBackReach, [&](uint32_t i) { walls = walls || (units_[i].alive() && units_[i].stationed); });
+    if (walls) return false;
     bool near = false;
     nearbyNotOf(u.owner, step.x, step.y, kLordClear, [&](uint32_t i) {
         const Unit& o = units_[i];
