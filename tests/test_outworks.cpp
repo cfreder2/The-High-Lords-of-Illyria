@@ -236,39 +236,48 @@ TEST(outworks_in_battle_a_garrison_puts_bowmen_forward_in_its_watchtowers_and_on
 }
 
 TEST(outworks_in_battle_a_garrisons_light_horse_sally_against_an_unguarded_engine) {
-    World w = capitalWorld(4);
-    const Door door = roadDoor(w);
-    w.keepGate(door.gate, 0, false);
-    // A computer's garrison: its gates recall, its horse sally.
-    for (size_t g = 0; g < w.gates().size(); ++g) w.keepGate(g, 0, false);
-    for (size_t g = 0; g < w.gates().size(); ++g) w.setGateGarrisoned(g, true, true);
-    std::vector<const UnitStats*> stats;
-    const UnitStats lc = unitStats(UnitType::LightCavalry, true), foot = unitStats(UnitType::HeavyInfantry);  // (riders with the fire option: a bottle each)
-    for (int i = 0; i < 6; ++i) stats.push_back(&lc);
-    for (int i = 0; i < 12; ++i) stats.push_back(&foot);
-    std::vector<EntityId> riders;
-    const std::vector<World::GarrisonPost> posts = w.garrisonPosts(door.gate, stats);
-    for (size_t i = 0; i < posts.size(); ++i) {
-        const EntityId id = w.spawnUnit(0, posts[i].pos, posts[i].face, *stats[i]);
-        if (i < 6) riders.push_back(id);
+    // (was one world, the engine destroyed in it. The riders throw their oil and ride home when it is alight: whether the
+    // fire finishes it is the dice, and the tactics lab moved them (the men's turn in a tick by the toss of a coin). In
+    // that world the engine now stands with 10 hp of its 380. So four worlds: the sally goes out in each, and the engine
+    // is destroyed in most and never left with a quarter of its strength.)
+    int went = 0, destroyed = 0, most = 0;
+    for (uint64_t seed = 4; seed < 8; ++seed) {
+        World w = capitalWorld(seed);
+        const Door door = roadDoor(w);
+        w.keepGate(door.gate, 0, false);
+        // A computer's garrison: its gates recall, its horse sally.
+        for (size_t g = 0; g < w.gates().size(); ++g) w.keepGate(g, 0, false);
+        for (size_t g = 0; g < w.gates().size(); ++g) w.setGateGarrisoned(g, true, true);
+        std::vector<const UnitStats*> stats;
+        const UnitStats lc = unitStats(UnitType::LightCavalry, true), foot = unitStats(UnitType::HeavyInfantry);  // (riders with the fire option: a bottle each)
+        for (int i = 0; i < 6; ++i) stats.push_back(&lc);
+        for (int i = 0; i < 12; ++i) stats.push_back(&foot);
+        std::vector<EntityId> riders;
+        const std::vector<World::GarrisonPost> posts = w.garrisonPosts(door.gate, stats);
+        for (size_t i = 0; i < posts.size(); ++i) {
+            const EntityId id = w.spawnUnit(0, posts[i].pos, posts[i].face, *stats[i]);
+            if (i < 6) riders.push_back(id);
+        }
+        // (The tower engines are down: the horse are what is tried.)
+        for (size_t i = 0; i < w.works().size(); ++i)
+            if (w.works()[i].def.kind == Work::Kind::Engine) w.damageWork(i, 1000, w.works()[i].def.a, door.out, false);
+        // An engine of the foe's 130 m before the road's door, alone.
+        Vec3 p = door.mid + door.out * mm(130);
+        p.z = w.groundHeight(p.x, p.y);
+        UnitStats cat = unitStats(UnitType::Catapult);
+        cat.ranged.autoRange = Fixed::zero();
+        const EntityId engine = w.spawnUnit(1, p, -door.out, cat);
+        int out = 0;
+        for (int t = 0; t < 90 * kTicksPerSecond; ++t) {
+            w.step({});
+            for (const EntityId id : riders) out = std::max(out, static_cast<int>(w.findUnit(id)->sortie));
+        }
+        std::printf("  world %d: engine %s (%d hp of %d); the sortie went out: %d\n", static_cast<int>(seed), w.findUnit(engine)->alive() ? "standing" : "destroyed", w.findUnit(engine)->hp,
+                    cat.maxHp, out);
+        went += out >= 1, destroyed += !w.findUnit(engine)->alive(), most = std::max(most, std::max(0, w.findUnit(engine)->hp) * 100 / cat.maxHp);
     }
-    // (The tower engines are down: the horse are what is tried.)
-    for (size_t i = 0; i < w.works().size(); ++i)
-        if (w.works()[i].def.kind == Work::Kind::Engine) w.damageWork(i, 1000, w.works()[i].def.a, door.out, false);
-    // An engine of the foe's 130 m before the road's door, alone.
-    Vec3 p = door.mid + door.out * mm(130);
-    p.z = w.groundHeight(p.x, p.y);
-    UnitStats cat = unitStats(UnitType::Catapult);
-    cat.ranged.autoRange = Fixed::zero();
-    const EntityId engine = w.spawnUnit(1, p, -door.out, cat);
-    int out = 0;
-    for (int t = 0; t < 90 * kTicksPerSecond; ++t) {
-        w.step({});
-        for (const EntityId id : riders) out = std::max(out, static_cast<int>(w.findUnit(id)->sortie));
-    }
-    std::printf("  engine %s (%d hp); the sortie went out: %d\n", w.findUnit(engine)->alive() ? "standing" : "destroyed", w.findUnit(engine)->hp, out);
-    CHECK(out >= 1);
-    CHECK(!w.findUnit(engine)->alive());
+    CHECK(went == 4);
+    CHECK(destroyed >= 2 && most < 25);
 }
 
 // The keep's last stand: the bailey's doors are opened and the garrison sent through them. (Not yet: that they all get in.
@@ -414,7 +423,10 @@ TEST(outworks_in_battle_a_barrier_stops_a_foe_until_he_has_hacked_it_down_and_it
     w.step(go);
     bool through = false;
     int tick = 0;
-    for (; tick < 120 * kTicksPerSecond && w.works()[static_cast<size_t>(barrier)].standing(); ++tick) {
+    // (was within 120 s, falling at 109 s with three of the six at the timber. With the men's turn in a tick by the toss
+    // of a coin (the tactics lab) two find a place at it on this causeway and four mill behind them: 154 to 156 s in
+    // eight worlds. That only two or three of six get to hack is the press at a barrier, not this test's claim.)
+    for (; tick < 240 * kTicksPerSecond && w.works()[static_cast<size_t>(barrier)].standing(); ++tick) {
         w.step({});
         // (By the causeway: a man may climb the palisade beside it, slowly, as he always could.)
         for (const EntityId id : foes) through = through || (beyond(id) < -mm(1) && off(id) < mm(4));

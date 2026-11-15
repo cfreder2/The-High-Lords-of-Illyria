@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "illyria/game/battle.h"
+#include "illyria/sim/made_ground.h"
 #include "illyria/sim/units.h"
 #include "illyria/sim/world.h"
 
@@ -33,11 +34,12 @@ namespace illyria::game::lab {
 //   Attack   a click on a foe (Battle::orderAttackUnit): beyond 60 m a march in formation at his place and then after him;
 //            nearer, every man after him at his own pace
 //   Advance  a march in formation to a place (Battle::moveGroup), fighting whom they meet on the way; `force`: deaf to them
+//   Reform   a formation key (Battle::setFormation): they form `form` where they stand, keeping their front
 struct Step {
     // Contact: the first blow of the fight, by anyone. Done: the step before it is over (its march arrived, its quarry down:
     // no man of the squad marching, hunting or striking).
     enum class When : uint8_t { Start, Contact, Time, Done };
-    enum class Do : uint8_t { Stand, Hold, Attack, Advance };
+    enum class Do : uint8_t { Stand, Hold, Attack, Advance, Reform };
     When when = When::Start;
     double after = 0;    // seconds after `when`
     Do what = Do::Stand;
@@ -50,7 +52,7 @@ struct Step {
     double turn = 0;     // the front there, degrees from the side's own forward (anticlockwise seen from above)
     bool force = false;
     bool keepFormation = true;  // (false with `form`: re-form as they go)
-    Formation form = Formation::Line;
+    Formation form = Formation::Line;  // Reform: the formation to take
     // The last of a squad's steps, given again every `again` seconds while the squad stands idle with a foe still on the
     // field (0: never): the player who orders his men on when they stop.
     double again = 0;
@@ -88,7 +90,13 @@ struct Scenario {
     SideSpec a, b;
     double apart = 30;  // metres between the two sides' lines at the start
     int secs = 150;     // undecided by then: a draw
-    std::function<Field(uint64_t seed)> field;  // none: flat open ground
+    // The ground, as data (sim::MadeGround: boxes of wood, mud or water and slopes, in metres from its middle; nothing: flat
+    // open grass), and where along its x the middle between the two lines lies (metres from the ground's middle). On made
+    // ground side A always stands at the near end (the ground is not the same from both ends).
+    sim::MadeGround ground;
+    double middle = 0;
+    // Any other field (a region of the game's own): it outranks `ground`.
+    std::function<Field(uint64_t seed)> field;
 };
 
 struct Group {
@@ -120,6 +128,8 @@ Step stand();
 Step advance(double x, double y, double turn = 0, Step::When when = Step::When::Start, double after = 0, bool force = false);
 // A march to a place reckoned from a squad of the foe's (see Step).
 Step advanceOn(int foe, double x, double y, double turn = 0, Step::When when = Step::When::Start, double after = 0, bool force = false);
+// A formation key: form `form` where they stand.
+Step reform(Formation form, Step::When when = Step::When::Start, double after = 0);
 // The march on the foe: in formation at the middle of his nearest squad, fighting whom they meet, given again when they stop.
 Step marchOn();
 const char* formationWord(Formation f);
@@ -136,6 +146,10 @@ struct Result {
 };
 
 inline constexpr double kShapeLost = 1.5;  // metres RMS from their places: the formation no longer reads
+// A fight is called when no blow has been struck (and no bow drawn) for this long after it began, and at the clock: then a
+// side with kSpentPct of its men or fewer still standing unbroken has lost to one with more (the game's own word for a
+// host that is spent); two sides both spent, or neither, are a draw.
+inline constexpr int kQuietTicks = 20 * sim::kTicksPerSecond, kSpentPct = 30;
 
 // One scenario under way in a world. The caller owns the world and steps it:
 //     sim::World w(Fight::config(sc, seed));
@@ -153,7 +167,7 @@ public:
     std::vector<sim::Command> orders();
     // Once after each World::step: the count of blows, the first contact, the shape kept.
     void stepped();
-    // One side has no man standing (dead or broken), or the scenario's time is up.
+    // One side has no man standing (dead or broken), no blow has been struck for kQuietTicks, or the scenario's time is up.
     bool over() const;
     Result result() const;
 
@@ -180,7 +194,7 @@ private:
     sim::PlayerId owners_[2];
     double base_[2][2], fwd_[2][2];  // each side's frame: the middle of its line, and its forward
     std::vector<Squad> squads_[2];
-    int tick_ = 0, ticks_ = 0, contact_ = -1, strikeSamples_ = 0;
+    int tick_ = 0, ticks_ = 0, contact_ = -1, lastBlow_ = -1, strikeSamples_ = 0;
     double striking_[2] = {}, shapeAt_[2] = {-1, -1}, shapeHeld_[2] = {-1, -1};
     int blows_[2] = {}, aside_[2] = {};
     int start_[2] = {};

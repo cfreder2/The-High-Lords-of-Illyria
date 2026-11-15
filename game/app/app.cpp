@@ -1256,14 +1256,16 @@ ILLYRIA_API int illyria_cycle_group(int dir) {
     return 1;
 }
 // Every formation's shape for the picker's glyphs, in picker order, then as
-// they stand (any shape: a face drawn in men): [{"id","name","slots":[[x,y],...]}].
+// they stand (any shape: a face drawn in men): [{"id","name","purpose","slots":[[x,y],...]}]. `purpose`: what it is for,
+// in six words or fewer (formationPurpose), for the picker to show as it is.
 ILLYRIA_API const char* illyria_formations() {
     static std::string out;
     out = "[";
-    char buf[96];
-    for (int k = 0; k < kFormationCount; ++k) {
-        const Formation f = kFormationOrder[k];
-        std::snprintf(buf, sizeof buf, "%s{\"id\":%d,\"name\":\"%s\",\"slots\":[", k ? "," : "", static_cast<int>(f), formationName(f));
+    char buf[192];
+    for (int k = 0; k < kPickerCount; ++k) {
+        const Formation f = kPickerOrder[k];
+        std::snprintf(buf, sizeof buf, "%s{\"id\":%d,\"name\":\"%s\",\"purpose\":\"%s\",\"slots\":[", k ? "," : "", static_cast<int>(f), formationName(f),
+                      formationPurpose(f));
         out += buf;
         const std::vector<FormationSlot> slots = formationLayout(f, 9, 1.0f);
         for (size_t i = 0; i < slots.size(); ++i) {

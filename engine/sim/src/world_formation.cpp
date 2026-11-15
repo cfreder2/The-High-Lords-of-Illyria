@@ -16,16 +16,17 @@ namespace illyria::sim {
 
 namespace {
 
-//                                        blow aside shock flankShock struckAside struckFront shot spare allRound tight
+// (struckFront: closed ranks cover each other's front, two ranks best; an open order covers nobody.)
+//                                        blow aside shock flankShock struckAside struckFront shot spare allRound tight breaks thin
 constexpr World::FormationRule kRules[kFormationKinds] = {
-    /* None       */ {0, 0, 0, 0, 0, 0, 0, 0, false, false},
-    /* Line       */ {0, 0, 0, 50, 0, 0, 0, 0, false, true},
-    /* DoubleLine */ {0, 0, -30, 0, 0, 0, 15, 0, false, true},
-    /* Box        */ {-25, 0, -15, 0, 0, 0, 40, 0, true, true},
-    /* Wedge      */ {25, 0, 0, 50, 30, 0, 0, 0, false, true},
-    /* Loose      */ {-20, 0, 30, 0, 0, 0, 0, 50, false, false},
-    /* Encircle   */ {0, 25, 30, 0, 0, 0, 0, 20, false, false},
-    /* Vee        */ {0, 25, 0, 0, 0, 20, 0, 0, false, true},
+    /* None       */ {0, 0, 0, 0, 0, 0, 0, 0, false, false, false, false},
+    /* Line       */ {0, 0, 0, 25, 0, -25, 0, 0, false, true, false, true},
+    /* DoubleLine */ {0, 0, -30, 75, 0, -35, 15, 0, false, true, false, false},
+    /* Box        */ {-40, 0, -15, 0, 0, -25, 40, 0, true, true, false, false},
+    /* Wedge      */ {25, 0, 0, 50, 30, -15, 0, 0, false, true, true, false},
+    /* Loose      */ {-20, 0, 0, 0, 0, 0, 0, 50, false, false, false, false},
+    /* Encircle   */ {0, 25, 30, 0, 0, 0, 0, 20, false, false, false, false},
+    /* Vee        */ {0, 25, 0, 0, 0, -15, 0, 0, false, true, false, false},
 };
 // A man out of his formation: his blows this much weaker, shocks this much worse, for as long as it takes to re-form.
 constexpr int32_t kDisorderBlowPct = -20, kDisorderShockPct = 30;
@@ -91,6 +92,14 @@ bool World::concealed(const Unit& u, PlayerId side) const {
 
 bool World::formed(const Unit& u) const {
     return u.formation != FormationKind::None && u.disorder == 0 && !u.routed && u.ranked >= kRankMates && u.alive() && !u.inAir();
+}
+
+int32_t World::formBluntedPct(const Unit& u, const Unit& target) const {
+    // A wedge is for going through one rank: closed ranks that are not one rank deep by their drill (two ranks, a square)
+    // take the edge off it.
+    if (!formed(u) || !formationRule(u.formation).breaks || !formed(target)) return 0;
+    const FormationRule& t = formationRule(target.formation);
+    return t.tight && !t.thin ? -formationRule(u.formation).blowPct : 0;
 }
 
 int32_t World::formBlowPct(const Unit& u, HitSide side) const {

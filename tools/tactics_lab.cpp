@@ -1,7 +1,8 @@
 // The tactics lab's runner (game/include/illyria/game/lab.h; docs/BALANCE.md, "The tactics lab"): every scenario of the
 // game's table (game/src/lab/*.cpp) fought over N seeds, both ways round, one CSV row a fight.
 //   illyria_tacticslab [--seeds N] [--out DIR] [--threads N] [--list] [group | group/scenario ...]
-//   illyria_tacticslab --trace group/scenario [seed] [swapped]     one fight, every man once a second (nothing written)
+//   illyria_tacticslab --trace group/scenario [seed] [swapped] [ticks]   one fight, every man once a second or every so many ticks (nothing written)
+//   illyria_tacticslab --bench N           the cost of a tick in a melee of N light foot a side (CPU ms a tick)
 // Writes, for each group fought, into DIR (default: the working directory):
 //   <group>.csv         group,scenario,side_a,side_b,seed,swapped,winner,a_start,a_left,b_start,b_left,seconds
 //   <group>.detail.csv  group,scenario,seed,swapped,contact_s,a_striking,b_striking,a_shape_m,b_shape_m,a_shape_s,b_shape_s,a_aside,b_aside
@@ -13,6 +14,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -51,6 +53,7 @@ int main(int argc, char** argv) {
     unsigned threads = std::max(1u, std::thread::hardware_concurrency());
     std::string out = ".";
     bool list = false, trace = false;
+    int bench = 0;
     std::vector<std::string> wanted;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -59,21 +62,58 @@ int main(int argc, char** argv) {
         else if (a == "--threads" && i + 1 < argc) threads = static_cast<unsigned>(std::max(1, std::atoi(argv[++i])));
         else if (a == "--list") list = true;
         else if (a == "--trace") trace = true;
+        else if (a == "--bench" && i + 1 < argc) bench = std::max(12, std::atoi(argv[++i]));
         else wanted.push_back(a);
     }
     // The game's table (game/src/lab), and any group a tool file still adds its own way.
     lab::Lab all = lab::table();
     for (const auto& fill : lab::registry()) fill(all);
+    if (bench > 0) {
+        // The cost of a tick in a melee: `bench` light foot a side in squads of 12 in two ranks, abreast, marching on each
+        // other; the ticks from the first blow for 20 s, timed (process CPU time: other programs' load does not count).
+        lab::Scenario s;
+        s.name = "bench";
+        s.a = lab::side("A", {}), s.b = lab::side("B", {});
+        const int squads = std::max(1, bench / 12);
+        for (int k = 0; k < squads; ++k) {
+            const double x = (k - (squads - 1) / 2.0) * 12.6;
+            s.a.squads.push_back(lab::squad(lab::UnitType::LightInfantry, 12, lab::Formation::DoubleLine, x, 0, {lab::advance(x, 15)}));
+            s.b.squads.push_back(lab::squad(lab::UnitType::LightInfantry, 12, lab::Formation::DoubleLine, -x, 0, {lab::advance(-x, 15)}));
+        }
+        lab::World w(lab::Fight::config(s, 1));
+        lab::Fight f(s, w, 1);
+        int contact = -1, timed = 0;
+        std::clock_t spent = 0;
+        for (int t = 0; t < 60 * lab::kTicksPerSecond && timed < 20 * lab::kTicksPerSecond; ++t) {
+            const std::vector<lab::Command> now = f.orders();
+            const std::clock_t t0 = std::clock();
+            w.step(now);
+            const std::clock_t t1 = std::clock();
+            f.stepped();
+            if (contact < 0)
+                for (const lab::Unit& u : w.units())
+                    if (u.alive() && u.engaged) { contact = t; break; }
+            if (contact >= 0) spent += t1 - t0, ++timed;
+        }
+        int alive = 0;
+        for (const lab::Unit& u : w.units()) alive += u.alive();
+        std::printf("%d a side (%d squads of 12): %.3f ms a tick over %d ticks of the melee (%.2f us a man a tick); %d of %d alive at the end; checksum %016llx\n", squads * 12,
+                    squads, 1000.0 * static_cast<double>(spent) / CLOCKS_PER_SEC / std::max(1, timed), timed,
+                    1e6 * static_cast<double>(spent) / CLOCKS_PER_SEC / std::max(1, timed) / (squads * 24), alive, squads * 24, static_cast<unsigned long long>(w.checksum()));
+        return 0;
+    }
     if (trace) {
         // One fight, told: each second every man's side, place, hit points, nerve and what he is at.
         const int seed = wanted.size() > 1 ? std::atoi(wanted[1].c_str()) : 1;
         const bool swapped = wanted.size() > 2 && std::atoi(wanted[2].c_str()) != 0;
+        const int every = wanted.size() > 3 ? std::max(1, std::atoi(wanted[3].c_str())) : lab::kTicksPerSecond;  // (ticks between lines)
         for (const lab::Group& g : all.groups)
             for (const lab::Scenario& s : g.scenarios) {
                 if (wanted.empty() || wanted[0] != g.name + "/" + s.name) continue;
-                const lab::Result r = lab::fight(s, static_cast<uint64_t>(seed), swapped, [](const lab::World& w, int tick, lab::PlayerId a) {
-                    if (tick % lab::kTicksPerSecond != 0) return;
-                    std::printf("t=%3d s\n", tick / lab::kTicksPerSecond);
+                const lab::Result r = lab::fight(s, static_cast<uint64_t>(seed), swapped, [every](const lab::World& w, int tick, lab::PlayerId a) {
+                    if (tick % every != 0) return;
+                    if (every == lab::kTicksPerSecond) std::printf("t=%3d s\n", tick / lab::kTicksPerSecond);
+                    else std::printf("t=%3d s (tick %d)\n", tick / lab::kTicksPerSecond, tick);
                     for (const lab::Unit& u : w.units())
                         std::printf("   %c%-2u (%6.1f,%6.1f) face (%5.2f,%5.2f) hp %3d nerve %4d %s%s%s%s formed %d ranked %d backed %d disorder %d foe %u\n", u.owner == a ? 'A' : 'B', u.id,
                                     lab::D(u.pos.x), lab::D(u.pos.y), lab::D(u.facing.x), lab::D(u.facing.y), u.hp, u.morale, !u.alive() ? "dead " : "", u.routed ? "broken " : "",

@@ -119,6 +119,8 @@
   #picker button svg { width: 30px; height: 22px; }
   #picker button.on { border-color: #8fd0ff; box-shadow: 0 0 0 2px rgba(143, 208, 255, 0.45) inset; }
   #picker kbd { position: absolute; top: 2px; right: 4px; font: 9px ui-monospace, Menlo, monospace; color: var(--ink-dim); }
+  /* What the formation under the pointer is for (formationPurpose): one line across the foot of the picker. */
+  #picker-why { grid-column: 1 / -1; min-height: 16px; font-size: 12px; color: var(--ink-dim); text-align: center; }
   @media (pointer: coarse) { #picker kbd { display: none; } }
   /* The selection box (a held press, or shift-drag). */
   #selBox { position: fixed; left: 0; top: 0; border: 1.5px dashed #8fd0ff; background: rgba(143, 208, 255, 0.12); pointer-events: none; display: none; z-index: 3; }
@@ -1042,7 +1044,11 @@
   const setMode = (m) => { if (!api) return; api.setMode(m); orderMode = m; updateHud(); };
   onLongPress($("attack"), () => setMode(orderMode === 2 ? 0 : 2));
   $("attack").onclick = () => setMode(orderMode === 0 ? 1 : 0);
-  $("formation").onclick = () => $("picker").classList.toggle("hidden");
+  $("formation").onclick = () => {
+    $("picker").classList.toggle("hidden");
+    const on = $("picker").querySelector("button.on"), why = $("picker-why");
+    if (why) why.textContent = on ? on.title : "";  // (the one in use, until the pointer is on another)
+  };
   let selected = -1, selCount = 0, lastNotice = "", lastEvents = "", lastSideColour = "";
   $("focus").onclick = () => api && api.focusSelection();
   // Planning: orders are held (drawn in violet, numbered) and sent together when it is switched off; the key is `.
@@ -1061,15 +1067,24 @@
     formations = JSON.parse(api.formations());
     const root = $("picker");
     root.innerHTML = "";
+    const why = document.createElement("div");
+    why.id = "picker-why";
+    why.setAttribute("aria-live", "polite");
     formations.forEach((f, i) => {
       const b = document.createElement("button");
       b.dataset.id = f.id;
       b.setAttribute("role", "menuitem");
       // Shift + 1-9 (or the keypad) picks them in order: the seven, then As they stand.
       b.innerHTML = `<kbd>${i < 9 ? i + 1 : ""}</kbd>${glyph(f.slots)}<span>${f.name}</span>`;
+      // What it is for, one line as the game states it: under the pointer (or the finger), and as the button's own title.
+      if (f.purpose) b.title = f.purpose;
+      const tell = () => { why.textContent = f.purpose || ""; };
+      b.onpointerenter = tell;
+      b.onfocus = tell;
       b.onclick = () => { api.setFormation(f.id); root.classList.add("hidden"); updateHud(); };
       root.appendChild(b);
     });
+    root.appendChild(why);
   }
   function pickFormation(i) {
     if (!api || selCount === 0) return;

@@ -25,7 +25,7 @@ As in *Myth*, every soldier is worth commanding on his own: you may move one man
 | Force march | hold **⚔ Attack** until it turns gold (» March), then tap the ground | [[Alt]] + click (a gold double chevron), or [[V]] then click |
 | Queue an order (after the one in hand) | **Plan** (below) | [[Shift]] + right-click (or right-hold and drag, for a facing) |
 | Plan: hold orders, then send them all at once | **Plan**, give orders, **Send** | [[`]] to start, [[`]] to send, [[Backspace]] to drop them |
-| Formation | **Formation**, then pick one (or the last cell, a face drawn in men) | the keypad 1-7 (8: keep the arrangement), or shift + 1-8 |
+| Formation | **Formation**, then pick one (or the last cell, a face drawn in men) | the keypad 1-6 (7: keep the arrangement), or shift + 1-7 |
 | Scatter | **Scatter** | [[X]], or the keypad 0 |
 | No order at all | men with no order go to the help of friends fighting within 40 m (**support**); a card marked IDLE has no order and nothing to fight | |
 | Halt (stop the march, and the queue) | **Hold** | [[Space]] or [[B]] |
@@ -173,12 +173,10 @@ The **Formation** button opens a picker of seven formations, each sketched as it
 
 ![5 Loose](images/formations/loose.svg)
 
-![6 Encircle](images/formations/encircle.svg)
-
-![7 V](images/formations/vee.svg)
+![6 V](images/formations/vee.svg)
 :::
 
-*Twelve men in each formation, seen from above, the front up (the gold chevron); the ticks show the way each man faces. In Encircle the red ring is the point ringed.*
+*Twelve men in each formation, seen from above, the front up (the gold chevron); the ticks show the way each man faces.*
 
 | Key | Formation | Layout | Pace | Use |
 |---|---|---|---|---|
@@ -187,8 +185,7 @@ The **Formation** button opens a picker of seven formations, each sketched as it
 | 3 | **Box** | a hollow square, a man at each corner, every side facing out | 85% | all round: nothing takes it in the flank or the back; the slowest |
 | 4 | **Wedge** | one at the point, two behind, three behind them | 90% | horse and wolf riders (their default) |
 | 5 | **Loose** | a wide, ragged skirmish line, nobody within 1.4 gaps of another | 100% | missile troops, grenadiers, wizards, healers, fliers and berserkers (their default): one stray bomb or fireball takes one man |
-| 6 | **Encircle** | a crescent of 220 degrees round the point itself, every man facing out | 90% | pinning a lone champion, or ringing a hero |
-| 7 | **V** | the point at the back, the arms reaching forward at 45 degrees | 90% | drawing a charge onto the point and closing on its flanks; a wide front from few men |
+| 6 | **V** | the point at the back, the arms reaching forward at 45 degrees | 90% | drawing a charge onto the point and closing on its flanks; a wide front from few men |
 | 0 | **Scatter** | not a formation: everyone runs flat out 7-10 m directly away from the group's centre | full speed | the moment a bomb, stone or fireball is in the air |
 
 The gap between men is set by the biggest soldier selected (2.6 times his girth, at least 1.8 m); Loose opens it wider, so it is also the safe one against blasts. A squad marches at its slowest member's pace times the formation's pace: the box a little slower than the lines, and they than the loose. The computer forms its squads the same way: archers, grenadiers, wizards and healers loose, foot in a double line, horse in a wedge. Catapults default to a line, a hero to a box.
