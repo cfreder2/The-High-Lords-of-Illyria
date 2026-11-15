@@ -186,7 +186,9 @@ public:
     void setSpeed(float speed) { speed_ = speed < 1 ? 1 : speed; }
     float speed() const { return speed_; }
     // Where the ground and the dead burn, for the fire's loop.
-    void setFires(const std::vector<V3>& fires) { fires_ = fires; }
+    // `sizes`: how big each is, 1 a body smouldering or a small fire (none given: all 1); the loop is as loud as what
+    // burns near the view, so a pool is heard to grow and a wood alight roars.
+    void setFires(const std::vector<V3>& fires, const std::vector<float>& sizes = {}) { fires_ = fires, fireSizes_ = sizes; }
     // The ambience worked out now (deployment and the pause do not step the world).
     void refreshAmbience(const sim::World& world, const sim::Continent& continent, const V3& origin, bool enemyLand) {
         tick_ = world.tick();
@@ -282,6 +284,7 @@ private:
     uint32_t closingUntil_ = 0;
     bool calm_ = false;
     std::vector<V3> fires_;
+    std::vector<float> fireSizes_;
     std::vector<Striker> strikers_;
     float blow_[sim::kUnitTypeCount] = {};  // 0: not told, the default
     std::vector<std::pair<sim::EntityId, uint32_t>> fuseNext_;  // lit satchels: when each next hisses

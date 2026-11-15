@@ -721,11 +721,12 @@ void Sfx::updateAmbience(const sim::World& world, const sim::Continent& continen
     // Fire near the view.
     {
         float n = 0, fireSide = 0;
-        for (const V3& f : fires_) {
-            const V3 d = flat(f - at);
+        for (size_t i = 0; i < fires_.size(); ++i) {
+            const V3 d = flat(fires_[i] - at);
             if (d.length() > 70.0f + zoom_ * 0.5f) continue;
-            n += 1.0f;
-            fireSide += d.dot(listenRight_) > 0 ? 1.0f : -1.0f;
+            const float size = i < fireSizes_.size() ? fireSizes_[i] : 1.0f;
+            n += size;
+            fireSide += d.dot(listenRight_) > 0 ? size : -size;
         }
         a.fire = std::clamp(n / 5.0f, 0.0f, 1.0f) * hear(0, zoom_, false).gain;
         a.firePan = n > 0 ? fireSide / n * 0.6f : 0.0f;

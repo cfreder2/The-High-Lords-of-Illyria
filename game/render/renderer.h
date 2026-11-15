@@ -242,6 +242,10 @@ private:
     };
     std::vector<SceneryRef> sceneryRefs_;   // by obstacle
     std::vector<uint8_t> sceneryDone_;      // by scenery fire: its last state has been drawn
+    // The trees that have burnt and come down: each a charred trunk lying where it fell (meshes::charredTrunk), in
+    // place of its picture once it is down.
+    MeshBatch fallenTrunks_;
+    size_t fallenShown_ = 0;
     void uploadSceneryFire(const Battle& battle, float gameSeconds);
     // The fires' light on the men this frame (kUnitVs uFireLights): xyz and reach, at most eight, the nearest the view.
     float fireLight_[32] = {};

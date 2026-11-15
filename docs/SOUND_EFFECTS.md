@@ -38,6 +38,7 @@ For a sound in the player's ears whatever the camera, `battle.sfx().ui(Sound::X)
 | Rolling boulder | wired: `BoulderRumble` while a landed stone moves, `BoulderImpact` on a hard bounce or a wall, `BoulderCrush` for men under it; `BoulderLaunch` is still a hook, to call once where it is levered loose | launch, rumble and impact carry far |
 | Satchel lay and detonate chain | nothing to call: a laid satchel sounds `SatchelLay` to its owner, any satchel whose fuse is burning down hisses `SatchelFuse` every 1.5 s (thrown, or lit by fire or a blast beside it), and each blast is `SatchelBlast` | read from the world's projectiles in `Sfx::fuses` |
 | Fire on water | nothing to call: `Steam` | the water work's |
+| Fire on the ground and in the trees | nothing to call: the loop `snd_amb_fire` is as loud as what burns near the view, each pool by the squares of it alight and each tree alight (`Sfx::setFires` with sizes, from `battle_deaths.cpp`), so a fire is heard to catch, grow and die; a bottle's shatter is `FireballBlast` | a tree coming down sounds `ArrowWood` as it goes and `BoulderImpact` as it lands, **stand-ins**: wanted, to record or to synthesise, are a tree's crack and crash, the whoosh of a tree or the ground catching, and a heavier roar for a wood alight |
 | A call for help and its answer | `CallHelp` at the caller, `CallAnswer` at the squad that turns to it | each at most once in 2 s |
 | Cavalry charge striking a line | `ChargeImpact` | carries far |
 | A line breaking | `Rout` | at most once in 3 s |

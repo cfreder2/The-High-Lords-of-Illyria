@@ -237,10 +237,11 @@ struct WaterDye {
 
 // Purely cosmetic, per client: fire, smoke, sparks, dirt, healing light, the water's spray, steam; and what burns
 // (battle_fire.cpp): a tongue of flame standing where it was lit (`size` its width, it is 2.6 as tall), an ember going up,
-// soot, a blast's ball of fire that turns to smoke, earth thrown up, and the ring a blast's shock runs out over the
-// ground (`size` its reach; drawn on the ground, not in the air). The numbers are the particle shader's (shaders.h).
+// soot, a blast's ball of fire that turns to smoke, earth thrown up (and the pale dust a shock kicks up), and the
+// heavy smoke of a tree alight, which goes up in a column and leans with the air. The numbers are the particle
+// shader's (shaders.h).
 struct Particle {
-    enum class Kind : uint8_t { Fire, Smoke, Spark, Dirt, Heal, Flash, Spray, Steam, Flame, Ember, Soot, Blast, Earth, Ring };
+    enum class Kind : uint8_t { Fire, Smoke, Spark, Dirt, Heal, Flash, Spray, Steam, Flame, Ember, Soot, Blast, Earth, Plume };
     Kind kind;
     V3 pos;
     V3 vel;
@@ -1195,6 +1196,9 @@ private:
     void presentShatter(const V3& pos, float reach);
     void presentBlast(const V3& pos, float reach, uint32_t seed, bool powder);
     void flamesOn(const V3& foot, float radius, float height, float fierce, const V3& vel, uint32_t seed);
+    // A puff of a blast's fire: `bright` 0 a dull one at its rim .. 1 one of its heart; `fiery`: a fireball's, which
+    // burns longer before it is smoke (the particle shader reads both from its seed).
+    void emitBlast(const V3& pos, const V3& vel, float life, float size, float bright, bool fiery);
     void addMark(GroundMark::Kind kind, V3 pos, float yaw, float size, uint32_t seed);
     void emit(Particle::Kind kind, V3 pos, V3 vel, float life, float size);
     // The water (battle_water.cpp). An event that fell in or on it is shown by the water and not by the ground (true):
