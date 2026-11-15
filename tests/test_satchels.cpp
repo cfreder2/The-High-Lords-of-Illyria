@@ -702,7 +702,7 @@ TEST(an_engine_keeps_its_stones_for_a_column_end_on) {
         const EntityId engine = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::Catapult));
         UnitStats still = dummy(UnitType::LightInfantry);
         for (int k = 0; k < (shape == 0 ? 1 : 8); ++k)
-            w.spawnUnit(1, shape == 1 ? Vec3{m(100), m(k * 2 - 7), m(0)} : Vec3{m(100 + k * 2), m(0), m(0)}, kWest, still);
+            w.spawnUnit(1, shape == 1 ? Vec3{m(60), m(k * 2 - 7), m(0)} : Vec3{m(60 + k * 2), m(0), m(0)}, kWest, still);
         int thrown = 0;
         for (int i = 0; i < 60 * kTicksPerSecond; ++i) {
             w.step({});

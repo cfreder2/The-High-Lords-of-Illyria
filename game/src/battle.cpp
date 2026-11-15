@@ -123,12 +123,17 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     finish();
 }
 
-void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM) {
+void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM, const sim::MadeGround* ground) {
     sim::WorldConfig cfg;
     cfg.seed = seed;
     cfg.wind = {sim::Fixed::fromRatio(1, 2), -sim::Fixed::fromRatio(1, 2), sim::Fixed::zero()};
     cfg.maxRemains = kMaxRemains;
     region_ = std::make_shared<const sim::Region>(sim::Region::fromContinent(*continent_, centre, kTerrainCells));
+    // A set piece: its own ground over the middle of the field, and still air (the tactics lab measures with none).
+    if (ground != nullptr) {
+        region_ = sim::laidGround(*region_, *ground);
+        cfg.wind = {};
+    }
     // The continent around the battlefield: all of it every 16 m (a match:
     // only within farReachM of the field), and a ring a kilometre wide around
     // the battlefield every 16 m.
@@ -179,7 +184,7 @@ void Battle::seatCarried(const CarriedSquad& c) {
         world_->setVeterancy(s.members[i], m.rank, 0);  // (a hero's levels make him tougher: before his wounds are put back)
         const sim::Unit* u = world_->findUnit(s.members[i]);
         world_->restoreUnit(s.members[i], static_cast<int32_t>(static_cast<int64_t>(u->stats.maxHp) * std::clamp(m.hp, 1, 1000) / 1000), m.kills, sim::kMoraleFull);
-        world_->restoreLoad(s.members[i], m.satchels, m.ammo);
+        world_->restoreLoad(s.members[i], m.satchels, m.ammo, m.arrows);
     }
 }
 
@@ -187,12 +192,13 @@ std::vector<CarriedSquad> Battle::carried() const {
     std::vector<CarriedSquad> out;
     for (const Squad& q : squads_) {
         if (q.owner != local_) continue;
-        CarriedSquad c{q.name.empty() ? std::string(sim::unitTypeName(q.type)) : q.name, q.type, totalCount(q), {}};
+        CarriedSquad c{q.name.empty() ? std::string(sim::unitTypeName(q.type)) : q.name, q.type, totalCount(q), {}, q.fire};
         for (size_t i = 0; i < q.members.size(); ++i) {
             const sim::Unit* u = world_->findUnit(q.members[i]);
             if (!u || !u->alive()) continue;
             c.men.push_back({std::max(1, static_cast<int>(static_cast<int64_t>(u->hp) * 1000 / std::max(1, u->stats.maxHp))), u->rank, u->kills, static_cast<int>(i),
-                             u->satchels < u->stats.satchels.count ? u->satchels : -1, u->ammo < u->stats.ranged.ammo ? u->ammo : -1});
+                             u->satchels < u->stats.satchels.count ? u->satchels : -1, u->ammo < u->stats.ranged.ammo ? u->ammo : -1,
+                             u->fireArrows < u->stats.fireArrows ? u->fireArrows : -1});
         }
         out.push_back(std::move(c));
     }
@@ -325,11 +331,11 @@ std::vector<sim::UnitType> skirmishTypes() {
 
 int armyCost(const std::vector<Buy>& army) {
     int gold = 0;
-    for (const Buy& b : army) gold += b.squads * sim::Conquest::price(b.type);
+    for (const Buy& b : army) gold += b.squads * sim::Conquest::price(b.type, b.fire);
     return gold;
 }
 
-std::vector<Buy> buyArmy(int budget, bool engines, int every, int most) {
+std::vector<Buy> buyArmy(int budget, bool engines, int every, int most, sim::FireUse fire) {
     // A lord's mix: foot to hold, bowmen behind them, horse and bombers to finish, an engine to every eight squads when the
     // work wants one (`every`: a siege train has one to every four, kSiegeEngines: two trains for 300 gold; `most`: no more trains than that). What the next pick costs too much for
     // becomes the cheapest foot, until the purse is empty.
@@ -351,6 +357,18 @@ std::vector<Buy> buyArmy(int budget, bool engines, int every, int most) {
     };
     most = std::min(most, sim::Conquest::keepCap(UnitType::Catapult));
     int left = budget, n = 0, trains = 0;
+    // The fire option, by the computer's one judgement (sim::Conquest::wantsFire): bought first, so that the men it costs
+    // are given up for it. A besieger with timber to burn: a squad of archers with fire arrows, and of light horse with
+    // bottles if a fifth of the purse runs to both. The keeper of a fortified place: a squad of light horse with bottles.
+    std::vector<Buy> withFire;
+    int fireGold = 0;
+    for (const UnitType t : {UnitType::Archers, UnitType::LightCavalry}) {
+        if (!sim::Conquest::wantsFire(t, fire, budget, fireGold, 0) || sim::Conquest::price(t, true) > left) continue;
+        withFire.push_back({t, 1, true});
+        fireGold += sim::Conquest::firePrice(t);
+        left -= sim::Conquest::price(t, true);
+        ++n;
+    }
     for (size_t k = 0; left >= sim::Conquest::price(UnitType::LightInfantry) && n < 60; ++k) {
         UnitType t = order[k % (sizeof order / sizeof order[0])];
         // Those who throw a blast are few (Conquest::keepCap): one pair of dwarves to an army here, and the place of another goes to the foot.
@@ -361,6 +379,7 @@ std::vector<Buy> buyArmy(int budget, bool engines, int every, int most) {
         left -= sim::Conquest::price(t);
         ++n;
     }
+    army.insert(army.end(), withFire.begin(), withFire.end());
     return army;
 }
 
@@ -373,13 +392,13 @@ std::vector<Buy> Battle::playerBuys(const SkirmishSetup& setup, bool engines, in
     return army;
 }
 
-std::vector<Buy> Battle::foeBuys(const SkirmishSetup& setup, bool engines, int every, int pct) const {
+std::vector<Buy> Battle::foeBuys(const SkirmishSetup& setup, bool engines, int every, int pct, sim::FireUse fire) const {
     // The same purse as the player's (what he bought is what the other side has to match); on Easy, three quarters of it;
     // and `pct` of that: walls are worth men, so a siege's besiegers have half as much again as its keepers (kSiegeOddsPct),
     // whichever the player is.
     const int purse = setup.foePurse > 0 ? setup.foePurse : setup.army.empty() ? (setup.budget > 0 ? setup.budget : kDefaultBudget) : std::max(armyCost(setup.army), 1);
     const int easy = setup.easy ? std::max(purse * kEasyPursePct / 100, 1) : purse;
-    return buyArmy(std::max(easy * pct / 100, 1), engines, every, every == kSiegeEngines ? 2 : 99);  // (a computer's siege: a train a camp)
+    return buyArmy(std::max(easy * pct / 100, 1), engines, every, every == kSiegeEngines ? 2 : 99, fire);  // (a computer's siege: a train a camp)
 }
 
 void Battle::muster(sim::PlayerId owner, const std::vector<Buy>& army, V3 anchor, V3 facing, bool lord, bool enginesFirst, const std::vector<CarriedSquad>* roster, bool skirmishers, float bowsAhead, bool mirrored) {
@@ -414,19 +433,30 @@ void Battle::muster(sim::PlayerId owner, const std::vector<Buy>& army, V3 anchor
         UnitType type;
         std::string name;
         const CarriedSquad* carried = nullptr;
+        bool fire = false;
     };
     std::vector<Item> all, foot, rear, engines, horse, lords, bows;
     if (roster) {
         for (const CarriedSquad& c : *roster)
-            if (!c.men.empty()) (c.type == UnitType::Hero ? lords : all).push_back({c.type, c.name, &c});
+            if (!c.men.empty()) (c.type == UnitType::Hero ? lords : all).push_back({c.type, c.name, &c, c.fire});
     } else {
+        // (Squads are numbered by kind, the plain and those with fire together: "Archers 1", "Archers 2".)
+        const auto ofKind = [&](UnitType t) {
+            int n = 0;
+            for (const Buy& o : army) n += o.type == t ? o.squads : 0;
+            return n;
+        };
+        std::vector<int> made(static_cast<size_t>(sim::kUnitTypeCount), 0);
         for (const Buy& b : army)
-            for (int i = 0; i < b.squads; ++i) all.push_back({b.type, std::string(sim::unitTypeName(b.type)) + (b.squads > 1 ? " " + std::to_string(i + 1) : ""), nullptr});
+            for (int i = 0; i < b.squads; ++i) {
+                const int k = ++made[static_cast<size_t>(b.type)];
+                all.push_back({b.type, std::string(sim::unitTypeName(b.type)) + (ofKind(b.type) > 1 ? " " + std::to_string(k) : ""), nullptr, b.fire && sim::fireOption(b.type)});
+            }
         if (lord) lords.push_back({UnitType::Hero, "The Lord", nullptr});
     }
     const auto count = [](const Item& it) { return it.carried ? static_cast<int>(it.carried->men.size()) : it.type == UnitType::Hero ? 1 : sim::Conquest::squadSize(it.type); };
     const auto raise = [&](const Item& it, V3 at) {
-        spawnSquad(it.name, owner, it.type, count(it), at, facing);
+        spawnSquad(it.name, owner, it.type, count(it), at, facing, it.fire);
         if (it.carried) seatCarried(*it.carried);
     };
     for (const Item& it : all) {
@@ -516,6 +546,7 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
             UnitType type;
             int count;
             const CarriedSquad* carried = nullptr;
+            bool fire = false;
         };
         std::vector<Company> companies;
         if (classic) {
@@ -525,15 +556,17 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
                          {"Castellan's Guard", UnitType::HeavyInfantry, 6}};
         } else if (keeper == kPlayer && !setup.roster.empty()) {
             for (const CarriedSquad& c : setup.roster)  // (the March: each squad its own company, its lord among them)
-                if (!c.men.empty()) companies.push_back({c.name, c.type, static_cast<int>(c.men.size()), &c});
+                if (!c.men.empty()) companies.push_back({c.name, c.type, static_cast<int>(c.men.size()), &c, c.fire});
         } else {
-            for (const Buy& b : keeper == kPlayer ? playerBuys(setup, false) : foeBuys(setup, false, kFieldEngines, 10000 / kSiegeOddsPct))
-                companies.push_back({sim::unitTypeName(b.type), b.type, b.squads * sim::Conquest::squadSize(b.type)});
+            // (The computer keeping a fortified place expects engines: light horse with bottles for the sortie.)
+            const sim::FireUse expects = town.fortified() && !setup.bareWalls ? sim::FireUse::Sortie : sim::FireUse::None;
+            for (const Buy& b : keeper == kPlayer ? playerBuys(setup, false) : foeBuys(setup, false, kFieldEngines, 10000 / kSiegeOddsPct, expects))
+                companies.push_back({sim::unitTypeName(b.type), b.type, b.squads * sim::Conquest::squadSize(b.type), nullptr, b.fire && sim::fireOption(b.type)});
             if (keeper == kPlayer) companies.push_back({"The Lord", UnitType::Hero, 1});
         }
         std::vector<sim::UnitStats> kinds;
         for (const Company& c : companies)
-            for (int i = 0; i < c.count; ++i) kinds.push_back(sim::unitStats(c.type));
+            for (int i = 0; i < c.count; ++i) kinds.push_back(sim::unitStats(c.type, c.fire));
         std::vector<const sim::UnitStats*> ptrs;
         for (const sim::UnitStats& u : kinds) ptrs.push_back(&u);
         const size_t gateIndex = world_->gateOfTown(town.pos - region_->origin());
@@ -544,7 +577,8 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
             s.formation = c.type == UnitType::Archers ? Formation::Loose : defaultFormation(c.type);
             s.facing = out;
             s.garrison = true;
-            const sim::UnitStats stats = sim::unitStats(c.type);
+            s.fire = c.fire;
+            const sim::UnitStats stats = sim::unitStats(c.type, c.fire);
             for (int i = 0; i < c.count; ++i, ++next) {
                 if (next >= posts.size()) break;
                 const sim::EntityId id = world_->spawnUnit(keeper, posts[next].pos, posts[next].face, stats);
@@ -565,7 +599,11 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
     // engines before a side wall, to shell the walks from there (World::autoTarget) and to come in by the breach from
     // another quarter: the keeper has two batteries to watch, and a sortie against one is seen by the other.
     if (!classic) {
-        std::vector<Buy> all = besieger == kPlayer ? playerBuys(setup, true, kSiegeEngines) : foeBuys(setup, true, kSiegeEngines, kSiegeOddsPct);
+        // (The computer besieging a place with outworks brings fire for its palisade and abatis. A place with only a
+        // watchtower by its road is no mark for it: plain arrows shoot the tower's two bowmen off it, and the sixty gold
+        // is a company of foot.)
+        const sim::FireUse expects = town.fortified() && !setup.bareWalls ? sim::FireUse::BurnWorks : sim::FireUse::None;
+        std::vector<Buy> all = besieger == kPlayer ? playerBuys(setup, true, kSiegeEngines) : foeBuys(setup, true, kSiegeEngines, kSiegeOddsPct, expects);
         // The engines are dealt first, so the road's door has the first of them.
         std::stable_partition(all.begin(), all.end(), [](const Buy& b) { return b.type == UnitType::Catapult; });
         std::vector<V3> camps = gates, faces = outs;
@@ -619,8 +657,8 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
                 // Each camp its engines in turn; the rest half to each door, or a third to the camp before the side wall.
                 const size_t turn = b.type == UnitType::Catapult ? engine++ : other++;
                 std::vector<Buy>& mine = byCamp[camps.size() > gates.size() && b.type != UnitType::Catapult ? (turn % 3 == 2 ? 1 : 0) : turn % camps.size()];
-                if (!mine.empty() && mine.back().type == b.type) ++mine.back().squads;
-                else mine.push_back({b.type, 1});
+                if (!mine.empty() && mine.back().type == b.type && mine.back().fire == b.fire) ++mine.back().squads;
+                else mine.push_back({b.type, 1, b.fire});
             }
         // A computer's host before the road's door sends its bowmen up to a bowshot of the walls at once (kSiegeBowsM
         // from the door): the keeper is under arrows from the first seconds, not watching stones fall for a minute.
@@ -647,7 +685,9 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
     spawnSquad("Lord Aldric", kPlayer, UnitType::Hero, 1, camp + out * 6.0f, in);
     spawnSquad("Eyrie Griffins", kPlayer, UnitType::Griffins, 3, camp + out * 36.0f + side * -30.0f, in);
     // Two mangonels well back, within a long throw of the gate.
-    spawnSquad("Oakhaven Siege Train", kPlayer, UnitType::Catapult, 2, camp + out * 26.0f + side * 34.0f, in);
+    // (Two mangonels in their throw of the gate: 79 m from it, where they begin on it unbidden. Well back at 140 m,
+    // "within a long throw", when an engine threw 150 m.)
+    spawnSquad("Oakhaven Siege Train", kPlayer, UnitType::Catapult, 2, camp - out * 34.0f + side * 24.0f, in);
 }
 
 bool Battle::siegeFocus(V3& at, float& distance, V3& out) const {
@@ -673,8 +713,8 @@ void Battle::breakGate(int gate) {
     if (gate >= 0) world_->setGateHp(static_cast<size_t>(gate), 0);
 }
 
-void Battle::demoSquad(sim::PlayerId owner, sim::UnitType type, int count, V3 centre, V3 facing, bool garrison) {
-    spawnSquad(sim::unitTypeName(type), owner, type, count, centre, facing);
+void Battle::demoSquad(sim::PlayerId owner, sim::UnitType type, int count, V3 centre, V3 facing, bool garrison, bool fire) {
+    spawnSquad(sim::unitTypeName(type), owner, type, count, centre, facing, fire);
     if (!squads_.empty()) squads_.back().garrison = garrison;
 }
 
@@ -749,11 +789,12 @@ void Battle::aimEngines(const Squad& s) {
 }
 
 void Battle::spawnSquad(const std::string& name, sim::PlayerId owner, UnitType type, int count, V3 centre,
-                        V3 facing) {
+                        V3 facing, bool fire) {
     Squad s{name, owner, type, {}};
     s.formation = defaultFormation(type);
     s.facing = facing;
-    const sim::UnitStats stats = sim::unitStats(type);
+    s.fire = fire && sim::fireOption(type);
+    const sim::UnitStats stats = sim::unitStats(type, s.fire);
     const float spacing = formationSpacing(type);
     const std::vector<V3> slots = formationSlots(s.formation, count, spacing);
     const V3 right{facing.y, -facing.x, 0};
@@ -1430,6 +1471,7 @@ void Battle::runEnemyAi() {
         }
         if (s.garrison && role == Role::Bomber) aiPrecious(q, goal);  // a keeper's dwarf mines the ground inside his gate (battle_satchels.cpp)
         if (s.garrison && role != Role::Healer) continue;  // its gate's keepers (World::keepGates): stations on the walls and behind the doors, then it meets what comes
+        if (aiBurn(q)) continue;  // its squad with fire: at the foe's timber while there is any to light (battle_modes.cpp)
         V3 engineAt, doorAt;
         if (role != Role::Healer && role != Role::Scout && aiSiege(kEnemy, c, engineAt, doorAt)) {
             aiEscort(q, engineAt, doorAt);  // engines first, from range; the rest hold their line by the nearest battery until the doors are down

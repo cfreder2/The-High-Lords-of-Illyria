@@ -8,9 +8,9 @@ Strength, soldiers in a fresh army, speed on open ground in metres a second (fli
 |---|---|---|---|---|---|
 | Light Infantry | 3 | 12 | 2.4 | 2 d, 12 g | 3 |
 | Heavy Infantry | 4 | 12 | 1.9 | 4 d, 20 g | 5 |
-| Archers | 4 | 12 | 2.4 | 4 d, 20 g | 5 |
+| Archers | 4 | 12 | 2.4 | 4 d, 30 g (with fire arrows 90 g) | 8 |
 | Pikemen | 4 | 12 | 2.0 | 4 d, 20 g | 5 |
-| Light Cavalry | 4 | 8 | 7.0 | 5 d, 28 g | 7 |
+| Light Cavalry | 4 | 8 | 7.0 | 5 d, 20 g (with Molotovs 60 g) | 5 |
 | Heavy Cavalry | 6 | 8 | 5.5 | 6 d, 36 g | 9 |
 | Dwarven Grenadiers | 4 | 1 | 1.6 | 6 d, 60 g (two kept at most) | 15 |
 | Wolf Riders | 5 | 8 | 7.5 | 5 d, 28 g | 7 |
@@ -43,11 +43,11 @@ What the cities train (chapter [](#training)). The price is paid at the dawn the
 |---|---|---|---|---|---|---|
 | Light Infantry | 12 | 2 | 1 | 12 | 3 | every capital, town and village |
 | Heavy Infantry | 12 | 4 | 2 | 20 | 5 | hill and plain towns; Kingshold, Highcrag, Deepforge, Dreadspire |
-| Archers | 12 | 4 | 2 | 20 | 5 | woodland towns; Sylvaris, Moonhaven |
+| Archers | 12 | 4 | 2 | 30 (with fire arrows 90) | 8 | woodland towns; Sylvaris, Moonhaven |
 | Pikemen | 12 | 4 | 2 | 20 | 5 | hill and plain towns; Highcrag, Moonhaven |
 | Dwarven Grenadiers | 1 | 6 | 3 | 60 | 15 | hill towns; Deepforge |
 | Warriors | 12 | 4 | 2 | 24 | 6 | woodland towns; Grathmaw |
-| Light Cavalry | 8 | 5 | 3 | 28 | 7 | plain towns; Sylvaris, Sunreach |
+| Light Cavalry | 8 | 5 | 3 | 20 (with Molotovs 60) | 5 | plain towns; Sylvaris, Sunreach |
 | Wolf Riders | 8 | 5 | 3 | 28 | 7 | woodland towns; Grathmaw, Dreadspire |
 | Heavy Cavalry | 8 | 6 | 3 | 36 | 9 | plain towns; Kingshold, Sunreach |
 | Catapults | 2 | 6 | 3 | 40 | 10 | Kingshold, Deepforge, Dreadspire |
@@ -111,8 +111,8 @@ Each gait's pace on the Conquest map's ground, as a share of the army's speed on
 | Gait | Road | Plain | Forest | Marsh | Climb | Armies |
 |---|---|---|---|---|---|---|
 | Foot | 2 | 1 | 0.70 | 0.50 | 100% | infantry, pikes, warriors, berserkers, wizards, journeymen, heroes; fliers on foot |
-| Horse | 2 | 1 | 0.50 | 0.30 | 120% | light and heavy cavalry, unicorns |
-| Wolf | 2 | 1 | 0.85 | 0.35 | 90% | wolf riders |
+| Horse | 2 | 1 | 0.50 | 0.30 | 0% | light and heavy cavalry, unicorns |
+| Wolf | 2 | 1 | 0.85 | 0.35 | 0% | wolf riders |
 | Dwarf | 2 | 1 | 0.70 | 0.50 | 50% | grenadiers |
 | Woodland | 2 | 1 | 0.95 | 0.55 | 100% | archers, giant spiders |
 | Giant | 2 | 1 | 0.65 | 0.60 | 80% | giants, minotaurs, elephants, devils, demons |

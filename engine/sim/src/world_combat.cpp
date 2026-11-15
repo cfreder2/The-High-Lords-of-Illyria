@@ -185,7 +185,7 @@ Vec3 World::chestOf(const Unit& u, const Unit& t, const Vec3& at) {
 }
 
 Fixed World::shotRange(const Unit& u, Fixed base, const Vec3& target) const {
-    const Fixed above = u.pos.z - target.z;
+    const Fixed above = heightOver(u, u.pos.z, target);
     return base + clamp(above * kHeightRangePerMetre, -base / 4, base / 2);
 }
 
@@ -424,7 +424,7 @@ int32_t World::blowPct(const Unit& u, const Unit& enemy, Fixed dist, Fixed dz) c
     // small edges (world_edges.cpp): the ground, the rank, a hero near, and
     // the high ground over this foe.
     // ... and position (world_tactics.cpp): wading, and the slope between them.
-    int32_t pct = gracePct(u) + edgesOf(u, dist, dz).total() + positionPct(u, enemy, dist, dz);
+    int32_t pct = gracePct(u) + edgesOf(u, dist, dz * slopeBetween(u, enemy) / 100).total() + positionPct(u, enemy, dist, dz);
     if (enemy.stats.mounted) pct += u.stats.melee.bonusVsMountedPct;
     return std::max(10, pct);
 }
@@ -506,8 +506,10 @@ void World::landBlow(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz
     const int32_t between = attackTicks(u, m.cooldownTicks), sway = between / kBlowSwayShare;
     u.meleeCooldown = std::max(1, between - sway + static_cast<int32_t>(rng_.nextBelow(static_cast<uint32_t>(2 * sway + 1))));
     // Up a slope: weaker (positionPct) and slower to strike again.
-    if (dist > Fixed::zero() && dz * 100 >= dist * kHighToldGrade) {
-        u.meleeCooldown = u.meleeCooldown * (100 + kUphillSlowPct) / 100;
+    // (As much as the slope is to the two of them: nothing to a flier or a man striking at one, a rider's share to a rider.)
+    const int32_t slopeShare = slopeBetween(u, enemy);
+    if (slopeShare > 0 && dist > Fixed::zero() && dz * 100 >= dist * kHighToldGrade) {
+        u.meleeCooldown = u.meleeCooldown * (100 + kUphillSlowPct * slopeShare / 100) / 100;
         tell(TacticEvent::Kind::Uphill, u);
     }
 
@@ -521,7 +523,7 @@ void World::landBlow(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz
         shakeMorale(enemy, kFordShock);  // struck from the bank with the water round his knees
     } else if (his == Footing::Mire && mine == Footing::Firm) {
         tell(TacticEvent::Kind::Mire, enemy);
-    } else if (dist > Fixed::zero() && -dz * 100 >= dist * kHighToldGrade) {
+    } else if (slopeShare > 0 && dist > Fixed::zero() && -dz * 100 >= dist * kHighToldGrade) {
         tell(TacticEvent::Kind::HighGround, enemy);
     }
     ambush(u, enemy);
@@ -585,7 +587,7 @@ void World::charge(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) 
     // Down a slope the weight of horse and rider multiplies the blow; up one it is sapped.
     const int32_t slopePct =
         100 + (grade < Fixed::zero() ? std::min(kChargeDownhillPctMax, floorPct(-grade * kChargeDownhillPctPerGrade))
-                                     : std::max(kChargeUphillPctMin, -floorPct(grade * kChargeUphillPctPerGrade)));
+                                     : std::max(kChargeUphillPctMin, -floorPct(grade * kChargeUphillPctPerGrade)) * sim::slopePct(u.stats) / 100);
     const Fixed weight = speed * u.stats.mass * slopePct / 100;
     const int32_t impact = floorPct(weight * kChargeDamage);
     // (A square's front meets it all round, and its pikes are braced.)

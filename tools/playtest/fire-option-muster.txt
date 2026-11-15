@@ -1,0 +1,83 @@
+# The fire option at the Skirmish muster (docs/GAME_DESIGN.md, "Fire is bought"), by keys as a player would: under
+# Archers the row "Fire arrows: 5 each, +60 gold", under Light Cavalry "Molotovs: 1 each, +40 gold"; each counts how many
+# of those squads carry it. With the purse spent the row is refused; gold is freed (a squad each of heavy infantry,
+# warriors and archers, and the dwarves), one squad of archers is given fire arrows, a squad of light cavalry is bought
+# and given Molotovs, and the battle is set out: the two squads' cards count their stores.
+#
+#   Illyria --play tools/playtest/fire-option-muster.txt --play-out out/fire-option
+
+size 1600 900
+start skirmish ford
+wait 1
+key return
+wait 0.3
+key down
+key return
+wait 0.3
+shot muster-00-plain
+# Rows: map, side, gold, computer, Light Infantry (4), Heavy Infantry (5), Pikemen, Warriors (7), Archers (8), its fire
+# arrows (9), Dwarven Grenadiers (10), Light Cavalry (11), its Molotovs (12), Heavy Cavalry, Wolf Riders, Catapults, Start, Back.
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+# The fire arrows' row with no gold left: refused.
+key right
+wait 0.2
+shot muster-01-no-gold
+# Gold freed: the dwarves, an archer squad, the warriors, a squad of heavy infantry.
+key down
+key left
+key up
+key up
+key left
+key up
+key left
+key up
+key up
+key left
+# Down to the fire arrows: one squad of archers with them.
+key down
+key down
+key down
+key down
+key right
+wait 0.2
+shot muster-02-fire-arrows
+# A squad of light cavalry, and Molotovs for it.
+key down
+key down
+key right
+key down
+key right
+wait 0.2
+shot muster-03-molotovs
+# A second press: refused, there is one squad of riders only.
+key right
+key down
+key down
+key down
+key down
+wait 0.2
+shot muster-04-start-row
+key return
+wait 6
+shot muster-05-deployment
+cards
+# (`cards` gives the indices.) The plain archers: no store, their kind's tip. The archers with fire arrows, then the
+# riders with bottles: the line over the cards counts what they carry.
+select 4
+wait 0.4
+shot muster-06-plain-archers-selected
+select 6
+wait 0.4
+shot muster-07-fire-archers-selected
+select 2
+wait 0.4
+shot muster-08-riders-selected
+quit

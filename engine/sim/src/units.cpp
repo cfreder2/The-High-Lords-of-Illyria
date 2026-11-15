@@ -160,6 +160,11 @@ bool bearsBlade(UnitType type) {
 
 bool missileTroop(const UnitStats& s) { return s.ranged.muzzleSpeed > Fixed::zero() && !(s.mounted && s.melee.damage > 0); }
 
+int32_t slopePct(const UnitStats& s) {
+    if (s.flyAltitude > Fixed::zero()) return 0;
+    return ridersGait(s.gait) ? kRiderSlopePct : 100;
+}
+
 bool armoured(const UnitStats& s) {
     // A real shield, or the weight of a horse, a beast or plate behind the blows.
     return s.melee.damage > 0 && (s.shield.blockChance >= Fixed::fromRatio(3, 10) || s.mass >= Fixed::fromRatio(13, 10));
@@ -204,7 +209,13 @@ int32_t moraleShockPct(UnitType type) {
     return 100;
 }
 
-UnitStats unitStats(UnitType type) {
+bool fireOption(UnitType type) { return type == UnitType::LightCavalry || type == UnitType::Archers; }
+
+int32_t fireStores(UnitType type) { return type == UnitType::LightCavalry ? kFireBottles : type == UnitType::Archers ? kFireArrows : 0; }
+
+const char* fireStoreName(UnitType type) { return type == UnitType::LightCavalry ? "Molotovs" : type == UnitType::Archers ? "Fire arrows" : nullptr; }
+
+UnitStats unitStats(UnitType type, bool fire) {
     using T = UnitType;
     UnitStats s;
     switch (type) {
@@ -225,7 +236,7 @@ UnitStats unitStats(UnitType type) {
             s.ranged.drawTicks = sec(22, 15);  // 1.47 s: the draw his sheet plays before the release
             melee(s, 5, r(1, 2), sec(6, 5));
             s.aggroRange = m(6);
-            s.fireArrows = 3;  // tow and pitch, for timber only (world_works.cpp)
+            if (fire) s.fireArrows = kFireArrows;  // (the fire option) tow and pitch, for timber only (world_works.cpp)
             break;
         case T::Pikemen:
             s = base(type, r(2, 5), r(9, 5), m(2), 65);
@@ -240,7 +251,8 @@ UnitStats unitStats(UnitType type) {
             s.mass = m(3);
             s.aggroRange = m(30);
             s.terrain.openPct = 3;  // +1 in the open
-            molotov(s, 1);  // one bottle of oil, for an engine or timber (a sortie: world_sortie.cpp); then his sword
+            // (The fire option) one bottle of oil, for an engine or timber (a sortie: world_sortie.cpp); then his sword.
+            if (fire) molotov(s, kFireBottles);
             break;
         case T::HeavyCavalry:
             s = base(type, r(19, 20), r(27, 10), r(11, 2), 130);
@@ -383,9 +395,12 @@ UnitStats unitStats(UnitType type) {
             s.mass = r(6, 5);
             s.aggroRange = m(30);
             break;
-        case T::Catapult:  // a wheeled mangonel and its crew: a 15 kg stone up to 150 m
+        case T::Catapult:  // a wheeled mangonel and its crew: a 15 kg stone up to 90 m
+            // (150 m, and 140 m of itself, before: a battery that could reach a door stood 130 m from it, where no bow of
+            // the place could reach its crew. One figure for every mark: gates, timber, the walks, men in the open.
+            // docs/BALANCE.md, "The engines' reach".)
             s = base(type, r(8, 5), r(5, 2), r(7, 5), 380);
-            explosive(s, ProjectileKind::Stone, m(40), sec(14), m(4), m(140), m(150), m(3), 100, m(9));
+            explosive(s, ProjectileKind::Stone, m(40), sec(14), m(4), m(84), m(90), m(3), 100, m(9));
             s.ranged.minRange = m(30);
             s.ranged.ammo = 4;  // the stones on its cart: eight to a train of two engines, and none made in battle
             s.aggroRange = Fixed::zero();

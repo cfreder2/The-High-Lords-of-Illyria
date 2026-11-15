@@ -35,17 +35,17 @@
   "name": "light_cavalry_hd",
   "size": [
    4096,
-   3712
+   3776
   ],
-  "ppm": 73.92
+  "ppm": 90.76
  },
  "5": {
   "name": "heavy_cavalry_hd",
   "size": [
    4096,
-   3652
+   3584
   ],
-  "ppm": 66.71
+  "ppm": 63.38
  },
  "8": {
   "name": "giants_hd",

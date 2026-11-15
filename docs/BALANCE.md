@@ -114,8 +114,8 @@ put bowmen, when to fall back). Measured with `tests/test_works.cpp`, `tests/tes
 | A stone on timber | 3 x its blow (300) and its smash twice over | "can be catapulted" |
 | Ballista | 12 bolts, 7 s, 55, 75 m/s, 160 m + height (about 175 m from a tower top) | outranges a catapult's 150 m, so trains must be placed; few bolts, so it cannot hold a siege alone |
 | Sortie | 2 to 6 riders, against a guard of half their power or less, within 230 m; back after 60 s, under half strength, or two to one | bare trains die, escorted ones are left alone |
-| Light horse | one Molotov each | "1 each plus their swords" |
-| Fire arrows | 3 a bowman | limited: timber only |
+| Light horse | one Molotov each, **for a squad that has bought the fire option** (plain riders none: "Fire is bought", below) | "1 each plus their swords" |
+| Fire arrows | 5 a bowman **of a squad that has bought the option** (was 3 for every bowman; plain archers none) | limited: timber only |
 | Forward bowmen | a quarter of a door's, 10 at most, half up the watchtowers | the risk is a choice of the garrison's, not its whole archery |
 | Barricade | under 85% of the gate, 4 a second a builder (four), bars at a third | about 20 s with four men: a fast battery still beats it |
 
@@ -143,6 +143,109 @@ chooses a siege. **Not done:** wall padding; a filled place in a ditch (fascines
 the bailey's open doorway (19 of 24 sent, 1 in after 45 s: the men are sent once the doors stand open, force-marched,
 to their own places, and still stop in the passage); the tower-engine picture at 165 m on Grathmaw's ground (the land
 rises south-west of it, so the ballista's reach shrinks; the level-ground test stands for it).
+
+## Fire is bought (2026-11-15)
+
+The owner: "Light cavalry with 1 Molotov should be more expensive. Same with archers with fire arrows (5 max)." As a
+paid option; and of a first figure of a quarter to a half more: "way more expensive, I would think." Fire now spreads in
+pools, burns a wood, a palisade and an engine, so it is priced against what it destroys, not against the squad's own
+worth in a fight. Plain Light Cavalry and Archers stay at 20 and 30 gold and carry no fire.
+
+### The price
+
+| | Plain squad | The option | With it | A man's store | Bought again |
+|---|---|---|---|---|---|
+| Light Cavalry (8) | 20 gold | **+40 gold** | 60 gold (3 x) | 1 Molotov | 5 gold a bottle |
+| Archers (12) | 30 gold | **+60 gold** | 90 gold (3 x) | 5 fire arrows | 1 gold a fire arrow |
+
+One rule: **5 gold a man** (`Conquest::firePrice`). Upkeep is the plain squad's.
+
+**What the same gold buys in plain men.** +40 gold is two squads of heavy infantry (34 gold, 24 men) or two more squads
+of light cavalry (16 riders). +60 gold is two more squads of archers (24 bowmen), or three squads of heavy infantry (51
+gold, 36 men). At the ordinary purse of 300 gold, riders with bottles are a fifth of the army; one squad of each is half
+of it (150 gold). A pair of dwarves, the other bought fire, is 60 gold for six bottles and six satchels.
+
+**Refills.** Spent stores are bought again at the price they were bought at, in a town of the squad's own lord or at the
+March's camp. Before, a Conquest's dawn in a home town made up a rider's bottle for nothing (fire arrows were not kept
+between fights at all: every archer had three again each time he was put in the world), and the March's camp charged
+half the squad's price for a whole load (10 gold for eight bottles). Free or cheap refills would make the price a
+deposit, paid once; at the same price a bottle thrown is 5 gold spent, every time.
+
+### Measured: what a squad's store burns
+
+`tests/test_fire_option.cpp` (`fire_option_measured_...`), level open ground, one run each, on merge-master 36dc408 (after
+the tactics lab, the slopes pass and the engines' reach of 90 m). An engine has 380 hit
+points, a watchtower 280, a 6 m run of palisade 500, of abatis 400.
+
+| Set piece | With fire | Plain |
+|---|---|---|
+| Eight riders at a bare train of two engines, 130 m off | both burnt at 34 s and 35 s; 8 of 8 riders unhurt | **swords: both cut down at 24 s; 8 of 8 unhurt** |
+| The same train with 16 pikes before it, the riders sent round the flank | 8 with bottles (60 gold): both engines burnt at 25 s; **5 of 8 riders alive** (395 of 680 hit points) | 8 plain (20 gold): both down at 12 s, **0 of 8 alive**; 24 plain (60 gold): both down at 9 s, **6 of 24 alive** (130 of 2,040 hit points). No pike fell in any of the three |
+| Eight bottles along 48 m of palisade (eight runs) | **all eight runs down by 48 s** (the first at 47 s) | 24 heavy infantry (34 gold) marched through it: none down in 150 s (foot climb it; horse and wheels cannot) |
+| Twelve archers at a watchtower | down at 26 s | plain arrows: standing after 150 s |
+| ... at 30 m of abatis (five runs) | first down at 36 s, all five at 40 s | standing |
+| ... at 48 m of palisade (eight runs) | first down at 44 s, all eight at 64 s | standing |
+| ... at a train of two engines 50 m off, no order | both wrecked at 22 s and 26 s **by plain arrows; no fire arrow loosed** (60 of 60 left) | the same: 22 s and 26 s |
+| A watchtower with two bowmen up it, from 60 m, 90 s | 12 with fire arrows (90 gold): tower down at 27 s, one of its bowmen dead and one left; 8 of 12 ours alive (280 of 540 hit points) | 12 plain (30 gold): the tower stands, both its bowmen shot off it by 13 s; 12 of 12 unhurt. 36 plain (90 gold): both shot off it by 10 s, 36 of 36 alive (1,599 of 1,620) |
+| The computer besieging the capital with its one squad of fire archers (`fire_option_the_computers_besiegers_...`), 150 s | all 60 fire arrows loosed in the first 20 s, two bowmen a work; **78 of the keeper's 287 runs and towers down** in 150 s (24 runs of palisade, 48 of abatis, two towers; 31 alight at the most, at 40 s: the fire spreads along the line) | |
+| The computer besieging the village | buys none (no outworks). When it did, on the first figure of this rule: one watchtower burnt in 150 s, 22 fire arrows loosed and 38 kept, and its host, a company of foot the less, quit the field 80 s after the door fell (`the_computer_attacker_batters_from_range...`) | |
+
+From "Fire on the ground" (below, measured there): one bottle among twelve light foot costs them 120 hit points on grass
+and 280 in a wood, with a man dead in the wood as often as not.
+
+### Reading it
+
+- **Fire's own work is timber.** Nothing else a squad carries opens a palisade or an abatis: foot climb it slowly, horse
+  and engines stop at it, plain arrows do nothing. Eight bottles clear 48 m of it in under a minute; sixty fire arrows,
+  two a work, light more works than a castle shows to one side, and the fire runs on from each.
+- **Against an engine it buys men, not the engine.** Swords cut a bare engine down as fast as oil burns it, and plain
+  arrows wreck one inside a bowshot. With a guard in the way, the riders with bottles lose three men of eight where the
+  same squad plain is lost to a man, and three plain squads lose eighteen of twenty-four: the bottle is thrown from 16 to
+  19 m and the rider rides off. So a keeper's sortie with plain
+  riders still makes sense (they ride at a bare engine with their swords); the bottles are for the guarded one.
+- **It is not worth its gold in a plain fight.** 60 gold of plain riders or 90 gold of plain archers beat the squad with
+  fire at everything that is not timber (the manned tower: twelve plain bowmen clear it in 13 s unhurt, where the twelve
+  with fire arrows burn it and lose four men to its bowmen while it burns). That is the
+  intent: a player who ticks it on every squad has a third of the army he could have had.
+- **Why three times, and not two or four.** The owner's range was two to three times the plain squad. At twice (+20,
+  +30) a 300 gold army gives up one squad of foot for each: cheap enough to take both without thought. At three times,
+  both cost half the purse, and one is a real choice against two squads of foot. Four times (+60, +90) was not tried:
+  it is outside what was asked.
+
+### The computer
+
+One judgement for a Skirmish's host and a Conquest's lord (`Conquest::wantsFire`, `tests`: `fire_option_the_computer_buys_...`,
+`fire_option_a_conquest_lord_...`): fire arrows for a besieger whose mark has outworks (a palisade and abatis to burn: a village's or a plain town's one watchtower
+by its road is no mark for 60 gold, whose plain arrows shoot its two bowmen off it in 13 s); bottles for the light horse
+of a fortified place it keeps when the besieger brings engines, and for a besieger after his fire arrows; none on an open
+field; one squad of a kind at most; a fifth of the purse at most. By purse (a Skirmish; a besieger has half as much gold
+again as the keeper):
+
+| Purse | Open field | Besieger of a place with outworks | Keeper of a fortified place |
+|---|---|---|---|
+| under 200 | none | none | none |
+| 200 to 299 | none | none | riders with bottles |
+| 300 to 499 | none | archers with fire arrows | riders with bottles |
+| 500 and over | none | archers with fire arrows, riders with bottles | riders with bottles |
+
+In the Conquest a lord raises such a squad on purpose, as he does engines: bottles in a fortified seat once a foe keeps a
+siege train, fire arrows in a town with a fortified place not his within a march, from the fortieth day (when he builds
+engines for the walled towns: the first weeks are the villages'); he refills a squad standing in a town of
+his when his chest holds five times the price. It uses what it buys (`Battle::aiBurn`).
+
+### Not measured, not done
+
+- Whole sieges with and without the option (`illyria_balance sieges`): what the burnt outworks are worth to a storm in
+  men. The price stands on the set pieces above.
+- No cap on how many squads a player buys with fire: the price is the limit (at 1,200 gold thirteen squads of archers
+  with fire arrows are the whole army). The computer keeps one of a kind.
+- Fire arrows are not loosed at an engine a bowman can already shoot with plain arrows (he takes it as any foe first);
+  left as it is: what a fire arrow does was not this work's to change.
+- Seen on screen: the desktop's muster and town (`tools/playtest/fire-option-muster.txt`, `fire-option-town.txt`), and the
+  page's muster, town and camp in headless Chrome (the muster's two rows charge 60 and 40 gold and count the squads with
+  it; the town's line under Archers trains them "with fire arrows"; the camp offers "Molotovs: 1 each, +40 gold" under a
+  plain squad of light cavalry and counts "60 of 60 fire arrows" beside archers bought with them). Not seen: the
+  desktop's camp between battles (the scripted march lost its first battle), a refill bought on any screen (the tests buy them).
 
 ## Every battle ends; outworks that cost (2026-11-15, review 6: R6-4, R6-6, R6-8, R6-10)
 
@@ -320,6 +423,73 @@ the barrier before that door stands; odds above nothing, it goes in; none, it ca
 - At an even purse the sum is right (the host is spared a storm it loses). At 150% the computer wins nothing where it won all three, and why was not traced (the storm goes in, since 109 men fall; the two rules that changed are the weighing and the call-off). Not to be merged until that is understood.
 - Weighed as the lords weigh it (every keeper counted, four times behind outworks), a computer at 150% never has the men for a capital (162 against 127 wants 254 while the doors and the barrier are whole) and withdrew at 0:44 every time; so did one given twice the keepers' purse (238 against 127, in the one run made). Hence the keepers' foot and horse only.
 - **Engines at the barrier and the manned towers first** (when the door will not open to the stones on the carts) was tried and taken out: both trains' stones were spent by 0:44 with every door whole, and the host withdrew. Door first, the stones leave a door at about 40% to 60% for the axes; the foot hack the barrier in a minute or two (six men, 109 s). By stones, the barrier is not the cheaper way in.
+
+## The engines' reach (2026-11-15, the owner's decision: "make catapults come within about 90 m")
+
+A battery battered a door from 130 m, where no bow of the place reached its crew (a bowman up a 6 m watchtower on
+the bank reaches about 98 m from the door). Measured with `illyria_balance endings` and `illyria_balance sieges 3`
+(450 gold, three seeds, twelve minutes) before, on merge-master a14f3f8, and after; tables and logs in
+~/Desktop/engine-reach/.
+
+| Figure | Was | Now | Why |
+|---|---|---|---|
+| A catapult's throw (`unitStats`, one figure for every mark: gates, timber, the walks, men in the open; its stone still rolls on) | 150 m, 140 m of itself at a gate, 120 m at men | **90 m**, 84 m, 72 m (four fifths) | one figure is the plainer rule, and the field keeps its engines: they must be brought up behind the line, as the computer brings its own |
+| Where a siege's battery is set (`Battle::kBatteryM`, `kFlankM`) | 132 m before a door, 112 m before a side wall | 78 m and 66 m | inside the throw with room to spare (set 83 m out, an engine took nothing off one of the capital's two doors in a minute; at 78 m it batters both: tests/test_outworks.cpp) |
+| An idle engine comes up to men on the walks from (`kWallReachM`) | 160 m | 112 m | its 72 m and the 40 it creeps |
+| The tower engine's reach (`world_works.cpp kEngineReach`) | 160 m (about 175 from its tower) | 110 m (about 120) | it outranges a catapult as before, by 20 m and its height |
+| The escort (`World::escortSpot`) | every man of the foot in a line 14 m before the engines | of its foot with real shields (the shield wall's: three in ten or better), five to an engine close up before it, shoulder to shoulder and facing the door; the rest hold the line | the besieger's answer to the bows: locked shields within 3 m cover the crew (the shield wall's rule). Tested: of twelve heavy foot standing by an engine at work, three are within 3 m before it with their shields locked; how many arrows they keep off a crew was not measured |
+| The classic village siege's train | 140 m from the gate | 79 m | in its throw from the start |
+
+The works stand where they stood (the barrier and the watchtowers 22 m before a door, the ditch 10 to 18 m from the
+walls): a battery at 78 m is 55 m from the barrier and the towers, which are between it and the door, and inside the
+70 m of the bowmen up them.
+
+### Measured
+
+Engines lost before a door fell (of the engines of three battles), and when the first door fell:
+
+| The capital, fortified | Before: engines lost, door at | After: engines lost, door at |
+|---|---|---|
+| Player, review 6's orders, 150% | 4 of 18, 65 s (three trains at 450 gold, two on one door) | 6 of 18, **287 s** |
+| Player, review 6's orders, even | 0 of 18, 53 s | 9 of 18, **332 s** |
+| Player with a plan, 150% | 6 of 18, 340 s | **15 of 18**, 300 s |
+| Player with a plan, even | 6 of 18, 401 s | 15 of 18, 296 s |
+| Computer besieges, 150% | 3 of 12, 277 s | 0 of 12, 164 s |
+| Computer besieges, even | 2 of 12, 249 s | 3 of 12, 145 s |
+
+Attacker's wins of 3 (undecided at 12:00 in brackets), then his men lost:
+
+| Place | Purse | Who | Before | After |
+|---|---|---|---|---|
+| The capital, fortified | 150% | player with a plan | 0 (3), 55 of 145 | **2 (1), 58 of 145** |
+| | 150% | player, review 6's orders | 0 (3), 83 of 145 | 0 (1), 61 of 145 |
+| | 150% | computer besieges | 2, 120 of 278 | 2, 116 of 278 |
+| | even | player with a plan | 0 (2), 83 | 0 (2), 94 |
+| | even | player, review 6's orders | 0 (1), 105 | 0 (1), 104 |
+| | even | computer besieges | 1, 68 of 166 | 1, 68 of 166 |
+| The village | 150% | player, review 6's orders | 3, 89 of 145 | 2, 86 of 145 |
+| | 150% | computer besieges | 2, 130 of 278 | 3, 99 of 278 |
+| | even | player | 0 (1), 106 | 0, 100 |
+| | even | computer besieges | 0, 82 of 166 | 0, 61 of 166 |
+
+At the menu's purse (`endings`): `c1` (review 6's orders) won at 12:21 for 63 before, at 8:41 for 39 after (2 of 4
+engines lost before the first door, at 4:21); `c1p` (a plan) 14:05 for 49 before, 12:45 for 53 after (3 of 4 engines
+lost); `c2` (the capital kept, no orders) was held at 7:24 before and falls at 6:26 after; `s3b` falls at 3:38 and
+2:34; the open field with no orders (`f0`) is lost at 2:21 and 2:19, its catapults credited 8 kills before and 1
+after.
+
+### Reading it
+
+- **The crews are under the bows.** A planned storm that masses its trains on one door now loses 15 of 18 engines before the door falls (6 before); review 6's orders lose 6 to 9 (0 to 4). A fortified door stands about five minutes against a siege at 450 gold where two trains on one door had it down in a minute.
+- **The storm stays winnable with a plan and the works still cost**: 2 of 3 at 150% inside twelve minutes for 58 men (0 of 3 before on this base); the naive orders 0 of 3 for 61. `kFortifiedGatePct` was left at 300.
+- **Nearer, the stones fall truer.** The scatter is by the distance, so a door takes more from each stone: the computer's doors fall at 2:25 to 2:44 where they fell at 4:09 to 4:37, and it loses no more engines than before against a garrison given no orders (why its crews are spared was not traced).
+- **On the open field** an engine left in the rear rank is out of its throw: with no orders the catapults were credited 1 kill, 8 before. The field computer brings its engines up to three quarters of their throw (`battle_field_ai.cpp`, 67 m now, 112 before), which is inside a bow's 70 m: no line of it needs changing for the engines to throw, and whether they should stand off at more of their throw is the field computer's to say.
+
+### Not done
+
+- The besieger's bowmen do not pick out the men up the watchtowers before others, and towers burn only by an order (fire arrows at a tower): both exist as orders, neither is the computer's habit (but a besieger who has bought fire arrows sends two bowmen at each work near them: "Fire is bought", `Battle::aiBurn`).
+- The mantlet is the escort's own doing, for men with no order within 80 m of engines at work. The planned storm forms its host up 120 m out and its engines have no escort: what killed 15 of 18 of them (the towers' bows, the tower engines) was not split out.
+- No play build was made: the range ring and the stone's forecast read the engine's own figures and were not looked at on the screen.
 
 ## The boulder (2026-11-14)
 
@@ -876,9 +1046,21 @@ A line told to hold stands to be struck from two sides. A posted line comes out 
 **Found in other passes' ground, not changed here.**
 
 - **An answer to a call for help can stand idle.** When the computer's bowmen answer a call (`World::answerCall`) they are all sent to one point, crowd a stride or two short of it and stand there 22 to 24 s without loosing an arrow: 2 worlds in 12 of the field plan's own scene on these rules, 1 in 12 with the old turn order (`ai_bowmen_walk_up_once_and_stand_to_shoot`, now over twelve worlds).
-- **Six men at a barrier, two at work.** On the causeway before a town door two of six heavy foot find a place at the timber and four mill behind them: 600 of timber falls in 154 to 156 s (eight worlds). On the merge base it fell in 109 s (three men's work). Not the dice (eight worlds alike) and not the turn order (the same with turn about restored); which rule of this pass keeps the third man from the timber is not found.
+- **Six men at a barrier, two at work.** On the causeway before a town door two of six heavy foot find a place at the timber and four mill behind them for the whole of it, their way in blocked by the two: 600 of timber falls in 154 to 156 s (eight worlds). On the merge base it fell in 109 s (three men's work). The difference is where the six are left standing by the little melee before it (they cut down the holder's man, who is passing as they come; places round one man are taken by where each stands now); the fault that shows is that men behind the hackers do not spread along the barrier.
 - **A man ordered at one soldier does not defend himself on the way.** Three flankers sent with an attack click were cut at by two men who came out to them and walked on (`World::pursue`); a man on a march answers the man who strikes him.
 - **Failing on the merge base as here** (merge-master at e947e4a, its own build): `a_move_with_facing_arrives_facing_that_way_laid_across_the_line`, `press_and_drag_draws_the_facing_line_with_its_ghost`, `pressed_on_the_selected_they_turn_where_they_stand`, `oakhaven_ford_the_computer_takes_the_isle_holds_a_bridge_with_its_pikes_keeps_out_of_the_deep_water_and_wins_by_the_flag`, `a_banner_does_not_rise_while_the_towns_men_stand_in_it`, `leaving_the_town_abandons_the_banner`, `a_squad_ordered_through_a_closed_gate_opens_it_passes_and_it_closes_behind`, `men_sent_out_of_their_stations_go_back_to_them_when_stationed_again`, `a_save_of_the_layout_before_squads_had_a_history_loads_and_plays_on`, and `bowmen_are_spread_round_the_whole_ring_with_the_first_beside_the_doors`, which crashes.
+
+### The Tactics Lab on the title menu (2026-11-15)
+
+The owner: "build the tactics lab menu item." Twenty-one of the table's scenarios are offered as drills (`lab::drills()`, game/src/lab_drills.cpp: a scenario by its group and name, the side commanded, three short lines), in order: who beats whom (riders at bowmen, at pikes, the hill, the wood), a formation to pick against two ranks, a wedge, a line, a V, horse all round and a bowshot, shields before bowmen, then the flank drills where timing is the game, then three at twelve a side. A drill is fought in the game's own Battle (game/src/mode_lab.cpp, `LabMode`): the scenario's ground is laid over the middle of the continent's open field (`sim::laidGround`: level but for its slopes, bare but for its patches, no wind), the lab's own `Fight` sets the men out in the battle's world and gives the side not commanded its orders tick by tick, and the lab's own rule calls it. Nothing of a scenario is changed for the player.
+
+Beside his result the card shows what the runner measured for the same side played by script (for a choice of formation: the right one). That table is game/src/lab_spread.inc, written by the runner from the rules as they stand:
+
+    illyria_tacticslab --spread game/src/lab_spread.inc
+
+(40 seeds, both seats: 80 fights for each drill's scenario and the one it is held beside; a few seconds.) It must be regenerated whenever a rule of battle changes; tests/test_lab.cpp fails when a drill's name is no longer of the table, when one is not measured, or when a formation drill's wrong formation no longer loses or its right one no longer wins two fights in three.
+
+On screen (the app built with the play hooks, tools: docs/PLAYTEST.md, `lab menu | list | drill N`): played as a player would play "Against a wedge" (two ranks picked, then a march to meet it), four fights of four were won; picking two ranks and giving no order lost, the men going at the wedge one by one as men with no order do. Not there: the made wood is drawn as forest floor with no trees on it (it is its ground that hides men and stops arrows, and made ground has no scenery), and the fight a player has is not the measured one to the inch (his side is set out as the runner's is, but he is always at the near end and gives his orders when he gives them).
 
 ## Ground and the triangle (2026-11-15)
 
@@ -1095,6 +1277,66 @@ Arrows, hits per arrow (`illyria_ordersdiag arrows 6`), before and after: foot w
 Measured for the west and the east host: wood 2,528 and 2,544 sq m within 130 m, nearest 62 m; soft ground 608 sq m each, nearest 31 m; the hill's top 90 m from each. Nobody of either host starts among trees or in the bog (the hosts stand 29 to 105 m from the line between them, 170 m from end to end). The south of the field is left open: its eastern half is the Ford's west camp, 180 m away. The Ford has the eastern wood 125 m north of its west camp (its edge 102 m, beyond the upper bridge) and, by its mirror, the same on the east bank: 1,248 sq m each; its camps and green are untouched. The sieges' fields were not changed.
 
 What the computer should do with it (for the battle-level computer player, which this pass did not touch): take Crow Hill's crest with foot before the player does, or do not attack up its south face; put bowmen on its top (they outrange bowmen below) or in the edge of Crowfoot Wood on its own side, behind its northern flank (unseen beyond 25 m, safe from a few riders), never in the open with horse about and no pikes in front; send horse at bowmen by the open centre or the south, never through a wood or the Sump, and never past the front of standing pikes or closed foot within 3 m; march heavy foot in closed ranks at bowmen (not loose), and light foot and pikes in loose order under arrows; keep its own line out of the Sump and receive an attack across it at its edge; do not march foot across the Sump at a held edge; the south of the field is open plain, the way round all three.
+
+### Slopes: riders, fliers and the climb (2026-11-15, after the lab's cycle and flank rules)
+
+The owner, told that a 1 in 8 slope decides a fight between men on foot almost every time: "Steep slopes are part of the world. I would say that certain units, say mounted or flyers, are not affected. Will that help? Maybe slightly reduce the penalty of movement, etc." So the slope stays as strong as it is for men on foot, and three things change. Measured in the lab's `slopes` and `high-ground` groups (`game/src/lab/ground.cpp`), 80 fights a row; before is merge-master a14f3f8; every fight is in `~/Desktop/tactics-lab/slopes-before` and `slopes-after`.
+
+**What the code did before.** A flier in the air: blows already took no slope (`positionPct`), but the man striking up at him was 25% slower and told "Uphill", the small edge for height counted, an arrow shot at him lost up to 40% and 7 to 10 m of reach as "uphill", and his own missile gained up to 50% as "from above". A flier on his feet, and every rider, took the slope as a man does: pace (horse at 120% of a man's climb), blows up and down, a charge sapped by 250% a unit of grade up it.
+
+**Now** (`slopePct`, units.h; `kRiderSlopePct`, gait.h; `World::slopeBetween`, `heightOver`):
+
+| Rule | Was | Now |
+|---|---|---|
+| A flier (griffins, pegasi, archons, dragons), in the air or on his feet | as above | a slope is nothing to him: no pace lost climbing (the take-off run too), nothing added to or taken from his blows or the blows struck at him, no slower strike, no "Uphill" or "High ground" told; his height in the air is not high ground for a missile, his own or one shot at him (the land's and a wall's height still are) |
+| A rider (a horse's gait or a wolf's: light and heavy cavalry, wolf riders, unicorns) | pace up a slope at 120% (wolf 90%) of a man's cost; blows +40% down, -35% up, 25% slower striking up; a charge up 1 in 8 at 69% of itself, up 1 in 4 at 37% | nothing, as for a flier: pace, blows either way and on him, the charge up it. A charge **down** a slope is still up to doubled. Elephants climb as the giants do |
+| The climb, on foot | pace divided by 1 + 2.5 x grade x the gait's share: 76% of his pace up 1 in 8, 83% up 1 in 12, 62% up 1 in 4 | 1 + 1.875 x grade (a quarter off the cost): 81%, 86%, 68%. The Conquest's marches go by the same number |
+
+**The two readings for riders**, on a 1 in 8 slope 60 m long, the riders starting at its foot (A's wins - B's - draws; men standing: A v B):
+
+| Scenario | On the level | Before (a man's slope) | Half a man's slope | Nothing (chosen) |
+|---|---|---|---|---|
+| 6 light horse at 6 bowmen | 80-0-0; 6.0 v 0.0 | 80-0-0; 4.9 v 0.0 | 80-0-0; 5.7 v 0.0 | 80-0-0; 5.9 v 0.0 |
+| 3 light horse at 6 bowmen | 80-0-0; 2.9 v 0.0 | 53-27-0; 1.2 v 1.2 | 75-5-0; 2.1 v 0.2 | 80-0-0; 2.9 v 0.0 |
+| 6 light horse at 6 light foot, loose | 80-0-0 | 80-0-0 | 80-0-0 | 80-0-0 |
+| 6 light horse at 6 pikes standing | 0-80-0; 0.0 v 6.0 | 0-80-0 | 0-80-0 | 0-80-0; 0.0 v 6.0 |
+| 6 light horse at 6 heavy foot, two closed ranks | 20-60-0; 1.0 v 4.1 | 19-61-0 | 18-62-0 | 18-62-0; 1.0 v 4.2 |
+| 6 heavy horse at 6 heavy foot, two closed ranks | 71-9-0; 3.9 v 0.4 | 60-20-0; 3.2 v 1.1 | 63-17-0 | 70-10-0; 3.9 v 0.5 |
+| 6 light horse at 6 light foot, two closed ranks | 67-13-0; 3.7 v 0.6 | 52-28-0; 2.6 v 1.6 | 62-18-0 | 65-13-2; 3.2 v 0.7 |
+| 6 light horse at 6 bowmen with 3 pikes posted in front | 0-80-0 (9 of 9) | | | 0-80-0; 0.0 v 9.0 |
+
+The owner's reading is the one taken. A hill is still a position worth holding against horse, by the brace alone: pikes on the crest win 80 of 80 and closed heavy foot 62 of 80, the same as on the level, under either reading. What the hill no longer does is protect bowmen or foot that cannot stand to horse: three riders, who lost 27 of 80 to six bowmen up the slope, now ride them down as on the level, and reach them in 7.8 s where the climb took 11.1 s. So horse is the answer to a hill held by bowmen or loose foot, and pikes posted before the bowmen are the answer to the horse (80 of 80, nobody lost). Half a slope would be a number between two that already agree: it was not needed.
+
+**Fliers**, at men at the top of the same slope:
+
+| Scenario | On the level | Before | Now |
+|---|---|---|---|
+| 3 griffins at 6 light foot | 46-34-0 | 2-78-0; 0.1 v 5.2 | 21-59-0; 0.6 v 3.5 |
+| 4 pegasi at 6 light foot | 3-77-0 | 3-77-0 | 8-72-0 |
+| 3 griffins at 6 bowmen | 80-0-0 | 80-0-0 | 80-0-0 |
+| 3 archons at 6 heavy foot | 0-80-0 | 0-80-0 | 0-80-0 |
+
+The rules on the flier are gone (pinned by test: his blows and the blows on him are the same up and down a 1 in 8 slope, he walks it at his level pace). Griffins still do worse against foot up a slope than on the level (21 against 46 of 80). That remainder is not a rule about slopes: it is the throw of their blows, which sends a man less far up rising ground. With the throw taken out for the measurement they win 38 of 80 up the slope against 25 on the level.
+
+**The climb on foot**, before and after the quarter off its cost:
+
+| Scenario | Before | After |
+|---|---|---|
+| 6 light foot attack 6 posted, level | 24-56-0; 1.1 v 2.9 | the same |
+| ... up a 1 in 12 slope | 18-62-0; 0.8 v 3.4 | 22-58-0; 1.0 v 3.0 |
+| ... up a 1 in 8 slope | 9-71-0; 0.3 v 4.0 | 5-75-0; 0.2 v 4.3 |
+| ... up a 1 in 5 slope | 0-80-0 | 0-80-0 |
+| 6 heavy foot attack 6 up a 1 in 8 slope | 2-78-0 | 0-80-0 |
+| 6 light foot at 6 bowmen, 60 m: level / 1 in 12 / 1 in 8 | 8-72 / 0-80 / 0-80 | 8-72 / 1-79 / 0-80 |
+| 6 light foot in loose order at 6 bowmen: level / 1 in 12 / 1 in 8 | 77-3 / 68-11 / 69-11 | 77-3 / 72-7 / 70-10 |
+| ... seconds to the first blow | 28.5 / 33.3 / 37.1 | 28.5 / 31.6 / 33.6 |
+| 6 heavy foot at 6 bowmen: level / 1 in 12 / 1 in 8 | 73-0-7 / 60-5-15 / 54-4-22 | 73-0-7 / 37-14-29 / 60-6-14 |
+
+A man walking 40 m up 1 in 8 takes 20.1 s where by the old number he took 21.4 s (16.3 s on the level); up 1 in 12, 18.8 s for 19.7 s. Light foot crossing 60 m to bowmen up 1 in 8 are 3.5 s less under arrows (33.6 s for 37.1 s), one volley of the six or seven. The fights on a slope stay where they were: the defender's from 1 in 12, decisively from 1 in 8. (The heavy foot rows are a chase of bowmen who fall back along the crest and are noisy from run to run: 29 and 14 draws.)
+
+For the field computer (not changed here; it does not attack an end of the line that is up a 1 in 12 slope): that rule is right for its foot and should not bind its horse. Horse may be sent up any slope at bowmen, at loose foot and at foot on the march; it should still never be sent at the front of standing pikes or closed ranks, up a hill or on the level. When it holds a hill itself with bowmen it should keep pikes or closed foot before them, since the player's horse now reaches them as fast as on the level; and it should not count a hill as cover from the player's fliers.
+
+Not met or not done: griffins against foot up a slope (above); the Conquest's march still climbs fliers on foot in a mixed stack as men (a stack of fliers alone flies); a rider keeps the small gain in pace going down a slope (up to 15%) and the charge downhill, which were not asked to go.
 
 ### Not met, and why
 

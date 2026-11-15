@@ -30,6 +30,7 @@ enum class Op {
     Boulder,    // boulder men X Y DX DY N [own] | throw X Y TX TY | count | ground X Y   (the boulder demo: standing men, a stone thrown, the toll)
     Works,      // works squad SIDE TYPE N X Y TX TY [garrison] | count   (the works demo: a squad raised where it is wanted; the works' state)
     Sandbox,    // sandbox squad SIDE TYPE N DX DY | fight SIDE 0|1   (set pieces: a squad set down DX, DY metres from the field's middle)
+    Lab,        // lab menu | list | drill N [side 0|1] [watch]   (the Tactics Lab: the title menu, its list, or drill N (from 1) begun and waiting for Enter)
     Print,      // print TEXT...       (a line to stdout, to mark a place in the log)
     Quit,       // quit
 };

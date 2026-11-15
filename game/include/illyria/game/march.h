@@ -34,6 +34,7 @@ struct March {
         int hp = 1000;  // thousandths of his full health
         int rank = 0, kills = 0, battles = 0;
         int satchels = -1, ammo = -1;  // what he still carries (-1: his full load); made up in camp for gold (resupply)
+        int arrows = -1;               // his fire arrows left (an archer of a squad with the fire option; -1: full)
     };
     struct Squad {
         std::string name;
@@ -41,6 +42,7 @@ struct March {
         int full = 0;
         std::vector<Man> men;       // the living
         int kills = 0, battles = 0;  // all the squad has killed (its dead men's kills too), and the battles it has fought
+        bool fire = false;           // it has the fire option (bought with the army, or in camp: buyFire)
     };
     // What the last battle did, for the results sheet and the camp.
     struct Report {
@@ -77,13 +79,23 @@ struct March {
     int reinforce(size_t squad);
     // The camp's powder and oil: gold to make up what a squad has laid and thrown (half its price for a whole load, in
     // proportion), and doing it (all or nothing). What it carries, and what a full load is, for the camp's list.
+    // (Not the fire option's stores: a squad with it has none of these, and its bottles and fire arrows are bought again
+    // by buyFire, never by the purse spent as far as it goes.)
     int resupplyCost(size_t squad) const;
     bool resupply(size_t squad);
     void load(size_t squad, int& carried, int& full) const;
+    // The fire option in camp (sim units.h fireOption), a choice of its own: gold to give a plain squad of light cavalry
+    // or archers the option (Conquest::firePrice in proportion to its men: 5 gold a man), or to make up what a squad with
+    // it has thrown or loosed, each bottle and each fire arrow at the price it was bought at (Conquest::refillPrice).
+    // 0: neither (another kind, a full load). Doing it is all or nothing.
+    int fireCost(size_t squad) const;
+    bool buyFire(size_t squad);
     // The purse spent as far as it goes: the squad with the smallest share of its men left first, again and again.
     int reinforceAll();
 
-    // One line of text, with no quote in it; load is false for anything it did not write.
+    // One line of text, with no quote in it; load is false for anything it did not write. A line written before the
+    // fire option ("march1") is of an army whose riders all carried a bottle and whose archers fire arrows: its light
+    // cavalry and archers load with the option.
     std::string save() const;
     static bool load(const std::string& text, March& out);
 };

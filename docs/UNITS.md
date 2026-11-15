@@ -87,15 +87,26 @@ at a gate, at four or more men in the lane a stone rolls down, or at three in it
 | Unit | Missile | Wounds | Carried | Muzzle speed | Reload | Draw | Max range | Auto range | Damage | Spread at 100 m | Min range | Blast radius | Blast damage | Fuse |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Archers | arrow | pierce |  | 42 m/s | 4.0 s | 1.47 s | 70 m | 55 m | 16 | 6 m |  |  |  |  |
-| Light Cavalry | Molotov | fire | 1 | 14 m/s | 5.0 s |  | 19 m | 16 m |  | 10 m |  | 3.0 m of fire | 10 a second | burns 8 s |
+| Light Cavalry (with the fire option) | Molotov | fire | 1 | 14 m/s | 5.0 s |  | 19 m | 16 m |  | 10 m |  | 3.0 m of fire | 10 a second | burns 8 s |
 | Wizards | fireball | fire | 4 | 24 m/s | 7.0 s |  | 50 m | 45 m |  | 4 m |  | 4.5 m | 90 |  |
 | Dragons | fireball | fire | 6 | 30 m/s | 4.0 s |  | 60 m | 50 m |  | 4 m |  | 5.0 m | 70 |  |
 | Dwarven Grenadiers | Molotov | fire | 3 | 14 m/s | 5.0 s |  | 19 m | 16 m |  | 10 m |  | 3.0 m of fire | 10 a second | burns 8 s |
-| Catapults | stone | blunt | 4 | 40 m/s | 14.0 s |  | 150 m | 140 m |  | 4 m | 30 m | 3.0 m | 100 |  |
+| Catapults | stone | blunt | 4 | 40 m/s | 14.0 s |  | 90 m | 84 m |  | 4 m | 30 m | 3.0 m | 100 |  |
 
 **Fire arrows** (tow and pitch) are loosed only at timber: a foe's engine (it burns, as in a Molotov's fire), a
-palisade, abatis, a watchtower or a barricade (two in three catch). Carried: Archers 3. Light horse carry one Molotov besides their swords, for an engine (a sortie); once it is thrown they fight
-as they always did.
+palisade, abatis, a watchtower or a barricade (two in three catch).
+
+**The fire option.** Light Cavalry and Archers are raised plain: no bottle, no fire arrows. A squad of either may be
+given fire for gold, when it is raised or later in a town of its own lord (or the March's camp):
+
+| Squad | Plain | The option | With it | What it gives | Bought again |
+|---|---|---|---|---|---|
+| Light Cavalry (8) | 20 gold | +40 gold | 60 gold | 1 Molotov a rider | 5 gold a bottle |
+| Archers (12) | 30 gold | +60 gold | 90 gold | 5 fire arrows an archer | 1 gold a fire arrow |
+
+Upkeep is the plain squad's. A rider never throws his bottle of his own accord: it is for an engine (a sortie), for
+timber, a gate or ground he is ordered to throw it at; once it is thrown he fights as he always did. What is spent stays
+spent until it is bought again (docs/GAME_DESIGN.md §4.2.2.1, "Fire is bought"; docs/BALANCE.md, "Fire is bought").
 
 **A tower's engine** (a ballista on a gate tower of a castle with outworks) is the garrison's, not a man: 12 bolts a
 fight, one every 7 s, 55 damage, 75 m/s, 160 m on the level and a metre more for every metre it stands above its mark
@@ -217,17 +228,18 @@ Terrain is tactical. A unit moves at its speed times its gait's multiplier for t
 own fastest way: to the road and along it rather than straight over the fields, round a wood that
 slows it more than the detour does. A road doubles every gait's pace. A bridge is walked at the pace
 of the fields: Bridge is the ground of every deck, a castle's walls and ramps as well as the bridges
-over rivers. Deep water is impassable on foot. Climbing divides speed by 1 + grade x 2.5 x the gait's
+over rivers. Deep water is impassable on foot. Climbing divides speed by 1 + grade x 1.875 x the gait's
 climb percentage; going down is up to 15% quicker; slopes steeper than 35% slow walkers a further
-20%. Fliers walk like men. The conquest map marches by the same table and the same climbs, cell by
+20%. Fliers walk like men, but a slope is nothing to them, nor to horse and wolf riders, in pace or in
+blows (docs/BALANCE.md, Slopes). The conquest map marches by the same table and the same climbs, cell by
 cell (`engine/sim/src/conquest_march.cpp`): a stack at the pace of its slowest army, a road cell as
 road, a hill as plains to be climbed, marsh as swamp, mountains and water closed.
 
 | Gait | Road | Plains | Forest | Swamp | Shallows | Rock | Mud | Sand | Bridge | Climb | Units |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Foot | 2.00 | 1.00 | 0.70 | 0.50 | 0.40 | 0.50 | 0.55 | 0.85 | 1.00 | 100% | Light Infantry, Heavy Infantry, Pikemen, Griffins, Pegasi, Wizards, Dragons, Archons, Hero, Journeymen, Warriors, Berserkers |
-| Horse | 2.00 | 1.00 | 0.50 | 0.30 | 0.35 | 0.40 | 0.40 | 0.80 | 1.00 | 120% | Light Cavalry, Heavy Cavalry, Unicorns |
-| Wolf | 2.00 | 1.00 | 0.85 | 0.35 | 0.35 | 0.55 | 0.45 | 0.80 | 1.00 | 90% | Wolf Riders |
+| Horse | 2.00 | 1.00 | 0.50 | 0.30 | 0.35 | 0.40 | 0.40 | 0.80 | 1.00 | 0% | Light Cavalry, Heavy Cavalry, Unicorns |
+| Wolf | 2.00 | 1.00 | 0.85 | 0.35 | 0.35 | 0.55 | 0.45 | 0.80 | 1.00 | 0% | Wolf Riders |
 | Dwarf | 2.00 | 1.00 | 0.70 | 0.50 | 0.35 | 0.80 | 0.55 | 0.85 | 1.00 | 50% | Dwarven Grenadiers |
 | Woodland | 2.00 | 1.00 | 0.95 | 0.55 | 0.40 | 0.50 | 0.55 | 0.85 | 1.00 | 100% | Archers, Giant Spiders |
 | Giant | 2.00 | 1.00 | 0.65 | 0.60 | 0.65 | 0.60 | 0.90 | 0.90 | 1.00 | 80% | Giants, Minotaurs, Elephants, Devils, Demons |

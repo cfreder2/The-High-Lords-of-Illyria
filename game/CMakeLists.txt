@@ -37,6 +37,8 @@ add_library(illyria_game
     src/underwater.cpp
     src/underwater_audio.cpp
     src/lab.cpp
+    src/lab_drills.cpp
+    src/mode_lab.cpp
 )
 # The tactics lab's scenarios (include/illyria/game/lab.h): every src/lab/<name>.cpp defines lab::add_<name>(Lab&), and
 # the table (lab::table) calls each of them. A new file there is all it takes to add a group.

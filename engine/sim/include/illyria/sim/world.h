@@ -980,6 +980,11 @@ public:
     int32_t positionPct(const Unit& attacker, const Unit& target, Fixed dist, Fixed dz) const;
     // A missile's share more for the height it was loosed from over its mark, in percent (100: none).
     static int32_t heightShotPct(Fixed above);
+    // The share of a slope's effect that counts in a blow between these two (units.h slopePct: the lesser of theirs; none
+    // with either in the air), and how far a missile's start (`from`, a height) stands over its mark as high ground: a
+    // flier's height in the air is not ground, for him or against him.
+    static int32_t slopeBetween(const Unit& a, const Unit& b);
+    Fixed heightOver(const Unit& shooter, Fixed from, const Vec3& mark) const;
     // ... and for a mark who is wading.
     int32_t wadeShotPct(const Unit& mark) const;
     // Whether a man with no order stands idle: nothing in hand, nobody to fight or shoot, not broken (for the cards).
@@ -1112,7 +1117,10 @@ public:
     static constexpr Fixed kDouseDepth = Fixed::fromRatio(1, 10);
     bool douses(const Vec3& at) const { return waterDepth(at.x, at.y) >= kDouseDepth; }
     // What a man carries, as the conquest kept it between fights (a negative count: his full load).
-    void restoreLoad(EntityId id, int32_t satchels, int32_t ammo);
+    void restoreLoad(EntityId id, int32_t satchels, int32_t ammo, int32_t fireArrows = -1);
+    // A man given the fire option where he stands (a squad refitted in a town of its own: Conquest::refit): his missile
+    // and his fire arrows become those of `with` (unitStats(type, true)), and he carries them full. Nothing else of him changes.
+    void armFire(EntityId id, const UnitStats& with);
     // A standing attack on the ground, a wall, a house or a tree never ends of itself: with orders waiting it is over after this long.
     static constexpr uint32_t kStandingAttackTicks = 10 * kTicksPerSecond;
     // The rest of his route: the waypoints of his path still ahead of him, the last where he can get to (a hunter's: the

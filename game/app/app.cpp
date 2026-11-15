@@ -23,6 +23,7 @@
 #include "illyria/game/march.h"
 #include "illyria/game/mode.h"
 #include "illyria/game/mode_horde.h"
+#include "illyria/game/mode_lab.h"
 #include "illyria/game/mode_sandbox.h"
 #include "illyria/game/underwater.h"
 #include "illyria/sim/conquest.h"
@@ -591,6 +592,10 @@ void placeFlags(float dt) {
     app->renderer.setFlags(flags);
 }
 
+// The buying screens' one line for the fire option: what it gives and what it costs ("Molotovs: 1 each, +40 gold").
+static std::string fireLine(illyria::sim::UnitType t, int gold) {
+    return std::string(illyria::sim::fireStoreName(t)) + ": " + std::to_string(illyria::sim::fireStores(t)) + " each, +" + std::to_string(gold) + " gold";
+}
 // What the player asks of the conquest is an Order, stamped and applied inside the next step (Conquest::submit); the
 // page never calls the conquest's own mutators. It takes effect with the next step (a paused clock holds it).
 void submitOrder(illyria::sim::Conquest::Order::Kind kind, uint32_t stack = 0, int32_t a = 0, int32_t b = 0) {
@@ -881,6 +886,37 @@ double optionNumber(const std::string& json, const char* key, double fallback) {
     const size_t at = json.find(k);
     if (at == std::string::npos) return fallback;
     return std::atof(json.c_str() + at + k.size());
+}
+
+// The Tactics Lab (mode_lab.h): one drill of the lab's list in a battle that waits at its first tick. {"drill":N,
+// "seed":N,"side":0|1 (the side commanded; none: the drill's own),"watch":1 (both sides by the scenario's orders)}.
+bool startLab(const std::string& opts) {
+    illyria::game::LabOptions o;
+    o.drill = static_cast<int>(optionNumber(opts, "drill", 0));
+    o.seed = static_cast<uint64_t>(std::max(1.0, optionNumber(opts, "seed", 1)));
+    o.side = optionNumber(opts, "watch", 0) != 0 ? illyria::game::LabOptions::kWatch : static_cast<int>(optionNumber(opts, "side", illyria::game::LabOptions::kOwn));
+    std::unique_ptr<Battle> b = illyria::game::LabMode::make(o, app->battle->continentShared());
+    if (!b) {
+        app->error = "No such drill.";
+        return false;
+    }
+    stopPlaying();
+    app->introStartMs = -1;
+    app->battle = std::move(b);
+    const illyria::game::LabMode& lab = static_cast<const illyria::game::LabMode&>(*app->battle->mode());
+    const V3 org = app->battle->origin();
+    app->camera.setBounds(-org.x, -org.y, illyria::sim::Continent::kWidth - org.x, illyria::sim::Continent::kHeight - org.y);
+    // The camera stays over the made ground, framed on the two set-ups from behind the side he commands.
+    const V3 mid = lab.middle();
+    app->camera.setCircle(Battle::kWorldSize / 2, Battle::kWorldSize / 2, 190, 420);
+    app->camera.setHeightFn([](float x, float y) { return app->battle->heightAt(x, y); });
+    app->renderer.reset(*app->battle);
+    app->renderer.setShowUnits(true);
+    app->camera.rotate(-app->camera.yaw() + (lab.view() == 1 ? 3.14159265f : 0.0f));
+    // (A little toward the other side: the set-up card lies over the top of the view, and the far line must show under it.)
+    app->camera.lookAt(mid.x + (lab.view() == 1 ? -0.12f : 0.12f) * lab.span(), mid.y, std::clamp(lab.span() * 1.2f + 22.0f, 40.0f, 180.0f));
+    platform::modeStarted("lab");
+    return true;
 }
 
 // The soldiers are heard from the view centre, the camera's right to the right: before the world steps (the sounds
@@ -1547,14 +1583,18 @@ ILLYRIA_API const char* illyria_works_demo(const char* what, int side, int count
     const std::string w = what;
     World& world = app->battle->mutableWorld();
     if (w.rfind("squad ", 0) == 0) {
-        const std::string name = w.substr(6);
+        // ("light_cavalry_fire", "archers_fire": the squad with the fire option, a bottle or five fire arrows a man.)
+        std::string name = w.substr(6);
+        const bool fire = name.size() > 5 && name.compare(name.size() - 5, 5, "_fire") == 0;
+        if (fire) name.resize(name.size() - 5);
         for (int t = 0; t < kUnitTypeCount; ++t) {
             std::string n = unitTypeName(static_cast<UnitType>(t));
             for (char& ch : n) ch = ch == ' ' || ch == '-' ? '_' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
             if (n != name) continue;
             const illyria::game::V3 at{x, y, 0}, face = illyria::game::V3{tx - x, ty - y, 0}.normalized();
-            app->battle->demoSquad(static_cast<PlayerId>(side), static_cast<UnitType>(t), count, at, face, garrison != 0);
-            std::snprintf(line, sizeof line, "works: %d %s for side %d at %.0f,%.0f%s", count, name.c_str(), side, x, y, garrison ? " (garrison)" : "");
+            if (fire && !fireOption(static_cast<UnitType>(t))) return "works: only light_cavalry and archers take _fire";
+            app->battle->demoSquad(static_cast<PlayerId>(side), static_cast<UnitType>(t), count, at, face, garrison != 0, fire);
+            std::snprintf(line, sizeof line, "works: %d %s%s for side %d at %.0f,%.0f%s", count, name.c_str(), fire ? " with fire" : "", side, x, y, garrison ? " (garrison)" : "");
             return line;
         }
         return "works: no such unit type";
@@ -2621,6 +2661,18 @@ ILLYRIA_API int illyria_conquest_hire(int accept) {
 ILLYRIA_API void illyria_conquest_produce(int city, int option) {
     if (app && app->camp.on) submitOrder(illyria::sim::Conquest::Order::Kind::Produce, 0, city, option);
 }
+// A town trains an option with the fire option (light cavalry with Molotovs, archers with fire arrows), paid with the
+// squad; `on` 0: plain again. Nothing changes of a squad already paid for (Conquest::produceFire).
+ILLYRIA_API void illyria_conquest_produce_fire(int city, int option, int on) {
+    if (!app || !app->camp.on || city < 0 || city >= static_cast<int>(app->camp.c->cities().size())) return;
+    if (app->camp.c->cities()[static_cast<size_t>(city)].producing != option) submitOrder(illyria::sim::Conquest::Order::Kind::Produce, 0, city, option);
+    submitOrder(illyria::sim::Conquest::Order::Kind::Fire, 0, city, on != 0);
+}
+// A squad standing in a town of ours is given the fire option, or its spent bottles or fire arrows are made up, for
+// gold (Conquest::refit; the town's panel says the price: "refit" of each of its garrison's armies).
+ILLYRIA_API void illyria_conquest_refit(int stack, int army) {
+    if (app && app->camp.on && stack > 0 && army > 0) submitOrder(illyria::sim::Conquest::Order::Kind::Refit, static_cast<uint32_t>(stack), army);
+}
 // Where a city sends its new armies: start choosing (the next city tapped), or -1 to keep them home.
 ILLYRIA_API void illyria_conquest_vector(int city, int choose) {
     if (!app || !app->camp.on) return;
@@ -2893,10 +2945,11 @@ ILLYRIA_API const char* illyria_conquest_state() {
         // A capital drills two days in one (Conquest::newDay): the panel counts its days as they pass there.
         const bool capitalPace = c.continent().cities()[static_cast<size_t>(cv.city)].capital;
         std::snprintf(buf, sizeof buf,
-                      ",\"city\":{\"index\":%d,\"name\":\"%s\",\"defense\":%d,\"income\":%d,\"producing\":%d,\"progress\":%d,"
+                      ",\"city\":{\"index\":%d,\"name\":\"%s\",\"defense\":%d,\"income\":%d,\"producing\":%d,\"progress\":%d,\"fire\":%s,\"paid\":%s,"
                       "\"port\":%s,\"boatDays\":%d,\"boats\":%d,\"boatCost\":%d,\"boatTime\":%d,\"boatUpkeep\":%d,"
                       "\"vectorTo\":\"%s\",\"choosing\":%s,\"options\":[",
                       cv.city, c.continent().cities()[static_cast<size_t>(cv.city)].name.c_str(), cs.defense, cs.income, cs.producing, capitalPace ? cs.progress / 2 : cs.progress,
+                      cs.fire ? "true" : "false", cs.progress > 0 ? "true" : "false",
                       cs.port ? "true" : "false", cs.boatDays, docked, C::kBoatCost, C::kBoatDays, C::kBoatUpkeep,
                       cs.vectorTo >= 0 ? c.continent().cities()[static_cast<size_t>(cs.vectorTo)].name.c_str() : "",
                       cv.vectorFrom == cv.city ? "true" : "false");
@@ -2906,6 +2959,12 @@ ILLYRIA_API const char* illyria_conquest_state() {
             std::snprintf(buf, sizeof buf, "%s{\"type\":\"%s\",\"days\":%d,\"cost\":%d,\"upkeep\":%d,\"strength\":%d,\"levy\":%d}", k ? "," : "",
                           illyria::sim::unitTypeName(op.type), capitalPace ? (op.days + 1) / 2 : op.days, op.cost, C::upkeep(op.type), illyria::sim::warlordsStrength(op.type), op.left);
             s += buf;
+            if (illyria::sim::fireOption(op.type)) {  // (the fire option: its price over the squad's, and the screen's line for it)
+                s.pop_back();
+                std::snprintf(buf, sizeof buf, ",\"fire\":%d,\"fireName\":\"%s\",\"fireLine\":\"%s\"}", C::firePrice(op.type), illyria::sim::fireStoreName(op.type),
+                              fireLine(op.type, C::firePrice(op.type)).c_str());
+                s += buf;
+            }
         }
         // The rare troops no city trains, and where each can be had.
         s += "],\"rare\":[";
@@ -2938,6 +2997,17 @@ ILLYRIA_API const char* illyria_conquest_state() {
                     std::snprintf(buf, sizeof buf, "%s{\"name\":\"%s\",\"men\":%d,\"of\":%d,\"rank\":%d,\"kills\":%d,\"battles\":%d,\"hero\":%s}", k ? "," : "",
                                   a.name.empty() ? illyria::sim::unitTypeName(a.type) : a.name.c_str(), a.soldiers, a.fullStrength, a.rank, a.kills, a.battles, a.hero() ? "true" : "false");
                     s += buf;
+                    if (illyria::sim::fireOption(a.type)) {
+                        // The fire option, here in a town of its own: what the squad carries of it, and what a refit is
+                        // and costs ("fireLine": given it; else "refit" gold makes up what is spent; 0: a full load).
+                        int carried = 0, full = 0;
+                        C::fireLoad(a, carried, full);
+                        const int refit = c.refitPrice(st.id, a.id);
+                        s.pop_back();
+                        std::snprintf(buf, sizeof buf, ",\"id\":%u,\"fire\":%s,\"fireName\":\"%s\",\"load\":%d,\"loadFull\":%d,\"refit\":%d,\"fireLine\":\"%s\"}", a.id, a.fire ? "true" : "false",
+                                      illyria::sim::fireStoreName(a.type), carried, full, refit, a.fire ? "" : fireLine(a.type, refit).c_str());
+                        s += buf;
+                    }
                 }
                 s += "]}";
             }
@@ -2986,6 +3056,25 @@ ILLYRIA_API const char* illyria_mode_hud() {
     static std::string s;
     s = app && app->battle->mode() ? app->battle->mode()->hudJson(*app->battle) : "{}";
     return s.c_str();
+}
+// The Tactics Lab's list (lab.h, drills()), in order: [{"name":..,"shows":..,"brief":..,"side":0|1,"you":"the side he
+// commands, in the scenario's words","foe":"the other","men":"6 v 6","choose":true|false}].
+ILLYRIA_API const char* illyria_lab_drills() {
+    static std::string s;
+    s = "[";
+    for (const illyria::game::lab::Drill& d : illyria::game::lab::drills()) {
+        const illyria::game::lab::Scenario* sc = illyria::game::lab::table().find(d.group, d.scenario);
+        if (sc == nullptr) continue;
+        int men[2] = {0, 0};
+        for (const auto& q : sc->a.squads) men[0] += q.n;
+        for (const auto& q : sc->b.squads) men[1] += q.n;
+        char buf[600];
+        std::snprintf(buf, sizeof buf, "%s{\"name\":\"%s\",\"shows\":\"%s\",\"brief\":\"%s\",\"side\":%d,\"you\":\"%s\",\"foe\":\"%s\",\"men\":\"%d v %d\",\"choose\":%s}",
+                      s.size() > 1 ? "," : "", d.name.c_str(), d.shows.c_str(), d.brief.c_str(), d.side, illyria::game::lab::sideWords(*sc, d.side).c_str(),
+                      illyria::game::lab::sideWords(*sc, 1 - d.side).c_str(), men[d.side], men[1 - d.side], d.choose ? "true" : "false");
+        s += buf;
+    }
+    return (s += "]").c_str();
 }
 // The local player's action: 0 recruit offer `option`, 1 ready, 2 recall the fallen hero.
 ILLYRIA_API void illyria_mode_act(int kind, int option) {
@@ -3498,6 +3587,7 @@ ILLYRIA_API const char* illyria_hud() {
                       state.hold ? "true" : "false", state.rally, state.calling ? "true" : "false", state.answering ? "true" : "false", state.ground, load.satchels, load.satchelsMax, load.ammo, load.ammoMax, load.holdFire ? "true" : "false", load.lit ? "true" : "false",
                       b.guards(q).c_str(), b.guarded(q) ? "true" : "false");
         s += buf;
+        if (load.bought) s.pop_back(), s += ",\"bought\":true}";  // (the fire option's arrows: the card counts them always)
         firstSquad = false;
     }
     std::snprintf(buf, sizeof buf, "],\"foeAlive\":%d,\"foeTotal\":%d", foeAlive, foeTotal);
@@ -3537,6 +3627,9 @@ ILLYRIA_API int illyria_start_mode(const char* id, const char* options) {
 // What a skirmish may buy, at the Conquest's prices: [{"type":N,"name":"...","price":gold,"men":N,"cap":N}] (cap: the most squads of
 // it an army may have, 0 for no limit: Conquest::keepCap), and an army bought for a
 // purse as the page's starting point ("type:squads,...", the "army" option of a skirmish; engines: with catapults).
+// A kind that takes the fire option (light cavalry, archers) has it too: "fire" the gold a squad's costs over the plain
+// squad, "fireName" what it carries ("Molotovs", "Fire arrows"), "fireEach" how many a man, and "fireLine" the buying
+// screens' one line for it ("Molotovs: 1 each, +40 gold"). In an army a squad with it is "typef:squads" ("4f:1").
 ILLYRIA_API const char* illyria_skirmish_offers() {
     static std::string out;
     out = "[";
@@ -3545,6 +3638,12 @@ ILLYRIA_API const char* illyria_skirmish_offers() {
         std::snprintf(buf, sizeof buf, "%s{\"type\":%d,\"name\":\"%s\",\"price\":%d,\"men\":%d,\"cap\":%d}", out.size() > 1 ? "," : "", static_cast<int>(t),
                       illyria::sim::unitTypeName(t), illyria::sim::Conquest::price(t), illyria::sim::Conquest::squadSize(t), illyria::sim::Conquest::keepCap(t));
         out += buf;
+        if (illyria::sim::fireOption(t)) {
+            out.pop_back();
+            std::snprintf(buf, sizeof buf, ",\"fire\":%d,\"fireName\":\"%s\",\"fireEach\":%d,\"fireLine\":\"%s\"}", illyria::sim::Conquest::firePrice(t), illyria::sim::fireStoreName(t),
+                          illyria::sim::fireStores(t), fireLine(t, illyria::sim::Conquest::firePrice(t)).c_str());
+            out += buf;
+        }
     }
     return (out += "]").c_str();
 }
@@ -3552,7 +3651,7 @@ ILLYRIA_API const char* illyria_skirmish_buy(int budget, int engines) {
     static std::string out;
     out.clear();
     for (const illyria::game::Buy& b : illyria::game::buyArmy(budget, engines != 0))
-        out += (out.empty() ? "" : ",") + std::to_string(static_cast<int>(b.type)) + ":" + std::to_string(b.squads);
+        out += (out.empty() ? "" : ",") + std::to_string(static_cast<int>(b.type)) + (b.fire ? "f:" : ":") + std::to_string(b.squads);
     return out.c_str();
 }
 // The colour the player chose for their side ("#rrggbb"; "" for each lord's own), kept by the shell on the device.
@@ -3568,7 +3667,7 @@ ILLYRIA_API const char* illyria_snap_colour(const char* hex, int faction) {
     out = illyria::game::palette::parseHex(hex, c) ? illyria::game::palette::hex(illyria::game::palette::snap(c, static_cast<uint8_t>(faction & 7))) : "";
     return out.c_str();
 }
-// The army of a start's options: "army":"type:squads,..." of the kinds a town trains.
+// The army of a start's options: "army":"type:squads,..." of the kinds a town trains ("typef:squads": those squads with the fire option).
 static std::vector<Buy> armyOption(const std::string& opts) {
     std::vector<Buy> army;
     const size_t at = opts.find("\"army\":\"");
@@ -3577,10 +3676,12 @@ static std::vector<Buy> armyOption(const std::string& opts) {
     while (*p && *p != '"') {
         char* end = nullptr;
         const long type = std::strtol(p, &end, 10);
+        const bool fire = *end == 'f';
+        if (fire) ++end;
         if (*end != ':') break;
         const long squads = std::strtol(end + 1, &end, 10);
         if (type >= 0 && type < static_cast<long>(illyria::sim::UnitType::Count) && squads > 0 && illyria::sim::Conquest::trainable(static_cast<illyria::sim::UnitType>(type)))
-            army.push_back({static_cast<illyria::sim::UnitType>(type), static_cast<int>(std::min(squads, 40L))});
+            army.push_back({static_cast<illyria::sim::UnitType>(type), static_cast<int>(std::min(squads, 40L)), fire && illyria::sim::fireOption(static_cast<illyria::sim::UnitType>(type))});
         p = *end == ',' ? end + 1 : end;
     }
     return army;
@@ -3681,6 +3782,11 @@ static int startMode(const char* id, const char* options) {
         app->camp.speed = std::clamp(static_cast<int>(optionNumber(opts, "speed", 1)), 1, 8);
         return 1;
     }
+    if (mode == "lab") {
+        if (!startLab(opts)) return 0;
+        app->title = false;
+        return 1;
+    }
     if (startOtherMode(mode, opts)) {
         app->title = false;
         return 1;
@@ -3692,7 +3798,7 @@ ILLYRIA_API const char* illyria_mode_error() { return app ? app->error.c_str() :
 // Whether a mode is built into this version (the title screen asks, to mark the rest "coming soon").
 ILLYRIA_API int illyria_mode_available(const char* id) {
     const std::string mode = id ? id : "";
-    return mode == "title" || mode == "skirmish" || mode == "march" || mode == "conquest" || otherModeAvailable(mode) ? 1 : 0;
+    return mode == "title" || mode == "skirmish" || mode == "march" || mode == "conquest" || mode == "lab" || otherModeAvailable(mode) ? 1 : 0;
 }
 
 // The March (march.h). Its book as JSON for the camp between battles and the end: {} when there is none; else which
@@ -3723,6 +3829,15 @@ ILLYRIA_API const char* illyria_march_state() {
             std::snprintf(buf, sizeof buf, ",\"load\":%d,\"loadFull\":%d,\"resupply\":%d}", carried, full, m.resupplyCost(i));
             s += buf;
         }
+        // The fire option in camp (March::fireCost): a plain squad that may be given it ("fireLine": what and for how much),
+        // or one with it and stores spent ("fire": it has it; "fireCost": gold to make them up; "fireName": what they are).
+        if (illyria::sim::fireOption(q.type)) {
+            s.pop_back();
+            const int cost = m.fireCost(i);
+            std::snprintf(buf, sizeof buf, ",\"fire\":%s,\"fireCost\":%d,\"fireName\":\"%s\",\"fireLine\":\"%s\"}", q.fire ? "true" : "false", cost, illyria::sim::fireStoreName(q.type),
+                          q.fire ? "" : fireLine(q.type, cost).c_str());
+            s += buf;
+        }
     }
     s += "],";
     jsonList(s, "gone", m.gone);
@@ -3750,6 +3865,11 @@ ILLYRIA_API const char* illyria_march_save() {
 ILLYRIA_API int illyria_march_reinforce(int squad) {
     if (!gMarch || (gMarchBattle && !gMarchSettled)) return 0;
     return squad < 0 ? gMarch->reinforceAll() : gMarch->reinforce(static_cast<size_t>(squad));
+}
+// The fire option in camp: the squad is given it, or its spent bottles or fire arrows are made up (March::buyFire). 1: done.
+ILLYRIA_API int illyria_march_fire(int squad) {
+    if (!gMarch || (gMarchBattle && !gMarchSettled) || squad < 0) return 0;
+    return gMarch->buyFire(static_cast<size_t>(squad)) ? 1 : 0;
 }
 // The march given up, or put away once over.
 ILLYRIA_API void illyria_march_end() {

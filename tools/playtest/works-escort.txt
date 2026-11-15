@@ -9,7 +9,7 @@
 size 1600 900
 start skirmish capital easy
 wait 1
-works squad 1 light_cavalry 8 481 545 475 562 garrison
+works squad 1 light_cavalry_fire 8 481 545 475 562 garrison
 works squad 0 pikemen 12 400 646 475 562
 works squad 0 heavy_infantry 12 386 650 475 562
 camera 432 622 120 2.75

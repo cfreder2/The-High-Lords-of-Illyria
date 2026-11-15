@@ -30,7 +30,13 @@ constexpr const char* kMagic8 = "ILC8.";
 // man is a unit, saved where he stands; 3: who plays (Conquest::Setup)
 // 9: the fire: what burns (pools, squares alight, trees and shrubs) and what has burnt (the ground, the fallen trees).
 // A save of layout 8 has none of it and is read as it was written: nothing burning, nothing burnt.
-constexpr uint32_t kFormat = 9;
+// 10: the fire option (units.h fireOption), written after the fire and before the checksum: the squads that have it, the
+// fire arrows each of their archers has left, the towns training a squad with it. A save of an older layout is of the
+// game in which every rider carried a bottle and every archer fire arrows: its light cavalry and its archers load as
+// squads with the option, what their riders have thrown still thrown, so nobody loses his stores by loading. Such a
+// save's checksum is of the state before that (the bytes' seal has vouched for them) and is not asked for.
+constexpr uint32_t kFormat = 10;
+constexpr uint32_t kFormatBeforeOption = 9;
 constexpr uint32_t kFormatBeforeFire = 8;
 constexpr uint32_t kFormatBeforeStores = 7;
 
@@ -518,6 +524,29 @@ std::string Conquest::save() {
             w.b(sf.rekindled);
         }
     }
+    {
+        // The fire option: three lists, empty in a war where nobody has bought it.
+        std::vector<const Army*> all;
+        for (const Stack& s : stacks_)
+            for (const Army& a : s.armies) all.push_back(&a);
+        for (const Transit& t : transits_) all.push_back(&t.army);
+        size_t with = 0, short_ = 0, towns = 0;
+        for (const Army* a : all) {
+            with += a->fire;
+            for (const Man& m : a->men) short_ += m.arrows >= 0;
+        }
+        for (const CityState& c : cities_) towns += c.fire;
+        w.u(with);
+        for (const Army* a : all)
+            if (a->fire) w.u(a->id);
+        w.u(short_);
+        for (const Army* a : all)
+            for (const Man& m : a->men)
+                if (m.arrows >= 0) w.u(m.id), w.i(m.arrows);
+        w.u(towns);
+        for (size_t i = 0; i < cities_.size(); ++i)
+            if (cities_[i].fire) w.u(i);
+    }
     w.u(checksum());
     // And the bytes' own hash, for damage to what the checksum does not cover (names, the news).
     std::vector<uint8_t> bytes = w.bytes();
@@ -545,7 +574,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     if (seal != sealOf(bytes)) return fail("damaged");
     Reader r(std::move(bytes));
     const uint64_t format = r.u();
-    if (format != kFormat && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
+    if (format != kFormat && format != kFormatBeforeOption && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
     if (before && format != kFormatBeforeStores) return fail("saved by another version of the game");
     r.stores = format >= kFormatBeforeFire;
     const uint64_t seed = r.u();
@@ -702,7 +731,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
         h.owner = r.u8();
         h.claim = r.i32();
     }
-    if (format >= kFormat) {
+    if (format >= kFormatBeforeOption) {
         Conquest::SavedFire& fire = c->fireSaved_;
         fire.pools.resize(r.count());
         for (FirePool& f : fire.pools) {
@@ -754,6 +783,46 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             sf.dir.x.raw = r.i();
             sf.dir.y.raw = r.i();
             sf.rekindled = r.b();
+        }
+    }
+    {
+        std::vector<Army*> all;
+        for (Stack& s : c->stacks_)
+            for (Army& a : s.armies) all.push_back(&a);
+        for (Transit& t : c->transits_) all.push_back(&t.army);
+        if (format >= kFormat) {
+            // (Each list in the order it was written: the squads' own.)
+            size_t at = 0;
+            for (size_t n = r.count(); n > 0 && r.ok(); --n) {
+                const uint32_t id = r.u32();
+                while (at < all.size() && all[at]->id != id) ++at;
+                if (at >= all.size() || !fireOption(all[at]->type)) return fail("damaged (the fire option)");
+                all[at]->fire = true;
+            }
+            at = 0;
+            size_t man = 0;
+            for (size_t n = r.count(); n > 0 && r.ok(); --n) {
+                const uint32_t id = r.u32();
+                const int32_t left = r.i32();
+                Man* found = nullptr;
+                while (at < all.size() && !found) {
+                    if (man >= all[at]->men.size()) {
+                        ++at, man = 0;
+                        continue;
+                    }
+                    if (all[at]->men[man].id == id) found = &all[at]->men[man];
+                    ++man;
+                }
+                if (!found || left < 0 || left > kFireArrows) return fail("damaged (the fire option)");
+                found->arrows = left;
+            }
+            for (size_t n = r.count(); n > 0 && r.ok(); --n) {
+                const uint64_t city = r.u();
+                if (city >= c->cities_.size()) return fail("damaged (the fire option)");
+                c->cities_[static_cast<size_t>(city)].fire = true;
+            }
+        } else {
+            for (Army* a : all) a->fire = fireOption(a->type);  // (as they were raised: every one of them with fire)
         }
     }
     r.u();  // (the saving build's checksum of the Conquest: see below)

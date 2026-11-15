@@ -15,6 +15,7 @@
 #include "illyria/game/path_lines.h"
 #include "illyria/game/sfx.h"
 #include "illyria/game/voice.h"
+#include "illyria/sim/made_ground.h"
 #include "illyria/sim/conquest.h"
 #include "illyria/sim/continent.h"
 #include "illyria/sim/mode_rules.h"
@@ -111,6 +112,9 @@ struct Squad {
     std::string arms{};  // a hero's artifacts
     bool rare = false, hired = false;
     int command = 0;
+    // Raised with the fire option (sim units.h fireOption): its riders carry a Molotov each, its archers five fire arrows.
+    // A plain squad of the same type carries none, and its card shows none.
+    bool fire = false;
 };
 
 // Which battle to fight.
@@ -123,9 +127,11 @@ enum class Scenario {
 };
 
 // A squad bought: `squads` squads of `type`, as many men each as the Conquest raises (Conquest::squadSize) at its price.
+// `fire`: each with the fire option, at its price more (Conquest::firePrice; only light cavalry and archers take it).
 struct Buy {
     sim::UnitType type;
     int squads;
+    bool fire = false;
 };
 
 // A squad carried from an earlier battle (the March, march.h): its name, kind and full strength, and every man left of it
@@ -136,12 +142,14 @@ struct CarriedMan {
     // What he still carries of his satchels and his store of missiles (-1: his full load): nothing is made in a battle,
     // and what was spent in the last is still spent in the next (sim::World::restoreLoad).
     int satchels = -1, ammo = -1;
+    int arrows = -1;  // his fire arrows left (an archer of a squad with the fire option; -1: his full load)
 };
 struct CarriedSquad {
     std::string name;
     sim::UnitType type = sim::UnitType::LightInfantry;
     int full = 0;
     std::vector<CarriedMan> men;
+    bool fire = false;  // the squad has the fire option
 };
 
 // A skirmish as the Skirmish screen sets it up: a Conquest with a fence, so its army is bought at the Conquest's prices from a
@@ -169,11 +177,16 @@ struct SkirmishSetup {
 inline constexpr int kFordPurse = 300;
 // The types a skirmish may buy: what a Conquest city trains (Conquest::trainable).
 std::vector<sim::UnitType> skirmishTypes();
-// Gold for an army at the Conquest's prices.
+// Gold for an army at the Conquest's prices (a squad with the fire option: the plain squad's and the option's).
 int armyCost(const std::vector<Buy>& army);
+
 // An army bought for `budget` gold: a mix of foot, bowmen, horse and (with `engines`) catapults, as a lord raises one.
 inline constexpr int kFieldEngines = 8, kSiegeEngines = 4;
-std::vector<Buy> buyArmy(int budget, bool engines, int every = kFieldEngines, int most = 99);
+// `fire`: what the buyer expects fire to be for (sim::FireUse; None: a plain army, as a player's is until he asks). With a
+// use, the computer's own judgement (sim::Conquest::wantsFire, the Conquest lords' too) raises a squad of the mix with the
+// option: a besieger with timber to burn his archers, the keeper of a fortified place a squad of light horse (which he
+// raises for it if the mix has none).
+std::vector<Buy> buyArmy(int budget, bool engines, int every = kFieldEngines, int most = 99, sim::FireUse fire = sim::FireUse::None);
 
 // A battle fought from the conquest: the armies of each side, as they stand.
 const sim::Continent::City& siegeTown(const sim::Continent& c);
@@ -289,15 +302,16 @@ public:
     // Conquest: beyond this from the men (metres) an order is not the world's (no fight is there to be ordered), it is a
     // march of their squads (battle_conquest.cpp).
     static constexpr float kLocalReachM = 200.0f;
-    // A siege's besiegers set their engines up this far before a door (inside their 150 m throw less its margin, and the
-    // 140 m at which they begin on a gate unbidden), and a camp before a side wall this far from it (the 120 m at which they
-    // shell the walks).
-    static constexpr float kBatteryM = 132.0f, kFlankM = 112.0f;
+    // A siege's besiegers set their engines up this far before a door (inside their 90 m throw less its margin, and the
+    // 84 m at which they begin on a gate unbidden), and a camp before a side wall this far from it (the 72 m at which they
+    // shell the walks). (132 m and 112 m when an engine threw 150 m: out of every bow's reach. At these the crews stand
+    // under the bows of the door's watchtowers and of the walks.)
+    static constexpr float kBatteryM = 78.0f, kFlankM = 66.0f;
     // The besiegers break off when this share (percent) of their fighting men, or fewer, still stand unbroken.
     static constexpr int kSpentPct = 30;
     // A siege's besiegers buy with this share (percent) of the keepers' purse.
     static constexpr int kSiegeOddsPct = 150;
-    static constexpr float kWallReachM = 160.0f;  // an engine left to itself comes up to the walks' men from this far (World::creepToWall)
+    static constexpr float kWallReachM = 112.0f;  // an engine left to itself comes up to the walks' men from this far (World::creepToWall: the 72 m it throws of itself, and 40 more; 160 when it threw 150 m)
     static constexpr float kStormWeakM = 150.0f;   // ... and a door counts this much nearer for the share of its strength it has lost
     static constexpr float kStormStageM = 110.0f;  // a computer's squad going in by a door it did not camp before forms up this far out from it first (aiStorm)
     static constexpr float kSiegeScope = 250.0f;  // the engines of a computer side take the gates this near them (aimEngines): one siege at a time
@@ -313,6 +327,10 @@ public:
     // field, setZone), else all of it.
     Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim::Continent> continent = {},
            float farReachM = 0);
+    // The same, for a set piece (the tactics lab: mode_lab.h): `ground` is laid over the middle of the field
+    // (sim::laidGround: level but for its slopes, bare but for its patches) and there is no wind, as where it was measured.
+    Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim::Continent> continent, float farReachM,
+           const sim::MadeGround& ground);
     ~Battle();
     // For a conquest battle: what became of every army.
     Scenario scenario() const { return scenario_; }
@@ -515,6 +533,7 @@ public:
     bool selectionHoldsFire() const;
     struct Load {
         int satchels = 0, satchelsMax = 0, ammo = 0, ammoMax = 0;
+        bool bought = false;  // the store is the fire option's arrows: shown on the card however many (CardFacts::bought)
         bool holdFire = false;
         bool lit = false;  // a man of it runs with a satchel's fuse lit (the satchel run)
     };
@@ -747,7 +766,7 @@ public:
     void testShootAt(const V3& at);
     // Test hook (the --play script's `works squad`): a squad of `count` raised for `owner` at `centre`, facing `facing`, a
     // garrison's (kept by the walls it stands in) or a field force's.
-    void demoSquad(sim::PlayerId owner, sim::UnitType type, int count, V3 centre, V3 facing, bool garrison);
+    void demoSquad(sim::PlayerId owner, sim::UnitType type, int count, V3 centre, V3 facing, bool garrison, bool fire = false);
     // Test hook: a command sent as the player's orders are (applied at the next step).
     void issueCommand(const sim::Command& c) { pending_.push_back(c); }
     // Test hook: a soldier taken out of the world (as dead, to the orders).
@@ -820,6 +839,10 @@ public:
     // A squad raised during the battle (a wave, reinforcements); its index.
     int addSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, int count, V3 centre, V3 facing,
                  int rank = 0);
+    // A squad of men already standing in the world (raised by whoever set them out: the tactics lab's Fight): they are
+    // numbered as this battle's squads are and carded, selected and ordered as any. Its index.
+    int adoptSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, const std::vector<sim::EntityId>& men,
+                   Formation formation, V3 facing);
     // Where such a squad can stand: `centre` if every man of its formation
     // can, else the nearest place within `reachM` where they all can (a ruin,
     // a house or a pond in the way), else `centre`.
@@ -1131,7 +1154,7 @@ private:
     void setUpSiege(const sim::Continent::City& town, const SkirmishSetup& setup);
     // The player's army (what he bought, else bought for him) and the other side's, from the setup's budget.
     std::vector<Buy> playerBuys(const SkirmishSetup& setup, bool engines, int every = kFieldEngines) const;
-    std::vector<Buy> foeBuys(const SkirmishSetup& setup, bool engines, int every = kFieldEngines, int pct = 100) const;
+    std::vector<Buy> foeBuys(const SkirmishSetup& setup, bool engines, int every = kFieldEngines, int pct = 100, sim::FireUse fire = sim::FireUse::None) const;
     // An army in ranks (foot in front, bowmen behind, horse on the wings, engines last) about `anchor`, facing `facing`.
     // `roster`: these squads as they stand instead (SkirmishSetup::roster), their lord among them. `skirmishers`: the
     // bowmen stand out in front of the foot (open ground: the battle opens with their arrows); `bowsAhead`: that many
@@ -1141,10 +1164,10 @@ private:
                 const std::vector<CarriedSquad>* roster = nullptr, bool skirmishers = false, float bowsAhead = 0, bool mirrored = false);
     // The last squad made takes a carried squad's men: each his health, rank and kills, and the squad its full strength.
     void seatCarried(const CarriedSquad& c);
-    void build(uint64_t seed, const sim::Vec3& centre, float farReachM = 0);
+    void build(uint64_t seed, const sim::Vec3& centre, float farReachM = 0, const sim::MadeGround* ground = nullptr);
     void finish();
     void spawnSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, int count, V3 centre,
-                    V3 facing);
+                    V3 facing, bool fire = false);
     void step();
     void runEnemyAi();
     // The computer's host in the open on Normal and Hard (battle_field_ai.cpp): what it reads of the field at a look, and
@@ -1172,6 +1195,21 @@ private:
     // The computer's siege is spent (kSpentPct of its fighting men or fewer stand): it marches off. True once it has.
     bool aiBreakOff();
     void aiEscort(size_t squad, const V3& engines, const V3& gate);
+    // A computer's squad with the fire option spends it on timber, by orders a player could give (battle_modes.cpp):
+    // its archers with fire arrows left are sent, two to a work, at the foe's standing works within kBurnReachM that
+    // are not yet alight (and taken off one once it burns: the fire does the rest); its riders with a bottle, one to a
+    // run, at a palisade or an abatis that bars horse. True while men of it are at that: the squad is left to it. Only
+    // works a foe holds (never a bystander town's), and only those near where the squad already stands; a squad whose men
+    // have been at it kBurnStallTicks with nothing loosed or thrown (a ditch, a wall or water in their way) gives it up
+    // for kBurnRestTicks. One rule for a Skirmish's host and a Conquest lord's stack (runEnemyAi, conquestAi).
+    static constexpr float kBurnReachM = 85.0f;
+    static constexpr uint32_t kBurnStallTicks = 20 * 30, kBurnRestTicks = 60 * 30;
+    bool aiBurn(size_t squad);
+    struct BurnWatch {
+        uint32_t since = 0, restUntil = 0;  // when its store was last seen to shrink (0: not at it); given up until
+        int left = -1;                      // its store then
+    };
+    std::vector<BurnWatch> aiBurnWatch_;  // by squad
     // A town the computer besieges, with no battery at work on a door of the ring now fought for: the squad goes in (the
     // order a click on the door gives: attackGate), and on the pole's ground hunts whoever still holds it. False when it
     // besieges nothing, or the ring has no door.

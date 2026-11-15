@@ -1,6 +1,6 @@
 """The couched lance tried over a grid of hand, elbow and aim on a cavalry unit's real rider and horse: for each, where
 the lance ends up pointing (the wrist cannot give every aim asked) and how far it is through the rider or the horse.
-Prints the poses cavalry.rider_clips uses now, then the best of the grid.
+Prints the poses the unit's rider (cavalry.RIDERS) uses now, then the best of the grid.
 
     $BPY -I tools/sprites/tripo/couch_search.py REPO heavy_cavalry"""
 import json
@@ -21,34 +21,9 @@ from keyer import B, lean  # noqa
 
 cfg = U.load_config(UNIT)
 m = cfg['mount']
-# --- as build_mounted, without the clips
-bpy.ops.wm.open_mainfile(filepath=os.path.join(cfg['work'], 'models', m['body'] + '.blend'))
-scene = bpy.context.scene
-harm = next(o for o in scene.objects if o.type == 'ARMATURE')
-hbody = next(o for o in scene.objects if o.type == 'MESH' and o.parent == harm)
-root = bpy.data.objects['rig_root']
-for pb in harm.pose.bones:
-    pb.matrix_basis = Matrix()
-root.matrix_world = Matrix()
-bpy.context.view_layer.update()
-F = U.fitting
-pts = F.body_points(hbody)
-high = pts[pts[:, 2] > pts[:, 2].min() + 0.9 * (pts[:, 2].max() - pts[:, 2].min())]
-d = high.mean(0) - pts.mean(0)
-turn = Matrix.Rotation(-math.atan2(d[1], d[0]), 4, 'Z')
-root.matrix_world = turn
-bpy.context.view_layer.update()
-pts = F.body_points(hbody)
-k = m['length_m'] / float(pts[:, 0].max() - pts[:, 0].min())
-root.matrix_world = Matrix.Scale(k, 4) @ turn
-bpy.context.view_layer.update()
-pts = F.body_points(hbody)
-low = pts[pts[:, 2] < pts[:, 2].min() + 0.05 * m['length_m']]
-root.matrix_world = Matrix.Translation(Vector((-float(low[:, 0].mean()), -float(low[:, 1].mean()), -float(pts[:, 2].min())))) @ root.matrix_world
-bpy.context.view_layer.update()
-H = cavalry.Horse(harm, hbody).read()
-H.repair()
+scene, harm, hbody, H = U.stand_mount(cfg)
 H.rest()
+F = U.fitting
 seat, half = cavalry.seat_of(H, m.get('seat', 0.60))
 with bpy.data.libraries.load(os.path.join(cfg['work'], 'models', cfg['body'] + '.blend'), link=False) as (src, dst):
     dst.objects = [n for n in src.objects if n == 'Armature' or n.startswith('tripo_node')]
@@ -80,7 +55,7 @@ for it in cfg.get('items', []):
 lance = bpy.data.objects['lance']
 kk = rig.rest_head['Hips'].z / 1.04
 held = clearance.Held(rig, lance, kk)
-P, _ = cavalry.rider_clips({n: 1.0 for n in ('idle', 'walk', 'run', 'attack', 'flinch', 'die_back', 'die_front', 'die_crumple', 'die_burn', 'celebrate')})
+P, _ = cavalry.RIDERS[cfg.get('rider', 'lance')]['clips']({n: 1.0 for n in ('idle', 'walk', 'run', 'attack', 'flinch', 'die_back', 'die_front', 'die_crumple', 'die_burn', 'celebrate')})
 
 
 def axis():

@@ -49,12 +49,14 @@ UNITS = {
         items=[('pike', 'a very long 5 metre pike: a slim ash shaft with a small steel head and langets, shown vertical and whole, '
                         'shrunk to fit the picture tall and thin')]),
     'light_cavalry': dict(cls='large', kind='mount', wide=True, look=(
-        'a Light Cavalry horseman: a rider in leather armour and an open helm with a team-blue tabard and a sabre on his belt, '
+        'a Light Cavalry horseman: a rider in leather armour and an open helm with a team-blue tabard and an EMPTY sabre scabbard on his belt '
+        '(the sabre itself is a separate item, in his hand in the game), '
         'on a fast, lean brown horse (bay, dark mane and tail) with a plain saddle and bridle and a team-blue saddle cloth. '
         'Rider and horse are ONE subject, the rider seated upright in the saddle, his right hand resting on his thigh, '
         'his left holding the reins low.'),
-        items=[('lance', 'a light cavalry lance: a slim wooden shaft about 3 metres long with a small steel head and a hand guard, '
-                         'with a small blue #0050FF pennon below the head, shown vertical and whole')]),
+        items=[('sabre', 'a light cavalry sabre drawn from its scabbard: a one-handed sword about 95 centimetres long, a slightly curved '
+                         'single-edged steel blade, a brass hilt with a knuckle bow and a leather grip, shown vertical and whole, point up'),
+               ('bottle', 'a small round glass bottle of lamp oil with a rag wick in its neck, about 20 centimetres tall')]),
     'heavy_cavalry': dict(cls='large', kind='mount', wide=True, look=(
         'a Heavy Cavalry knight: a rider in full plate armour with a closed great helm and a team-blue plume, a team-blue surcoat, '
         'on a big armoured warhorse (grey) barded in plate on the head (chanfron), neck and chest, with a team-blue caparison '
@@ -76,9 +78,11 @@ UNITS = {
         items=[]),
     'light_cavalry_rider': dict(cls='man', kind='man', look=(
         'a Light Cavalry horseman ON FOOT, dismounted, no horse anywhere: a man in leather armour and an open helm with a team-blue tabard, '
-        'riding boots with spurs and a sheathed sabre on his belt. He stands on the ground.'),
-        items=[('lance', 'a light cavalry lance: a slim wooden shaft about 3 metres long with a small steel head and a hand guard, '
-                         'with a small blue #0050FF pennon below the head, shown vertical and whole')]),
+        'riding boots with spurs and an EMPTY sabre scabbard on his belt (no hilt in it: the sabre is a separate item, in his hand in the game). '
+        'He stands on the ground.'),
+        items=[('sabre', 'a light cavalry sabre drawn from its scabbard: a one-handed sword about 95 centimetres long, a slightly curved '
+                         'single-edged steel blade, a brass hilt with a knuckle bow and a leather grip, shown vertical and whole, point up'),
+               ('bottle', 'a small round glass bottle of lamp oil with a rag wick in its neck, about 20 centimetres tall')]),
     'dwarves': dict(cls='man', kind='man', look=(
         'a Dwarf axeman of the hills: stocky and short, broad, about 1.35 metres tall, a long braided beard, a steel helm with a nose guard, '
         'a mail shirt under a team-blue tabard, thick belted arms, heavy boots. Proportions: big head, wide shoulders, short legs.'),
