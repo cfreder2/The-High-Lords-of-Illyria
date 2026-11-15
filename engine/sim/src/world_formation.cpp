@@ -43,7 +43,7 @@ constexpr int32_t kBackedBlowPct = 10;
 // Bad ground keeps a formation broken this long after he last stood on it.
 constexpr int32_t kGroundDisorder = 2 * kTicksPerSecond;
 // Among the trees: this share of the arrows meant for a man are stopped.
-constexpr int32_t kWoodsSparePct = 40;
+constexpr int32_t kWoodsSparePct = 60;  // (40 before: bowmen still beat foot among trees)
 // A man on the move faster than a march: this share of the arrows that would strike him go by for each metre a second of
 // his speed above kSparedFrom, at most kSparedMostPct (foot walking or running: none; a horse at the gallop, 7 m/s, six in ten).
 constexpr Fixed kSparedFrom = Fixed::fromRatio(5, 2);
@@ -52,6 +52,12 @@ constexpr int32_t kSparedPerMps = 14, kSparedMostPct = 70;
 constexpr int32_t kAmbushShock = 250;
 constexpr uint32_t kAmbushTicks = 5 * kTicksPerSecond;
 constexpr int32_t kCensusTicks = 10;  // (with the morale census: world_morale.cpp)
+// The shield wall: shields of this chance or better lock in closed ranks; locked, they catch this share of the arrows from the
+// front that the man's own shield let by; they cover a friend within kWallCover behind them, within kWallBreadth of the
+// arrow's line; not at more than a walk (kWallPace, m/s), and not an arrow falling steeper than kWallPlungePct (sine, %).
+constexpr Fixed kWallShield = Fixed::fromRatio(3, 10);
+constexpr int32_t kWallCatchPct = 85, kWallPlungePct = 50;
+constexpr Fixed kWallCover = Fixed::fromInt(3), kWallBreadth = Fixed::fromRatio(3, 5), kWallPace = Fixed::fromRatio(5, 2);
 
 }  // namespace
 
@@ -116,6 +122,36 @@ int32_t World::formFlankShockPct(const Unit& u) const { return formed(u) ? forma
 bool World::allRound(const Unit& u) const { return formed(u) && formationRule(u.formation).allRound; }
 
 bool World::turnsSlowly(const Unit& u) const { return formed(u) && formationRule(u.formation).tight; }
+
+bool World::shieldWall(const Unit& u) const {
+    // A real shield (three in ten or better: heavy foot, warriors, the dwarven legion; not a buckler), on foot, in closed ranks
+    // that hold, on firm ground, standing or at a walk: locked with the shields either side of it.
+    return u.stats.shield.blockChance >= kWallShield && !u.stats.mounted && formed(u) && formationRule(u.formation).tight && footing(u) == Footing::Firm &&
+           u.stride.lengthSq() * (kTicksPerSecond * kTicksPerSecond) <= kWallPace * kWallPace;
+}
+
+bool World::wallCatches(const Unit& hit, const Vec3& vel) {
+    // Locked shields, from the front, an arrow not plunging over their rims: the man's own wall, or the wall of a man
+    // standing close in front of him (toward the bow) who covers him.
+    const Vec3 in = vel.flat();
+    const Fixed len = in.length();
+    if (len == Fixed::zero() || -vel.z * 100 > vel.length() * kWallPlungePct) return false;
+    const Vec3 dir = in / len;
+    const auto faces = [&](const Unit& o) { return o.facing.dot(dir) <= -o.stats.shield.arcCos && hitSide(o.facing, in) != HitSide::Rear; };
+    bool walled = shieldWall(hit) && faces(hit);
+    if (!walled) {
+        nearby(hit.pos.x, hit.pos.y, kWallCover, [&](uint32_t i) {
+            const Unit& o = units_[i];
+            if (walled || o.id == hit.id || o.owner != hit.owner || !o.alive() || o.inAir()) return;
+            const Vec3 rel = (o.pos - hit.pos).flat();
+            // (Toward the bow of him, within the cover's depth, and no farther off the arrow's line than a shield's breadth.)
+            const Fixed ahead = -rel.dot(dir);
+            if (ahead <= Fixed::zero() || ahead > kWallCover || abs(rel.x * dir.y - rel.y * dir.x) > o.stats.radius + kWallBreadth) return;
+            walled = shieldWall(o) && faces(o);
+        });
+    }
+    return walled && static_cast<int32_t>(rng_.nextBelow(100)) < kWallCatchPct;
+}
 
 bool World::arrowSpared(const Unit& u, bool& covered) {
     const int32_t pct = std::max(inWoods(u) ? kWoodsSparePct : 0, formed(u) ? formationRule(u.formation).sparePct : 0);
