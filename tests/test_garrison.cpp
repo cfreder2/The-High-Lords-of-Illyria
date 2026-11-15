@@ -202,6 +202,7 @@ TEST(men_sent_out_of_their_stations_go_back_to_them_when_stationed_again) {
     for (const Army& a : s.stack->armies)
         for (const Man& m : a.men)
             if (m.unit) ids.push_back(m.unit);
+    const Layout first = inspect(s);  // as the garrison was put
     // Sent off across the courtyard (the way a stack left standing by a battle is), the bowmen down off the walk ...
     std::vector<Command> away;
     for (const EntityId id : ids) away.push_back({0, id, Command::Type::Move, mid - g.out * Fixed::fromInt(40) + Vec3{Fixed::fromInt(static_cast<int64_t>(id % 9)), Fixed::zero(), Fixed::zero()}});
@@ -212,8 +213,12 @@ TEST(men_sent_out_of_their_stations_go_back_to_them_when_stationed_again) {
     w.stationMen(s.gate, ids);
     for (int t = 0; t < 150 * static_cast<int>(kTicksPerSecond); ++t) w.step({});
     const Layout l = inspect(s);
+    std::printf("  %d bowmen: %zu at embrasures, %d forward\n", l.wall, l.embrasures.size(), l.forward);
     CHECK(l.wall >= 12);
     CHECK(l.wallOnWalk);
-    CHECK(static_cast<int>(l.embrasures.size()) == l.wall);
+    // (Was one to an embrasure, every bowman, before a seat's outworks: a third of them now stand forward, on the bank over
+    // the ditch and up the watchtowers, 3810769, and those are stations too. They go back to as many of each as they left.)
+    CHECK(l.forward == first.forward);
+    CHECK(static_cast<int>(l.embrasures.size()) == l.wall - l.forward);
     CHECK(l.groundInside);
 }
