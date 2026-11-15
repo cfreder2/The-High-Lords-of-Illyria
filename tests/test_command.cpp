@@ -320,11 +320,28 @@ V3 middleOf(const Battle& b, const std::vector<illyria::sim::EntityId>& ids) {
     return sum * (1.0f / static_cast<float>(ids.size()));
 }
 
-// Where the archers stand from the knights.
+// The middle of where a squad's men were put: each man's post (where his last order's march ended), or where he stands
+// if he has none.
+V3 placedMiddle(const Battle& b, const Squad& s) {
+    V3 sum;
+    int n = 0;
+    for (illyria::sim::EntityId id : s.members) {
+        const illyria::sim::Unit& u = b.world().units()[id - 1];
+        if (!u.alive()) continue;
+        sum += toV3(u.posted ? u.postAt : u.pos);
+        ++n;
+    }
+    return n > 0 ? sum * (1.0f / static_cast<float>(n)) : sum;
+}
+
+// Where the archers were put from the knights. (Was where they stood at the instant of the check. These battles have
+// their foe: by 80 s the Red Hand is within the leash of the archers' posts, and a posted bowman steps up to a bowshot of
+// him and walks back after, 92a6969. Whether six of them were five metres forward at that tick was the dice's, and the two
+// tests that measure the shape an order keeps went red and green with any change to the battle. The shape is the posts'.)
 V3 bowsFromKnights(const Battle& b) {
     const Squad& watch = b.squads()[static_cast<size_t>(squadNamed(b, "The Grey Watch"))];
     const Squad& bows = b.squads()[static_cast<size_t>(squadNamed(b, "Silverwood Archers"))];
-    const V3 d = b.squadCentre(bows, false) - b.squadCentre(watch, false);
+    const V3 d = placedMiddle(b, bows) - placedMiddle(b, watch);
     return {d.x, d.y, 0};
 }
 
