@@ -1537,6 +1537,9 @@ private:
     Fixed offRoute(const Unit& u, const Vec3& p) const;
     // Walks along u.path; returns true at its end.
     bool followPath(Unit& u, Fixed pace);
+    // He is walking to a place on his way that must be reached, not cut (a gate's mouth, a ramp's foot, the walk). Two
+    // such men bound for the same place are a file: no room between them beyond their bodies (separateBodies).
+    static bool filing(const Unit& u);
     // A marching soldier struck by `by` remembers it (to answer him).
     void noteAttack(Unit& target, const Unit& by);
     void updateUnit(Unit& unit);
