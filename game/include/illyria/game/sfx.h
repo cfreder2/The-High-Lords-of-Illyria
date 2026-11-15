@@ -103,6 +103,9 @@ enum class Sound : uint8_t {
     BodySplash,      // a body going down into water
     StoneWater,      // a catapult's stone into water: the column
     Steam,           // fire on water
+    // What burns (battle_fire.cpp).
+    TreeFall,        // a burning tree cracks, comes down and lands (one sound, timed to the fall)
+    FireCatch,       // oil, a shrub or a tree catching; a fallen tree lighting the ground
     Count
 };
 constexpr int kSoundCount = static_cast<int>(Sound::Count);
@@ -146,9 +149,10 @@ struct Ambience {
     float march = 0, marchPan = 0;
     float bed = 0;
     float fire = 0, firePan = 0;
+    float roar = 0;  // a big fire's roar (a wood alight), over the crackle of `fire` and panned with it
 };
-// The loops of `Ambience` sent by name, in order: battle, march, bed, fire.
-constexpr const char* kLayerNames[4] = {"snd_amb_battle_far", "snd_amb_march_column", "snd_amb_bed_day", "snd_amb_fire"};
+// The loops of `Ambience` sent by name, in order: battle, march, bed, fire, roar.
+constexpr const char* kLayerNames[5] = {"snd_amb_battle_far", "snd_amb_march_column", "snd_amb_bed_day", "snd_amb_fire", "snd_amb_fire_roar"};
 
 // What Sfx::conquest watches for change (filled by the app from the conquest, once a frame).
 struct ConquestPulse {

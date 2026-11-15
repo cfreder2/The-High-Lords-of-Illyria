@@ -1632,3 +1632,73 @@ def morale_rout(rng, v):
     scuffle = nz(rng, dur, 300, 2000) * ragged(rng, dur, 10) * env_points(dur, [(0, 0), (0.5, 1), (dur, 0.2)])
     x = mixe(dur, (cry[:int(dur * SR)], 0.55), (arms, 0.22), (shields, 0.1), (scuffle, 0.13))
     return trim_tail(fade(x, 0.02, 0.3), -55)
+
+
+# ---------------------------------------------------------------- what burns (battle_fire.cpp)
+
+def splinter(r):
+    """One fibre of green wood giving: a dry crack with a short woody body."""
+    d = 0.12
+    return mixe(d, (nz(r, d, 1200, 7000) * env_ad(d, 0.0004, r.uniform(0.004, 0.012)), 0.55),
+                (modal(impulse(d, 0.0008, r), wood_modes(r, r.uniform(250, 700), 4, (0.02, 0.07))), 0.45)) * r.uniform(0.3, 1)
+
+
+@recipe("snd_fire_tree_fall", space=(1.6, 0.3))
+def tree_fall(rng, v):
+    # A tree burnt through comes down (the picture takes 1.3 s): the trunk cracks and splinters, groans as it leans,
+    # the crown rushes through the air, and it lands: a heavy thud with boughs snapping and a burst of crackling
+    # embers that dies away.
+    dur = 3.4
+    land = 1.3 * rng.uniform(0.96, 1.04)
+    crack = scatter(rng, 0.5, 9 + v, splinter, 0.0, 0.25)
+    big = mixe(0.4, (nz(rng, 0.4, 600, 5000) * env_ad(0.4, 0.0005, 0.03), 0.5),
+               (modal(impulse(0.4, 0.001, rng), wood_modes(rng, rng.uniform(110, 190), 5, (0.06, 0.2))), 0.5))
+    groan = creak(rng, land - 0.1, rng.uniform(160, 260), rng.uniform(600, 900), (28, 48)) * env_points(land - 0.1, [(0, 0.3), (0.3, 1), (land - 0.3, 0.6), (land - 0.1, 0)])
+    rd = land
+    t = t_axis(rd)
+    rush = svf_bandpass(white(rng, rd), 350 + 1400 * (t / rd) ** 2, q=0.9) * env_points(rd, [(0, 0), (rd * 0.55, 0.3), (rd * 0.95, 1), (rd, 0.6)])
+    boom = thump(rng, [52, 44, 60][v % 3] * rng.uniform(0.95, 1.05), 1.0, 0.5, 0.22) + nz(rng, 1.0, None, 260) * env_ad(1.0, 0.003, 0.12) * 0.7
+    smash = nz(rng, 1.4, 250, 3500) * env_ad(1.4, 0.003, rng.uniform(0.12, 0.2))
+    boughs = scatter(rng, 1.2, 10, splinter, 0.0, 0.6)
+    embers = clicks(rng, 1.9, 140, 900, 6500, (0.0008, 0.004), (0.1, 0.8), lambda u: (1 - u) ** 1.5)
+    x = mixe(dur, (crack, 0.1), (big, 0.07), (groan, 0.035, 0.15), (rush, 0.05, 0.05), (boom, 0.38, land), (smash, 0.17, land),
+             (boughs, 0.11, land + 0.02), (embers, 0.08, land + 0.05))
+    return trim_tail(tilt(saturate(x, 1.4), 0.38, 0.3, 0.32), -55)
+
+
+@recipe("snd_fire_catch", space=(0.8, 0.2))
+def fire_catch(rng, v):
+    # Something catches: oil, a shrub, a tree's litter. A soft low whump as the vapour lights, a rushing whoosh that
+    # rises and opens out, and the first crackle of it burning.
+    dur = 1.6
+    t = t_axis(dur)
+    up = rng.uniform(0.18, 0.3)
+    whump = thump(rng, rng.uniform(70, 110), 0.5, 0.6, 0.09, 0.012) + nz(rng, 0.5, None, 400) * env_ad(0.5, 0.01, 0.07) * 0.5
+    sweep = 250 + 2200 * np.clip(t / (up + 0.25), 0, 1) ** 1.5
+    whoosh = svf_bandpass(white(rng, dur), sweep, q=0.7) * env_points(dur, [(0, 0), (up, 1), (up + 0.35, 0.55), (dur, 0)])
+    roar = fire_roar(rng, dur, 1000, 10) * env_points(dur, [(0, 0), (up, 0.6), (dur, 0)])
+    crackle = clicks(rng, dur, 60, 800, 6000, (0.0008, 0.004), (0.1, 0.9), lambda u: min(1.0, u * 4) * (1 - u))
+    x = mixe(dur, (whump, 0.22), (whoosh, 0.38), (roar, 0.22), (crackle, 0.18))
+    return trim_tail(fade(tilt(x, 0.34, 0.33, 0.33), 0.004, 0.2), -55)
+
+
+@recipe("snd_amb_fire_roar", space=(0, 0), loop=LOOP)
+def fire_roar_loop(rng, v):
+    # A wood alight: a deep roar that breathes and flaps like a sheet in wind, the hollow rumble of the column of hot
+    # air, and the heavy snaps and pops of whole boughs, over the crackle the small loop already carries.
+    dur = LOOP + 1.0
+    n = int(dur * SR)
+    t = t_axis(dur)
+    chans = []
+    for c in range(2):
+        breathe = gusts(rng, dur, 0.35, 0.55)
+        flap = 0.75 + 0.25 * np.abs(lowpass(white(rng, dur), 7, 1)) / 0.02
+        flap = np.clip(flap / (flap.max() + 1e-9), 0.5, 1.0)
+        rumble = lowpass(brown(rng, dur), 110, 2) * breathe
+        body = nz(rng, dur, 120, 700) * breathe * flap
+        air = nz(rng, dur, 700, 2400) * gusts(rng, dur, 0.6, 0.6)
+        pops = fit(grains(rng, dur, 3.5, lambda r: mixe(0.25, (click_grain(r, 300, 2500, (0.006, 0.02), (0.8, 1.5)), 0.6),
+                                                            (thump(r, r.uniform(80, 160), 0.25, 0.6, 0.04, 0.002), 0.4))), n)
+        crackle = fit(clicks(rng, dur, 30, 600, 4500, (0.001, 0.005), (0.2, 1.0)), n)
+        chans.append(mixe(dur, (rumble, 0.34), (body, 0.32), (air, 0.12), (pops, 0.12), (crackle, 0.1), peak=None))
+    return loopify(np.stack(chans, axis=1), 1.0)

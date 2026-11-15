@@ -602,6 +602,39 @@
    ]
   },
   {
+   "id": "snd_fire_tree_fall",
+   "category": "hooks",
+   "title": "Burning tree falls",
+   "when": "A tree burnt through comes down: the trunk cracks and splinters, groans as it leans, the crown rushes down and lands with a heavy thud, boughs snapping and a burst of embers.",
+   "behaviour": "one-shot, positional, carries far",
+   "variants": 3,
+   "record": "A dead branch or a sapling snapped over a knee, a door creaked slowly, and a log dropped on turf from shoulder height, layered; or a real felling from 30 m.",
+   "emitted_by": "game",
+   "level": -3,
+   "files": [
+    "sfx/snd_fire_tree_fall_1.mp3",
+    "sfx/snd_fire_tree_fall_2.mp3",
+    "sfx/snd_fire_tree_fall_3.mp3"
+   ]
+  },
+  {
+   "id": "snd_fire_catch",
+   "category": "hooks",
+   "title": "Fire catches",
+   "when": "Oil, a shrub or a tree catches, or a fallen tree lights the ground: a low whump, a rushing whoosh opening out, the first crackle.",
+   "behaviour": "one-shot, positional",
+   "variants": 4,
+   "record": "Lighter fluid on a barbecue lit from a safe distance; or a gas burner opened and lit, with a bunch of dry twigs thrown on.",
+   "emitted_by": "game",
+   "level": -8,
+   "files": [
+    "sfx/snd_fire_catch_1.mp3",
+    "sfx/snd_fire_catch_2.mp3",
+    "sfx/snd_fire_catch_3.mp3",
+    "sfx/snd_fire_catch_4.mp3"
+   ]
+  },
+  {
    "id": "snd_gore_dismember_snap",
    "category": "gore",
    "title": "Dismember snap",
@@ -1365,6 +1398,20 @@
    "level": -14,
    "files": [
     "sfx/snd_amb_fire_1.mp3"
+   ]
+  },
+  {
+   "id": "snd_amb_fire_roar",
+   "category": "ambience",
+   "title": "A wood burning",
+   "when": "A big fire near the view (a wood alight, many pools): a deep breathing roar with the heavy snaps of boughs, louder the more burns, over the ground's crackle.",
+   "behaviour": "loop, 2D stereo",
+   "variants": 1,
+   "record": "A large bonfire or a burning brush pile from ten metres, with no voices; a gas forge's roar pitched down.",
+   "emitted_by": "ambience",
+   "level": -12,
+   "files": [
+    "sfx/snd_amb_fire_roar_1.mp3"
    ]
   },
   {

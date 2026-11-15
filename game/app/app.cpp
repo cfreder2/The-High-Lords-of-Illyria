@@ -71,9 +71,9 @@ void playSounds(Sfx& sfx, uint32_t& ambienceSeen) {
         ambienceSeen = sfx.ambienceVersion();
         const Ambience& a = sfx.ambience();
         set_sfx_ambience(a.windMountain, a.windValley, a.swamp, a.swampPan, a.flies, a.fliesPan, a.drums, a.drumsPan, a.rain);
-        // The loops sent by name (sfx.h kLayerNames): the far battle, the columns, the day's air, fire.
-        const float level[4] = {a.battle, a.march, a.bed, a.fire}, pan[4] = {a.battlePan, a.marchPan, 0, a.firePan};
-        for (int i = 0; i < 4; ++i) platform::sfxLayer(kLayerNames[i], level[i] * ambienceScale, pan[i]);
+        // The loops sent by name (sfx.h kLayerNames): the far battle, the columns, the day's air, fire, a big fire's roar.
+        const float level[5] = {a.battle, a.march, a.bed, a.fire, a.roar}, pan[5] = {a.battlePan, a.marchPan, 0, a.firePan, a.firePan};
+        for (int i = 0; i < 5; ++i) platform::sfxLayer(kLayerNames[i], level[i] * ambienceScale, pan[i]);
     }
 }
 // The player's pause, told to the sound when it changes: nothing new starts and what is in flight fades (platform.h).

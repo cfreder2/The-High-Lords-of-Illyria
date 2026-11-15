@@ -34,9 +34,9 @@ uint32_t hashMix(uint32_t a, uint32_t b) {
 float unitOf(uint32_t h) { return static_cast<float>(h & 0xFFFF) / 65535.0f; }
 
 // Flames, embers and soot a tick over a square metre alight, at its fiercest.
-constexpr float kFlameRate = 0.04f, kEmberRate = 0.012f, kSootRate = 0.007f;
+constexpr float kFlameRate = 0.062f, kEmberRate = 0.012f, kSootRate = 0.007f;
 // With this many particles alive a fire is drawn thinner, down to a fifth.
-constexpr float kThinFrom = 2600.0f, kThinTo = 5200.0f;
+constexpr float kThinFrom = 3000.0f, kThinTo = 5600.0f;
 constexpr uint32_t kSmoulderTicks = 10 * sim::kTicksPerSecond;  // burnt ground smokes on this long, here and there
 constexpr uint32_t kAlightTicks = 40;                           // a man out of the fire is still alight this long
 constexpr uint32_t kSmokeTicks = 7 * sim::kTicksPerSecond;      // and smokes this long after it last burned him
@@ -91,7 +91,7 @@ void Battle::presentFire() {
         if (heat <= 0) continue;
         const float x = static_cast<float>(c.x), y = static_cast<float>(c.y);
         const float fresh = std::clamp(1.0f - static_cast<float>(now - c.lit) / 75.0f, 0.0f, 1.0f);
-        for (int k = static_cast<int>(kFlameRate * (0.3f + 0.7f * heat) * thin + rnd()); k > 0; --k) {
+        for (int k = static_cast<int>(kFlameRate * (0.3f + 0.7f * heat) * (1.0f + 0.8f * fresh) * thin + rnd()); k > 0; --k) {
             V3 at{x + rnd(), y + rnd(), 0};
             at.z = heightAt(at.x, at.y) + 0.02f;
             const float size = (0.26f + 0.52f * rnd() * rnd() + 0.12f * rnd()) * (0.36f + 0.8f * heat) * (1.0f + 0.7f * fresh);
@@ -254,16 +254,15 @@ void Battle::presentSceneryFire(float thin) {
         const float len = static_cast<float>(e.radius.toDouble());
         switch (e.kind) {
             case K::Catch:
-                // It takes: a rush of flame at its foot and a burst of sparks.
+                // It takes: a rush of flame at its foot and a burst of sparks, and the whoosh of it catching.
+                sfx_.hook(Sound::FireCatch, pos, 0.0f);
                 for (int i = 0; i < 5; ++i) emit(Particle::Kind::Flame, pos + V3{srnd() * 0.5f, srnd() * 0.5f, rnd() * 0.6f}, {}, 0.5f + 0.4f * rnd(), 0.4f + 0.3f * rnd());
                 for (int i = 0; i < 8; ++i) emit(Particle::Kind::Ember, pos + V3{srnd() * 0.5f, srnd() * 0.5f, 0.5f + rnd()}, {srnd() * 1.5f, srnd() * 1.5f, 2.0f + rnd() * 3.0f}, 0.8f + rnd(), 0.04f + 0.03f * rnd());
                 break;
             case K::Fall:
-                // It comes down: sparks and smoke thrown up all along it, dust where the trunk strikes; heard as a crack of
-                // wood as it goes and a heavy blow on the ground as it lands (an arrow's in timber and the boulder's:
-                // there is no sound of a tree falling yet, docs/SOUND_EFFECTS.md).
-                sfx_.hook(Sound::ArrowWood, pos, 0.0f);
-                sfx_.hook(Sound::BoulderImpact, pos + dir * (len * 0.5f), 1.0f);
+                // It comes down: sparks and smoke thrown up all along it, dust where the trunk strikes; heard as the
+                // trunk cracking, the lean and the crash where its crown lands (one sound, timed to the picture's fall).
+                sfx_.hook(Sound::TreeFall, pos + dir * (len * 0.4f), 0.0f);
                 for (int i = 0; i < 26; ++i) {
                     const V3 at = pos + dir * (len * rnd());
                     emit(Particle::Kind::Ember, {at.x + srnd() * 0.8f, at.y + srnd() * 0.8f, heightAt(at.x, at.y) + 0.3f + rnd()}, {srnd() * 2.5f, srnd() * 2.5f, 2.0f + rnd() * 4.0f}, 0.9f + rnd() * 1.4f, 0.04f + 0.04f * rnd());
@@ -275,6 +274,7 @@ void Battle::presentSceneryFire(float thin) {
                 }
                 break;
             case K::Rekindle:
+                sfx_.hook(Sound::FireCatch, pos, 1.3f);  // the ground lit again under the fallen tree, as it lands
                 for (int i = 0; i < 10; ++i) {
                     const float a = rnd() * 6.2832f;
                     emit(Particle::Kind::Flame, pos + V3{0, 0, 0.05f}, V3{std::cos(a), std::sin(a), 0} * (len * (0.8f + rnd())), 0.35f + 0.25f * rnd(), 0.3f + 0.3f * rnd());
@@ -336,7 +336,7 @@ void Battle::presentBlast(const V3& pos, float reach, uint32_t seed, bool powder
         for (int i = 0; i < 12; ++i) emit(Particle::Kind::Earth, pos + V3{srnd() * 0.6f, srnd() * 0.6f, 0.1f}, {srnd() * r * 0.9f, srnd() * r * 0.9f, r * (0.6f + rnd() * 0.8f)}, 0.8f + 0.6f * rnd(), 0.35f + 0.45f * rnd());
         // The ball of fire: a bright heart, a duller body round it, rising; smoke within half a second.
         for (int i = 0; i < 8; ++i)
-            emitBlast(pos + V3{srnd() * r * 0.3f, srnd() * r * 0.3f, 0.3f + rnd() * 0.6f}, {srnd() * r * 0.7f, srnd() * r * 0.7f, (0.5f + rnd()) * r * 0.6f}, 1.2f + rnd() * 1.2f, r * (0.17f + 0.13f * rnd()), 0.3f + 0.5f * rnd(), false);
+            emitBlast(pos + V3{srnd() * r * 0.3f, srnd() * r * 0.3f, 0.3f + rnd() * 0.6f}, {srnd() * r * 0.7f, srnd() * r * 0.7f, (0.5f + rnd()) * r * 0.6f}, 1.2f + rnd() * 1.2f, r * (0.15f + 0.11f * rnd()), 0.3f + 0.5f * rnd(), false);
         for (int i = 0; i < 5; ++i)
             emitBlast(pos + V3{srnd() * r * 0.12f, srnd() * r * 0.12f, 0.5f + rnd() * 0.5f}, {srnd() * r * 0.25f, srnd() * r * 0.25f, (0.8f + rnd()) * r * 0.7f}, 1.0f + rnd() * 0.8f, r * (0.13f + 0.08f * rnd()), 0.75f + 0.25f * rnd(), false);
         // Clods and stones, which fall back.

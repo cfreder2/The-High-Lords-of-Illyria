@@ -63,6 +63,15 @@
 "loop_start": 0.1,
 "loop_seconds": 10.0
 },
+"sfx/snd_amb_fire_roar_1.mp3": {
+"seconds": 10.2,
+"peak_db": -8.32,
+"lufs": -24.0,
+"dc": -0.0,
+"bytes": 143516,
+"loop_start": 0.1,
+"loop_seconds": 10.0
+},
 "sfx/snd_amb_march_column_1.mp3": {
 "seconds": 9.8,
 "peak_db": -8.45,
@@ -414,6 +423,55 @@
 "lufs": -17.96,
 "dc": 2e-05,
 "bytes": 35372
+},
+"sfx/snd_fire_catch_1.mp3": {
+"seconds": 2.101,
+"peak_db": -2.25,
+"lufs": -18.0,
+"dc": -0.00019,
+"bytes": 17324
+},
+"sfx/snd_fire_catch_2.mp3": {
+"seconds": 2.156,
+"peak_db": -2.16,
+"lufs": -18.01,
+"dc": 3e-05,
+"bytes": 17708
+},
+"sfx/snd_fire_catch_3.mp3": {
+"seconds": 2.138,
+"peak_db": -1.8,
+"lufs": -18.01,
+"dc": -8e-05,
+"bytes": 17708
+},
+"sfx/snd_fire_catch_4.mp3": {
+"seconds": 2.166,
+"peak_db": -2.42,
+"lufs": -18.02,
+"dc": 0.00017,
+"bytes": 17900
+},
+"sfx/snd_fire_tree_fall_1.mp3": {
+"seconds": 4.08,
+"peak_db": -1.34,
+"lufs": -18.02,
+"dc": -0.0,
+"bytes": 33260
+},
+"sfx/snd_fire_tree_fall_2.mp3": {
+"seconds": 4.235,
+"peak_db": -1.56,
+"lufs": -17.98,
+"dc": -8e-05,
+"bytes": 34412
+},
+"sfx/snd_fire_tree_fall_3.mp3": {
+"seconds": 4.291,
+"peak_db": -1.8,
+"lufs": -17.99,
+"dc": 4e-05,
+"bytes": 34796
 },
 "sfx/snd_gore_blood_rain_1.mp3": {
 "seconds": 1.668,
