@@ -34,6 +34,7 @@ const char* wordOf(sim::TacticEvent::Kind k) {
         case sim::TacticEvent::Kind::Disordered: return "Disordered";
         case sim::TacticEvent::Kind::Square: return "Square holds";
         case sim::TacticEvent::Kind::Downhill: return "Downhill charge";
+        case sim::TacticEvent::Kind::Wall: return "Shield wall";
         case sim::TacticEvent::Kind::Charge: return "";  // (counted, not said: the flank and the back have their own words)
     }
     return "";
@@ -41,7 +42,7 @@ const char* wordOf(sim::TacticEvent::Kind k) {
 
 // A word that is good news for the men it is over (the rest are bad news for them).
 bool goodFor(sim::TacticEvent::Kind k) {
-    return k == sim::TacticEvent::Kind::Braced || k == sim::TacticEvent::Kind::Cover || k == sim::TacticEvent::Kind::Square;
+    return k == sim::TacticEvent::Kind::Braced || k == sim::TacticEvent::Kind::Cover || k == sim::TacticEvent::Kind::Square || k == sim::TacticEvent::Kind::Wall;
 }
 
 const char* whyOf(sim::HelpCall::Why why) {
