@@ -1682,6 +1682,11 @@ private:
     bool friendNear(const Unit& u, const Vec3& at, Fixed radius) const;
     // An engine with no order and no mark in reach, the garrison's men on the wall a little beyond it: it walks up to its own reach.
     bool creepToWall(Unit& u);
+    // An engine with no order (not posted, not held) and nobody in the reach at which it throws of itself: it comes up
+    // toward the nearest foe within kEngineComesUp beyond that reach, as long as a man of its side with a blade stands at
+    // least kEngineBehind nearer that foe than it would (it stays behind its own line). world_help.cpp.
+    bool comeUpToThrow(Unit& u);
+    static constexpr Fixed kEngineComesUp = Fixed::fromInt(100), kEngineBehind = Fixed::fromInt(10), kEngineLine = Fixed::fromInt(60);
     Unit* autoTarget(const Unit& u);
     // How far a man looses on his own: an engine at four fifths of its throw (a stone at the whole of it scatters wide of one man), the rest at autoRange.
     Fixed autoReach(const Unit& u) const;

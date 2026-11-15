@@ -62,6 +62,9 @@ constexpr float kHillWorth = 1.5f, kHillAside = 16.0f;
 constexpr float kGroundAbout = 108.0f, kGroundStep = 12.0f, kCrestRun = 25.0f, kCrestUp = 2.0f, kWalkCost = 0.25f, kGroundLeast = 6.0f;
 constexpr float kCrestWorth = 20.0f, kCrestPerMetre = 4.0f, kBogWorth = 24.0f, kWoodWorth = 14.0f, kMyPace = 2.0f, kHisPace = 3.0f;
 constexpr int kStandIdleLooks = 15;
+// Its engines: this far inside the reach at which they throw of themselves; this far beyond his bowmen's reach while
+// those stand free; this far behind the foremost of its own foot.
+constexpr float kEngineInside = 4.0f, kEngineClear = 8.0f, kEngineBehindFoot = 8.0f;
 
 float dot2(const V3& a, const V3& b) { return a.x * b.x + a.y * b.y; }
 V3 flat2(const V3& v) { return {v.x, v.y, 0}; }
@@ -230,11 +233,12 @@ int Battle::aiGroundAt(const V3& army, const V3& foe, bool charge, float myReach
 Battle::AiField Battle::aiReadField(bool siege) {
     AiField f;
     if (aiSkill_ == AiSkill::Easy || siege || capture_.active()) return f;
-    int mine = 0, mineAll = 0, hisAll = 0, myBows = 0, hisBows = 0, fighting = 0, loosing = 0;
+    int mine = 0, mineAll = 0, hisAll = 0, myBows = 0, hisBows = 0, hisBowsAll = 0, hisBowsFree = 0, fighting = 0, loosing = 0;
     for (const sim::Unit& u : world_->units()) {
         if (!u.alive()) continue;
         if (u.owner == kEnemy) ++mineAll;
         else if (u.owner == kPlayer) ++hisAll;
+        if (u.owner == kPlayer && bowman(u.stats)) ++hisBowsAll, hisBowsFree += !u.routed && !u.engaged;
         if (u.routed) continue;
         const bool bow = bowman(u.stats);
         if (u.owner != kEnemy) {
@@ -248,6 +252,8 @@ Battle::AiField Battle::aiReadField(bool siege) {
         f.armyAt += toV3(u.pos);
     }
     if (mine == 0) return f;
+    if (aiBowsFirst_ < hisBowsAll) aiBowsFirst_ = hisBowsAll;
+    f.hisBowsBusy = hisBowsFree * 2 <= aiBowsFirst_;
     f.armyAt = f.armyAt * (1.0f / static_cast<float>(mine));
     int foes = 0;
     for (const Squad& t : squads_)
@@ -436,11 +442,46 @@ bool Battle::aiFieldSquad(size_t q, const AiField& f) {
     }
 
     if (role == Role::Siege) {
-        // An engine with nobody in its throw comes up until his line is; then it throws of itself (World::autoTarget).
-        const float reach = static_cast<float>(stats.ranged.maxRange.toDouble()) * 0.75f;
-        if (reach <= 0 || gap <= reach) return false;
-        aiSteer(q, c + (fp - c) * ((gap - reach + 4.0f) / gap));
-        return true;
+        // An engine stands where it throws of itself (a little inside that reach of the nearest foe), and beyond his
+        // bowmen's reach while they stand free: it comes into its throw when they are fighting, broken or gone, or the
+        // host has gone in. Never before its own foot: 8 m behind the foremost of it at the nearest. One squad of its
+        // foot is told to guard it, once (pikes before others).
+        const float throws = static_cast<float>(stats.ranged.autoRange.toDouble());
+        if (throws <= 0) return false;
+        if (aiMemo_.size() < squads_.size()) aiMemo_.resize(squads_.size());
+        if (!aiMemo_[q].guardAsked) {
+            aiMemo_[q].guardAsked = true;
+            const Squad* pick = nullptr;
+            float best = 120.0f;
+            for (const Squad& t : squads_) {
+                if (t.owner != kEnemy || &t == &s || t.garrison || aliveCount(t) == 0 || roleOf(t.type) != Role::Melee || t.type == UnitType::Hero || sim::unitStats(t.type).mounted || onGuard(t)) continue;
+                const float d = flat2(squadCentre(t, false) - c).length() * (sim::unitStats(t.type).melee.bonusVsMountedPct > 0 ? 0.5f : 1.0f);
+                if (d < best) best = d, pick = &t;
+            }
+            sim::EntityId ward = sim::kNoEntity;
+            for (sim::EntityId id : s.members)
+                if (ward == sim::kNoEntity && world_->units()[id - 1].alive()) ward = id;
+            if (pick != nullptr && ward != sim::kNoEntity)
+                for (sim::EntityId id : pick->members) {
+                    if (!world_->units()[id - 1].alive()) continue;
+                    sim::Command cmd{kEnemy, id, sim::Command::Type::Guard, {}};
+                    cmd.targetUnit = ward;
+                    pending_.push_back(cmd);
+                }
+        }
+        float stand = throws - kEngineInside;
+        const bool shy = !f.goIn && !f.hisBowsBusy && f.hisReach > 0;
+        if (shy) stand = std::max(stand, f.hisReach + kEngineClear);
+        const V3 fdir = flat2(fp - c) * (1.0f / std::max(gap, 0.001f));
+        float advance = gap - stand;  // (forward if positive)
+        float front = 0;
+        if (footFront(kEnemy, s, fdir, front)) advance = std::min(advance, front - kEngineBehindFoot - dot2(c, fdir));
+        if (advance > 4.0f || (shy && gap < stand - 6.0f)) {
+            aiSteer(q, c + fdir * (advance > 4.0f ? advance : gap - stand));
+            return true;
+        }
+        if (marching) aiHalt(q);
+        return false;
     }
     // Far off yet: the march as ever, massed (aiFight).
     if (gap > 130.0f) return false;

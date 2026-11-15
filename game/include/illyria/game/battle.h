@@ -1166,7 +1166,8 @@ private:
         // `letGo`: his host has quit the field; nobody is ridden down.
         // `charge`: and its head has come on kChargeCome since it was first seen (a line being set a few strides forward
         // is not a charge: ground is not left for that).
-        bool receive = false, letGo = false, charge = false;
+        // `hisBowsBusy`: he has no bowmen left standing free (half of them or more are fighting, broken or gone).
+        bool receive = false, letGo = false, charge = false, hisBowsBusy = false;
         V3 armyAt, foeAt, axis{1, 0, 0}, across{0, 1, 0}, wingAt;
         float hisReach = 0, bowFront = 0, head = 1e30f, massLo = 0, massHi = 0;
         // Ground it has chosen to stand on (aiGround): its bowmen draw up there, and the foot about them as ever.
@@ -1593,6 +1594,7 @@ private:
     int aiWing_ = 0;              // the wing of the foe's line it goes in on (-1, 1; 0: not chosen)
     int aiStandKind_ = 0;         // the ground it has taken (aiGround; -1: given up, 0: none yet)
     V3 aiStand_;                  // ... and where
+    int aiBowsFirst_ = 0;         // the most bowmen he has been seen to have (his bows are "busy" when half of that stand free no more)
     int aiStandIdle_ = 0;         // looks at which that ground did nothing for it
     bool aiReceive_ = false, aiCharge_ = false;  // its last reading of his blades (aiPlan)
     bool aiHeadSeen_ = false;     // a body of his is coming on, and where along the field its head was when first seen

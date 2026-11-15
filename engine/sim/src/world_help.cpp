@@ -379,6 +379,33 @@ bool World::answering(Unit& u) {
     return true;
 }
 
+bool World::comeUpToThrow(Unit& u) {
+    // (An engine mustered in the rear rank with no order sat out the battle beyond its throw: two catapults, one kill.)
+    if (u.stats.gait != Gait::Wheeled || u.stats.ranged.autoRange <= Fixed::zero() || !armed(u) || u.hold || u.posted || u.stationed || u.occupying || u.routed ||
+        hasOrder(u) || !u.queue.empty() || u.guard != kNoEntity)
+        return false;
+    const Fixed reach = autoReach(u);
+    const Unit* foe = nearestEnemy(u, reach + kEngineComesUp);
+    if (foe == nullptr || foe->routed || foe->inAir()) return false;
+    const Vec3 to = (foe->pos - u.pos).flat();
+    const Fixed dist = to.length();
+    if (dist <= reach * 9 / 10 || dist == Fixed::zero()) return false;
+    const Vec3 step = u.pos + to / dist * min(dist - reach * 9 / 10, u.stats.moveSpeed);
+    if (isWater(step.x, step.y) || !standable(step)) return false;
+    // Behind its line: a man of its side with a blade, on foot or mounted, nearer that foe than the engine would be.
+    const Fixed after = (foe->pos - step).flat().length();
+    bool covered = false;
+    nearby(step.x, step.y, kEngineLine, [&](uint32_t i) {
+        const Unit& o = units_[i];
+        if (covered || o.owner != u.owner || !o.alive() || o.routed || o.inAir() || o.stats.melee.damage <= 0 || shooter(o) || o.stats.gait == Gait::Wheeled || isHero(o)) return;
+        if ((o.pos - step).flat().lengthSq() > kEngineLine * kEngineLine) return;
+        covered = (foe->pos - o.pos).flat().length() + kEngineBehind <= after;
+    });
+    if (!covered) return false;
+    walk(u, step);
+    return true;
+}
+
 bool World::braceFor(Unit& u, const Unit& foe) {
     // (Pikes, and any foot in closed ranks that hold: World::bracedFoot.)
     const bool closed = formed(u) && formationRule(u.formation).tight;

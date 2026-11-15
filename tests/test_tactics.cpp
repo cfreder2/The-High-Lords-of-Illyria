@@ -934,6 +934,9 @@ TEST(under_arrows_horse_do_not_answer_of_themselves_and_ride_at_the_bowmen_when_
     // Twelve foot shot at by six bowmen 45 m off, with no bow of their own; eight horse of theirs stand free 40 m behind.
     // The foot call; no rider leaves his place for it (before, they rode up to stand beside the foot, under the same
     // arrows). Sent by command (Command::Answer), they ride for the bowmen who shot and are among them.
+    // (Every arrow here is caught on a shield, so nobody is known to have shot. Bowmen who have wounded a man and stand
+    // with no blade of their side within 25 m are gone at by free horse of themselves, since the field plan's second
+    // pass: free_horse_go_at_bowmen_nobody_guards_and_leave_guarded_ones.)
     const auto run = [](bool sent, int& calls, int& answered, Fixed& nearest) {
         World w(WorldConfig{});
         UnitStats shield = unitStats(UnitType::HeavyInfantry);
