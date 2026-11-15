@@ -35,7 +35,34 @@ add_library(illyria_game
     src/river_ribbons.cpp
     src/underwater.cpp
     src/underwater_audio.cpp
+    src/lab.cpp
 )
+# The tactics lab's scenarios (include/illyria/game/lab.h): every src/lab/<name>.cpp defines lab::add_<name>(Lab&), and
+# the table (lab::table) calls each of them. A new file there is all it takes to add a group.
+file(GLOB ILLYRIA_LAB_GROUPS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/lab/*.cpp")
+list(SORT ILLYRIA_LAB_GROUPS)
+set(ILLYRIA_LAB_DECLS "")
+set(ILLYRIA_LAB_CALLS "")
+foreach(_file ${ILLYRIA_LAB_GROUPS})
+    get_filename_component(_name "${_file}" NAME_WE)
+    string(APPEND ILLYRIA_LAB_DECLS "void add_${_name}(Lab& l);\n")
+    string(APPEND ILLYRIA_LAB_CALLS "        add_${_name}(l);\n")
+endforeach()
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lab_table.cpp" CONTENT
+"// Written by game/CMakeLists.txt from the files of game/src/lab.
+#include \"illyria/game/lab.h\"
+namespace illyria::game::lab {
+@ILLYRIA_LAB_DECLS@
+const Lab& table() {
+    static const Lab all = [] {
+        Lab l;
+@ILLYRIA_LAB_CALLS@        return l;
+    }();
+    return all;
+}
+}  // namespace illyria::game::lab
+" @ONLY)
+target_sources(illyria_game PRIVATE ${ILLYRIA_LAB_GROUPS} "${CMAKE_CURRENT_BINARY_DIR}/lab_table.cpp")
 target_include_directories(illyria_game PUBLIC include)
 target_link_libraries(illyria_game PUBLIC illyria_sim)
 

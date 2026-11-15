@@ -764,7 +764,7 @@ void World::startOrder(Unit& unit, const Command& cmd) {
         }
         case Command::Type::AttackGate:
         case Command::Type::AttackGround:
-            if (u->stats.ranged.muzzleSpeed == Fixed::zero()) return;
+            if (!armed(*u)) return;  // (nothing to throw, or nothing left: a rider whose one bottle is gone is a swordsman)
             u->hasAttackTarget = true;
             u->hasMoveTarget = false;
             u->attackGate = -1;
@@ -1428,19 +1428,23 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
     // Of his own accord a man does not step into burning ground (world_fire.cpp): he goes round its edge, a half turn
     // or a quarter to one side or the other, or stands; a man running for his life goes through if there is no other way.
     bool aside = false;
-    if (!fireCells_.empty() && shunsFire(u) && inFire(next) && !inFire(u.pos)) {
-        constexpr Fixed kHalfTurn = Fixed::fromRatio(7071, 10000);
-        const Fixed first = (u.id & 1) != 0 ? Fixed::one() : -Fixed::one();
+    if (!fireCells_.empty() && shunsFire(u) && !fireLeaving_ && !inFire(u.pos)) {
+        // (He keeps a stride from it: it is spreading.)
+        constexpr Fixed kHalfTurn = Fixed::fromRatio(7071, 10000), kFireBerth = Fixed::one();
+        const auto burns = [&](const Vec3& p, const Vec3& dir) { return inFire(p) || inFire(p + dir * kFireBerth); };
         const Vec3 f = u.facing, side{-f.y, f.x, Fixed::zero()};
-        for (int k = 0; k < 4 && !aside; ++k) {
-            const Fixed way = k % 2 == 0 ? first : -first;
-            const Vec3 dir = k < 2 ? (f + side * way) * kHalfTurn : side * way;
-            const Vec3 cand = u.pos + dir * stepLen;
-            if (inFire(cand) || barred(cand.x, cand.y)) continue;
-            next = cand;
-            aside = true;
+        if (burns(next, f)) {
+            const Fixed first = (u.id & 1) != 0 ? Fixed::one() : -Fixed::one();
+            for (int k = 0; k < 4 && !aside; ++k) {
+                const Fixed way = k % 2 == 0 ? first : -first;
+                const Vec3 dir = k < 2 ? (f + side * way) * kHalfTurn : side * way;
+                const Vec3 cand = u.pos + dir * stepLen;
+                if (burns(cand, dir) || barred(cand.x, cand.y)) continue;
+                next = cand;
+                aside = true;
+            }
+            if (!aside && !u.routed) return false;
         }
-        if (!aside && !u.routed) return false;
     }
     if (barred(next.x, next.y)) {
         if (!barred(next.x, u.pos.y)) next.y = u.pos.y;
@@ -1636,6 +1640,11 @@ void World::updateUnit(Unit& u) {
                 laySatchel(u, u.pos + u.facing);
             }
         }
+    } else if (u.hasAttackTarget && !armed(u)) {
+        // His store is spent: the order to throw is over (he does not stand at the mark with empty hands).
+        u.hasAttackTarget = false;
+        u.attackGate = -1;
+        u.detonate = false;
     } else if (u.hasAttackTarget && u.detonate) {
         if (detonateStep(u)) {
             u.hasAttackTarget = false;
@@ -1883,6 +1892,8 @@ void World::separateBodies() {
             obstacleGrid_.queryNear(u.pos, standoff + obstacleReach_, max(standoff, u.stats.radius), [&](uint32_t k) {
                 const Obstacle& o = obstacles[k];
                 if (stoneOnly && !o.standingStone()) return;
+                if (!sceneryFires_.empty())
+                    if (const SceneryFire* burnt = sceneryFire(k); burnt && burnt->state != SceneryFire::State::Burning) return;  // (a tree burnt down is stepped over, as a log is)
                 const Fixed keep = o.standingStone() ? standoff : u.stats.radius;
                 const bool moved = o.kind == Obstacle::Kind::House ? outOfBox(u.pos, o.pos, o.halfX, o.halfY, keep) : outOfDisc(u.pos, o.pos, o.radius, keep);
                 offStone = offStone || (moved && o.standingStone());
@@ -1991,7 +2002,13 @@ Fixed World::obstacleHit(const Vec3& a, const Vec3& b, Fixed limitT, bool masonr
     obstacleGrid_.query(mid.x, mid.y, sqrt(lenSq) / 2 + obstacleReach_, [&](uint32_t k) {
         const Obstacle& o = obstacles[k];
         if (masonryOnly && o.kind != Obstacle::Kind::House && o.kind != Obstacle::Kind::Tower && o.kind != Obstacle::Kind::Pillar) return;
-        const Fixed radius = missileRadius(o);
+        Fixed radius = missileRadius(o);
+        // A tree alight has no crown to catch a missile, only its trunk; one that has fallen is not in the way (world_fire.cpp).
+        if (!sceneryFires_.empty())
+            if (const SceneryFire* burnt = sceneryFire(k)) {
+                if (burnt->state != SceneryFire::State::Burning) return;
+                radius = o.radius;
+            }
         Fixed t;
         if (lenSq > Fixed::zero()) t = clamp((o.pos - a).flat().dot(segFlat) / lenSq, Fixed::zero(), Fixed::one());
         if (t >= best) return;
@@ -2321,6 +2338,8 @@ Fixed World::clearingTan(const Vec3& origin, const Vec3& mark, Fixed shortOf, Pl
         const Obstacle& o = obstacles[k];
         const bool green = o.kind == Obstacle::Kind::Pine || o.kind == Obstacle::Kind::Oak || o.kind == Obstacle::Kind::Bush;
         if (green && (o.pos - mark).flat().lengthSq() < kWoodCover * kWoodCover) return;
+        if (!sceneryFires_.empty())
+            if (const SceneryFire* burnt = sceneryFire(k); burnt && burnt->state != SceneryFire::State::Burning) return;  // (a tree burnt down: nothing to clear)
         const Fixed radius = missileRadius(o);
         const Vec3 rel = (o.pos - origin).flat();
         const Fixed across = abs(cross(rel, dir));
@@ -2733,7 +2752,7 @@ void World::updateProjectiles() {
             if (!burstsOnImpact(p.kind)) hit->shotTick = tick_ + 1;
             if (burstsOnImpact(p.kind)) {
                 spent = burst(at, StoneFall::Man);
-            } else if (bool covered = false; p.kind == ProjectileKind::Arrow && !p.thrown && arrowSpared(*hit, covered)) {
+            } else if (bool covered = false; p.kind == ProjectileKind::Arrow && !p.thrown && arrowSpared(*hit, covered, arrowRange(p, *hit))) {
                 // Stopped by a trunk, stepped aside from in loose order, or past a man going too fast (world_formation.cpp):
                 // it sticks in the ground by him.
                 if (covered) tell(TacticEvent::Kind::Cover, *hit);
@@ -2748,6 +2767,12 @@ void World::updateProjectiles() {
                     const Vec3 glance{-p.vel.x / 5, -p.vel.y / 5, abs(p.vel.z) / 5 + Fixed::fromInt(2)};
                     spawnDebris(RemainKind::Arrow, p.owner, at, glance);
                 }
+            } else if (p.kind == ProjectileKind::Arrow && !p.thrown && !wading(*hit) && wallCatches(*hit, p.vel)) {
+                // Caught on locked shields: his own wall's, or the wall in front of him (world_formation.cpp).
+                tell(TacticEvent::Kind::Wall, *hit);
+                impacts_.push_back({ImpactEvent::Kind::Blocked, at, p.vel, p.id, hit->id, false, {}});
+                const Vec3 glance{-p.vel.x / 5, -p.vel.y / 5, abs(p.vel.z) / 5 + Fixed::fromInt(2)};
+                spawnDebris(RemainKind::Arrow, p.owner, at, glance);
             } else {
                 // Worse in the flank or back, and from a plunging shot from above.
                 const HitSide side = hitSide(hit->facing, p.vel);
@@ -2880,7 +2905,8 @@ void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, Proj
         const int32_t fuse = (kind == ProjectileKind::Bomb ? 8 : 4) + static_cast<int32_t>(rng_.nextBelow(8));
         p.fuse = p.fuse > 0 ? std::min(p.fuse, fuse) : fuse;
     }
-    (void)owner;
+    // A fireball's flash sets dry grass or woods alight where it bursts: a small pool (world_fire.cpp). On water, steam and no more.
+    if (kind == ProjectileKind::Fireball && !steam) flashGround(at, owner);
 }
 
 void World::spawnGibs(Unit& victim, const Vec3& from, Fixed strength) {
@@ -3101,6 +3127,7 @@ uint64_t World::checksum() const {
             h.addU64(u.guardSquad);
         }
         if (u.burning != 0) h.addI64(u.burning);
+        if (u.burnedTick != 0) h.addU64(u.burnedTick);  // (only once fire has burned him)
         // The works and sorties (world_works.cpp, world_sortie.cpp): only once a man has them, so battles without hash as before.
         if (u.stats.fireArrows > 0) h.addI64(u.fireArrows);
         if (u.perch != -1 || u.climb != 0 || u.attackWork != -1) {
@@ -3211,25 +3238,7 @@ uint64_t World::checksum() const {
         h.addU64(static_cast<uint64_t>(g.pin) | (g.garrisoned ? 4u : 0u) | (g.garrisoned && !g.recalls ? 8u : 0u));
     }
     // (Only where there has been fire: a world with none hashes as it did before there was any.)
-    for (const FirePool& f : pools_) {
-        h.addU64(f.id);
-        h.addI64(f.at.x.raw);
-        h.addI64(f.at.y.raw);
-        h.addI64(f.lit);
-        h.addI64(f.alight);
-        h.addU64(f.owner);
-    }
-    for (const FireCell& c : fireCells_) {
-        h.addU64(fireKey(c.x, c.y));
-        h.addI64(c.out);
-    }
-    if (!burnt_.empty()) h.addU64(burnt_.size());
-    for (const SceneryFire& sf : sceneryFires_) {
-        h.addU64(sf.obstacle);
-        h.addU64(static_cast<uint64_t>(sf.state));
-        h.addI64(sf.falls);
-        h.addI64(sf.out);
-    }
+    if (const uint64_t fire = fireSum()) h.addU64(fire);
     h.addU64(projectiles_.size());
     for (const Projectile& p : projectiles_) {
         h.addU64(p.id);

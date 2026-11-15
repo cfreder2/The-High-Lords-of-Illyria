@@ -15,70 +15,22 @@
 #include <string>
 #include <vector>
 
-#include "illyria/sim/units.h"
-#include "illyria/sim/world.h"
+#include "lab.h"
 
 using namespace illyria::sim;
 
 namespace {
 
-double D(Fixed f) { return f.toDouble(); }
-Fixed F(double v) { return Fixed::fromRaw(static_cast<int64_t>(std::llround(v * 65536.0))); }
-Vec3 at(double x, double y) { return {F(x), F(y), Fixed::zero()}; }
-const Vec3 kEast{Fixed::one(), Fixed::zero(), Fixed::zero()};
-const Vec3 kNorth{Fixed::zero(), Fixed::one(), Fixed::zero()};
-
-double pct(std::vector<double> v, double p) {
-    if (v.empty()) return 0;
-    std::sort(v.begin(), v.end());
-    return v[static_cast<size_t>(p * static_cast<double>(v.size() - 1) + 0.5)];
-}
-
-struct Block {
-    std::vector<EntityId> ids;
-};
-
-// `n` men of `t`, `abreast` to a rank, `gap` m between files and ranks, the front rank's middle at (x, y), facing `face`
-// (east or west), of squad `squad` in `form`. `steady`: never breaks (for geometry alone).
-Block raise(World& w, PlayerId side, UnitType t, int n, int abreast, double gap, double x, double y, double face, uint32_t squad,
-            FormationKind form, bool steady = false, int hp = 0) {
-    Block b;
-    UnitStats st = unitStats(t);
-    if (steady) st.moraleShockPct = 0;
-    if (hp > 0) st.maxHp = hp;
-    for (int i = 0; i < n; ++i) {
-        const int row = i / abreast, col = i % abreast;
-        const int inRow = std::min(abreast, n - row * abreast);
-        const double yy = y + (col - (inRow - 1) / 2.0) * gap;
-        const double xx = x - face * row * gap;
-        const EntityId id = w.spawnUnit(side, at(xx, yy), face > 0 ? kEast : -kEast, st);
-        w.setSquad(id, squad, form);
-        b.ids.push_back(id);
-    }
-    return b;
-}
-
-void march(std::vector<Command>& c, PlayerId side, const Block& b, const World& w, double dx, double dy, bool force = false) {
-    for (EntityId id : b.ids) {
-        const Unit* u = w.findUnit(id);
-        Command m;
-        m.player = side;
-        m.unit = id;
-        m.type = Command::Type::Move;
-        m.force = force;
-        m.target = u->pos + at(dx, dy);
-        c.push_back(m);
-    }
-}
-
-int living(const World& w, const Block& b, bool standing = true) {
-    int n = 0;
-    for (EntityId id : b.ids) {
-        const Unit* u = w.findUnit(id);
-        n += u != nullptr && u->alive() && (!standing || !u->routed);
-    }
-    return n;
-}
+// (The set-piece helpers, raise, march and living, are tools/lab.h's, shared with the tactics lab.)
+using lab::at;
+using lab::Block;
+using lab::D;
+using lab::kEast;
+using lab::kNorth;
+using lab::living;
+using lab::march;
+using lab::pct;
+using lab::raise;
 
 // ---------------------------------------------------------------------------------------------------------------- spacing
 
