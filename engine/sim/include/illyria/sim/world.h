@@ -792,7 +792,8 @@ struct TacticEvent {
     // order) spared him an arrow. Ambush: struck by men he had not seen among the trees. Disordered: his formation is
     // lost. Square: a blow at his flank or back met a square's front. Charge: a rider's charge struck him (`detail`:
     // 0 front, 1 flank, 2 rear), told of every charge whatever else it did. Downhill: that charge had the slope behind it.
-    enum class Kind : uint8_t { Flanked, Rear, Broken, Braced, Ford, HighGround, Volley, Mire, Uphill, Cover, Ambush, Disordered, Square, Charge, Downhill };
+    // Wall: locked shields caught an arrow meant for him (his own wall's, or the wall before him).
+    enum class Kind : uint8_t { Flanked, Rear, Broken, Braced, Ford, HighGround, Volley, Mire, Uphill, Cover, Ambush, Disordered, Square, Charge, Downhill, Wall };
     Kind kind = Kind::Flanked;
     EntityId unit = kNoEntity;  // the man it happened to (Braced: the pikeman who stood)
     PlayerId owner = 0;         // his side
@@ -943,9 +944,16 @@ public:
         bool allRound, tight;
     };
     static const FormationRule& formationRule(FormationKind f);
+    // Braced for horse (bracedFoot, below), or pikes in order, or closed ranks already in the melee: to these a rider counts as
+    // one man in the census of numbers (world_morale.cpp), not as his horse's weight.
+    bool standsToHorse(const Unit& u) const;
+    // Whether this man's shield is locked in a wall (world_formation.cpp, wallCatches below): for the HUD and the tests.
+    bool shieldWall(const Unit& u) const;
     // Position (world_tactics.cpp). A man wading (in the shallows, on his feet, his kind not at home in water) strikes at
     // kWadeBlowPct less and is struck harder by a man on dry ground and by missiles.
     bool wading(const Unit& u) const;
+    // Mud or swamp at `at`, to this man's kind (a giant strides through it): ground he would be mired on.
+    bool miry(const Unit& u, const Vec3& at) const;
     // What position adds to (or takes from) a blow of `attacker` on `target`, in percent: wading, and the high ground
     // (dz: the target's height over the attacker, over `dist`).
     int32_t positionPct(const Unit& attacker, const Unit& target, Fixed dist, Fixed dz) const;
@@ -1803,6 +1811,9 @@ private:
     // Foot that stands to receive a charge (world_combat.cpp): on foot, not marching, formed in closed ranks on firm ground.
     // Met head on, a rider's charge breaks on it (pikes do more: their points). Anything else he rides through and wheels.
     bool bracedFoot(const Unit& u) const;
+    // A rider at the gallop within the reach of braced foot, to their front (`going`: his step this tick): he has run onto
+    // them, whomever he meant to strike (world_combat.cpp).
+    void ontoPoints(Unit& u, const Vec3& going);
     // Where a blow travelling `dir` from `by` lands on `target` (world_combat.cpp): hitSide, then the ranks: a square has no
     // flank (told); a `charge` into closed ranks from anywhere ahead meets their front; a man busy with another is open in
     // the flank as in the back (not, to a charge, in closed ranks). `busy`: he fights another; `behind`: truly at his back.
@@ -1826,6 +1837,9 @@ private:
     // A bowman (any shooter with a reach of his own) with a foe near but not yet on him: he shoots, he does not stand to
     // meet him (world_tactics.cpp). Within kHoldStride of his reach he fights hand to hand.
     bool shootsInstead(const Unit& u, const Unit& foe) const;
+    // Whether he goes at `foe` with his blade though he carries a missile: a rider (his bottle of oil is for engines, timber
+    // and the ground he is ordered to throw it at), or a man whose store is spent.
+    static bool bladeFirst(const Unit& u, const Unit& foe);
     void support(Unit& u, Unit& foe);
     // A charge's shock, by where it lands, to the man struck and (less) the friends at his shoulder.
     void chargeShock(Unit& enemy, HitSide side, bool busy);
@@ -1842,7 +1856,14 @@ private:
     bool turnsSlowly(const Unit& u) const;
     // An arrow meant for him that never lands: among trees, or in loose order with room to step aside (told: Cover), or
     // he goes too fast to be hit square (a share by his speed, world_formation.cpp; not told).
-    bool arrowSpared(const Unit& u, bool& covered);
+    // (`range`: how far the arrow has come, for the share a fast mark is spared: arrowRange, from where its bowman stands.)
+    bool arrowSpared(const Unit& u, bool& covered, Fixed range = Fixed::fromInt(1000));
+    Fixed arrowRange(const Projectile& p, const Unit& hit) const;
+    // The shield wall (world_formation.cpp): a man with a real shield, formed in closed ranks on firm ground, standing or
+    // at a walk. Arrows from his front that his own shield let by are mostly caught on the locked shields; so are those
+    // bound for a friend close behind him. Not from the flank or the back, and not an arrow plunging from a high arc
+    // (shieldWall, above, says whether a man's shield is locked).
+    bool wallCatches(const Unit& hit, const Vec3& arrowVel);
     // His formation is lost for `ticks` (told once, when it goes).
     void disorder(Unit& u, int32_t ticks);
     // The census of the ranks and the woods, with the morale census: squad-mates near, who sees whom among the trees.

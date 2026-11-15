@@ -764,7 +764,7 @@ void World::startOrder(Unit& unit, const Command& cmd) {
         }
         case Command::Type::AttackGate:
         case Command::Type::AttackGround:
-            if (u->stats.ranged.muzzleSpeed == Fixed::zero()) return;
+            if (!armed(*u)) return;  // (nothing to throw, or nothing left: a rider whose one bottle is gone is a swordsman)
             u->hasAttackTarget = true;
             u->hasMoveTarget = false;
             u->attackGate = -1;
@@ -1640,6 +1640,11 @@ void World::updateUnit(Unit& u) {
                 laySatchel(u, u.pos + u.facing);
             }
         }
+    } else if (u.hasAttackTarget && !armed(u)) {
+        // His store is spent: the order to throw is over (he does not stand at the mark with empty hands).
+        u.hasAttackTarget = false;
+        u.attackGate = -1;
+        u.detonate = false;
     } else if (u.hasAttackTarget && u.detonate) {
         if (detonateStep(u)) {
             u.hasAttackTarget = false;
@@ -2747,7 +2752,7 @@ void World::updateProjectiles() {
             if (!burstsOnImpact(p.kind)) hit->shotTick = tick_ + 1;
             if (burstsOnImpact(p.kind)) {
                 spent = burst(at, StoneFall::Man);
-            } else if (bool covered = false; p.kind == ProjectileKind::Arrow && !p.thrown && arrowSpared(*hit, covered)) {
+            } else if (bool covered = false; p.kind == ProjectileKind::Arrow && !p.thrown && arrowSpared(*hit, covered, arrowRange(p, *hit))) {
                 // Stopped by a trunk, stepped aside from in loose order, or past a man going too fast (world_formation.cpp):
                 // it sticks in the ground by him.
                 if (covered) tell(TacticEvent::Kind::Cover, *hit);
@@ -2762,6 +2767,12 @@ void World::updateProjectiles() {
                     const Vec3 glance{-p.vel.x / 5, -p.vel.y / 5, abs(p.vel.z) / 5 + Fixed::fromInt(2)};
                     spawnDebris(RemainKind::Arrow, p.owner, at, glance);
                 }
+            } else if (p.kind == ProjectileKind::Arrow && !p.thrown && !wading(*hit) && wallCatches(*hit, p.vel)) {
+                // Caught on locked shields: his own wall's, or the wall in front of him (world_formation.cpp).
+                tell(TacticEvent::Kind::Wall, *hit);
+                impacts_.push_back({ImpactEvent::Kind::Blocked, at, p.vel, p.id, hit->id, false, {}});
+                const Vec3 glance{-p.vel.x / 5, -p.vel.y / 5, abs(p.vel.z) / 5 + Fixed::fromInt(2)};
+                spawnDebris(RemainKind::Arrow, p.owner, at, glance);
             } else {
                 // Worse in the flank or back, and from a plunging shot from above.
                 const HitSide side = hitSide(hit->facing, p.vel);

@@ -53,7 +53,7 @@ bool World::guardStep(Unit& u) {
         return false;
     }
     if (u.inAir()) return false;
-    const bool shoots = u.stats.ranged.muzzleSpeed > Fixed::zero();
+    const bool shoots = missileTroop(u.stats);
     // His place: one of a ring round the ward and his fellows, the guards shoulder to shoulder (his turn in it by his id
     // among them), so that nothing reaches the ward without passing a man of the guard. Wide enough for their number
     // and for the ward's squad (those of it close by him).
