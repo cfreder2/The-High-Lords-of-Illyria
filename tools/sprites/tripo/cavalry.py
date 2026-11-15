@@ -369,8 +369,10 @@ class Horse:
         if self.neck:
             base = turn[self.par[self.neck[0]]]
             k = max(1, self.head_at)
+            # A horse carries his neck from its root, between the shoulders: most of the turn is at the first joint
+            # (the neck swings up and down there whole), the rest spread up it to the poll.
             for i, n in enumerate(self.neck[:self.head_at]):
-                turns[n] = base + p.get('neck', 0.0) * (i + 1) / k
+                turns[n] = base + p.get('neck', 0.0) * (0.6 + 0.4 * (i + 1) / k)
             turns[self.neck[self.head_at]] = base + p.get('neck', 0.0) + p.get('head', 0.0)
         if self.tailbones and ('tail' in p or 'wave' in p):
             base = turn[self.par[self.tailbones[0]]]
@@ -503,16 +505,21 @@ GAITS = {
                  fore=dict(F=16.0, K=46.0, P=30.0), hind=dict(H=6.0, T=18.0, K=28.0, P=26.0)),
     # The transverse gallop on the right lead: left hind, right hind, left fore, right fore (the leading leg, last
     # down and furthest forward), then all four gathered under him in the air.
-    'gallop': dict(starts={'HL': 0.0, 'HR': 0.10, 'FL': 0.32, 'FR': 0.44}, duty=0.30, half=24.0, centre={'F': 0.03, 'H': 0.05}, sink=14.0, tip=30.0,
+    'gallop': dict(starts={'HL': 0.0, 'HR': 0.10, 'FL': 0.32, 'FR': 0.44}, duty=0.30, half=30.0, centre={'F': 0.03, 'H': 0.05}, sink=14.0, tip=30.0,
                    fore=dict(F=44.0, K=108.0, P=42.0), hind=dict(H=18.0, T=44.0, K=60.0, P=36.0)),
 }
 
 
 class Gait:
-    def __init__(self, horse, name, body):
+    def __init__(self, horse, name, body, tune=None):
         """body(ph) -> the trunk's pose through the stride (solve's pitch, flex, dz: how high it would ride; it is
-        let down from there as far as the legs on the ground need)."""
-        self.H, self.g, self.body = horse, GAITS[name], body
+        let down from there as far as the legs on the ground need). tune: this mount's own numbers over the
+        gait's (a unit's config, "mount": {"gaits": {name: {...}}}), and "fold": how much of the gait's folding of
+        a leg in the air it does (a barded horse's caparison is skinned to its legs: folded as far as a bare
+        horse's they draw the cloth up under him)."""
+        tune = dict(tune or {})
+        self.fold = tune.pop('fold', 1.0)
+        self.H, self.g, self.body = horse, dict(GAITS[name], **tune), body
         g = self.g
         self.sweep = 2.0 * horse.leg_len * math.sin(math.radians(g['half']))     # metres a hoof is on the ground
         self.stride = self.sweep / g['duty']
@@ -591,7 +598,7 @@ class Gait:
                 mine = {}
                 for part, add_ in fold.items():
                     for n in (P[part] if part == 'girdle' else [P[part]]):
-                        mine[n] = off[n] + (on[n] - off[n]) * s + add_ * b * more
+                        mine[n] = off[n] + (on[n] - off[n]) * s + add_ * b * more * self.fold
                         if near is not None:
                             mine[n] += (near[n] - mine[n]) * w
                 # Clear of the ground, or folded further until it is.
@@ -617,19 +624,20 @@ def hindleg(swing=0.0, thigh=0.0, gaskin=0.0, hock=0.0, tuck=0.0):
 
 
 # ---------------------------------------------------------------------------------------------------- the horse's clips
-def horse_clips(H, more=()):
+def horse_clips(H, more=(), tune=None):
     """The mount's clips: name -> (seconds, fn(u) -> pose), and H.strides (metres a loop of each gait covers).
-    `more`: clips a rider's style adds (the light horseman's throw)."""
+    `more`: clips a rider's style adds (the light horseman's throw). `tune`: the mount's own gait numbers (Gait)."""
+    tune = tune or {}
     two = 2 * math.pi
     wave = lambda x: math.sin(two * x)
     bump = lambda u, at, wide: max(0.0, 1.0 - abs(u - at) / wide) ** 2 * (3 - 2 * max(0.0, 1.0 - abs(u - at) / wide))
 
     front_x = next(l for l in H.legs if l['front'])['stand'][0]
-    walk_gait = Gait(H, 'walk', lambda ph: dict(dz=0.012 * math.cos(two * 2 * (ph - 0.08)), pitch=0.7 * wave(2 * ph + 0.1)))
+    walk_gait = Gait(H, 'walk', lambda ph: dict(dz=0.012 * math.cos(two * 2 * (ph - 0.08)), pitch=0.7 * wave(2 * ph + 0.1)), tune.get('walk'))
     # The gallop's trunk: the forehand up as the hind feet come down, down onto the leading foreleg; the back
     # rounded and the quarters under him in the air, hollow and stretched as the hind legs drive; a bound in the air.
-    gallop_gait = Gait(H, 'gallop', lambda ph: dict(dz=0.045 * math.cos(two * (ph - 0.90)), pitch=5.5 * math.cos(two * (ph - 0.06)),
-                                                    flex=4.0 * math.cos(two * (ph - 0.88))))
+    gallop_gait = Gait(H, 'gallop', lambda ph: dict(dz=0.065 * math.cos(two * (ph - 0.90)), pitch=5.5 * math.cos(two * (ph - 0.06)),
+                                                    flex=4.0 * math.cos(two * (ph - 0.88))), tune.get('gallop'))
     H.strides = {'walk': walk_gait.stride, 'run': gallop_gait.stride}
 
     def idle(u):
@@ -646,14 +654,14 @@ def horse_clips(H, more=()):
         p = walk_gait.pose(u)
         # The head nods twice a stride, down as each forefoot takes his weight.
         nod = math.cos(two * 2 * (u - 0.30))
-        p.update(neck=-5 + 4.5 * nod, head=-3.5 * nod, tail=3.0, swish=9 * wave(u + 0.1), ears=4 * wave(2 * u))
+        p.update(neck=-12 + 6.0 * nod, head=9 - 4.0 * nod, tail=3.0, swish=9 * wave(u + 0.1), ears=4 * wave(2 * u))
         return p
 
     def run(u):
         p = gallop_gait.pose(u)
         rock = math.cos(two * (u - 0.06))        # with the trunk's pitch
         # The neck out and low, giving against the trunk so the head runs level; the nose poked out; the tail streaming.
-        p.update(neck=-22 - 6.5 * rock, head=9 + 3.0 * rock, tail=58 + 6 * wave(u - 0.2), wave=(7.0, two * u), ears=-18)
+        p.update(neck=-32 - 9.0 * rock, head=30 + 6.0 * rock, tail=58 + 6 * wave(u - 0.2), wave=(7.0, two * u), ears=-18)
         return p
 
     def rear(u):
@@ -663,10 +671,17 @@ def horse_clips(H, more=()):
                     legs={'FL': ('blend', ('plant', 0.0), ('fk', fore(22, 30 + 14 * paw, 78 - 20 * paw, 30)), min(1.0, 3.5 * a)),
                           'FR': ('blend', ('plant', 0.0), ('fk', fore(30, 40 - 14 * paw, 62 + 22 * paw, 30)), min(1.0, 3.5 * a))})
 
-    def gather(u):                                          # under the rider's blow: he surges into it, a forefoot struck out
-        a = math.sin(math.pi * min(1.0, u * 1.3)) ** 2
-        return dict(dx=0.12 * a, dz=-0.02 * a, pitch=-2.0 * a, neck=-9 * a, head=7 * a, tail=14 * a, swish=10 * wave(2 * u), ears=-16 * a,
-                    legs={'FR': ('blend', ('plant', 0.0), ('fk', fore(12, 26, 52, 24)), a)})
+    def gather(u):
+        # Under the rider's blow: he gathers and lifts his forehand off the ground as the sword goes up (both forefeet
+        # folded, the leading one higher), then bounds down and forward into the cut, his head thrown out and down,
+        # and settles. Timed to the cut (sabreur: up 0.2-0.3 s, down 0.375-0.5 s).
+        lift = bump(u, 0.27, 0.22)
+        land = bump(u, 0.50, 0.22)
+        return dict(pitch=10 * lift - 3 * land, pivot='hip', dx=0.04 * lift + 0.15 * land, dz=-0.025 * land,
+                    neck=9 * lift - 14 * land, head=-7 * lift + 12 * land, tail=6 + 10 * lift + 14 * land, swish=10 * wave(2 * u),
+                    ears=-10 - 10 * land,
+                    legs={'FL': ('blend', ('plant', 0.0), ('fk', fore(10, 30, 76, 26)), min(1.0, 1.6 * lift)),
+                          'FR': ('blend', ('plant', 0.0), ('fk', fore(18, 26, 60, 24)), min(1.0, 1.6 * lift))})
 
     def check(u):                                           # held in while his rider throws: a step back on his hocks, his head up
         a = math.sin(math.pi * u) ** 2
@@ -701,11 +716,11 @@ def horse_clips(H, more=()):
             for n, f in (('FL', fore(-10, 44, 128, 20)), ('FR', fore(-4, 38, 118, 20))):
                 legs[n] = ('blend', ('plant', 0.0), ('fk', f), down)
         else:
-            sink = ease(min(1.0, u / 0.34))
-            over = ease(min(1.0, max(0.0, (u - 0.16) / 0.48)))
+            sink = ease(min(1.0, u / 0.45))
+            over = ease(min(1.0, max(0.0, (u - 0.36) / 0.42)))
             # His quarters sink on folded hocks, his forefeet braced out before him.
             p = dict(pitch=12 * sink, pivot=(front_x, H.hip[1]), dz=-0.12 * sink, dy=-0.10 * math.sin(math.pi * min(1.0, u / 0.3)),
-                     neck=10 * sink, head=-8 * sink)
+                     neck=10 * sink, head=-8 * sink, tail=45 * sink)
             for n in ('HL', 'HR'):
                 legs[n] = ('plant', 0.06 * sink)
             for n in ('FL', 'FR'):
@@ -721,7 +736,7 @@ def horse_clips(H, more=()):
                 legs[n] = ('blend', legs.get(n, ('plant', 0.0)), ('fk', lie), ease(min(1.0, over * 1.6)))
             p.update(roll=88 * over, ground='body', pitch=p.get('pitch', 0.0) * (1 - over), dz=p.get('dz', 0.0) * (1 - over),
                      neck=p.get('neck', 0.0) * (1 - over) - 20 * over + 8 * kick, head=p.get('head', 0.0) * (1 - over) + 12 * over,
-                     tail=-8 * over, ears=-20 * over)
+                     tail=p.get('tail', 0.0) * (1 - over) - 8 * over, ears=-20 * over)
         p['legs'] = legs
         return p
 

@@ -405,7 +405,7 @@ def build_mounted(cfg):
     m = cfg['mount']
     scene, harm, hbody, H = stand_mount(cfg)
     style = cavalry.RIDERS[cfg.get('rider', 'lance')]
-    clips = cavalry.horse_clips(H, more=style.get('horse', ()) if cfg.get('body') else ())
+    clips = cavalry.horse_clips(H, more=style.get('horse', ()) if cfg.get('body') else (), tune=m.get('gaits'))
     seconds = {}
     for name, (sec, fn) in clips.items():
         H.bake(name, sec, fn)
