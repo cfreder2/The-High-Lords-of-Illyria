@@ -263,7 +263,9 @@ TEST(banners_are_deterministic) {
         const UnitType hc = UnitType::HeavyCavalry;
         const uint32_t id = raiseNear(c, town, {hc, hc, hc, hc});
         ConquestOrders::move(c, id, c.cities()[static_cast<size_t>(town)].cx, c.cities()[static_cast<size_t>(town)].cy);
-        for (int k = 0; k < Conquest::kTicksPerDay && c.cities()[static_cast<size_t>(town)].bannerProgress == 0; ++k) c.step();
+        // (Was a day at the most before a seat's outer doors were iron-bound, three times a plain gate's strength, with
+        // a barrier on each causeway: four squads of horse are more than a day at an empty seat's doors now.)
+        for (int k = 0; k < 4 * Conquest::kTicksPerDay && c.cities()[static_cast<size_t>(town)].bannerProgress == 0; ++k) c.step();
         for (int k = 0; k < 40; ++k) c.step();
         return std::make_pair(c.checksum(), c.cities()[static_cast<size_t>(town)].bannerProgress);
     };
