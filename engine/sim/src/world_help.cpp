@@ -37,6 +37,7 @@ constexpr uint32_t kAnswerLong = 60 * kTicksPerSecond;   // an answer not there 
 // Pikes stand to receive horse coming faster than this.
 constexpr Fixed kGallop = Fixed::fromRatio(5, 2);
 constexpr Fixed kWoundedReach = Fixed::fromInt(40);
+constexpr Fixed kShootersWithin = Fixed::fromInt(110);
 
 bool isHero(const Unit& u) { return u.stats.type == static_cast<uint8_t>(UnitType::Hero); }
 bool shooter(const Unit& u) { return missileTroop(u.stats); }
@@ -225,6 +226,16 @@ void World::answerCall(Unit& u, const Unit& caller, bool flank) {
         }
     }
     if (foe == nullptr || !foe->alive() || foe->owner == u.owner) foe = nearestEnemy(caller, kFoeNear);
+    if (foe == nullptr && flank && caller.shotTick != 0) {
+        // Shot at, and nobody of his squad hurt yet to say by whom (the arrows caught on shields): the bowmen nearest him
+        // within two bowshots are the ones.
+        Fixed best = kShootersWithin * kShootersWithin;
+        for (const Unit& o : units_) {
+            if (!o.alive() || o.owner == u.owner || o.routed || o.inAir() || !missileTroop(o.stats) || o.stats.gait == Gait::Wheeled) continue;
+            const Fixed d = (o.pos - caller.pos).flat().lengthSq();
+            if (d < best) best = d, foe = &o;
+        }
+    }
     Vec3 spot = caller.pos;
     const auto dry = [&](const Vec3& p) { return standable(p) && !isWater(p.x, p.y); };
     if (foe != nullptr) {

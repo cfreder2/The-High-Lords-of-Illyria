@@ -9,7 +9,10 @@
 // - its bowmen walk up once and stand to shoot (a bowman marching looses nothing);
 // - its horse wait behind its own bowmen (their guard: his horse coming at them is met) until there is a flank or a bare
 //   bow squad to ride at, and each ride is told on the strip ("Their Heavy Cavalry ride at Archers 1");
-// - its engines come up until his line is in their throw.
+// - its engines come up until his line is in their throw;
+// - ground: its bowmen take the higher ground within reach of their mark, its shielded foot stands before them in closed
+//   ranks (a shield wall), it goes in on the end of his line that is not up a slope, and its horse do not ride at
+//   bowmen through a wood, a bog or water, nor past the front of standing pikes or closed foot.
 // The squads' own handling (aiFight, aiFormation, aiRally) is the one every computer seat uses, a Conquest's lords too;
 // the reading of bowmen (aiBowsGuarded) and of a place to shoot from (aiShootStand) is theirs as well.
 #include <algorithm>
@@ -27,11 +30,13 @@ namespace {
 constexpr float kGuardNear = 24.0f, kGuardRides = 30.0f, kGuardComing = 40.0f;
 // Horse ride at a bare bow squad within this of them.
 constexpr float kRideReach = 120.0f;
+// ... and not when standing pikes or closed foot of his stand within this of the straight way there.
+constexpr float kRideBeside = 9.0f;
 // Bowmen: they stand while a foe is within this share of their reach, walk up to this share of it, and give ground to
 // a blade within kBowsThreat of them. They may stand before their own foot only while no blade is within kBowsLead.
 constexpr float kBowsHold = 0.94f, kBowsStand = 0.82f, kBowsThreat = 26.0f, kBowsLead = 50.0f;
 // The foot, while the bows shoot: this far behind the bow line; before it by this much when the foe comes on.
-constexpr float kFootBehind = 8.0f, kFootBefore = 5.0f;
+constexpr float kFootBehind = 8.0f, kFootBefore = 5.0f, kWallBefore = 4.0f;
 // Its horse: they wait this far behind the nearest of their own bowmen, and meet his horse coming within kMeetHorse of them.
 constexpr float kHorseBehind = 18.0f, kMeetHorse = 70.0f;
 // ... when it is within kMeetGuard of one of their bow squads, or within kMeetSelf of the riders themselves.
@@ -39,7 +44,7 @@ constexpr float kMeetGuard = 45.0f, kMeetSelf = 30.0f;
 // The exchange of arrows is being lost: this many men down, and a third more than the foe has lost.
 constexpr int kDuelLosing = 8;
 // The ends of his line: an end his horse is within this of is kept. Two ends this near alike in distance are alike.
-constexpr float kEndKept = 40.0f, kEndAlike = 12.0f;
+constexpr float kEndKept = 40.0f, kEndAlike = 12.0f, kSlopeRun = 30.0f;
 // Going in, the foot make for the end of his line until a foe is this near, then close with what is before them (70 m
 // at first: from a hundred metres off they had not reached the end, and met the middle of his line).
 constexpr float kWingClose = 45.0f;
@@ -83,6 +88,38 @@ bool Battle::aiBowsGuarded(size_t squad, const V3& toward) const {
     return false;
 }
 
+bool Battle::aiRideClear(sim::PlayerId rider, const V3& from, const V3& to, int mark) const {
+    // The straight way from the riders to their mark: no wood, bog or water on it (horse are out of their order in a wood
+    // and cannot charge through soft ground), and no standing pikes or closed foot of the foe's beside it whose front they
+    // would pass (braced, those stop horse cold: World::bracedFoot).
+    const V3 way = flat2(to - from);
+    const float len = way.length();
+    if (len < 1.0f) return true;
+    const V3 dir = way * (1.0f / len);
+    for (float d = 4.0f; d < len; d += 4.0f) {
+        const V3 p = from + dir * d;
+        if (!inWorld(p.x, p.y)) return false;
+        const sim::Ground g = worldRegion().groundAt(toFixed(p.x), toFixed(p.y));
+        if (g == sim::Ground::Forest || g == sim::Ground::Swamp || g == sim::Ground::Mud || g == sim::Ground::Shallows || g == sim::Ground::DeepWater) return false;
+    }
+    for (size_t i = 0; i < squads_.size(); ++i) {
+        const Squad& t = squads_[i];
+        if (t.owner == rider || static_cast<int>(i) == mark || t.garrison || roleOf(t.type) != Role::Melee || t.type == UnitType::Hero) continue;
+        const sim::UnitStats st = sim::unitStats(t.type);
+        const int alive = aliveCount(t);
+        if (st.mounted || alive < 3 || standing(t).broken * 2 >= alive) continue;
+        const bool closed = t.formation != Formation::Loose && t.formation != Formation::Line;
+        if (st.melee.bonusVsMountedPct <= 0 && !closed) continue;
+        bool marching = false;
+        for (sim::EntityId id : t.members) marching = marching || (world_->units()[id - 1].alive() && world_->units()[id - 1].hasMoveTarget);
+        if (marching) continue;  // (on the march they are not braced)
+        const V3 rel = flat2(squadCentre(t, false) - from);
+        const float along = dot2(rel, dir);
+        if (along > 0 && along < len && std::fabs(rel.x * dir.y - rel.y * dir.x) < kRideBeside) return false;
+    }
+    return true;
+}
+
 V3 Battle::aiShootStand(const V3& from, const V3& mark, float range) const {
     const V3 to = flat2(mark - from);
     const float dist = to.length();
@@ -91,14 +128,17 @@ V3 Battle::aiShootStand(const V3& from, const V3& mark, float range) const {
     const V3 ahead = mark - dir * (range * kBowsStand);
     // The higher ground within a few strides to a side, if it is worth the walk (a volley from above carries farther and
     // strikes harder: world_tactics.cpp); never water, never out of the mark's reach.
+    // (The farther to a side, the more it must be worth: 1.5 m up within 16 m, a metre more for each 10 m beyond.)
     V3 best = ahead;
-    float bestH = heightAt(ahead.x, ahead.y) + kHillWorth;
-    for (const float aside : {-kHillAside, -kHillAside / 2, kHillAside / 2, kHillAside}) {
+    float bestGain = 0;
+    const float base = heightAt(ahead.x, ahead.y);
+    for (const float aside : {-2 * kHillAside, -1.5f * kHillAside, -kHillAside, -kHillAside / 2, kHillAside / 2, kHillAside, 1.5f * kHillAside, 2 * kHillAside}) {
         const V3 p = ahead + side * aside;
         if (!inWorld(p.x, p.y) || flat2(mark - p).length() > range * kBowsHold) continue;
         const sim::Ground g = worldRegion().groundAt(toFixed(p.x), toFixed(p.y));
         if (g == sim::Ground::Shallows || g == sim::Ground::DeepWater || g == sim::Ground::Swamp || g == sim::Ground::Mud || !world_->standable(toSim(p))) continue;
-        if (const float h = heightAt(p.x, p.y); h > bestH) bestH = h, best = p;
+        const float gain = heightAt(p.x, p.y) - base - kHillWorth - std::max(0.0f, std::fabs(aside) - kHillAside) * 0.1f;
+        if (gain > bestGain) bestGain = gain, best = p;
     }
     return best;
 }
@@ -212,9 +252,17 @@ Battle::AiField Battle::aiReadField(bool siege) {
                 n += u.alive() && u.owner == kPlayer && !u.routed && flat2(toV3(u.pos) - end).length() <= kEndKept;
             return n;
         };
+        // An end that must be come at up a slope (1 in 12 or steeper over the last 30 m) is not attacked while the other
+        // end is not: men striking uphill lose to the same men above them.
+        const auto uphill = [&](const V3& end) {
+            const V3 from = end + flat2(f.armyAt - end).normalized() * kSlopeRun;
+            return heightAt(end.x, end.y) - heightAt(from.x, from.y) >= kSlopeRun / 12.0f;
+        };
+        const bool upLo = uphill(loAt), upHi = uphill(hiAt);
         const bool keptLo = kept(loAt), keptHi = kept(hiAt);
         const float dLo = flat2(loAt - f.armyAt).length(), dHi = flat2(hiAt - f.armyAt).length();
-        if (keptLo != keptHi) aiWing_ = keptLo ? 1 : -1;
+        if (upLo != upHi) aiWing_ = upLo ? 1 : -1;
+        else if (keptLo != keptHi) aiWing_ = keptLo ? 1 : -1;
         else if (std::fabs(dLo - dHi) > kEndAlike) aiWing_ = dLo < dHi ? -1 : 1;
         else aiWing_ = about(hiAt) < about(loAt) ? 1 : -1;
     }
@@ -320,14 +368,16 @@ bool Battle::aiFieldSquad(size_t q, const AiField& f) {
         if (f.goIn) {
             int& ride = aiMemo_[q].ride;
             const int was = ride;
-            if (ride >= 0 && (ride >= static_cast<int>(squads_.size()) || !stands(ride) || aiBowsGuarded(static_cast<size_t>(ride), c - squadCentre(squads_[static_cast<size_t>(ride)], false))))
+            if (ride >= 0 && (ride >= static_cast<int>(squads_.size()) || !stands(ride) || aiBowsGuarded(static_cast<size_t>(ride), c - squadCentre(squads_[static_cast<size_t>(ride)], false)) ||
+                              !aiRideClear(kEnemy, c, squadCentre(squads_[static_cast<size_t>(ride)], false), ride)))
                 ride = -1;
             if (ride < 0) {
                 float best = kRideReach;
                 for (size_t i = 0; i < squads_.size() && i < f.bare.size(); ++i) {
                     if (!f.bare[i] || !stands(static_cast<int>(i))) continue;
-                    const float d = flat2(squadCentre(squads_[i], false) - c).length();
-                    if (d < best) best = d, ride = static_cast<int>(i);
+                    const V3 at = squadCentre(squads_[i], false);
+                    const float d = flat2(at - c).length();
+                    if (d < best && aiRideClear(kEnemy, c, at, static_cast<int>(i))) best = d, ride = static_cast<int>(i);
                 }
             }
             if (ride >= 0) {
@@ -404,10 +454,11 @@ bool Battle::aiFieldSquad(size_t q, const AiField& f) {
         // Whoever comes within a charge of it is met (below, as the foot going in meets him).
         if (gap > 32.0f) {
             if (!f.bows) return false;
-            // While the bows shoot: behind them, out of the arrows (its pikes level with them: they are their guard against
-            // horse); before them when his blades come on.
-            const bool pikes = stats.melee.bonusVsMountedPct > 0;
-            const float want = f.bowFront + (f.foeComes ? kFootBefore : pikes ? 0.0f : -kFootBehind), at = dot2(c, f.axis);
+            // While the bows shoot: men with a real shield a few strides before them in closed ranks (a shield wall takes his
+            // arrows: World::shieldWall, aiFormation); its pikes level with the bows (their guard against horse); the rest
+            // behind them, out of the arrows. All of it before the bows when his blades come on.
+            const bool pikes = stats.melee.bonusVsMountedPct > 0, wall = stats.shield.blockChance >= sim::Fixed::fromRatio(3, 10);
+            const float want = f.bowFront + (f.foeComes ? kFootBefore : wall ? kWallBefore : pikes ? 0.0f : -kFootBehind), at = dot2(c, f.axis);
             if (std::fabs(want - at) > 4.0f) aiSteer(q, c + f.axis * (want - at));
             else if (marching) aiHalt(q);
             return true;

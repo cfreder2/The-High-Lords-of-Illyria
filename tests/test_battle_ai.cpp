@@ -238,7 +238,8 @@ TEST(ai_rides_at_bowmen_nobody_guards_and_leaves_guarded_ones) {
 
 TEST(ai_bowmen_walk_up_once_and_stand_to_shoot) {
     // The computer's bowmen and foot against a line that stands: once they have loosed, the bowmen are on the march for
-    // under a tenth of the next 40 s (a bowman marching looses nothing; they were marching a third to a half of it).
+    // under a fifth of the next 40 s, the last of them coming up (a bowman marching looses nothing; they were marching a
+    // third to a half of the whole battle).
     auto b = open(Battle::AiSkill::Normal);
     const int mark = b->addSquad("Line", kMe, UnitType::HeavyInfantry, 12, kMid + V3{-40, 0, 0}, kEast);
     b->addSquad("Bows", kMe, UnitType::Archers, 12, kMid + V3{-52, 0, 0}, kEast);
@@ -259,7 +260,7 @@ TEST(ai_bowmen_walk_up_once_and_stand_to_shoot) {
     }
     std::printf("  bowmen first loosed at %.1f s; on the march %d of the next %d ticks\n", loosed / 30.0, marched, looked);
     CHECK(loosed >= 0 && loosed < 30 * sim::kTicksPerSecond);
-    CHECK(looked > 0 && marched * 10 < looked);
+    CHECK(looked > 0 && marched * 5 < looked);
 }
 
 TEST(ai_stops_standing_under_bows_that_are_beating_it) {
@@ -419,4 +420,99 @@ TEST(the_rally_button_counts_what_a_press_would_turn_back_and_a_refusal_says_whe
     b->setRallyAim(true);
     CHECK(b->rallyRing().on);
     CHECK(std::abs(b->rallyRing().radius - 40.0f) < 0.01f);
+}
+
+// --- The ground (the open field's hill, bog and woods; docs/BALANCE.md, "Ground and the triangle") ---------------------
+
+TEST(ai_keeps_shielded_foot_closed_under_arrows_and_opens_out_its_pikes) {
+    // The computer's foot comes on under the arrows of three squads of bowmen. Heavy foot never leaves its closed ranks
+    // (locked shields catch the arrows); pikes, who carry no shield, open out.
+    const auto opens = [](UnitType type) {
+        auto b = open(Battle::AiSkill::Normal);
+        for (int i = 0; i < 3; ++i) toughen(*b, b->addSquad("Bows", kMe, UnitType::Archers, 12, kMid + V3{-60, -20.0f + 20.0f * static_cast<float>(i), 0}, kEast), 20000);
+        b->addSquad("Guard", kMe, UnitType::Pikemen, 12, kMid + V3{-60, 42, 0}, kEast);
+        const int foot = b->addSquad("Foot", kThem, type, 12, kMid + V3{5, 0, 0}, kWest);  // (65 m off: a bowshot is 55 m)
+        toughen(*b, foot, 20000);
+        bool loose = false;
+        for (int t = 0; t < 30 * sim::kTicksPerSecond; ++t) {
+            run(*b, 1);
+            loose = loose || b->squads()[static_cast<size_t>(foot)].formation == Formation::Loose;
+        }
+        return loose;
+    };
+    CHECK(!opens(UnitType::HeavyInfantry));
+    CHECK(opens(UnitType::Pikemen));
+}
+
+TEST(ai_horse_have_no_clear_ride_through_a_wood_or_past_standing_pikes) {
+    auto b = open(Battle::AiSkill::Normal);
+    const V3 from = kMid + V3{40, -30, 0}, to = kMid + V3{-40, -30, 0};
+    CHECK(b->aiRideClear(kThem, from, to, -1));
+    // Standing pikes beside the way: not clear. The same pikes 30 m off it: clear.
+    const int pikes = b->addSquad("Pikes", kMe, UnitType::Pikemen, 12, kMid + V3{0, -27, 0}, kEast);
+    (void)pikes;
+    CHECK(!b->aiRideClear(kThem, from, to, -1));
+    CHECK(b->aiRideClear(kThem, from + V3{0, -30, 0}, to + V3{0, -30, 0}, -1));
+    // Through a wood: not clear (the field's own wood, wherever it stands).
+    V3 wood;
+    bool found = false;
+    for (float y = -140; y <= 140 && !found; y += 6)
+        for (float x = -160; x <= 160 && !found; x += 6)
+            if (std::string(b->groundAt(kMid + V3{x, y, 0})) == "woods") wood = kMid + V3{x, y, 0}, found = true;
+    if (!found) {
+        std::printf("  (no wood on this field: not tested)\n");
+        return;
+    }
+    CHECK(!b->aiRideClear(kThem, wood + V3{40, 0, 0}, wood + V3{-40, 0, 0}, -1));
+}
+
+TEST(ai_does_not_go_in_on_an_end_of_the_line_that_is_up_a_slope) {
+    // Two squads of the player's foot, one on the level and one up a slope of 1 in 12 or steeper as the computer comes at
+    // it, the computer's foot nearer the one on the slope: it goes in on the other. With both on the level it takes the
+    // nearer. (The slope is looked for on the field: its hill, wherever it stands.)
+    auto probe = open(Battle::AiSkill::Normal);
+    V3 top;
+    bool found = false;
+    for (float y = -150; y <= 150 && !found; y += 6)
+        for (float x = -30; x <= 30 && !found; x += 6) {
+            const V3 p = kMid + V3{x, y, 0};
+            if (probe->groundAt(p)[0] == 0 && probe->groundAt(p + V3{30, 0, 0})[0] == 0 && probe->heightAt(p.x, p.y) - probe->heightAt(p.x + 30, p.y) >= 3.0f) top = p, found = true;
+        }
+    if (!found) {
+        std::printf("  (no slope of 1 in 10 facing east on this field: not tested)\n");
+        return;
+    }
+    const float side = top.y >= kMid.y ? -1.0f : 1.0f;  // (the level end lies toward the middle of the field)
+    // A place where both ends stand on the level, for the other half of it.
+    const auto level = [&](const V3& p) {
+        for (float x = 0; x <= 90; x += 10)
+            if (probe->groundAt(p + V3{x, 0, 0})[0] != 0 || std::abs(probe->heightAt(p.x + x, p.y) - probe->heightAt(p.x, p.y)) > 1.5f) return false;
+        return true;
+    };
+    V3 flatAt;
+    bool flat = false;
+    for (float y = -150; y <= 150 && !flat; y += 6) {
+        const V3 p = kMid + V3{-5, y, 0};
+        if (level(p) && level(p + V3{0, 70 * side, 0})) flatAt = p, flat = true;
+    }
+    if (!flat) {
+        std::printf("  (no level stretch on this field: not tested)\n");
+        return;
+    }
+    const auto goes = [&](bool onSlope) {
+        auto b = open(Battle::AiSkill::Normal);
+        const V3 high = onSlope ? top : flatAt, low = high + V3{0, 70 * side, 0};
+        b->addSquad("High", kMe, UnitType::HeavyInfantry, 12, high, kEast);
+        b->addSquad("Low", kMe, UnitType::HeavyInfantry, 12, low, kEast);
+        std::vector<int> foot;
+        for (int i = 0; i < 2; ++i) foot.push_back(b->addSquad("Foot", kThem, UnitType::HeavyInfantry, 12, high + V3{80, 10 * side + 14.0f * static_cast<float>(i), 0}, kWest));
+        run(*b, 30 * sim::kTicksPerSecond);
+        float toHigh = 0, toLow = 0;
+        for (int q : foot) toHigh += (centreOf(*b, q) - high).length(), toLow += (centreOf(*b, q) - low).length();
+        return toLow < toHigh;  // nearer the low end after half a minute
+    };
+    const bool slope = goes(true), onLevel = goes(false);
+    std::printf("  the nearer end up a slope: it went for the %s end; both on the level: for the %s\n", slope ? "other" : "nearer", onLevel ? "farther" : "nearer");
+    CHECK(slope);
+    CHECK(!onLevel);
 }

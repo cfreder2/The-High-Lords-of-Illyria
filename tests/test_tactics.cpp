@@ -826,15 +826,15 @@ TEST(under_arrows_horse_do_not_answer_of_themselves_and_ride_at_the_bowmen_when_
 TEST(a_rider_posted_near_the_foe_waits_for_his_order_and_helps_the_line_beside_him) {
     // A rider posted, a foe standing 30 m from his post who troubles nobody: the rider stays where he was put (a posted
     // rider who rode at whatever stood within 45 m of his post was tried: horse taken round the foe's end to wait there
-    // went in alone at once). A friend of his fighting that foe 30 m from his post: he rides to his help (a rider's
-    // tether is 70 m), and goes back when the foe is dead.
-    const auto run = [](bool friendFights, bool& struck, Fixed& out, Fixed& back) {
+    // went in alone). A friend of his fighting that foe 30 m from his post: he rides to his help (a rider's tether is
+    // 70 m), and goes back to his post when the foe is dead.
+    const auto run = [](bool friendFights, Fixed& nearest, Fixed& back) {
         World w(WorldConfig{});
         const EntityId posted = w.spawnUnit(0, {m(0), m(6), m(0)}, kEast, unitStats(UnitType::HeavyCavalry));
         w.step(std::vector<Command>{{0, posted, Command::Type::Move, {m(0), m(0), m(0)}}});
         for (int i = 0; i < 6 * kTicksPerSecond; ++i) w.step({});
         UnitStats still = unitStats(UnitType::LightInfantry);
-        still.maxHp = 300;
+        still.maxHp = 2000;
         still.melee.damage = 1;
         still.aggroRange = m(3);
         still.moraleShockPct = 0;
@@ -845,24 +845,21 @@ TEST(a_rider_posted_near_the_foe_waits_for_his_order_and_helps_the_line_beside_h
             tough.melee.damage = 1;
             w.spawnUnit(0, {m(28), m(0), m(0)}, kEast, tough);
         }
-        struck = false;
-        out = Fixed::zero();
-        for (int i = 0; i < 30 * kTicksPerSecond; ++i) {
+        nearest = m(1000);
+        for (int i = 0; i < 8 * kTicksPerSecond; ++i) {
             w.step({});
-            struck = struck || !w.findUnit(foe)->alive();
-            out = max(out, w.findUnit(posted)->pos.flat().length());
+            nearest = min(nearest, (w.findUnit(posted)->pos - w.findUnit(foe)->pos).flat().length());
         }
+        const_cast<Unit&>(*w.findUnit(foe)).hp = 0;
+        for (int i = 0; i < 40 * kTicksPerSecond; ++i) w.step({});
         back = w.findUnit(posted)->pos.flat().length();
     };
-    bool struck;
-    Fixed out, back;
-    run(false, struck, out, back);
-    CHECK(!struck);
-    CHECK(out < m(3));
-    run(true, struck, out, back);
-    std::printf("  rider posted, a friend fighting 30 m off: the foe dead %d, the rider out to %.0f m and %.1f m from his post after\n", struck, out.toDouble(), back.toDouble());
-    CHECK(struck);
-    CHECK(out > m(20));
+    Fixed nearest, back;
+    run(false, nearest, back);
+    CHECK(nearest > m(27));  // he never left his post
+    run(true, nearest, back);
+    std::printf("  rider posted, a friend fighting 30 m off: he came within %.1f m of the foe, and is %.1f m from his post after\n", nearest.toDouble(), back.toDouble());
+    CHECK(nearest < m(4));
     CHECK(back < m(4));
 }
 
@@ -1019,86 +1016,6 @@ TEST(a_light_rider_has_one_bottle_ever) {
     w.restoreLoad(rider, 0, 99);
     CHECK(w.findUnit(rider)->ammo == 1);
 }
-
-TEST(a_rider_goes_in_with_his_blade_and_keeps_his_bottle) {
-    // Light horse carry one bottle of oil, for an engine or for timber. Ordered at a bowman he rides him down: he does not
-    // halt at a bowshot to throw it. And with no order he goes for a foe in his reach of sight as other horse do.
-    for (int ordered = 0; ordered < 2; ++ordered) {
-        World w(WorldConfig{});
-        const EntityId rider = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::LightCavalry));
-        UnitStats mark = unitStats(UnitType::Archers);
-        mark.ranged.autoRange = Fixed::zero();  // (he does not shoot back: the test is the rider's)
-        const EntityId bowman = w.spawnUnit(1, {m(ordered ? 45 : 28), m(0), m(0)}, kWest, mark);
-        Command c;
-        c.player = 0, c.unit = rider, c.type = Command::Type::AttackUnit, c.targetUnit = bowman;
-        bool struck = false, thrown = false;
-        for (int i = 0; i < 10 * kTicksPerSecond && !struck; ++i) {
-            w.step(i == 0 && ordered ? std::span(&c, 1) : std::span<const Command>{});
-            thrown = thrown || !w.projectiles().empty();
-            for (const ImpactEvent& e : w.impacts()) struck = struck || (e.hitUnit == bowman && e.projectile == kNoEntity);
-        }
-        CHECK(struck);
-        CHECK(!thrown);
-        CHECK(w.findUnit(rider)->ammo == 1);
-    }
-    CHECK(!missileTroop(unitStats(UnitType::LightCavalry)));
-    CHECK(missileTroop(unitStats(UnitType::Archers)) && missileTroop(unitStats(UnitType::DwarfGrenadier)));
-}
-
-TEST(a_light_rider_has_one_bottle_ever) {
-    // One Molotov for the whole battle. Ordered to throw it at a place he throws it, once; then he is a swordsman: no second
-    // bottle from a new order, no standing at the mark, no wait to make another ready, and he rides down the man he is sent at.
-    CHECK(unitStats(UnitType::LightCavalry).ranged.ammo == 1);
-    World w(WorldConfig{});
-    const EntityId rider = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::LightCavalry));
-    CHECK(w.findUnit(rider)->ammo == 1);
-    Command at;
-    at.player = 0, at.unit = rider, at.type = Command::Type::AttackGround, at.target = {m(12), m(0), m(0)};
-    int bottles = 0;
-    const auto run = [&](int seconds, const Command* first) {
-        for (int i = 0; i < seconds * kTicksPerSecond; ++i) {
-            w.step(i == 0 && first ? std::span(first, 1) : std::span<const Command>{});
-            for (const Projectile& p : w.projectiles()) bottles += p.kind == ProjectileKind::Molotov && p.ageTicks == 1 && p.shooter == rider;
-        }
-    };
-    run(4, &at);
-    CHECK(bottles == 1);
-    const Unit* u = w.findUnit(rider);
-    CHECK(u->ammo == 0);
-    CHECK(!World::armed(*u));
-    CHECK(u->reloadRemaining == 0);  // (nothing to make ready)
-    CHECK(!u->hasAttackTarget);      // (the order is over: he does not stand at the mark)
-    // Ordered to throw again, and again by a new order after a march: nothing, and the order is not kept.
-    run(8, &at);
-    Command go;
-    go.player = 0, go.unit = rider, go.type = Command::Type::Move, go.target = {m(4), m(6), m(0)};
-    run(3, &go);
-    run(8, &at);
-    CHECK(bottles == 1);
-    CHECK(w.findUnit(rider)->ammo == 0);
-    CHECK(!w.findUnit(rider)->hasAttackTarget);
-    // What he carried into the battle is what he has: a load restored as it was (a save, a battle begun again) is still
-    // spent, and no count restores more than the one.
-    w.restoreLoad(rider, -1, -1);
-    CHECK(w.findUnit(rider)->ammo == 0);
-    // A swordsman now: sent at a man 30 m off he strikes him with the blade within 8 s.
-    UnitStats mark = unitStats(UnitType::Archers);
-    mark.ranged.autoRange = Fixed::zero();
-    const EntityId bowman = w.spawnUnit(1, {m(34), m(6), m(0)}, kWest, mark);
-    Command hunt;
-    hunt.player = 0, hunt.unit = rider, hunt.type = Command::Type::AttackUnit, hunt.targetUnit = bowman;
-    bool struck = false;
-    for (int i = 0; i < 8 * kTicksPerSecond && !struck; ++i) {
-        w.step(i == 0 ? std::span(&hunt, 1) : std::span<const Command>{});
-        for (const ImpactEvent& e : w.impacts()) struck = struck || (e.hitUnit == bowman && e.projectile == kNoEntity);
-    }
-    CHECK(struck);
-    CHECK(bottles == 1);
-    // (A resupply, where the campaign's store rules give one, fills the load to its one bottle and no more.)
-    w.restoreLoad(rider, 0, 99);
-    CHECK(w.findUnit(rider)->ammo == 1);
-}
-
 TEST(foot_braced_for_horse_is_not_cowed_by_its_weight) {
     // Six heavy foot stand formed with six knights standing 9 m off (holding: nobody strikes): their nerve holds. In loose
     // order the same six are shaken by the horses' weight in the census of numbers.

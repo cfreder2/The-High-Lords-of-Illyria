@@ -245,9 +245,22 @@ void Battle::aiFormation(size_t squad) {
             if (!sees(u.owner, p.x, p.y) || world_->concealed(u, s.owner)) continue;
             if ((p - c).length() < 45.0f && u.foe == sim::kNoEntity) horse = true;
         }
+    // Under arrows with nobody at their throats: men with a real shield keep their ranks closed (locked shields catch the
+    // arrows: World::shieldWall, three in ten or better); bucklers, pikes and the rest open out, and close again when a blade
+    // is within a charge of them (loose order loses the melee).
+    const bool wall = !stats.mounted && stats.shield.blockChance >= sim::Fixed::fromRatio(3, 10);
+    bool bladeNear = false;
+    if (!wall && shot > 0)
+        for (const sim::Unit& u : world_->units()) {
+            if (!u.alive() || u.owner == s.owner || u.routed || u.inAir() || u.stats.melee.damage <= 0 || sim::missileTroop(u.stats)) continue;
+            if ((toV3(u.pos) - c).length() < 30.0f && !world_->concealed(u, s.owner)) {
+                bladeNear = true;
+                break;
+            }
+        }
     Formation want = defaultFormation(s.type);
     if (horse && fighting == 0) want = Formation::Box;
-    else if (shot * 4 >= static_cast<int>(alive.size()) && fighting == 0) want = Formation::Loose;
+    else if (!wall && !bladeNear && shot * 4 >= static_cast<int>(alive.size()) && fighting == 0) want = Formation::Loose;
     if (want == s.formation) return;
     s.formation = want;
     tellFormation(s.owner, alive, want);
@@ -277,6 +290,18 @@ int Battle::answerSquad(sim::PlayerId owner, int callerSquad, const V3& at, sim:
         }
     }
     (void)callerMan;
+    if (!melee && shooters < 0) {
+        // Nobody of the squad hurt yet to say by whom (the arrows caught on shields): the foe's bowmen nearest it, within
+        // two bowshots, are the ones.
+        float nearest = 110.0f;
+        for (size_t i = 0; i < squads_.size(); ++i) {
+            const Squad& t = squads_[i];
+            const sim::UnitStats ts = sim::unitStats(t.type);
+            if (t.owner == owner || aliveCount(t) == 0 || !sim::missileTroop(ts) || roleOf(t.type) == Role::Siege || (!computer && !controllable(t) && t.owner == local_)) continue;
+            const float d = (squadCentre(t, false) - at).length();
+            if (d < nearest) nearest = d, shooters = static_cast<int>(i);
+        }
+    }
     for (int pass = 0; pass < 3 && best < 0; ++pass)
         for (size_t i = 0; i < squads_.size(); ++i) {
             const Squad& s = squads_[i];

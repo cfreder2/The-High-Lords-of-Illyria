@@ -887,6 +887,9 @@ public:
     // Where bowmen at `from` go to shoot at `mark` with this reach: a bowshot off, on the higher ground within a few
     // strides to a side when there is some worth the walk.
     V3 aiShootStand(const V3& from, const V3& mark, float range) const;
+    // Whether riders of `rider`'s side at `from` have a clear ride at the squad `mark` standing at `to`: no wood, bog or
+    // water on the straight way, and no standing pikes or closed foot of the foe's beside it.
+    bool aiRideClear(sim::PlayerId rider, const V3& from, const V3& to, int mark) const;
     // Whether the squad is shattered enough that the computer pulls it back
     // (a third of its men left, or half of them wavering), with a friend to fall back on.
     bool aiShattered(const Squad& s) const;

@@ -717,6 +717,132 @@ What the computer should do with it (for the battle-level computer player, which
 - **A mirror bow duel at 40 m** goes to side A 51 to 24 (even at 50 m: 37 to 39), before and after.
 - The new ground was not measured in whole battles: one was run as a check that it plays (`illyria_balance tactics 0 1`, no orders, Normal, 450 gold: lost, 120 for 133, in 155 s). Nothing was looked at on screen.
 
+## The field plan: why standing still won, and a computer that reads the field (2026-11-15, review 6: R6-1, R6-2, R6-5)
+
+The owner: "We need this to be a tactical game ... you are having to protect, defend, and place units well." Review 6 measured the opposite on the battle the menu gives first (the open field, 450 gold a side, Normal): giving no order won for 55 men lost, three times alike; the obvious line plan lost 109; every script with orders during the fight averaged 106 to 129 and swung by 80 to 91 men on when its input landed; and eleven presses of the Rally turned nobody back.
+
+### How it was measured
+
+`illyria_balance play SCRIPT [seeds] [shifts]` (tools/balance_play.cpp) runs a play script of the desktop harness headless through the game's own `Battle`, its camera and its taps. It repeats the review's desktop runs to the man: `f0-none` 55 lost for 166 at tick 4914, `f1-plan` 109 for 157 at tick 6803, `f4-charge` 80 for 162, and the five other seeds of each. Waits are exact; `shifts` plays the script again with every input after Enter 1, 2, 3, 4 ticks late, which is what the desktop's frame timing does to it. `PLAY_DIAG=1` prints every death by who dealt it and what the dead man was doing, the arrows loosed and landed, what each side's bowmen did each second and when each squad broke. Six seeds throughout: the menu's (20261027) and 11, 22, 33, 44, 55. Three builds: **review** (merge-master 6250d6a, the build reviewed, on the bare field), **merged** (merge-master dd9e811: the same computer on the new ground and rules of `tactics-ground` and `tactics-lab`: Crow Hill, the Sump and Crowfoot Wood on the field, riders that charge, the shield wall, braced foot), and **after** (this branch on dd9e811). Every run is in `~/Desktop/field-plan/` (`before`, `merged`, `after`, `decomposition`, `tables.md`; `before-riders` is the review build with only the riders' fix under it).
+
+### Why doing nothing won, and where the plan's 54 men died (review build, the menu's seed)
+
+| | no orders (55 lost) | the line plan (109 lost) |
+|---|---|---|
+| my dead to arrows / to foot / to horse / unowned | 26 / 16 / 5 / 8 | 59 / 43 / 3 / 4 |
+| what they were doing | 48 standing free, 7 fighting | 76 **posted** (47 of them to arrows), 14 fighting, 18 broken |
+| the computer's arrows loosed, and wounds | 628, 111 | 1083, 222 |
+| my arrows loosed, and wounds | 1524, 469 | 1914, 503 |
+| killed by my horse | 30 | 0 |
+| my squads broken, when | bowmen at 116 s | the line at 48, 69, 91, 92, 101 s, then three bow squads |
+| the computer's host | lost 55 to arrows before the first blow (105 s), broke at 139 s | broke at 202 s |
+
+What standing still gave for nothing:
+
+- **His bows shot and the computer's did not.** His 60 bowmen stand in front where they are mustered: 53 to 58 of them had a foe in reach every second from the 15th. The computer marched its own about: taken back behind its foot at the start, then steered again every time the foot's front moved, a third to a half of them were on the march at any second of the first two minutes (a bowman marching looses nothing). 1524 arrows against 628 from the same number of bows.
+- **The computer stood its foot 34 m in front of 60 bows for a minute** ("bows first"), and its horse with them: it lost 55 men to arrows before a blow was struck, 16 of its 16 riders to arrows without charging.
+- **Everybody was free.** Men with no order go to a friend fighting within 40 m and answer calls, so the whole army met the wing attack; his horse, never posted, rode the rout down (30 kills).
+
+What the plan paid for:
+
+- **+33 to arrows.** The foot marched forward and posted in close order stands 34 m from the computer's foot and is the mark of all its bows (they loosed 637 arrows in the first 90 s against 406), while his own bows, 22 m behind, shoot the computer's shielded foot in loose order. 47 posted men died to arrows; the pikes, who carry no shield, 21 of 24.
+- **+27 to foot.** A posted man helped nobody beyond 20 m of his post. The line stood 28 m apart, squad to squad, so each squad met the computer's one-wing attack (ten squads) by itself: 48, 69, 91, 92, 101 s. The reserve (36 foot) and the horse on the wings (16) were posted too, and never struck a blow. Hand to hand the posted foot lost 43 men for 23.
+- **-30 kills.** His horse killed nobody; with no orders it killed 30.
+
+### What turned a few ticks into 80 men (review build, six seeds, the same plan each time)
+
+| What was added to the line plan | Lost, mean | Won | Widest spread on one seed |
+|---|---|---|---|
+| nothing (`f1-plan`) | 98 | 6 of 6 | (no input after Enter) |
+| the two flank charges only (`f3c`) | **63** | 18 of 18 | 38 (mean 21) |
+| the catapult's order at their line only | **64** | 6 of 6 | (no input after Enter) |
+| the reserve sent in at 50 s only (`f3e`) | 117 | 14 of 18 | 68 |
+| horse straight at the ends of their bow line only | 117 | 11 of 18 | 74 |
+| **the full stop key every 5 s only** (`f3d`) | **132** | **2 of 18** | 43 |
+| all of the micro but the charge (`f3b`) | 130 | 0 of 18 | 23 |
+| all of it (`f3q-micro`) | 103 | 24 of 30 | 80 |
+
+- **The full stop key was the amplifier, and it was a cost by itself**: it took a plan that won six of six and lost sixteen of eighteen with it. Most calls on this field are "under arrows" (a posted squad of foot that cannot shoot back), and that call was answered by "horse or bowmen": the nearest were the bow squads posted behind the line. They walked out in front of it (his arrows fell from 163 to 93 in the next 15 s: marching men do not shoot), lost their post for good (`Command::Answer` began with a Stop), and from then on were "free" squads that answered every later call. Melee calls took squads out of the line itself (Heavy Infantry 2, then both squads of pikes on its ends). Which call was the latest when the key came down changed with a tick, and so did which squad left.
+- **The key also moves the camera to the caller** (by design: a player looks where he is taken). The scripts click fixed points of the screen afterwards, so their later orders land somewhere else: part of the scripts' spread is theirs.
+- **Horse straight at the ends of the computer's bow line** broke in 10 to 23 s every time: its wing horse stand behind those ends. That is a guard, and a fair one; nothing on the screen said so.
+- **The battle is close, and close battles turn on first events.** With no input at all the six seeds run from 55 to 152 lost. In `f9-counter2` on the menu's seed, 0 ticks late (lost, 127) against 1 tick late (won, 74): by 60 s the catapult's boulders and other unowned deaths had taken 20 of the computer's men in the one and 38 in the other (one stone among 17 men), and the computer went on to loose 1318 arrows in the one and 512 in the other. No single rule was at fault there: two even hosts, and the side that loses the first exchange loses the squads that would have won the second.
+
+### The Rally (review build)
+
+The button already counted only the broken men within the lord's 40 m; it showed them even when he could not call (a host that has quit the field: "Rally 36 broken (Y)" on a results sheet). In battle the count was almost always nothing: broken men ran from the foes within 40 m of them and stopped wherever those were out of sight, and the lord stood where he was mustered, 50 to 75 m behind the line. `f5`, 30 runs of 11 presses: 28 presses of 330 turned anybody back.
+
+### What changed
+
+| | Was | Now | Where |
+|---|---|---|---|
+| The computer's bowmen | behind the foot always; steered again whenever the foot's front moved | walk up once to a bowshot (82% of their reach) and stand while a foe is within 94% of it; behind the foot only when a blade is within 26 m of them, or going in | `Battle::aiFieldSquad` (game/src/battle_field_ai.cpp) |
+| Where they stand | straight ahead | the higher ground to a side when it is worth the walk (1.5 m up within 16 m, a metre more for each 10 m beyond, to 32 m), never soft ground, never out of reach of the mark | `Battle::aiShootStand` |
+| Its foot while its bows shoot | 34 m from the foe in front of its bows, in loose order under arrows | men with a real shield 4 m before the bow line in closed ranks (a shield wall); pikes level with the bows (their guard against horse); the rest 8 m behind, out of the arrows; all of it 5 m before the bows when his blades come within 50 m | `aiFieldSquad` |
+| Its formations under arrows | loose for every kind | shielded foot (three in ten or better) keeps its closed ranks; bucklers, pikes and the rest open out, and close again when a blade is within 30 m | `Battle::aiFormation` |
+| When it goes in | his bows a third of its own, its own half of his, a fifth of it fighting, 60 s of shooting (Hard 40 s) | the same, and: its bows out-numbered five to four; **it has lost 8 men and a third more than he has**; **his bowmen stand unguarded and it has horse** | `Battle::aiReadField` |
+| Unguarded bowmen | not read | a bow squad with no foot of its side beside or before it within 24 m, no pikes or horse within 30 m, not in a wood, seen so at two looks: the computer's horse ride at it, at the gallop, and its foot comes on behind | `Battle::aiBowsGuarded`, `aiFieldSquad` |
+| Its horse | stood with the foot in the arrows; stopped a charge short and waited to be called | wait 18 m behind the nearest of their own bowmen (their guard); meet his horse when it comes within 45 m of one of their bow squads; ride at unguarded bowmen; go round a foe locked with their foot. No ride through a wood, a bog or water, nor past standing pikes or closed foot within 9 m of the way. Each ride is told: "Their Heavy Cavalry ride at Archers 1" | `aiFieldSquad`, `Battle::aiRideClear` |
+| The end it goes in on | the nearer, by a metre | not the end that is up a slope of 1 in 12 or steeper; then the end his horse does not keep (within 40 m); then the nearer by 12 m or more; else the one with fewer men about it. The foot make for it until a foe is within 45 m (was 70 m: from 100 m off they met the middle of the line) | `aiReadField` |
+| Its engines | threw from where they stood | come up until his line is within three quarters of their throw | `aiFieldSquad` |
+| A posted man | fought and helped within 20 m of his post, answered no call | goes out of himself to 20 m as before; helps a friend against a foe within 40 m of his post (a rider 70 m); out, he fights what is at hand to 80 m (a rider 130 m), not a man who runs; goes back | `World::supportFoe`, `withinTether`, `outFromPost` (world.h, world_tactics.cpp, world.cpp) |
+| A posted squad and calls | never answered | answers a melee call from within 60 m (horse 100 m) when no free squad can, if it has nobody to fight and no foe within 20 m of its post; keeps its post through a commanded answer | `World::postedReserve`, `callForHelp`, `applyCommand` |
+| A call under arrows | answered by horse (who came to stand beside the men shot at) or bowmen | by free bowmen who are not yet in reach of the shooters; of itself by nobody else | `World::callForHelp` |
+| The full stop key | the nearest squad with no order, posted or not; bowmen to a melee when no other | free foot or horse, then a posted squad with nobody to fight, then free bowmen; under arrows, bowmen not yet in reach, then horse (straight at them) if nobody guards the bowmen shooting; never bowmen already shooting, never a squad with a foe before its post; "No squad can reach the bowmen shooting them" | `Battle::answerSquad`, `answerCall`; the computer's own answers choose by the same function (`aiAnswer`) |
+| A broken man being cut down | drew no help (only a friend still fighting did) | a friend struck within 2 s by a foe within 8 m of him is helped | `World::supportFoe` |
+| Who struck a man last | kept for a man on the march | for every man (`Unit::struckBy`, `struckTick`, in the checksum): the calls read who is shooting a squad | `World::noteAttack` |
+| Broken men | ran from the foes within 40 m and stopped | run for an unbroken lord of their side within 150 m too, when that is not back into the foe; with no foe near walk to within 15 m of him | `World::flee`, `fallBackOnLord` |
+| The Rally | 40 m, a minute's wait; refused with "No broken men are within the lord's call (40 m)" | 40 m, half a minute; the button counts nobody while he cannot call; a refusal says "12 broken, the nearest 56 m from the lord. His call carries 40 m"; while Y is held a ring on the ground shows the call (gold with broken men inside; `~/Desktop/field-plan/ring/ring-held.jpg`), and the call goes out when the key is let go | `Battle::rallyState`, `orderRally`, `rallyRing`; renderer_orders.cpp; input.cpp, index.html |
+
+No number of any unit changed, no side has a bonus, and the computer reads only what stands on the field (whose bows reach whom, what the exchange has cost, who stands beside the bowmen, where his horse is, where the ground rises, what lies on the way of a ride): nothing is tuned to this map. Tried and taken out: horse sent of themselves at bowmen who shoot (they died on the way or on the foot behind them); a posted rider riding at whatever came within 45 m of his post (horse taken round the foe's end to wait there went in alone); the computer's horse hunting his horse anywhere within 70 m (a ride round its end was broken before it struck a blow).
+
+### After, on the new field
+
+Open field, 450 gold a side, six seeds; men lost (L: the battle lost), mean, battles won. Scripts with input after Enter: five timings a seed, lowest to highest, and the widest spread on one seed. **merged** is merge-master dd9e811 with the computer as it was; **after** is this branch on it. The review build's rows, the Hard and Easy rows seed by seed and every run are in `~/Desktop/field-plan/tables.md`.
+
+| The player | merged: lost, won | after: lost, won | Widest spread on a seed: merged, after |
+|---|---|---|---|
+| no orders | 126, 1 of 6 | 120, 3 of 6 | (no input after Enter) |
+| the line plan | 122, 4 of 6 | 122, 5 of 6 | |
+| plan 2 (bows behind the foot, nobody forward) | 84, 6 of 6 | 122, 2 of 6 | |
+| reckless charge | 140, 3 of 6 | 124, 3 of 6 | |
+| plan + micro | 133, 6 of 30 | **85, 29 of 30** | 74, 104 |
+| plan 2 + micro | 130, 8 of 30 | 137, 10 of 30 | 74, 92 |
+| counter plan (horse straight at the ends of their bow line) | 110, 21 of 30 | 122, 17 of 30 | 78, 90 |
+
+Seed by seed, after (menu, 11, 22, 33, 44, 55): no orders 158 L, 106, 137 L, 155 L, 108, 54; the line plan 150 L, 105, 126, 108, 130, 114.
+
+What one part of the micro adds to the line plan (three timings a seed):
+
+| Added to the line plan | merged: lost, won | after: lost, won |
+|---|---|---|
+| the full stop key every 5 s only | 132, 2 of 18 | 132, 9 of 18 |
+| the two flank charges only (horse round the ends at 15 s, in at 40 s) | 105, 15 of 18 | 135, 7 of 18 |
+| the catapult ordered at their line only | 103, 5 of 6 | 120, 5 of 6 |
+
+| | merged: lost, won | after: lost, won |
+|---|---|---|
+| Hard: no orders / line plan / plan 2 / charge / plan + micro / counter | 145, 125, 122, 139, 146, 138; won 3 of 36 | 132, 148, 148, 135, 135, 143; won 4 of 36 |
+| Easy: no orders | 142, 1 of 6 | 140, 2 of 6 |
+| Easy: line plan / plan 2 / charge | 55, 64, 66; won 18 of 18 | 48, 64, 69; won 18 of 18 |
+
+The Rally in `f5` (30 runs of 11 presses): 38 presses of 330 turned men back (1.3 of 11 a run; 7 runs of 30 with two that did, one with three); merged 26 of 330 (one run with two), review 28 of 330. A run's eleven presses now: 1.3 turn back 10.7 men; 2.6 fall after the battle is over, 4.4 when nobody is broken, 1.8 find broken men but none within his call, 1.0 find him waiting out his last call.
+
+Reading it:
+
+- **The plan commanded wins.** The line plan with its micro (the catapult ordered, the horse round the ends, the reserve sent in, calls answered, the Rally) lost 24 battles of 30 against the merged build's computer and wins 29 of 30 now, for 85 men where it cost 133: the largest change, and the one the review asked for (orders that add). The full stop key alone no longer loses the battle: the line plan with the key every 5 s and nothing else won 2 battles of 18 against the merged computer and wins 9 of 18 now.
+- **Doing nothing loses as often as it wins, and the posted plan wins five in six**, for the same men (120 and 122). On the merged build the idle army already lost five in six: the rules that landed under this branch (riders that charge, bowmen that fall back) had ended the free win before the computer changed.
+- **The computer is harder on a plan that is set and left.** Plan 2 (bows behind the foot, nobody forward), which won six of six for 84 against a computer that stood its foot in loose order under 60 bows and a catapult, wins two of six for 122 against one that stands a shield wall there, reads the exchange and goes in on one end.
+- **Horse near their bowmen is met, and the strip says so.** The computer keeps its horse behind its bowmen and its pikes level with them, by the same reading it makes of the player, and rides at horse that comes within 45 m of them: "Their Heavy Cavalry ride at Light Cavalry". Horse straight at the ends of their bow line wins 17 of 30 (21 before). The two flank charges alone, which won 15 of 18 for 105 against a computer whose horse waited to be called, win 7 of 18 for 135: the script takes the horse round to stand 30 m from the ends of the computer's bow line for 25 s, where they are shot at and ridden at before they are sent in. Whoever keeps his horse wins on this field: on the menu's seed, with no orders, 71 of the 158 men lost died to the computer's 16 riders, and 86 of the 158 died running.
+
+### Not met, and why
+
+- **The line plan does not lose fewer men than no orders**: 122 against 120 on the mean; on the menu's seed 150 against 158 (both lost); fewer on three of the other five seeds, not four. It wins more battles (5 of 6 against 3). On the new field arrows are no longer what the plan pays (the shield wall: on the menu's seed 17 posted men die to arrows, where 47 did); it is the line itself, which breaks within 18 s of the first blow (53, 59, 60, 64, 71 s) and is then ridden down (56 dead to horse, 70 of the 150 killed running). A body that stands posted loses hand to hand to the same body marching on it (the tactics lab: posted 8 fights of 80, holding 0 of 80; listed as not met in "Ground and the triangle"), so on this ground the side that comes on wins the melee whoever commands it, and nothing in the stance or the computer can make a posted line hold. To be measured again when that rule is mended.
+- **The same script a few ticks apart still swings by 90 to 104 men at its widest** (80 to 107 on the review build, 74 to 78 on the merged). The answers were the one amplifier found that was a rule's fault, and they are mended; what is left is the battle: two hosts alike, where the first squads to break decide which side has men left for the second exchange, and a broken line is ridden down. Plan + micro's widest seed ran from a battle won for 51 men to one lost for 155.
+- **The Rally turns men back on 1.3 presses of 11, not 3.** Of the script's eleven presses about seven fall when nobody is broken or the battle is over; of the rest about one finds the broken men still on their way to the lord and one finds him waiting out his last call.
+- **Normal and Hard.** Normal: the plan commanded wins 29 of 30; the plan set and left 5 of 6; plan 2 set and left 2 of 6; the reckless charge 3 of 6 (it should lose more: its blow lands on men standing, and standing men lose); no orders 3 of 6. Hard (125% purse): 4 battles won of 36 (3 of 36 on the merged build). Easy: the plans win 18 of 18 for 48 to 69 men; no orders loses 4 of 6 on Easy too (5 of 6 on the merged build): three quarters of the purse coming on piecemeal still beats an army that stands, for the same reason.
+- **The ground is read, not yet used to the full.** The computer shoots from higher ground within 32 m of its stand, does not go in on an end that is up a slope, keeps its horse out of the wood and the bog and its shielded foot in a wall. It does not march for Crow Hill's crest before the player does, does not put its bowmen in the edge of Crowfoot Wood, and does not receive an attack at the Sump's edge: on this field all three lie off the line between the hosts, and a computer that must come to a player who stands has no use for ground 90 m to a side. A player who takes the hill is not yet answered by anything but the choice of end.
+- **Not seen in a played frame** beyond the Rally's ring: the review's desktop scripts were not played again on the desktop build; the headless player repeats them tick for tick.
+
 ## What changed, and why
 
 | Change | Was | Now | Why |
