@@ -1257,7 +1257,7 @@ void Battle::updateParticles(float seconds) {
                 p.vel = p.vel * std::exp(-1.6f * seconds);
                 p.vel.z += (p.kind == Particle::Kind::Soot ? 0.5f : 1.6f) * seconds;  // hot: it goes on rising
                 p.pos += p.vel * seconds;
-                p.size += seconds * (p.kind == Particle::Kind::Soot ? 0.3f : 1.1f);
+                p.size += seconds * (p.kind == Particle::Kind::Soot ? 0.3f : 0.8f);
                 break;
             case Particle::Kind::Earth:
                 p.vel = p.vel * std::exp(-1.2f * seconds);

@@ -1266,7 +1266,7 @@ void main() {
             c = mix(c, wet, under);
             a = max(a, under);
             float fresh = smoothstep(0.15, 0.7, f.b) * (1.0 - out_);
-            float front = smoothstep(0.015, 0.06, f.g) * (1.0 - smoothstep(0.1, 0.2, f.g)) * fresh;
+            float front = smoothstep(0.01, 0.05, f.g) * (1.0 - smoothstep(0.16, 0.32, f.g)) * fresh;
             front *= smoothstep(0.2, 0.55, valueNoise2(w * 4.5 + vec2(t * 1.3, -t * 0.9)));
             float lick = smoothstep(0.86, 0.96, valueNoise2(w * 9.0 + vec2(0.0, -t * 2.2))) * alight * f.g * (1.0 - out_) * 0.55;
             float bright = clamp(front * 0.95 + lick, 0.0, 1.0);
@@ -3658,9 +3658,12 @@ void main() {
     } else if (kind < 2.5) {  // spark
         float a = soft * (1.0 - age);
         oColor = vec4(vec3(1.0, 0.85, 0.4) * a * 2.0, 0.0);
-    } else if (kind < 3.5) {  // dirt
-        float a = step(r, 0.8) * (1.0 - smoothstep(0.7, 1.0, age));
-        oColor = vec4(vec3(0.3, 0.22, 0.14) * (0.7 + 0.6 * fract(seed * 7.3)) * a, a);
+    } else if (kind < 3.5) {  // dirt: a clod or a stone, angular, each its own shape and tone, its upper side lit
+        float ang = atan(vUv.y, vUv.x);
+        float lump = 0.62 + 0.14 * sin(ang * 3.0 + seed * 40.0) + 0.1 * sin(ang * 5.0 + seed * 90.0) + 0.06 * sin(ang * 7.0 + seed * 23.0);
+        float a = (1.0 - smoothstep(lump - 0.08, lump, r)) * (1.0 - smoothstep(0.7, 1.0, age));
+        vec3 c = mix(vec3(0.24, 0.17, 0.1), vec3(0.36, 0.33, 0.29), step(0.7, fract(seed * 7.3)));  // earth, or now and then a stone
+        oColor = vec4(c * (0.7 + 0.45 * fract(seed * 13.1)) * (0.75 + 0.4 * vUv.y) * a, a);
     } else if (kind < 4.5) {  // healing light
         float a = soft * (1.0 - age);
         oColor = vec4(vec3(0.45, 1.0, 0.55) * a * 1.5, 0.0);
