@@ -114,8 +114,8 @@ put bowmen, when to fall back). Measured with `tests/test_works.cpp`, `tests/tes
 | A stone on timber | 3 x its blow (300) and its smash twice over | "can be catapulted" |
 | Ballista | 12 bolts, 7 s, 55, 75 m/s, 160 m + height (about 175 m from a tower top) | outranges a catapult's 150 m, so trains must be placed; few bolts, so it cannot hold a siege alone |
 | Sortie | 2 to 6 riders, against a guard of half their power or less, within 230 m; back after 60 s, under half strength, or two to one | bare trains die, escorted ones are left alone |
-| Light horse | one Molotov each | "1 each plus their swords" |
-| Fire arrows | 3 a bowman | limited: timber only |
+| Light horse | one Molotov each, **for a squad that has bought the fire option** (plain riders none: "Fire is bought", below) | "1 each plus their swords" |
+| Fire arrows | 5 a bowman **of a squad that has bought the option** (was 3 for every bowman; plain archers none) | limited: timber only |
 | Forward bowmen | a quarter of a door's, 10 at most, half up the watchtowers | the risk is a choice of the garrison's, not its whole archery |
 | Barricade | under 85% of the gate, 4 a second a builder (four), bars at a third | about 20 s with four men: a fast battery still beats it |
 
@@ -143,6 +143,100 @@ chooses a siege. **Not done:** wall padding; a filled place in a ditch (fascines
 the bailey's open doorway (19 of 24 sent, 1 in after 45 s: the men are sent once the doors stand open, force-marched,
 to their own places, and still stop in the passage); the tower-engine picture at 165 m on Grathmaw's ground (the land
 rises south-west of it, so the ballista's reach shrinks; the level-ground test stands for it).
+
+## Fire is bought (2026-11-15)
+
+The owner: "Light cavalry with 1 Molotov should be more expensive. Same with archers with fire arrows (5 max)." As a
+paid option; and of a first figure of a quarter to a half more: "way more expensive, I would think." Fire now spreads in
+pools, burns a wood, a palisade and an engine, so it is priced against what it destroys, not against the squad's own
+worth in a fight. Plain Light Cavalry and Archers stay at 20 and 30 gold and carry no fire.
+
+### The price
+
+| | Plain squad | The option | With it | A man's store | Bought again |
+|---|---|---|---|---|---|
+| Light Cavalry (8) | 20 gold | **+40 gold** | 60 gold (3 x) | 1 Molotov | 5 gold a bottle |
+| Archers (12) | 30 gold | **+60 gold** | 90 gold (3 x) | 5 fire arrows | 1 gold a fire arrow |
+
+One rule: **5 gold a man** (`Conquest::firePrice`). Upkeep is the plain squad's.
+
+**What the same gold buys in plain men.** +40 gold is two squads of heavy infantry (34 gold, 24 men) or two more squads
+of light cavalry (16 riders). +60 gold is two more squads of archers (24 bowmen), or three squads of heavy infantry (51
+gold, 36 men). At the ordinary purse of 300 gold, riders with bottles are a fifth of the army; one squad of each is half
+of it (150 gold). A pair of dwarves, the other bought fire, is 60 gold for six bottles and six satchels.
+
+**Refills.** Spent stores are bought again at the price they were bought at, in a town of the squad's own lord or at the
+March's camp. Before, a Conquest's dawn in a home town made up a rider's bottle for nothing (fire arrows were not kept
+between fights at all: every archer had three again each time he was put in the world), and the March's camp charged
+half the squad's price for a whole load (10 gold for eight bottles). Free or cheap refills would make the price a
+deposit, paid once; at the same price a bottle thrown is 5 gold spent, every time.
+
+### Measured: what a squad's store burns
+
+`tests/test_fire_option.cpp` (`fire_option_measured_...`), level open ground, one run each. An engine has 380 hit
+points, a watchtower 280, a 6 m run of palisade 500, of abatis 400.
+
+| Set piece | With fire | Plain |
+|---|---|---|
+| Eight riders at a bare train of two engines, 130 m off | both burnt at 34 s; 8 of 8 riders unhurt | **swords: both cut down at 24 s; 8 of 8 unhurt** |
+| The same train with 16 pikes before it, the riders sent round the flank | 8 with bottles (60 gold): both engines burnt at 25 s; **6 of 8 riders alive** (470 of 680 hit points) | 8 plain (20 gold): both down at 12 s, **1 of 8 alive**; 24 plain (60 gold): both down at 9 s, **4 of 24 alive**. No pike fell in any of the three |
+| Eight bottles along 48 m of palisade (eight runs) | **all eight runs down at 48 s** | 24 heavy infantry (34 gold) marched through it: none down in 150 s (foot climb it; horse and wheels cannot) |
+| Twelve archers at a watchtower | down at 26 s | plain arrows: standing after 150 s |
+| ... at 30 m of abatis (five runs) | first down at 36 s, all five at 44 s | standing |
+| ... at 48 m of palisade (eight runs) | first down at 44 s, all eight at 52 s | standing |
+| ... at a train of two engines 50 m off, no order | both wrecked at 27 s and 30 s **by plain arrows; no fire arrow loosed** (60 of 60 left) | the same: 27 s and 30 s |
+| A watchtower with two bowmen up it, from 60 m | 12 with fire arrows (90 gold): tower down at 27 s, its bowmen dead by 73 s; 9 of 12 ours alive | 12 plain (30 gold): the bowmen shot off it by 36 s, the tower stands, 12 of 12 alive (372 of 540 hit points). 36 plain (90 gold): shot off it by 13 s, 36 of 36 alive |
+| The computer besieging the capital with its one squad of fire archers (`fire_option_the_computers_besiegers_...`) | all 60 fire arrows loosed in 20 s, two bowmen a work; 23 works alight at 20 s; **52 of the 287 runs and towers burnt at 150 s** (the fire spreads along the line) | |
+| The computer besieging the village | one of its two watchtowers burnt, 16 fire arrows | |
+
+From "Fire on the ground" (below, measured there): one bottle among twelve light foot costs them 120 hit points on grass
+and 280 in a wood, with a man dead in the wood as often as not.
+
+### Reading it
+
+- **Fire's own work is timber.** Nothing else a squad carries opens a palisade or an abatis: foot climb it slowly, horse
+  and engines stop at it, plain arrows do nothing. Eight bottles clear 48 m of it in under a minute; sixty fire arrows,
+  two a work, light more works than a castle shows to one side, and the fire runs on from each.
+- **Against an engine it buys men, not the engine.** Swords cut a bare engine down as fast as oil burns it, and plain
+  arrows wreck one inside a bowshot. With a guard in the way, the riders with bottles lose two men where plain riders
+  lose seven of eight: the bottle is thrown from 16 to 19 m and the rider rides off. So a keeper's sortie with plain
+  riders still makes sense (they ride at a bare engine with their swords); the bottles are for the guarded one.
+- **It is not worth its gold in a plain fight.** 60 gold of plain riders or 90 gold of plain archers beat the squad with
+  fire at everything that is not timber (the manned tower: 36 plain bowmen clear it in 13 s without loss). That is the
+  intent: a player who ticks it on every squad has a third of the army he could have had.
+- **Why three times, and not two or four.** The owner's range was two to three times the plain squad. At twice (+20,
+  +30) a 300 gold army gives up one squad of foot for each: cheap enough to take both without thought. At three times,
+  both cost half the purse, and one is a real choice against two squads of foot. Four times (+60, +90) was not tried:
+  it is outside what was asked.
+
+### The computer
+
+One judgement for a Skirmish's host and a Conquest's lord (`Conquest::wantsFire`, `tests`: `fire_option_the_computer_buys_...`,
+`fire_option_a_conquest_lord_...`): fire arrows for a besieger whose mark has timber works; bottles for the light horse
+of a fortified place it keeps when the besieger brings engines, and for a besieger after his fire arrows; none on an open
+field; one squad of a kind at most; a fifth of the purse at most. By purse (a Skirmish; a besieger has half as much gold
+again as the keeper):
+
+| Purse | Open field | Besieger | Keeper of a fortified place |
+|---|---|---|---|
+| under 200 | none | none | none |
+| 200 to 299 | none | none | riders with bottles |
+| 300 to 499 | none | archers with fire arrows | riders with bottles |
+| 500 and over | none | archers with fire arrows, riders with bottles | riders with bottles |
+
+In the Conquest a lord raises such a squad on purpose, as he does engines: bottles in a fortified seat once a foe keeps a
+siege train, fire arrows in a town with a walled place not his within a march; he refills a squad standing in a town of
+his when his chest holds five times the price. It uses what it buys (`Battle::aiBurn`).
+
+### Not measured, not done
+
+- Whole sieges with and without the option (`illyria_balance sieges`): what the burnt outworks are worth to a storm in
+  men. The price stands on the set pieces above.
+- No cap on how many squads a player buys with fire: the price is the limit (at 1,200 gold thirteen squads of archers
+  with fire arrows are the whole army). The computer keeps one of a kind.
+- Fire arrows are not loosed at an engine a bowman can already shoot with plain arrows (he takes it as any foe first);
+  left as it is: what a fire arrow does was not this work's to change.
+- The page's three screens (title.js, index.html) were not seen in a browser; the desktop's were.
 
 ## Every battle ends; outworks that cost (2026-11-15, review 6: R6-4, R6-6, R6-8, R6-10)
 
