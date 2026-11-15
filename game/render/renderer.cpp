@@ -2900,7 +2900,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         glUniform4fv(p.patch, 1, patch_);
         glUniform1f(p.patchSink, patchSink);
         // (A match's site: the continent's own land under its made ground sinks well out of the way; Battle::siteCovers.)
-        glUniform3f(p.siteHole, Battle::kWorldSize / 2, Battle::kWorldSize / 2, battle.siteReach() * 0.85f);
+        glUniform3f(p.siteHole, Battle::kWorldSize / 2, Battle::kWorldSize / 2, battle.siteReach() * 0.95f);
     };
     // The continent-wide land only needs the cut where no finer land sinks it out of the way.
     const auto covers = [&](const float* r) {

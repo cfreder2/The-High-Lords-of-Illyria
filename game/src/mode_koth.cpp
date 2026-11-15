@@ -42,17 +42,17 @@ std::unique_ptr<Battle> KothMode::make(const KothSite& site, const KothOptions& 
     if (!site.takes(teams)) return nullptr;
     const sim::Vec3 centre{site.centre.x, site.centre.y, continent->heightAt(site.centre.x, site.centre.y)};
     sim::SiteGround ground;
-    std::unique_ptr<Battle> b = kothGround(site, teams, ground) ? std::make_unique<Battle>(o.seed, centre, continent, kMatchFarReachM, ground)
-                                                                : std::make_unique<Battle>(o.seed, centre, continent, kMatchFarReachM);
+    if (!kothGround(site, teams, ground)) ground.radius = 0;  // (the Ford: the continent's own ground)
+    std::unique_ptr<Battle> b = std::make_unique<Battle>(o.seed, centre, continent, kMatchFarReachM, ground);
     auto mode = std::make_unique<KothMode>(site, o);
     KothMode& k = *mode;
     b->setMode(std::move(mode));
     k.setUp(*b);
-    // The field: round the flag, out past the starts.
+    // The field: round the flag, 40 m out past the starts (inside the site's ground, which is alike for every team).
     const V3 flag = toV3(k.layout_.flag);
     float reach = 0;
     for (int t = 0; t < k.teams_; ++t) reach = std::max(reach, flatDist(toV3(k.layout_.starts[static_cast<size_t>(t)]), flag));
-    b->setZone(flag, reach + 70.0f, kZonePctPerSecond);
+    b->setZone(flag, reach + 40.0f, kZonePctPerSecond);
     return b;
 }
 

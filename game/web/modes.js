@@ -278,10 +278,10 @@
     if (!places) places = json("illyria_mode_places");
     if (!offers) offers = json("illyria_mode_offers");
     if (state.id === "koth" && !sites) sites = json("illyria_koth_sites");
-    if (state.id === "koth" && state.time === 600) state.time = 720;
     let given = {};
     try { given = JSON.parse(optionsJson || "{}"); } catch (e) {}
     for (const k of ["difficulty", "waves", "allies", "seat", "teams", "team", "start", "budget", "time", "site", "hold"]) if (typeof given[k] === "number") state[k] = given[k];
+    if (state.id === "koth" && typeof given.time !== "number") state.time = 720;  // (its limits: 12 min, 15, none)
     const first = places.find((p) => p.recommended && (state.id === "ctf" || p.kind === "hill")) || places[0];
     if (first && !places.some((p) => p.i === state.place && state.place !== 0)) state.place = first.i;
     stop();

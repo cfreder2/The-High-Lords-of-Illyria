@@ -249,7 +249,8 @@ TEST(koth_footbridge_rule_every_match_place) {
 
 TEST(koth_computer_teams_play_to_a_winner) {
     // Computer teams on every site, two and four of them (KOTH_SEEDS=n plays n seeds each and prints the table for
-    // docs/BALANCE.md; by default one seed of two sites): every match ends with a winner, by the hold, a rout or the time.
+    // docs/BALANCE.md, KOTH_SITE=i one site, KOTH_SHIFT=k every team k starts further round; by default one seed of two
+    // sites): every match ends with a winner, by the hold, a rout or the time.
     const char* env = std::getenv("KOTH_SEEDS");
     const int seeds = env ? std::max(1, std::atoi(env)) : 1;
     struct Tally {
@@ -259,6 +260,7 @@ TEST(koth_computer_teams_play_to_a_winner) {
     };
     for (size_t i = 0; i < sites().size(); ++i) {
         if (!env && i != 1 && i != 3) continue;
+        if (const char* only = std::getenv("KOTH_SITE"); only && std::atoi(only) != static_cast<int>(i)) continue;
         const KothSite& s = sites()[i];
         for (int teams : {2, 4}) {
             if (!s.takes(teams)) continue;
@@ -266,6 +268,8 @@ TEST(koth_computer_teams_play_to_a_winner) {
             for (int seed = 1; seed <= seeds; ++seed) {
                 KothOptions o = computerTeams(teams, static_cast<uint64_t>(seed * 7919 + teams));
                 o.place = s.name;
+                if (const char* shift = std::getenv("KOTH_SHIFT"))  // every team a start further round: is it the start or the team?
+                    for (int t = 0; t < teams; ++t) o.starts[static_cast<size_t>(t)] = (t + std::atoi(shift)) % teams;
                 const std::unique_ptr<Battle> b = KothMode::make(s, o, continent());
                 const KothMode& k = *static_cast<const KothMode*>(b->mode());
                 while (k.phase() == KothMode::Phase::Battle) run(*b, sim::kTicksPerSecond);

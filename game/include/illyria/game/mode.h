@@ -139,6 +139,9 @@ public:
     virtual ModeRing ring() const { return {}; }
     // How it ended, in a line for the results sheet ("" while it is played, or for the sheet's own).
     virtual std::string resultLine() const { return ""; }
+    // Whether the battle's own end (the last blow, then the results sheet) follows its outcome: King of the Hill's does;
+    // Horde, capture the flag and the Tactics Lab show their own end over a field that goes on.
+    virtual bool endsBattle() const { return false; }
     // What the local player chose on the HUD (a pick, ready): sent with the next tick's input.
     void act(const sim::MatchAction& a) { localActions_.push_back(a); }
 

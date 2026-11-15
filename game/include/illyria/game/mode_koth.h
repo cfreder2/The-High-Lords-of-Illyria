@@ -35,7 +35,7 @@ const char* kothKindName(KothSite::Kind k);
 // The sites, read from the continent: the Ford's isle where the continent has it, and the rest each on open ground
 // clear of towns, water, roads, bridges and ruins, the flattest such places first.
 std::vector<KothSite> kothSites(const sim::Continent& c);
-// The ground a site lays for `teams` teams (none for the Ford: the continent's own fair ground).
+// The ground a site lays for `teams` teams (false for the Ford: the continent's own fair ground).
 bool kothGround(const KothSite& s, int teams, sim::SiteGround& out);
 // Where the flag stands and where each team starts (their places round it, battle coordinates), on the battle's ground.
 struct KothLayout {
@@ -74,7 +74,7 @@ struct KothOptions {
     int budget = 36;
     std::vector<uint8_t> army;  // the local seat's picks (sim::squadOffers indices); empty: a balanced army
     int holdSeconds = 180;      // the hold that wins
-    int timeLimitSeconds = 900; // 0: none
+    int timeLimitSeconds = 720; // 0: none
     uint64_t seed = 1;
 };
 
@@ -98,6 +98,7 @@ public:
     std::vector<ModeFlag> flags(const Battle& b) const override;
     ModeRing ring() const override;
     std::string resultLine() const override;
+    bool endsBattle() const override { return true; }
 
     Phase phase() const { return phase_; }
     End end() const { return end_; }

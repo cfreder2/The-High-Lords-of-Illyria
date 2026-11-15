@@ -83,7 +83,7 @@ At the end a panel tells how it went: **Play again** fights the same match again
 
 ### The edge of the field {#field-edge}
 
-A match is fought inside a ring of **stakes**: in Horde 270 m out from the hill, in King of the Hill 165 m out from the flag (70 m beyond the starts), in the sandbox as far as you set it. The camera does not leave it. **A soldier beyond the stakes loses a twentieth of his full health every second**, whoever he is, and is knocked back toward the middle: nobody hides outside, and whoever runs from the field dies there.
+A match is fought inside a ring of **stakes**: in Horde 270 m out from the hill, in King of the Hill 135 m out from the flag (40 m beyond the starts), in the sandbox as far as you set it. The camera does not leave it. **A soldier beyond the stakes loses a twentieth of his full health every second**, whoever he is, and is knocked back toward the middle: nobody hides outside, and whoever runs from the field dies there.
 
 ![Horde's setup, below the places: the difficulty, how many waves, the computer allies, and with allies, your seat on the hill.](images/shots/horde_setup.jpg)
 

@@ -332,7 +332,8 @@ public:
     Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim::Continent> continent, float farReachM,
            const sim::MadeGround& ground);
     // The same, for a match's site (King of the Hill: mode_koth.h): `site` is laid round the middle of the field
-    // (sim::siteGround), and its walls and bridges are drawn with it (siteWalls, siteDecks).
+    // (sim::siteGround; one of no radius lays nothing), its walls and bridges are drawn with it (siteWallsFrom,
+    // siteDecksFrom), and there is no wind (no start shoots down it).
     Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim::Continent> continent, float farReachM,
            const sim::SiteGround& site);
     // The walls and the decks a site laid (the region's last ones, from these indices; none without a site).

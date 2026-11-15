@@ -159,7 +159,7 @@ void Hud::drawKothPage(Overlay& o, float w, float h) {
     }
     const std::string siteName = kothSite_ < 0 || kothSite_ >= static_cast<int>(kothSites_.size()) ? "Any fair site" : kothSites_[static_cast<size_t>(kothSite_)].name;
     const std::string siteNote = kothSite_ < 0 || kothSite_ >= static_cast<int>(kothSites_.size()) ? "A site that takes that many teams, at random" : kothSites_[static_cast<size_t>(kothSite_)].ground;
-    const float ph = kPad + 28 + 8 + static_cast<float>(lines.size()) * 16 + 10 + kRow * kKothRows + 18 + 16 + 16 + kPad;
+    const float ph = kPad + 28 + 8 + static_cast<float>(lines.size()) * 16 + 10 + kRow * kKothRows + 18 + 16 + 16 + 16 + kPad;
     const float px = (w - pw) / 2, py = std::max(6.0f, (h - ph) / 2);
     o.paper(px, py, pw, ph, 7);
     float y = py + kPad;
@@ -204,7 +204,9 @@ void Hud::drawKothPage(Overlay& o, float w, float h) {
     y += 6;
     o.text(px + kPad, y, siteNote, kPaperDim, 13);
     y += 18;
-    o.text(px + kPad, y, "Up / down, left / right, Enter or a click.  Esc: back.  The army: a balanced one for the points.", kPaperDim, 12);
+    o.text(px + kPad, y, "Up / down, left / right, Enter or a click.  Esc: back.", kPaperDim, 12);
+    y += 16;
+    o.text(px + kPad, y, "Your army: a balanced one for the points, as every team's.", kPaperDim, 12);
 }
 
 void Hud::drawKothPlay(Overlay& o, const Json& m, float w, float h) {
@@ -217,7 +219,7 @@ void Hud::drawKothPlay(Overlay& o, const Json& m, float w, float h) {
     const std::string line = m.str("line");
     const bool contested = m.flag("contested");
     float nameW = 0;
-    for (const Json& t : teams) nameW = std::max(nameW, o.width(t.str("name") + " (you)", 14) + 16 + o.width("0:00 of 0:00  3 in", 13) + 12);
+    for (const Json& t : teams) nameW = std::max(nameW, o.width(t.str("name") + " (you)", 14) + 16 + o.width("0:00 of 0:00  holds", 13) + 20);
     const float pw = std::max({kBarW + 2 * kPad, nameW + 2 * kPad, o.width(line, 15) + 2 * kPad});
     const float ph = kRowH * static_cast<float>(teams.size()) + 30 + kPad, px = w - mh - 30 - pw, py = 42;
     o.rect(px, py, pw, ph, rgba(0x000000, 160));

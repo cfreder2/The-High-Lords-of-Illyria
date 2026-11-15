@@ -20,6 +20,51 @@ Fights are decided by morale in seconds (a side that loses a few men breaks whol
 5. **Shooters.** The dragon's fireball (6 s, 50) was too slow to matter against a mass of foot.
 6. **Economy.** Upkeep is a quarter of the price a day and a town pays about 25 a day, so a town carries about eight armies of light infantry: the cap is the gold. Nothing is free: an army is paid for when training starts, and one that cannot be paid for deserts. Not broken; the one real hole was price (light infantry the best value in the game), changed below. Upkeep follows the new prices (`(price + 3) / 4`).
 
+## King of the Hill (2026-11-15)
+
+The match that replaced capture the flag on the title menu (docs/GAME_DESIGN.md §4.5.2): hold a 13 m circle alone to
+run your clock, first to **3:00** of hold, or the longest hold at **12:00**; a host that breaks is out. Measured with
+`KOTH_SEEDS=16 build-native/tests/illyria_tests koth_computer_teams_play_to_a_winner`: the computer on every team,
+36 points each, every team's army alike, still air (no start shoots down the wind), 16 seeds a line.
+
+| Site | Teams | Mean length | Ended by hold / rout / time | Wins by start |
+|---|---|---|---|---|
+| Oakhaven Ford | 2 | 1:44 | 0 / 16 / 0 | W 9, E 7 |
+| Hill | 2 | 1:26 | 0 / 16 / 0 | W 2, E 14 |
+| Hill | 4 | 2:34 | 1 / 15 / 0 | SW 3, NE 2, NW 6, SE 5 |
+| Mere | 2 | 2:06 | 0 / 16 / 0 | W 13, E 3 |
+| Mere | 4 | 3:01 | 1 / 15 / 0 | SW 3, NE 8, NW 1, SE 4 |
+| Ruin | 2 | 1:48 | 0 / 16 / 0 | W 8, E 8 |
+| Ruin | 4 | 2:55 | 1 / 15 / 0 | SW 5, NE 3, NW 8, SE 0 |
+| Vale | 2 | 1:34 | 0 / 16 / 0 | W 7, E 9 |
+| Vale | 4 | 3:23 | 1 / 15 / 0 | SW 9, NE 0, NW 3, SE 4 |
+| Bridge | 2 | 3:03 | 1 / 15 / 0 | W 10, E 6 |
+| Bridge | 4 | 3:16 | 3 / 13 / 0 | SW 4, NE 0, NW 4, SE 8 |
+| Glade | 2 | 1:28 | 0 / 16 / 0 | W 6, E 10 |
+| Glade | 4 | 2:44 | 1 / 15 / 0 | SW 8, NE 3, NW 4, SE 1 |
+
+### Reading it
+
+- **Every match ends, and none by the limit**: 208 matches, 1:26 to 3:23 on average, 10 by the hold and 198 by a host
+  breaking. No lull rule is needed (none is applied to a match: the time limit is its own end). The computer's teams all
+  go for the circle at once and the fight there breaks one host within two or three minutes, usually before anyone has
+  held a minute; the hold decides when no host breaks (four teams, the Bridge's deck). A person who keeps his army
+  whole and holds with a few will see the clock matter more than the computer does.
+- **Two teams, all sites: west 55, east 57 of 112.** Even. But two sites lean hard one way (the Hill east 14 of 16, the
+  Mere west 13 of 16), and with the teams' starts swapped (`KOTH_SHIFT=1`) the Hill's east start still won 14 of 16:
+  it is the place, not the team. Not the ground: under a half turn every height, cell, tree, wall and the armies'
+  places are each other's exact image (`koth_sites_fair_on_foot` measures the ways alike to 0.0-0.3%). Not the wind
+  (taken away: with it the four-team Bridge went SW 0, NE 0, NW 7, SE 5). The lean is left in the brawl itself: two
+  equal hosts meeting head on at a point are decided by the first few men to break, and something in the world's step
+  (the order men are dealt with in, a route's tie-breaking) favours one direction of approach at some places. With
+  sixteen seeds a 9-7 is noise and a 14-2 is not; this is open.
+- **Four teams** lean too (Vale SW 9 of 16, Ruin SE 0, Bridge SE 8): in a four-way brawl whoever two neighbours fight
+  first loses, and that falls the same way seed after seed at a given site.
+- **The target and the limit.** 3:00 is about twice the time the computer's matches take; it is a target a player
+  reaches by holding the circle after he has won the fight for it, or by holding it with a few while others fight. At
+  12:00 the limit is four times the longest mean; 15 and none are offered. 2:00 and 5:00 are offered for the hold.
+
+
 ## The siege (2026-11-14, review2 issues 1 and 12)
 
 A catapult (150 m throw, nearest 30 m) outranges every archer (70 m). The review's two catapults died because the click that was meant for the gate landed on the ground beside it: a plain march, and a marching engine walked on into the bowmen's reach and never threw. Measured on `07-siege-batter-long.txt`: engines dead (0/2) by 100 s, gate untouched in 320 s.

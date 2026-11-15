@@ -786,8 +786,10 @@ from it on foot.
   longest wins (on a tie for it the stronger host, the hit points of its men standing; a tie again is a draw). A team
   whose host is beaten (`sim::hostBeaten`, as a skirmish's: every squad spent, or under a third left and outnumbered
   three to two) is **out**: its army breaks and flees for good (`World::breakSide`), its clock stops where it was, and
-  it neither holds nor contests; the last team in wins. Fixed point and integers, in the seats' inputs and the
-  simulation's state only: replays and lockstep as the other modes (`KothMode::checksum`).
+  it neither holds nor contests; the last team in wins. The air is still (no start shoots down the wind), the field's
+  stakes stand 40 m beyond the starts, and when the match is decided the battle ends as any battle does (the last blow,
+  the results sheet: `BattleMode::endsBattle`). Fixed point and integers, in the seats' inputs and the simulation's
+  state only: replays and lockstep as the other modes (`KothMode::checksum`).
 - **The flag and the circle** (the area must be obvious at every height): the pole in the middle flies the holder's
   colour while one holds, nobody's undyed linen while the circle is empty or contested (the poles lower one before the
   other goes up: `flag_poles.h`); a ring of short stakes with pennants every 7 m round the circle in the holder's colour,
@@ -840,10 +842,19 @@ from it on foot.
   "koth"): `site` (-1 any), `teams`, `seats`, `seatTeams`, `starts`, `local`, `budget`, `army`, `time`, `hold`, `seed`.
   Test address `?mode=koth&go` (`&site=N&teams=N&team=T&start=P`); play script `start koth [site N] [teams N] [watch]
   [seed N]` (docs/PLAYTEST.md).
+- **The Ford Skirmish keeps its pole** ("first flag to the top", §4.1.4), on the evidence. One rule for a single flag
+  would be plainer, but the isle's pole is not a lone rule: it is the siege's capture point (`CapturePoint`, the same
+  climbing flag in every town's courtyard), and it is what the lull rule reads (a hand on the pole is fighting; a flag
+  part way up decides a called battle). It already ends the Ford quickly and on the isle: the computer left alone
+  raises its flag in 1:36, and the played Ford was won at 5:03 (docs/BALANCE.md, "Measured: the endings"); while King
+  of the Hill's own computer teams on the same isle ended every match by a host breaking at the pole (docs/BALANCE.md,
+  "King of the Hill"), so a hold clock would change how the Ford ends very little and would split the siege's pole
+  from the isle's. `tests/test_isle.cpp` is unchanged.
 - Tests (`tests/test_koth.cpp`): the hold clock (scores alone, stops for one man of another team, the broken neither
   hold nor contest, a team out stops), the win at the target and at the limit, four teams with a person on gold replayed
   from his seat and from another's, every site's starts alike on foot, the footbridge rule over every place and site,
-  and the computer's teams playing every site to a winner (`KOTH_SEEDS=n` for the table in docs/BALANCE.md).
+  and the computer's teams playing every site to a winner (`KOTH_SEEDS=n` for the table in docs/BALANCE.md; `KOTH_SITE=i`
+  one site, `KOTH_SHIFT=k` every team k starts further round).
 
 **Capture the flag** (off the title menu; `?mode=ctf` and `makeMatch` "ctf" still start it, and `title.js` names the
 entry to put back), Myth's rule: 2-4 teams, each of one or more seats, each with
