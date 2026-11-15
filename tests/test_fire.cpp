@@ -752,6 +752,32 @@ TEST(a_man_the_fire_kills_is_the_kill_of_whoever_lit_it) {
         CHECK(!w.findUnit(foe)->alive() && !w.findUnit(friendly)->alive());
         CHECK(w.findUnit(dwarf)->kills == 1);
     }
+    // The same by a bottle he throws (the thrower's hand comes down with the bottle: World::explode's `by`), and by the pool a
+    // wizard's fireball leaves (a foe who comes into it after the blast).
+    for (const UnitType type : {UnitType::DwarfGrenadier, UnitType::Wizards}) {
+        World w(WorldConfig{});
+        const bool ball = type == UnitType::Wizards;
+        const EntityId thrower = w.spawnUnit(0, {m(ball ? -24 : -14), m(0), m(0)}, kEast, unitStats(type));
+        UnitStats weak = dummy(UnitType::LightInfantry);
+        weak.maxHp = 8;
+        EntityId foe = ball ? kNoEntity : w.spawnUnit(1, {m(0), m(0), m(0)}, kWest, weak);
+        const Command fire{0, thrower, Command::Type::AttackGround, {r(1, 2), r(1, 2), m(0)}};
+        w.step(std::span(&fire, 1));
+        bool lit = false;
+        for (int t = 0; t < 30 * kTicksPerSecond && (foe == kNoEntity || w.findUnit(foe)->alive()); ++t) {
+            w.step({});
+            for (const FireEvent& e : w.fireEvents()) {
+                if (lit || (e.kind != FireEvent::Kind::Shatter && e.kind != FireEvent::Kind::Flash)) continue;
+                lit = true;
+                if (ball) foe = w.spawnUnit(1, e.pos, kWest, weak);  // (into the pool, the blast over)
+                const Command stop{0, thrower, Command::Type::Stop, {}};
+                w.step(std::span(&stop, 1));
+            }
+        }
+        const bool dead = foe != kNoEntity && !w.findUnit(foe)->alive();
+        std::printf("  a %s and a foe near death in it: he is %s; the thrower's kills %d\n", ball ? "fireball's pool" : "thrown bottle's", dead ? "dead" : "alive", w.findUnit(thrower)->kills);
+        CHECK(lit && dead && w.findUnit(thrower)->kills == 1);
+    }
     // And the man a tree kills, that his fire felled.
     {
         const auto rg = woodland();
