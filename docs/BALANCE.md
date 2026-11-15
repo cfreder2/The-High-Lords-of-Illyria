@@ -321,6 +321,73 @@ the barrier before that door stands; odds above nothing, it goes in; none, it ca
 - Weighed as the lords weigh it (every keeper counted, four times behind outworks), a computer at 150% never has the men for a capital (162 against 127 wants 254 while the doors and the barrier are whole) and withdrew at 0:44 every time; so did one given twice the keepers' purse (238 against 127, in the one run made). Hence the keepers' foot and horse only.
 - **Engines at the barrier and the manned towers first** (when the door will not open to the stones on the carts) was tried and taken out: both trains' stones were spent by 0:44 with every door whole, and the host withdrew. Door first, the stones leave a door at about 40% to 60% for the axes; the foot hack the barrier in a minute or two (six men, 109 s). By stones, the barrier is not the cheaper way in.
 
+## The engines' reach (2026-11-15, the owner's decision: "make catapults come within about 90 m")
+
+A battery battered a door from 130 m, where no bow of the place reached its crew (a bowman up a 6 m watchtower on
+the bank reaches about 98 m from the door). Measured with `illyria_balance endings` and `illyria_balance sieges 3`
+(450 gold, three seeds, twelve minutes) before, on merge-master a14f3f8, and after; tables and logs in
+~/Desktop/engine-reach/.
+
+| Figure | Was | Now | Why |
+|---|---|---|---|
+| A catapult's throw (`unitStats`, one figure for every mark: gates, timber, the walks, men in the open; its stone still rolls on) | 150 m, 140 m of itself at a gate, 120 m at men | **90 m**, 84 m, 72 m (four fifths) | one figure is the plainer rule, and the field keeps its engines: they must be brought up behind the line, as the computer brings its own |
+| Where a siege's battery is set (`Battle::kBatteryM`, `kFlankM`) | 132 m before a door, 112 m before a side wall | 78 m and 66 m | inside the throw with room to spare (set 83 m out, an engine took nothing off one of the capital's two doors in a minute; at 78 m it batters both: tests/test_outworks.cpp) |
+| An idle engine comes up to men on the walks from (`kWallReachM`) | 160 m | 112 m | its 72 m and the 40 it creeps |
+| The tower engine's reach (`world_works.cpp kEngineReach`) | 160 m (about 175 from its tower) | 110 m (about 120) | it outranges a catapult as before, by 20 m and its height |
+| The escort (`World::escortSpot`) | every man of the foot in a line 14 m before the engines | of its foot with real shields (the shield wall's: three in ten or better), five to an engine close up before it, shoulder to shoulder and facing the door; the rest hold the line | the besieger's answer to the bows: locked shields within 3 m cover the crew (the shield wall's rule). Tested: of twelve heavy foot standing by an engine at work, three are within 3 m before it with their shields locked; how many arrows they keep off a crew was not measured |
+| The classic village siege's train | 140 m from the gate | 79 m | in its throw from the start |
+
+The works stand where they stood (the barrier and the watchtowers 22 m before a door, the ditch 10 to 18 m from the
+walls): a battery at 78 m is 55 m from the barrier and the towers, which are between it and the door, and inside the
+70 m of the bowmen up them.
+
+### Measured
+
+Engines lost before a door fell (of the engines of three battles), and when the first door fell:
+
+| The capital, fortified | Before: engines lost, door at | After: engines lost, door at |
+|---|---|---|
+| Player, review 6's orders, 150% | 4 of 18, 65 s (three trains at 450 gold, two on one door) | 6 of 18, **287 s** |
+| Player, review 6's orders, even | 0 of 18, 53 s | 9 of 18, **332 s** |
+| Player with a plan, 150% | 6 of 18, 340 s | **15 of 18**, 300 s |
+| Player with a plan, even | 6 of 18, 401 s | 15 of 18, 296 s |
+| Computer besieges, 150% | 3 of 12, 277 s | 0 of 12, 164 s |
+| Computer besieges, even | 2 of 12, 249 s | 3 of 12, 145 s |
+
+Attacker's wins of 3 (undecided at 12:00 in brackets), then his men lost:
+
+| Place | Purse | Who | Before | After |
+|---|---|---|---|---|
+| The capital, fortified | 150% | player with a plan | 0 (3), 55 of 145 | **2 (1), 58 of 145** |
+| | 150% | player, review 6's orders | 0 (3), 83 of 145 | 0 (1), 61 of 145 |
+| | 150% | computer besieges | 2, 120 of 278 | 2, 116 of 278 |
+| | even | player with a plan | 0 (2), 83 | 0 (2), 94 |
+| | even | player, review 6's orders | 0 (1), 105 | 0 (1), 104 |
+| | even | computer besieges | 1, 68 of 166 | 1, 68 of 166 |
+| The village | 150% | player, review 6's orders | 3, 89 of 145 | 2, 86 of 145 |
+| | 150% | computer besieges | 2, 130 of 278 | 3, 99 of 278 |
+| | even | player | 0 (1), 106 | 0, 100 |
+| | even | computer besieges | 0, 82 of 166 | 0, 61 of 166 |
+
+At the menu's purse (`endings`): `c1` (review 6's orders) won at 12:21 for 63 before, at 8:41 for 39 after (2 of 4
+engines lost before the first door, at 4:21); `c1p` (a plan) 14:05 for 49 before, 12:45 for 53 after (3 of 4 engines
+lost); `c2` (the capital kept, no orders) was held at 7:24 before and falls at 6:26 after; `s3b` falls at 3:38 and
+2:34; the open field with no orders (`f0`) is lost at 2:21 and 2:19, its catapults credited 8 kills before and 1
+after.
+
+### Reading it
+
+- **The crews are under the bows.** A planned storm that masses its trains on one door now loses 15 of 18 engines before the door falls (6 before); review 6's orders lose 6 to 9 (0 to 4). A fortified door stands about five minutes against a siege at 450 gold where two trains on one door had it down in a minute.
+- **The storm stays winnable with a plan and the works still cost**: 2 of 3 at 150% inside twelve minutes for 58 men (0 of 3 before on this base); the naive orders 0 of 3 for 61. `kFortifiedGatePct` was left at 300.
+- **Nearer, the stones fall truer.** The scatter is by the distance, so a door takes more from each stone: the computer's doors fall at 2:25 to 2:44 where they fell at 4:09 to 4:37, and it loses no more engines than before against a garrison given no orders (why its crews are spared was not traced).
+- **On the open field** an engine left in the rear rank is out of its throw: with no orders the catapults were credited 1 kill, 8 before. The field computer brings its engines up to three quarters of their throw (`battle_field_ai.cpp`, 67 m now, 112 before), which is inside a bow's 70 m: no line of it needs changing for the engines to throw, and whether they should stand off at more of their throw is the field computer's to say.
+
+### Not done
+
+- The besieger's bowmen do not pick out the men up the watchtowers before others, and towers burn only by an order (fire arrows at a tower): both exist as orders, neither is the computer's habit.
+- The mantlet is the escort's own doing, for men with no order within 80 m of engines at work. The planned storm forms its host up 120 m out and its engines have no escort: what killed 15 of 18 of them (the towers' bows, the tower engines) was not split out.
+- No play build was made: the range ring and the stone's forecast read the engine's own figures and were not looked at on the screen.
+
 ## The boulder (2026-11-14)
 
 The owner: *"catapults should be able to fire boulders that roll on open ground smashing troops, while crushing doors, and smashing castles."* A catapult's stone no longer ends where it comes down: it smashes there as before (3 m, 100) and then bounces once and rolls on (`engine/sim/src/world_boulder.cpp`; the rules in docs/GAME_DESIGN.md, "The boulder"; the roll distances by ground and slope in docs/UNITS.md, "The boulder", made by the stone's own steps). The catapult's own figures (14 s, 150 m, 4 m of scatter at 100 m, the smash) are unchanged.
