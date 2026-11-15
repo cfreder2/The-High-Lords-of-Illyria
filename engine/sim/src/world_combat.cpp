@@ -531,7 +531,8 @@ void World::landBlow(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz
     if (side == HitSide::Front && formed(u) && formationRule(u.formation).breaks && formed(enemy) && formationRule(enemy.formation).thin)
         brokenThrough(enemy);
     // (A man in the water cannot keep his shield up.)
-    if (shieldBlocks(enemy, dir, his == Footing::Ford ? kMeleeBlockScale / 2 : kMeleeBlockScale)) {
+    // (Nor a man out of his order: his shield is where the press has left it. Heavy foot broken through die as light do.)
+    if (shieldBlocks(enemy, dir, his == Footing::Ford || enemy.disorder > 0 ? kMeleeBlockScale / 2 : kMeleeBlockScale)) {
         impacts_.push_back({ImpactEvent::Kind::Blocked, at, dir, kNoEntity, enemy.id, false, {}, -1, m.damageType});
         return;
     }
@@ -544,7 +545,10 @@ void World::landBlow(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz
     shakeBySide(enemy, side, false);
     // Struck in the flank or back while he fights another to his front: his whole squad feels it (world_tactics.cpp).
     // (His back is his back: a blow at the side of a busy man is hurt as one in the back, but his squad sees a flank.)
-    if (side != HitSide::Front && busyAside) flankedInMelee(enemy, behind ? HitSide::Rear : HitSide::Flank, u);
+    // ... and a second body that has come in at the flank or back of the front his squad fights on (though he himself has
+    // turned to meet it) is the flank attack proper.
+    if (HitSide aside; takenAside(enemy, u, dir, aside)) flankedInMelee(enemy, aside, true);
+    else if (side != HitSide::Front && busyAside) flankedInMelee(enemy, behind ? HitSide::Rear : HitSide::Flank, false);
     if (m.knockback > Fixed::zero()) {
         const Fixed downhill = dist > Fixed::zero() ? clamp(-dz / dist, Fixed::zero(), Fixed::fromRatio(1, 2)) : Fixed::zero();
         knock(enemy, dir, m.knockback * (Fixed::one() + downhill));

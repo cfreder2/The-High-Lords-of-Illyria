@@ -1689,7 +1689,11 @@ private:
     // A man struck in the flank or back while he fights another to his front (world_tactics.cpp): his squad-mates near
     // him are shaken (a flank kFlankedSquad, the back kRearSquad; a line's weak flank more), once in kFlankedEvery, and it
     // is told (Flanked, Hit from behind) for both sides to see.
-    void flankedInMelee(Unit& struck, HitSide side, const Unit& by);
+    void flankedInMelee(Unit& struck, HitSide side, bool second);
+    // Whether a blow by `by` travelling `dir` comes in at the flank or back of the front `struck`'s squad is fighting on
+    // against another squad (the way its engaged men near him face): a second body's flank attack, though the man struck
+    // has turned to meet it. `side`: which.
+    bool takenAside(const Unit& struck, const Unit& by, const Vec3& dir, HitSide& side) const;
     // A wedge's blow from the front on a man formed one rank deep (world_combat.cpp): he is out of his order, and his squad
     // is shaken to see its rank pierced.
     void brokenThrough(Unit& struck);

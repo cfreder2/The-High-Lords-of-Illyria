@@ -137,8 +137,10 @@ TEST(a_heros_rally_turns_back_the_broken) {
 }
 
 TEST(recruits_never_call_and_the_rally_is_deterministic) {
-    const auto run = [](int vetRank, int& calls) {
-        World w{WorldConfig{}};
+    const auto run = [](int vetRank, int& calls, uint64_t seed = 0) {
+        WorldConfig config;
+        config.seed = seed;
+        World w{config};
         for (int i = 0; i < 10; ++i) {
             spawnRanked(w, 0, 50, 100 + i * 3, i % 3 ? UnitType::LightInfantry : UnitType::HeavyInfantry, i % 3 ? 0 : vetRank);
             spawnRanked(w, 1, 75, 100 + i * 3, i % 2 ? UnitType::Berserker : UnitType::Warrior, i % 4 == 0 ? vetRank : 0);
@@ -156,7 +158,15 @@ TEST(recruits_never_call_and_the_rally_is_deterministic) {
     CHECK(a == run(3, again));
     CHECK(calls == again);
     run(0, green);
-    std::printf("  rally checksum 0x%016llx, %d calls (all-recruit battle: %d, the hero's)\n",
+    // (Eight worlds, summed: whether a veteran sees two friends waver at once in one small battle is the dice. Before the
+    // tactics lab the first world alone had one call; it now has none.)
+    for (uint64_t seed = 1; seed < 8; ++seed) {
+        int more = 0, none = 0;
+        run(3, more, seed);
+        run(0, none, seed);
+        calls += more, green += none;
+    }
+    std::printf("  rally checksum 0x%016llx, %d calls in eight worlds (all-recruit battles: %d, the hero's)\n",
                 static_cast<unsigned long long>(a), calls, green);
     CHECK(calls > green);
 }

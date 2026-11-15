@@ -24,7 +24,7 @@ constexpr World::FormationRule kRules[kFormationKinds] = {
     /* DoubleLine */ {0, 0, -30, 75, 0, -35, 15, 0, false, true, false, false},
     /* Box        */ {-40, 0, -15, 0, 0, -25, 40, 0, true, true, false, false},
     /* Wedge      */ {25, 0, 0, 50, 30, -15, 0, 0, false, true, true, false},
-    /* Loose      */ {-20, 0, 30, 0, 0, 0, 0, 50, false, false, false, false},
+    /* Loose      */ {-20, 0, 0, 0, 0, 0, 0, 50, false, false, false, false},
     /* Encircle   */ {0, 25, 30, 0, 0, 0, 0, 20, false, false, false, false},
     /* Vee        */ {0, 25, 0, 0, 0, -15, 0, 0, false, true, false, false},
 };

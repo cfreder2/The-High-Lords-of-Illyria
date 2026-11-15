@@ -135,7 +135,19 @@ void World::updateMorale() {
                     if (og >= 2 && og > grade) steady += og >= 3 ? kSteadyElite : kSteadyVeteran;
                 }
                 // (A broken man is no help to his friends and no threat to his foes: he is running.)
-                if (d2 >= kCensusReach * kCensusReach || o.routed) return;
+                if (o.routed) return;
+                if (d2 >= kCensusReach * kCensusReach) {
+                    // A friend farther off, but in sight (to kLeadReach): half a man to his nerve. The other half of a
+                    // force that has divided to take a foe in front and flank is not no friend at all (before the tactics
+                    // lab a part of a force near the whole of the foe counted itself alone, and broke before it struck).
+                    // (A whole man if he is fighting a foe who is within this man's own count: they are on the same foe.)
+                    if (o.owner == u.owner && d2 < kLeadReach * kLeadReach) {
+                        const Unit* his = o.foe != kNoEntity ? findUnit(o.foe) : nullptr;
+                        const bool same = his != nullptr && his->alive() && (his->pos - u.pos).flat().lengthSq() < kCensusReach * kCensusReach;
+                        friends += same ? censusWeight(o) : censusWeight(o) / 2;
+                    }
+                    return;
+                }
                 // (To foot braced for him a rider is a man: they stand to take him on their points and shields, world_combat.cpp.)
                 // And a rider among trees, in mud or in water is a man on a floundering horse to anyone.
                 const bool asAMan = o.stats.mounted && ((o.owner != u.owner && braced) || footing(o) != Footing::Firm);

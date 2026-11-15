@@ -458,6 +458,16 @@ bool World::marchInitiative(Unit& u) {
         if (foe == nullptr) return false;
         u.engageFoe = foe->id;
     }
+    // Waiting for a place by his man while another strikes him: he answers the man who strikes him (a man in a rank does
+    // not stand to be cut at while he looks past his attacker at someone else's fight).
+    if (u.lastAttacker != kNoEntity && u.lastAttacker != foe->id && tick_ - u.attackedTick <= kAttackedMemory) {
+        Unit* a = mutableUnit(u.lastAttacker);
+        if (a != nullptr && a->alive() && !a->routed && !a->inAir() && a->owner != u.owner && gapBetween(u, *a) <= kRetaliateReach &&
+            noPlace(u, *foe, gapBetween(u, *foe)) && !noPlace(u, *a, gapBetween(u, *a))) {
+            foe = a;
+            u.engageFoe = a->id;
+        }
+    }
     fight(u, *foe);
     return true;
 }

@@ -43,12 +43,12 @@ constexpr int32_t kShoulderPct = 50;
 // By a second body (a squad other than the one he is fighting): the flank attack. By the squad he is fighting, lapping
 // round: less (kLapped; before the tactics lab every such blow was the whole 160 or 260 and one at the side of a busy man
 // counted as his back, so two blows aside broke a squad of six whatever its shape; docs/BALANCE.md).
-constexpr int32_t kFlankedSquad = 160, kRearSquad = 260, kLappedFlank = 100, kLappedRear = 180;
+constexpr int32_t kFlankedSquad = 250, kRearSquad = 400, kLappedFlank = 100, kLappedRear = 180;
 constexpr Fixed kFlankedReach = Fixed::fromInt(12);
 constexpr uint32_t kFlankedEvery = 3 * kTicksPerSecond;
 // A wedge's blow on a single rank (brokenThrough): the man struck is out of his order this long, and what it does to the
 // nerve of his squad within kFlankedReach.
-constexpr int32_t kBrokenThrough = 5 * kTicksPerSecond, kPiercedSquad = 200;
+constexpr int32_t kBrokenThrough = 5 * kTicksPerSecond, kPiercedSquad = 300;
 // Support: an idle man looks this far for a friend who is fighting, every kSupportLook ticks (each man on his own
 // tick), and gives the foe up beyond kSupportLeash.
 constexpr Fixed kSupportReach = Fixed::fromInt(40), kSupportLeash = Fixed::fromInt(60);
@@ -206,20 +206,74 @@ bool World::holdsBy(const Unit& u, const Unit& foe) const {
     return mate != nullptr && mate->alive() && mate->owner == u.owner && mate->squad == u.squad && (mate->pos - u.pos).flat().lengthSq() <= kHoldBy * kHoldBy;
 }
 
-void World::flankedInMelee(Unit& struck, HitSide side, const Unit& by) {
+bool World::takenAside(const Unit& struck, const Unit& by, const Vec3& dir, HitSide& side) const {
+    // By where the bodies stand, not by how one man has turned. His squad's line: from him to its man farthest from him
+    // (within kFlankedReach). The first body: the foes of other squads than `by`'s that its men near him are fighting.
+    // `by`'s squad (its men about him) is then before the line with the first body (no flank attack: a squad fighting
+    // beside another and lapping the line's end is still at its front), behind it (the back), or off its end (the flank).
+    (void)dir;
+    if (struck.squad == 0) return false;
+    Vec3 far = struck.pos, first;
+    Fixed farSq;
+    int32_t firstN = 0, matesN = 0;
+    constexpr int32_t kMates = 32;
+    Vec3 mates[kMates];
+    nearby(struck.pos.x, struck.pos.y, kFlankedReach, [&](uint32_t i) {
+        const Unit& o = units_[i];
+        if (o.id == struck.id || o.owner != struck.owner || o.squad != struck.squad || !o.alive() || o.routed) return;
+        const Fixed d = (o.pos - struck.pos).flat().lengthSq();
+        if (d >= kFlankedReach * kFlankedReach) return;
+        if (matesN < kMates) mates[matesN++] = (o.pos - struck.pos).flat();
+        if (d > farSq) farSq = d, far = o.pos;
+        const Unit* f = o.foe != kNoEntity ? findUnit(o.foe) : nullptr;
+        if (f == nullptr || !f->alive() || f->owner == struck.owner || (f->owner == by.owner && f->squad == by.squad)) return;
+        first += f->pos;
+        ++firstN;
+    });
+    if (firstN == 0 || farSq == Fixed::zero()) return false;
+    Vec3 middle = by.pos;
+    int32_t n = 1;
+    if (by.squad != 0)
+        nearby(by.pos.x, by.pos.y, kFlankedReach, [&](uint32_t i) {
+            const Unit& o = units_[i];
+            if (o.id == by.id || o.owner != by.owner || o.squad != by.squad || !o.alive() || o.routed) return;
+            if ((o.pos - by.pos).flat().lengthSq() >= kFlankedReach * kFlankedReach) return;
+            middle += o.pos;
+            ++n;
+        });
+    const Vec3 line = (far - struck.pos).flat() / sqrt(farSq);
+    const Vec3 across{-line.y, line.x, Fixed::zero()};
+    const Vec3 theirs = (middle / Fixed::fromInt(n) - struck.pos).flat(), firsts = (first / Fixed::fromInt(firstN) - struck.pos).flat();
+    // The line's ends as he sees them (his squad's men near him, along it), a metre's grace: off an end is the flank.
+    Fixed lo, hi;
+    for (int32_t k = 0; k < matesN; ++k) lo = min(lo, mates[k].dot(line)), hi = max(hi, mates[k].dot(line));
+    const Fixed along = theirs.dot(line), over = theirs.dot(across), firstOver = firsts.dot(across);
+    if (along < lo - Fixed::one() || along > hi + Fixed::one()) {
+        side = HitSide::Flank;
+        return true;
+    }
+    if ((over > Fixed::zero()) == (firstOver > Fixed::zero())) return false;  // before the line, with the first body
+    side = HitSide::Rear;
+    return true;
+}
+
+void World::flankedInMelee(Unit& struck, HitSide side, bool second) {
     if (!struck.alive() || struck.squad == 0 || (struck.flankShock != 0 && tick_ + 1 - struck.flankShock < kFlankedEvery)) return;
-    // A second body come in at the flank or back is the flank attack proper; the same squad he is fighting, lapping
-    // round his end, is the lesser thing.
-    const Unit* facing = struck.foe != kNoEntity ? findUnit(struck.foe) : nullptr;
-    const bool second = facing == nullptr || facing->owner != by.owner || facing->squad != by.squad || by.squad == 0;
+    // `second`: a second body come in at the flank or back of the front his squad is fighting on (takenAside): the flank
+    // attack proper. Else it is the squad he is fighting, lapping round his end: the lesser thing.
     const int32_t base = side == HitSide::Rear ? (second ? kRearSquad : kLappedRear) : (second ? kFlankedSquad : kLappedFlank);
     const int32_t shock = base * (100 + formFlankShockPct(struck)) / 100;
+    // Taken by a second body while he fights the first, he is out of his order (no rank covers him, nor he his neighbour):
+    // a line is rolled up from the man the flankers reach.
     nearby(struck.pos.x, struck.pos.y, kFlankedReach, [&](uint32_t i) {
         Unit& o = units_[i];
         if (o.owner != struck.owner || o.squad != struck.squad || !o.alive() || (o.pos - struck.pos).flat().lengthSq() >= kFlankedReach * kFlankedReach) return;
         o.flankShock = tick_ + 1;
         o.flankTick = tick_ + 1;
         shakeMorale(o, o.id == struck.id ? shock : shock * 3 / 4);
+        // Taken by a second body while it fights the first, the squad about the man struck is out of its order (no rank
+        // covers a man, nor he his neighbour): a line is rolled up from where the flankers reach it.
+        if (second) disorder(o, kFlankedDisorder);
     });
     if (struck.alive()) tell(side == HitSide::Rear ? TacticEvent::Kind::Rear : TacticEvent::Kind::Flanked, struck);
 }
