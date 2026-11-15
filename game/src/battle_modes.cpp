@@ -534,6 +534,93 @@ bool Battle::aiBreakOff() {
     return true;
 }
 
+bool Battle::aiBurn(size_t squad) {
+    if (squad >= squads_.size()) return false;
+    const Squad& s = squads_[squad];
+    if (!s.fire || s.garrison || world_->works().empty()) return false;
+    const bool bows = s.type == UnitType::Archers;
+    const V3 c = squadCentre(s, false);
+    // The foe's timber in reach, not yet alight, the nearest first: for bows any work, for bottles what bars horse.
+    struct Mark {
+        size_t work;
+        float d;
+        int men;
+    };
+    std::vector<Mark> marks;
+    const auto& works = world_->works();
+    for (size_t k = 0; k < works.size(); ++k) {
+        const sim::WorkState& w = works[k];
+        const sim::PlayerId holder = world_->workHolder(k);
+        if (!w.standing() || w.fire > 0 || holder == s.owner || holder == sim::GateState::kNoHolder) continue;
+        if (!bows && w.def.kind != sim::Work::Kind::Palisade && w.def.kind != sim::Work::Kind::Abatis) continue;
+        const V3 at = toV3((w.def.a + w.def.b) * sim::Fixed::fromRatio(1, 2));
+        if (world_->douses(w.def.a)) continue;
+        const float d = flat(at - c).length();
+        if (d <= kBurnReachM) marks.push_back({k, d, 0});
+    }
+    std::sort(marks.begin(), marks.end(), [](const Mark& a, const Mark& b) { return a.d < b.d || (a.d == b.d && a.work < b.work); });
+    const auto markOf = [&](int32_t work) -> Mark* {
+        for (Mark& m : marks)
+            if (work >= 0 && m.work == static_cast<size_t>(work)) return &m;
+        return nullptr;
+    };
+    // The men with a store left: those already at an unlit work stay at it; those at one now alight, or down, come off it.
+    std::vector<sim::EntityId> free;
+    bool busy = false;
+    for (sim::EntityId id : s.members) {
+        const sim::Unit& u = world_->units()[id - 1];
+        if (!u.alive() || u.routed) continue;
+        if (bows) {
+            if (u.fireArrows <= 0) continue;
+            if (Mark* m = markOf(u.attackWork)) {
+                ++m->men, busy = true;
+            } else {
+                if (u.attackWork >= 0) pending_.push_back({s.owner, id, sim::Command::Type::Stop, u.pos});
+                free.push_back(id);
+            }
+        } else if (u.ammo > 0) {
+            if (u.hasAttackTarget) busy = true;  // (on his way to throw)
+            else free.push_back(id);
+        }
+    }
+    // Stalled (men sent, nothing loosed or thrown for a while: they cannot get to it): given up for a time.
+    if (aiBurnWatch_.size() < squads_.size()) aiBurnWatch_.resize(squads_.size());
+    BurnWatch& watch = aiBurnWatch_[squad];
+    int left = 0;
+    for (sim::EntityId id : s.members)
+        if (const sim::Unit& u = world_->units()[id - 1]; u.alive()) left += bows ? u.fireArrows : u.ammo;
+    const uint32_t now = world_->tick();
+    if (now < watch.restUntil) return false;
+    if (marks.empty() || (free.empty() && !busy)) {
+        watch.since = 0;
+        return false;
+    }
+    if (watch.since == 0 || left != watch.left) watch.since = now, watch.left = left;
+    if (now - watch.since > kBurnStallTicks) {
+        watch.since = 0, watch.restUntil = now + kBurnRestTicks;
+        for (sim::EntityId id : s.members)
+            if (const sim::Unit& u = world_->units()[id - 1]; u.alive() && (u.attackWork >= 0 || (!bows && u.hasAttackTarget))) pending_.push_back({s.owner, id, sim::Command::Type::Stop, u.pos});
+        return false;
+    }
+    size_t next = 0;
+    for (Mark& m : marks) {
+        // Two bowmen to a work (a fire arrow catches two times in three); one bottle to a run, and only to every
+        // other run (the fire spreads along the stakes).
+        const int want = bows ? 2 : 1;
+        if (!bows && (&m - marks.data()) % 2 == 1) continue;
+        while (m.men < want && next < free.size()) {
+            const sim::EntityId id = free[next++];
+            const sim::WorkState& w = works[m.work];
+            const sim::Vec3 at = (w.def.a + w.def.b) * sim::Fixed::fromRatio(1, 2);
+            sim::Command cmd{s.owner, id, bows ? sim::Command::Type::AttackObject : sim::Command::Type::AttackGround, at};
+            if (bows) cmd.object = sim::Command::Object::Work, cmd.objectIndex = static_cast<int32_t>(m.work);
+            pending_.push_back(cmd);
+            ++m.men, busy = true;
+        }
+    }
+    return busy;
+}
+
 void Battle::aiEscort(size_t squad, const V3& engines, const V3& gate) {
     // The engines work from their own reach, and their men keep the line in front of them (World::escortSpot): come up to them, then stand.
     const V3 c = squadCentre(squads_[squad], false);

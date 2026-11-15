@@ -209,7 +209,13 @@ int32_t moraleShockPct(UnitType type) {
     return 100;
 }
 
-UnitStats unitStats(UnitType type) {
+bool fireOption(UnitType type) { return type == UnitType::LightCavalry || type == UnitType::Archers; }
+
+int32_t fireStores(UnitType type) { return type == UnitType::LightCavalry ? kFireBottles : type == UnitType::Archers ? kFireArrows : 0; }
+
+const char* fireStoreName(UnitType type) { return type == UnitType::LightCavalry ? "Molotovs" : type == UnitType::Archers ? "Fire arrows" : nullptr; }
+
+UnitStats unitStats(UnitType type, bool fire) {
     using T = UnitType;
     UnitStats s;
     switch (type) {
@@ -230,7 +236,7 @@ UnitStats unitStats(UnitType type) {
             s.ranged.drawTicks = sec(22, 15);  // 1.47 s: the draw his sheet plays before the release
             melee(s, 5, r(1, 2), sec(6, 5));
             s.aggroRange = m(6);
-            s.fireArrows = 3;  // tow and pitch, for timber only (world_works.cpp)
+            if (fire) s.fireArrows = kFireArrows;  // (the fire option) tow and pitch, for timber only (world_works.cpp)
             break;
         case T::Pikemen:
             s = base(type, r(2, 5), r(9, 5), m(2), 65);
@@ -245,7 +251,8 @@ UnitStats unitStats(UnitType type) {
             s.mass = m(3);
             s.aggroRange = m(30);
             s.terrain.openPct = 3;  // +1 in the open
-            molotov(s, 1);  // one bottle of oil, for an engine or timber (a sortie: world_sortie.cpp); then his sword
+            // (The fire option) one bottle of oil, for an engine or timber (a sortie: world_sortie.cpp); then his sword.
+            if (fire) molotov(s, kFireBottles);
             break;
         case T::HeavyCavalry:
             s = base(type, r(19, 20), r(27, 10), r(11, 2), 130);

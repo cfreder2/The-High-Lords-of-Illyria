@@ -456,11 +456,21 @@ void World::restoreUnit(EntityId id, int32_t hp, int32_t kills, int32_t morale) 
     u->morale = std::clamp(morale, 0, kMoraleFull);
 }
 
-void World::restoreLoad(EntityId id, int32_t satchels, int32_t ammo) {
+void World::restoreLoad(EntityId id, int32_t satchels, int32_t ammo, int32_t fireArrows) {
     Unit* u = mutableUnit(id);
     if (!u) return;
     if (satchels >= 0) u->satchels = std::min(satchels, u->stats.satchels.count);
     if (ammo >= 0) u->ammo = std::min(ammo, u->stats.ranged.ammo);
+    if (fireArrows >= 0) u->fireArrows = std::min(fireArrows, u->stats.fireArrows);
+}
+
+void World::armFire(EntityId id, const UnitStats& with) {
+    Unit* u = mutableUnit(id);
+    if (!u) return;
+    u->stats.ranged = with.ranged;
+    u->stats.fireArrows = with.fireArrows;
+    u->ammo = with.ranged.ammo;
+    u->fireArrows = with.fireArrows;
 }
 
 void World::restoreQueue(EntityId id, std::vector<Command> queue) {

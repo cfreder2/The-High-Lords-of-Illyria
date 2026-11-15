@@ -111,6 +111,7 @@ add_executable(illyria_tests
     test_site_clearance.cpp
     test_satchels.cpp
     test_fire.cpp
+    test_fire_option.cpp
     test_friendly_fire.cpp
     test_boulder.cpp
     test_scavenge.cpp
