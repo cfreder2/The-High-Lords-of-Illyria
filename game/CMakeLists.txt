@@ -21,6 +21,7 @@ add_library(illyria_game
     src/voice.cpp
     src/sfx.cpp
     src/battle_deaths.cpp
+    src/battle_fire.cpp
     src/battle_water.cpp
     src/battle_end.cpp
     src/march.cpp

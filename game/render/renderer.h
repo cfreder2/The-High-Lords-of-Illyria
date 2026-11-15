@@ -157,6 +157,7 @@ private:
         GLint territory = -1, territoryInfo = -1, uw = -1;
         GLint ripples = -1, dye = -1, waterFx = -1, ringBox = -1, dyeBox = -1;  // the water's rings and blood (renderer_water.cpp)
         GLint albedo = -1, viewport = -1, dotPx = -1, rim = -1;
+        GLint burn = -1, fireLights = -1, fireLightCount = -1;  // where fire has passed (the cover), the fires' light (the men)
         GLint board = -1, cell = -1, boardNormal = -1, bakeBox = -1, forestMap = -1, forestRect = -1, farField = -1, farFieldRect = -1;
     };
     // An instanced mesh: shared vertices plus a per-instance buffer of
@@ -208,6 +209,16 @@ private:
     void uploadDynamic(Batch& b, const std::vector<float>& data);
     void uploadTerrain(const Battle& battle);
     void uploadMarks(const Battle& battle);
+    // Where fire has passed over the battlefield, for the plants (kCoverVs uBurn): a map of it at 1 m, stamped from the
+    // scorch marks as they are laid (so it is kept, and lost to water, as they are) and sent in the parts that changed.
+    static constexpr int kBurnSize = 1024;
+    void stampBurn(float x, float y, float radius, int box[4]);
+    void sendBurn(const int box[4]);
+    std::vector<uint8_t> burn_;
+    GLuint burnTex_ = 0;
+    // The fires' light on the men this frame (kUnitVs uFireLights): xyz and reach, at most eight, the nearest the view.
+    float fireLight_[32] = {};
+    int fireLights_ = 0;
     void uploadRemains(Battle& battle);
     void setCommon(const Program& p, const Camera& camera, double timeSeconds, float gameSeconds);
     void makeMeshBatch(MeshBatch& b, const Mesh& mesh, float sway);

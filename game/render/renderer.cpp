@@ -112,6 +112,7 @@ constexpr int kArrowFloats = 8;   // pos 3, dir 3, info 2
 
 constexpr float kDecalBlood = 0, kDecalShadow = 1, kDecalRing = 2, kDecalCrater = 4, kDecalDust = 5, kDecalDot = 7, kDecalArrow = 8;  // (9 a stretch of path, 10 a cross-hair: renderer_orders.cpp)
 constexpr float kDecalFurrow = 14;  // a stretch of a rolling boulder's track
+constexpr float kDecalScorch = 15, kDecalFireBed = 16, kDecalShock = 17;  // burnt ground; ground alight; a blast's ring
 constexpr float kPlanBomb = 9, kPlanOrb = 10;
 
 // Instance record for a mesh: position, quaternion, scale, tint.
@@ -324,6 +325,12 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
                                : sprites::available(sprites::Clip::DieBurn, sheetFor(v.type).framesPerView) == sprites::Clip::DieBurn;
         if (!own) mark = -std::clamp(v.died / sprites::kBurnSeconds, 0.05f, 1.0f);
     }
+    // Blackened by the fire he stood in, or an engine by its own burning (Battle::charOf): kept with the ring of the
+    // selection (2 and as far over).
+    if (mark >= 0 && v.index < battle.world().units().size() && u == &battle.world().units()[v.index]) {
+        const float burnt = battle.charOf(v.index);
+        if (burnt > 0.02f) mark = mark > 0.5f ? 2.0f + burnt : -burnt;
+    }
     g.insert(g.end(), {pos.x, pos.y, pos.z, yaw, static_cast<float>(frame), mark, down});
 }
 
@@ -391,6 +398,9 @@ bool Renderer::buildPrograms() {
         s.p.focus = glGetUniformLocation(s.p.id, "uFocus");
         s.p.canopy = glGetUniformLocation(s.p.id, "uCanopy");
         s.p.cover = glGetUniformLocation(s.p.id, "uCover");
+        s.p.burn = glGetUniformLocation(s.p.id, "uBurn");
+        s.p.fireLights = glGetUniformLocation(s.p.id, "uFireLights");
+        s.p.fireLightCount = glGetUniformLocation(s.p.id, "uFireLightCount");
         s.p.ring = glGetUniformLocation(s.p.id, "uRing");
         s.p.sink = glGetUniformLocation(s.p.id, "uSink");
         s.p.patch = glGetUniformLocation(s.p.id, "uPatch");
@@ -1770,6 +1780,19 @@ bool Renderer::init(Battle& battle) {
 void Renderer::reset(Battle& battle) {
     marksUploaded_ = 0;
     marks_.count = 0;
+    {   // No ground is burnt yet (the marks, uploaded again from the first, stamp it anew).
+        burn_.assign(static_cast<size_t>(kBurnSize) * kBurnSize, 0);
+        if (!burnTex_) glGenTextures(1, &burnTex_);
+        glActiveTexture(GL_TEXTURE16);
+        glBindTexture(GL_TEXTURE_2D, burnTex_);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, kBurnSize, kBurnSize, 0, GL_RED, GL_UNSIGNED_BYTE, burn_.data());
+        glActiveTexture(GL_TEXTURE0);
+    }
     zeroBatch(remainArrows_, Battle::kMaxRemains);
     remainArrows_.count = 0;
     battle.takeDirtyRemains();
@@ -2129,18 +2152,53 @@ void Renderer::uploadMarks(const Battle& battle) {
     const uint64_t total = battle.groundMarksAdded();
     if (total - marksUploaded_ > Battle::kMaxGroundMarks) marksUploaded_ = total - Battle::kMaxGroundMarks;
     glBindBuffer(GL_ARRAY_BUFFER, marks_.vbo);
+    int burnt[4] = {kBurnSize, kBurnSize, -1, -1};
     for (; marksUploaded_ < total; ++marksUploaded_) {
         const size_t slot = marksUploaded_ % Battle::kMaxGroundMarks;
         const GroundMark& m = battle.groundMarks()[slot];
         const float type = m.kind == GroundMark::Kind::Blood ? kDecalBlood
                            : m.kind == GroundMark::Kind::Crater ? kDecalCrater
                            : m.kind == GroundMark::Kind::Furrow ? kDecalFurrow
+                           : m.kind == GroundMark::Kind::Scorch ? kDecalScorch
                                                                 : kDecalDust;
+        // Burnt ground bears no plants (as far as the mark is black: its ragged edge is at about 0.7 of its size); a
+        // blast's hole is bare in its middle.
+        if (m.kind == GroundMark::Kind::Scorch) stampBurn(m.pos.x, m.pos.y, m.size * 0.72f, burnt);
+        else if (m.kind == GroundMark::Kind::Crater) stampBurn(m.pos.x, m.pos.y, m.size * 0.4f, burnt);
         const float data[kDecalFloats] = {m.pos.x, m.pos.y, m.pos.z, m.yaw, m.size, m.tick * tickSeconds, type,
                                           0, 0, 0, static_cast<float>(m.seed % 1000) / 1000.0f};
         glBufferSubData(GL_ARRAY_BUFFER, static_cast<GLintptr>(slot * sizeof data), sizeof data, data);
     }
     marks_.count = static_cast<GLsizei>(battle.groundMarks().size());
+    sendBurn(burnt);
+}
+
+void Renderer::stampBurn(float x, float y, float radius, int box[4]) {
+    const float texel = Battle::kWorldSize / kBurnSize;
+    const int x0 = std::max(0, static_cast<int>((x - radius) / texel) - 1), x1 = std::min(kBurnSize - 1, static_cast<int>((x + radius) / texel) + 1);
+    const int y0 = std::max(0, static_cast<int>((y - radius) / texel) - 1), y1 = std::min(kBurnSize - 1, static_cast<int>((y + radius) / texel) + 1);
+    if (x0 > x1 || y0 > y1 || burn_.empty()) return;
+    for (int j = y0; j <= y1; ++j) {
+        for (int i = x0; i <= x1; ++i) {
+            const float dx = (static_cast<float>(i) + 0.5f) * texel - x, dy = (static_cast<float>(j) + 0.5f) * texel - y;
+            const float k = std::clamp((radius - std::sqrt(dx * dx + dy * dy)) / texel + 0.5f, 0.0f, 1.0f);
+            uint8_t& at = burn_[static_cast<size_t>(j) * kBurnSize + i];
+            at = std::max(at, static_cast<uint8_t>(k * 255.0f));
+        }
+    }
+    box[0] = std::min(box[0], x0), box[1] = std::min(box[1], y0), box[2] = std::max(box[2], x1), box[3] = std::max(box[3], y1);
+}
+
+void Renderer::sendBurn(const int box[4]) {
+    if (box[2] < box[0] || box[3] < box[1] || !burnTex_) return;
+    const int w = box[2] - box[0] + 1, h = box[3] - box[1] + 1;
+    std::vector<uint8_t> part(static_cast<size_t>(w) * h);
+    for (int j = 0; j < h; ++j) std::copy_n(&burn_[static_cast<size_t>(box[1] + j) * kBurnSize + box[0]], w, &part[static_cast<size_t>(j) * w]);
+    glActiveTexture(GL_TEXTURE16);
+    glBindTexture(GL_TEXTURE_2D, burnTex_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, box[0], box[1], w, h, GL_RED, GL_UNSIGNED_BYTE, part.data());
+    glActiveTexture(GL_TEXTURE0);
 }
 
 void Renderer::uploadRemains(Battle& battle) {
@@ -2446,6 +2504,16 @@ void Renderer::setCommon(const Program& p, const Camera& camera, double timeSeco
         glUniform1i(p.canopy, 5);
         glActiveTexture(GL_TEXTURE0);
     }
+    if (p.burn >= 0) {
+        glActiveTexture(GL_TEXTURE16);
+        glBindTexture(GL_TEXTURE_2D, burnTex_);
+        glUniform1i(p.burn, 16);
+        glActiveTexture(GL_TEXTURE0);
+    }
+    if (p.fireLightCount >= 0) {
+        glUniform1i(p.fireLightCount, fireLights_);
+        if (p.fireLights >= 0 && fireLights_ > 0) glUniform4fv(p.fireLights, fireLights_, fireLight_);
+    }
     if (p.ground >= 0) {
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, groundTex_);
@@ -2706,9 +2774,56 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         uploadDynamic(units_, all);
     }
 
-    for (const Particle& p : battle.particles()) {
-        particles.insert(particles.end(), {p.pos.x, p.pos.y, p.pos.z, static_cast<float>(p.kind), p.age / p.life,
-                                           p.size, 0});
+    // The particles: what darkens first (smoke, soot, earth), then what glows, so that a fire shows through its own
+    // smoke. A blast's ring is not in the air: it runs over the ground, a mark of this frame.
+    for (int pass = 0; pass < 2; ++pass) {
+        for (const Particle& p : battle.particles()) {
+            using K = Particle::Kind;
+            if (p.kind == K::Ring) {
+                if (pass == 0) decals.insert(decals.end(), {p.pos.x, p.pos.y, p.pos.z, 0, p.size, 0, kDecalShock, p.age / p.life, 0, 0, p.seed});
+                continue;
+            }
+            const bool glows = p.kind == K::Flame || p.kind == K::Ember || p.kind == K::Spark || p.kind == K::Fire || p.kind == K::Flash || p.kind == K::Heal;
+            if (glows != (pass == 1)) continue;
+            particles.insert(particles.end(), {p.pos.x, p.pos.y, p.pos.z, static_cast<float>(p.kind), p.age / p.life, p.size, p.seed});
+        }
+    }
+    // The ground alight (Battle::flameCells): the burning oil on the earth under the flames, drawn out to twice the
+    // cell's reach for the light it throws round it; and that light on the men, as a few lamps: cells that stand
+    // together are one lamp, and of more than eight the nearest the view are kept.
+    fireLights_ = 0;
+    {
+        const V3 focus = camera.target();
+        float weight[8] = {};
+        for (const FlameCell& c : battle.flameCells()) {
+            if (c.fierce <= 0.02f) continue;
+            decals.insert(decals.end(), {c.pos.x, c.pos.y, c.pos.z, c.seed * 6.2832f, c.radius * 2.0f, 0, kDecalFireBed, c.fierce, c.age, 0, c.seed});
+            const float w = c.fierce * c.radius * c.radius;
+            int at = -1;
+            for (int i = 0; i < fireLights_ && at < 0; ++i) {
+                const float dx = fireLight_[i * 4] - c.pos.x, dy = fireLight_[i * 4 + 1] - c.pos.y;
+                if (dx * dx + dy * dy < 4.5f * 4.5f) at = i;
+            }
+            if (at < 0 && fireLights_ < 8) at = fireLights_++, weight[at] = 0, fireLight_[at * 4] = fireLight_[at * 4 + 1] = fireLight_[at * 4 + 2] = 0;
+            if (at < 0) {
+                // Full: it takes the place of the lamp farthest from the view, if it is nearer.
+                float far = (c.pos - focus).length();
+                for (int i = 0; i < 8; ++i) {
+                    const float d = (V3{fireLight_[i * 4], fireLight_[i * 4 + 1], fireLight_[i * 4 + 2]} - focus).length();
+                    if (d > far) far = d, at = i;
+                }
+                if (at < 0) continue;
+                weight[at] = 0;
+            }
+            float* l = &fireLight_[at * 4];
+            const float sum = weight[at] + w;
+            l[0] = (l[0] * weight[at] + c.pos.x * w) / sum, l[1] = (l[1] * weight[at] + c.pos.y * w) / sum, l[2] = (l[2] * weight[at] + (c.pos.z + 0.8f) * w) / sum;
+            weight[at] = sum;
+        }
+        for (int i = 0; i < fireLights_; ++i) {
+            const float t = gameSeconds * 9.0f + static_cast<float>(i) * 1.7f;
+            fireLight_[i * 4 + 3] = (2.5f + 2.2f * std::sqrt(weight[i])) * (0.9f + 0.1f * std::sin(t) * std::sin(t * 0.63f + 1.0f));
+        }
     }
 
     // The gates: a health bar over each one battered, and over the one tapped

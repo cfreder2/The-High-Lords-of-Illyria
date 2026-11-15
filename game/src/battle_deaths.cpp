@@ -42,56 +42,22 @@ void Battle::presentDeaths() {
             smouldering_.push_back({d.unit, tick});
         }
     }
-    // Smoke from the burned, a puff every few ticks; flames for the first seconds.
+    // Smoke from the burned, a puff every few ticks; flames on them for the first seconds, sinking.
     std::erase_if(smouldering_, [&](const Smoulder& s) { return tick - s.since > kSmoulderTicks; });
     for (const Smoulder& s : smouldering_) {
         const uint32_t age = tick - s.since;
-        const uint32_t every = age < 5 * sim::kTicksPerSecond ? 3 : age < 15 * sim::kTicksPerSecond ? 6 : 12;
-        if ((tick + s.unit) % every != 0) continue;
         const sim::Unit& u = world_->units()[s.unit - 1];
         const uint32_t h = hashMix(s.unit, tick);
         const V3 at = toV3(u.pos) + V3{unitOf(h) - 0.5f, unitOf(h >> 8) - 0.5f, 0.2f};
-        emit(Particle::Kind::Smoke, at, {(unitOf(h >> 4) - 0.5f) * 0.4f, (unitOf(h >> 12) - 0.5f) * 0.4f, 0.8f + unitOf(h >> 16) * 0.6f},
-             2.5f + unitOf(h >> 20) * 1.5f, 0.35f + unitOf(h >> 24) * 0.3f);
-        if (age < 4 * sim::kTicksPerSecond)
-            emit(Particle::Kind::Fire, at, {0, 0, 0.6f}, 0.35f, 0.25f + unitOf(h >> 6) * 0.15f);
+        if (age < 5 * sim::kTicksPerSecond && (tick + s.unit) % 2 == 0)
+            emit(Particle::Kind::Flame, at + V3{0, 0, -0.15f}, {}, 0.4f + unitOf(h >> 10) * 0.35f, (0.22f + unitOf(h >> 6) * 0.2f) * (1.0f - static_cast<float>(age) / (7.0f * sim::kTicksPerSecond)));
+        const uint32_t every = age < 5 * sim::kTicksPerSecond ? 4 : age < 15 * sim::kTicksPerSecond ? 7 : 12;
+        if ((tick + s.unit) % every != 0) continue;
+        emit(Particle::Kind::Soot, at + V3{0, 0, 0.3f}, {0.3f + (unitOf(h >> 4) - 0.5f) * 0.4f, 0.2f + (unitOf(h >> 12) - 0.5f) * 0.4f, 0.9f + unitOf(h >> 16) * 0.7f}, 2.2f + unitOf(h >> 20) * 1.4f,
+             0.24f + unitOf(h >> 24) * 0.16f);
     }
-    // Burning ground where a Molotov fell (world_fire.cpp): low flames over the patch while it burns, and smoke; timber
-    // alight (an engine) flames and smokes where it stands.
-    for (const sim::GroundFire& f : world_->fires()) {
-        if (tick % 2 != 0) continue;
-        const V3 c = toV3(f.at);
-        const float r = static_cast<float>(f.radius.toDouble());
-        const uint32_t seed = hashMix(static_cast<uint32_t>(f.at.x.raw ^ f.at.y.raw), tick);
-        for (int i = 0; i < 3; ++i) {
-            const uint32_t h = hashMix(seed, static_cast<uint32_t>(i));
-            const float a = unitOf(h) * 6.2832f, d = r * std::sqrt(unitOf(h >> 8));
-            emit(Particle::Kind::Fire, c + V3{std::cos(a) * d, std::sin(a) * d, 0.1f}, {0, 0, 0.5f + unitOf(h >> 16) * 0.8f}, 0.4f + unitOf(h >> 20) * 0.4f,
-                 0.3f + unitOf(h >> 24) * 0.3f);
-        }
-        if (tick % 8 == 0) emit(Particle::Kind::Smoke, c + V3{0, 0, 0.8f}, {0, 0, 1.2f}, 3.0f, 0.8f);
-    }
-    // Timber works alight (sim world_works.cpp): flames along them, rising as they catch, and smoke.
-    for (size_t i = 0; i < world_->works().size(); ++i) {
-        const sim::WorkState& w = world_->works()[i];
-        if (w.fire <= 0 || !w.standing() || (tick + i) % 2 != 0) continue;
-        const V3 a = toV3(w.def.a), b = toV3(w.def.b);
-        const float h = static_cast<float>(w.def.height.toDouble()) * (w.def.kind == sim::Work::Kind::Watchtower ? 1.15f : 1.0f);
-        const uint32_t seed = hashMix(static_cast<uint32_t>(i) * 977u, tick);
-        for (int k = 0; k < 2; ++k) {
-            const uint32_t hh = hashMix(seed, static_cast<uint32_t>(k));
-            const V3 at = a + (b - a) * unitOf(hh) + V3{unitOf(hh >> 4) - 0.5f, unitOf(hh >> 12) - 0.5f, h * unitOf(hh >> 20) * std::min(1.0f, static_cast<float>(w.fire) / 90.0f)};
-            emit(Particle::Kind::Fire, at, {0, 0, 0.9f + unitOf(hh >> 8)}, 0.5f + unitOf(hh >> 16) * 0.5f, 0.35f + unitOf(hh >> 24) * 0.3f);
-        }
-        if ((tick + i) % 10 == 0) emit(Particle::Kind::Smoke, (a + b) * 0.5f + V3{0, 0, h + 0.5f}, {0, 0, 1.4f}, 4.0f, 0.9f);
-    }
-    for (const sim::Unit& u : world_->units()) {
-        if (u.burning <= 0 || !u.alive() || (tick + u.id) % 3 != 0) continue;
-        const uint32_t h = hashMix(u.id, tick);
-        const V3 at = toV3(u.pos) + V3{unitOf(h) - 0.5f, unitOf(h >> 8) - 0.5f, static_cast<float>(u.stats.height.toDouble()) * unitOf(h >> 16)};
-        emit(Particle::Kind::Fire, at, {0, 0, 0.8f}, 0.5f, 0.3f + unitOf(h >> 6) * 0.2f);
-        if ((tick + u.id) % 12 == 0) emit(Particle::Kind::Smoke, at + V3{0, 0, 0.5f}, {0, 0, 1.4f}, 3.0f, 0.7f);
-    }
+    // The ground alight where a Molotov fell, men and timber alight, what smoulders after (battle_fire.cpp).
+    presentFire();
     {
         std::vector<V3> fires;
         for (const Smoulder& s : smouldering_)
