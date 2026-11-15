@@ -33,10 +33,14 @@ main { max-width: 1500px; }
 .key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: baseline; }
 .missing { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--amber); padding: 10px 14px; border-radius: 4px; margin: 14px 0; max-width: 110ch; }
 .missing li { margin: 2px 0; }
-table.runs td { vertical-align: middle; }
-table.runs td.name { max-width: 300px; }
+table.runs { table-layout: fixed; }
+table.runs th:nth-child(1) { width: 17%; } table.runs th:nth-child(2) { width: 21%; } table.runs th:nth-child(3) { width: 13%; }
+table.runs th:nth-child(4) { width: 37%; } table.runs th:nth-child(5) { width: 12%; }
+table.runs th { white-space: normal; }
+table.runs td { vertical-align: middle; overflow-wrap: anywhere; }
+#view { min-width: 0; overflow-x: auto; }
 table.runs .lab { color: var(--dim); font-size: 12px; }
-td.strip { width: 46%; min-width: 300px; padding: 2px 8px; }
+td.strip { padding: 2px 8px; }
 svg.strip { display: block; width: 100%; overflow: visible; }
 svg.strip .zero { stroke: var(--dim); stroke-width: 1; }
 svg.strip .axis { stroke: var(--grid); stroke-width: 1; }
@@ -46,7 +50,7 @@ svg.strip text { fill: var(--dim); font-size: 10px; font-variant-numeric: tabula
 svg.strip circle { stroke: var(--panel); stroke-width: 1; }
 svg.strip circle:hover { stroke: var(--text); }
 .setname { color: var(--dim); font-size: 11px; }
-.share { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.share { font-variant-numeric: tabular-nums; }
 .share b { font-weight: 650; }
 .bar2 { display: flex; height: 6px; width: 110px; border-radius: 3px; overflow: hidden; gap: 2px; margin-top: 3px; }
 .bar2 i { display: block; height: 100%; }
@@ -343,6 +347,116 @@ h1 { margin: 16px 0 2px; }
     wrap.append(t);
     return wrap;
   }
+  // ---- rock, paper, scissors: over the sizes fought (forms-6-…, forms-12-…, forms-24-…), who clearly beats whom every time
+  const CLEAR = 0.65;
+  function cycle(g, set) {
+    const m = /^(.*?-)(\d+)(-.*)?$/.exec(g.name);
+    if (!m) return null;
+    const sizes = set.groups.filter((x) => { const k = /^(.*?-)(\d+)(-.*)?$/.exec(x.name); return k && k[1] === m[1] && (k[3] || "") === (m[3] || "") && x.matrix; })
+      .sort((x, y) => x.name.localeCompare(y.name, "en", { numeric: true }));
+    if (!sizes.length) return null;
+    const names = [];
+    for (const x of sizes) for (const sc of x.scenarios) { if (!names.includes(sc.a)) names.push(sc.a); if (!names.includes(sc.b)) names.push(sc.b); }
+    const shareOf = (grp, a, b) => {
+      const sc = grp.scenarios.find((x) => x.a === a && x.b === b);
+      if (sc) return stats(sc).share;
+      const rev = grp.scenarios.find((x) => x.a === b && x.b === a);
+      return rev ? stats(rev).bshare : null;
+    };
+    const edges = [];  // a clearly beats b at every size
+    const beats = Object.fromEntries(names.map((n) => [n, []])), loses = Object.fromEntries(names.map((n) => [n, []]));
+    for (const a of names) for (const b of names) {
+      if (a === b) continue;
+      const shares = sizes.map((x) => shareOf(x, a, b));
+      if (shares.some((v) => v == null)) continue;
+      if (shares.every((v) => v >= CLEAR)) { edges.push({ a, b, shares }); beats[a].push(b); loses[b].push(a); }
+    }
+    const wrap = el("div", "detail");
+    wrap.append(el("h3", null, `Rock, paper, scissors (${set.name}; ${sizes.map((x) => /-(\d+)/.exec(x.name)[1]).join(", ")} a side)`));
+    wrap.append(el("p", "note", `An arrow is a clear win: ${Math.round(CLEAR * 100)}% or more at every size fought. Every formation should clearly beat at least one other and clearly lose to at least one other, with the same winner at every size: none best against everything, none worst.`));
+    // The diagram: the formations round a circle, an arrow from each to those it clearly beats.
+    const W = 420, H = 300, cx = W / 2, cy = H / 2, R = 108;
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", style: "max-width:460px;width:100%;display:block" });
+    svg.append(el("title", null, edges.map((e) => `${e.a} beats ${e.b}`).join("; ") || "no clear wins"));
+    const defs = svgEl("defs", {});
+    const marker = svgEl("marker", { id: "arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
+    marker.append(svgEl("path", { d: "M0,0 L10,5 L0,10 z", fill: "var(--dim)" }));
+    defs.append(marker); svg.append(defs);
+    const at = Object.fromEntries(names.map((n, i) => { const a = -Math.PI / 2 + (2 * Math.PI * i) / names.length; return [n, [cx + R * Math.cos(a), cy + R * Math.sin(a)]]; }));
+    for (const e of edges) {
+      const [x0, y0] = at[e.a], [x1, y1] = at[e.b], d = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / d, uy = (y1 - y0) / d;
+      const line = svgEl("line", { x1: x0 + ux * 30, y1: y0 + uy * 30, x2: x1 - ux * 30, y2: y1 - uy * 30, stroke: "var(--dim)", "stroke-width": 1.5, "marker-end": "url(#arrow)" });
+      const tip = `<b>${e.a}</b> beats <b>${e.b}</b>: ${e.shares.map((v) => Math.round(v * 100) + "%").join(", ")}`;
+      const hit = svgEl("line", { x1: x0 + ux * 30, y1: y0 + uy * 30, x2: x1 - ux * 30, y2: y1 - uy * 30, stroke: "transparent", "stroke-width": 12 });
+      hit.addEventListener("mousemove", (ev) => showTip(ev, tip)); hit.addEventListener("mouseleave", hideTip);
+      svg.append(line, hit);
+    }
+    for (const n of names) {
+      const ok = beats[n].length && loses[n].length, [x, y] = at[n];
+      svg.append(svgEl("ellipse", { cx: x, cy: y, rx: 44, ry: 15, fill: "var(--panel2)", stroke: ok ? "var(--line)" : "var(--red)", "stroke-width": ok ? 1 : 2 }));
+      const t = svgEl("text", { x, y: y + 4, "text-anchor": "middle", fill: "var(--text)", "font-size": 12 }); t.textContent = n; svg.append(t);
+    }
+    wrap.append(svg);
+    // The same as a grid.
+    const t = el("table");
+    const head = el("tr"); for (const h of ["Formation", "Clearly beats", "Clearly loses to", "Check"]) head.append(el("th", null, h)); t.append(head);
+    const pcs = (a, b) => edges.find((e) => e.a === a && e.b === b).shares.map((v) => Math.round(v * 100)).join("/");
+    for (const n of names) {
+      const tr = el("tr");
+      tr.append(el("td", null, n), el("td", null, beats[n].map((b) => `${b} (${pcs(n, b)})`).join(", ") || "none"), el("td", null, loses[n].map((a) => `${a} (${pcs(a, n)})`).join(", ") || "none"));
+      const td = el("td");
+      const ok = beats[n].length && loses[n].length;
+      td.append(el("span", ok ? "tick" : "cross", ok ? "met" : !beats[n].length && !loses[n].length ? "not met: no clear win or loss" : !beats[n].length ? "not met: beats nothing clearly" : "not met: loses to nothing clearly"));
+      tr.append(td); t.append(tr);
+    }
+    wrap.append(t);
+    return wrap;
+  }
+  // ---- what each formation is for: over the sizes fought (purpose-6, -12, -24), its right choice and its mistake
+  function purposes(g, set) {
+    const m = /^(.*?-)(\d+)$/.exec(g.name);
+    if (!m) return null;
+    const sizes = set.groups.filter((x) => { const k = /^(.*?-)(\d+)$/.exec(x.name); return k && k[1] === m[1]; }).sort((x, y) => x.name.localeCompare(y.name, "en", { numeric: true }));
+    const rows = new Map();  // formation -> {right: Map(name -> [share per size]), wrong: Map, shows}
+    sizes.forEach((grp, i) => {
+      for (const sc of grp.scenarios) {
+        const e = (sc.expect || "").trim(), who = sc.name.split(":")[0];
+        if (!/^[ab]>=/.test(e) || !sc.name.includes(":")) continue;
+        if (!rows.has(who)) rows.set(who, { right: new Map(), wrong: new Map() });
+        const st = stats(sc), right = e[0] === "a", book = right ? rows.get(who).right : rows.get(who).wrong;
+        const key = sc.name.slice(who.length + 1).trim();
+        if (!book.has(key)) book.set(key, { shares: sizes.map(() => null), shows: sc.shows, need: +e.slice(3) / 100 });
+        book.get(key).shares[i] = right ? st.share : st.bshare;
+      }
+    });
+    if (!rows.size) return null;
+    const wrap = el("div", "detail");
+    wrap.append(el("h3", null, `Each formation: its right choice and its mistake (${set.name}; ${sizes.map((x) => /-(\d+)$/.exec(x.name)[1]).join(", ")} a side)`));
+    wrap.append(el("p", "note", "Met when the same side wins its share at every size fought. The figures are the winner's share of all fights at each size."));
+    const t = el("table");
+    const head = el("tr"); for (const h of ["Formation", "Right choice (it wins)", "Mistake (it loses)", "Check"]) head.append(el("th", null, h)); t.append(head);
+    const cell = (book) => {
+      const td = el("td");
+      for (const [key, v] of book) {
+        const ok = v.shares.every((x) => x != null && x >= v.need);
+        const d = el("div");
+        d.append(el("span", ok ? "tick" : "cross", ok ? "met " : "not met "), `${key}: ${v.shares.map((x) => (x == null ? "?" : Math.round(x * 100) + "%")).join(" / ")} `, el("span", "lab", v.shows || ""));
+        td.append(d);
+      }
+      if (!book.size) td.append(el("span", "cross", "none"));
+      return td;
+    };
+    for (const [who, r] of rows) {
+      const tr = el("tr");
+      const good = (book) => [...book.values()].some((v) => v.shares.every((x) => x != null && x >= v.need));
+      const ok = good(r.right) && good(r.wrong);
+      tr.append(el("td", null, who), cell(r.right), cell(r.wrong));
+      const td = el("td"); td.append(el("span", ok ? "tick" : "cross", ok ? "met" : !good(r.right) ? "not met: no proven right choice" : "not met: no proven mistake")); tr.append(td);
+      t.append(tr);
+    }
+    wrap.append(t);
+    return wrap;
+  }
   function render() {
     const names = allGroups();
     if (!groupName || !names.includes(groupName)) groupName = (location.hash && names.includes(decodeURIComponent(location.hash.slice(1)))) ? decodeURIComponent(location.hash.slice(1)) : names[0];
@@ -362,9 +476,16 @@ h1 { margin: 16px 0 2px; }
     view.append(el("h1", null, any.title));
     view.append(el("p", "note", (any.note ? any.note + " " : "") + `Files: ${groupName}.csv`));
     if (!active.length) { view.append(el("p", "missing", `${groupName}.csv is not in ${sel.value}: ${where}${sel.value}/${groupName}.csv`)); return; }
-    for (const s of shown()) if (!groupIn(s, groupName)) view.append(el("p", "missing", `Missing: ${where}${s.name}/${groupName}.csv`));
+    // (A set that never fought this group is not missing a file: only "before" and "after" of the same group are a pair.)
+    if (shown().length <= 2) for (const s of shown()) if (!groupIn(s, groupName)) view.append(el("p", "missing", `Not in ${s.name}: ${where}${s.name}/${groupName}.csv`));
     const last = active[active.length - 1], first = active.length > 1 ? active[0] : null;
-    if (any.matrix) { view.append(matrix(groupIn(last, groupName), last, first)); if (first) view.append(matrix(groupIn(first, groupName), first, null)); }
+    if (any.matrix) {
+      view.append(matrix(groupIn(last, groupName), last, first));
+      if (first) view.append(matrix(groupIn(first, groupName), first, null));
+      const c = cycle(groupIn(last, groupName), last); if (c) view.append(c);
+      if (first) { const c0 = cycle(groupIn(first, groupName), first); if (c0) view.append(c0); }
+    }
+    if (/^purpose-\d+$/.test(groupName)) { const pp = purposes(groupIn(last, groupName), last); if (pp) view.append(pp); }
     const table = el("table", "runs");
     const head = el("tr");
     for (const h of ["Scenario", "Won", "Men left (mean); margin quartiles", "The spread: every fight a dot at A's men left less B's; the bar the quartiles, the tick the median", "Claim"]) head.append(el("th", null, h));

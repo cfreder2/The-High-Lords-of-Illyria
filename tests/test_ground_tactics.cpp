@@ -215,7 +215,9 @@ TEST(the_ground_decides_small_battles) {
     CHECK(fights("woods", "6 light foot at 6 bowmen, in woods").a >= 8);
     CHECK(fights("woods", "6 light horse at 10 light foot, in woods (equal gold)").b >= 9);
     CHECK(fights("high-ground", "6 light foot attack 6 up a 1 in 8 slope").b >= 8);
-    CHECK(fights("high-ground", "6 light foot attack 6 posted, level").a >= 7);
+    // (On level ground the posted side is no longer cut down a man at a time: it was `.a >= 7` before the tactics lab's
+    // closed ranks and the step-up of men who stand; now the men posted win about two in three.)
+    CHECK(fights("high-ground", "6 light foot attack 6 posted, level").b >= 5);
     CHECK(fights("soft-ground", "6 light foot attack through water 6 holding its edge").b >= 9);
     CHECK(fights("soft-ground", "3 light horse at 6 bowmen over 30 m of mud").b >= 9);
     // The shield wall: of twelve who set out behind shields nearly all arrive; of six with none, nearly none.

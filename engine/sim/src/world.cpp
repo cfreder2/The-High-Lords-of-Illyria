@@ -538,6 +538,7 @@ void World::step(std::span<const Command> commands) {
     decisions_.clear();
     deathEvents_.clear();
     deaths_.clear();
+    felled_.clear();
     fireEvents_.clear();
     changedRemains_.clear();
     for (const TestBlow& t : testBlows_)
@@ -567,10 +568,13 @@ void World::step(std::span<const Command> commands) {
     keepGates();
     updateSiege();
 
-    // The men act in turn, first to last on even ticks and last to first on odd ones: whoever is raised first (a side's
-    // army, or the player's seat) does not always strike first when two blows fall in one tick.
+    // The men act in turn, first to last or last to first by the toss of a coin each tick: whoever is raised first (a
+    // side's army, or the player's seat) is first to act in half the ticks, and in no pattern. (Turn about by the tick's
+    // number was a pattern: two lines that met on an even tick were the same fight every time, won by the side raised
+    // first; docs/BALANCE.md, "The tactics lab".)
+    const bool forward = rng_.nextBelow(2) == 0;
     for (size_t k = 0; k < units_.size(); ++k) {
-        Unit& u = units_[tick_ % 2 == 0 ? k : units_.size() - 1 - k];
+        Unit& u = units_[forward ? k : units_.size() - 1 - k];
         if (!u.present()) continue;
         if (!u.queue.empty()) advanceQueue(u);
         const Vec3 before = u.pos;
@@ -1523,7 +1527,11 @@ void World::updateUnit(Unit& u) {
         updateAirborne(u);
         return;
     }
-    if (!u.alive()) return;
+    if (!u.alive()) {
+        // Cut down in a melee this very tick, before his turn came: the blow he was about to strike (world_combat.cpp).
+        if (std::find(felled_.begin(), felled_.end(), u.id) != felled_.end()) partingBlow(u);
+        return;
+    }
     if (u.reloadRemaining > 0) --u.reloadRemaining;
     if (u.meleeCooldown > 0) --u.meleeCooldown;
     if (u.healCooldown > 0) --u.healCooldown;
@@ -1688,7 +1696,8 @@ void World::updateUnit(Unit& u) {
     } else if (kite(u)) {
         // Slower foot closing while he reloads: back a stride, to loose again (world_tactics.cpp).
     } else if (Unit* enemy = u.stats.melee.damage > 0 ? meleeTarget(u, lastFoe) : nullptr;
-               enemy != nullptr && !outruns(u, *enemy) && (!u.hold || withinHold(u, *enemy)) && (!u.posted || withinPost(u, *enemy) || (outFromPost(u, *enemy) && !enemy->fleeing())) &&
+               enemy != nullptr && !outruns(u, *enemy) && (!u.hold || withinHold(u, *enemy) || holdsBy(u, *enemy)) &&
+               (!u.posted || withinPost(u, *enemy) || (outFromPost(u, *enemy) && !enemy->fleeing())) &&
                !shootsInstead(u, *enemy)) {
         // (Not one he cannot catch: shieldTarget, below. A man told to hold strikes only what comes to him.)
         u.support = kNoEntity;

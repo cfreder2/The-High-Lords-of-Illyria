@@ -40,18 +40,7 @@ Scenario scenarioOf(const Piece& p) {
     Scenario s;
     s.name = p.name, s.shows = p.shows, s.note = p.note, s.expect = p.expect;
     s.a = p.a, s.b = p.b, s.apart = p.apart, s.secs = p.secs;
-    if (!p.ground.flat() || p.middle != 0) {
-        const Made ground = p.ground;
-        const double middle = p.middle;
-        s.field = [ground, middle](uint64_t) {
-            Field f;
-            f.config.region = sim::makeGround(ground);
-            f.cx = ground.metres / 2.0 + middle, f.cy = ground.metres / 2.0;
-            f.ax = 1, f.ay = 0;
-            f.mirror = false;  // (the ground is not the same from both ends)
-            return f;
-        };
-    }
+    s.ground = p.ground, s.middle = p.middle;  // (the ground is data on the scenario: lab.h)
     return s;
 }
 
