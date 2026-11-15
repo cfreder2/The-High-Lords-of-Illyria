@@ -35,6 +35,7 @@ const char* wordOf(sim::TacticEvent::Kind k) {
         case sim::TacticEvent::Kind::Square: return "Square holds";
         case sim::TacticEvent::Kind::Downhill: return "Downhill charge";
         case sim::TacticEvent::Kind::Wall: return "Shield wall";
+        case sim::TacticEvent::Kind::HeldFire: return "Holding fire";
         case sim::TacticEvent::Kind::Charge: return "";  // (counted, not said: the flank and the back have their own words)
     }
     return "";
@@ -42,7 +43,8 @@ const char* wordOf(sim::TacticEvent::Kind k) {
 
 // A word that is good news for the men it is over (the rest are bad news for them).
 bool goodFor(sim::TacticEvent::Kind k) {
-    return k == sim::TacticEvent::Kind::Braced || k == sim::TacticEvent::Kind::Cover || k == sim::TacticEvent::Kind::Square || k == sim::TacticEvent::Kind::Wall;
+    return k == sim::TacticEvent::Kind::Braced || k == sim::TacticEvent::Kind::Cover || k == sim::TacticEvent::Kind::Square || k == sim::TacticEvent::Kind::Wall ||
+           k == sim::TacticEvent::Kind::HeldFire;
 }
 
 const char* whyOf(sim::HelpCall::Why why) {
@@ -67,6 +69,8 @@ void Battle::collectTactics() {
         const V3 at = toV3(e.pos);
         // Fog: a word over men the viewer cannot see would tell him of them.
         if (e.owner != local_ && !sees(e.owner, at.x, at.y)) continue;
+        // Bowmen holding a shot for friends in the way: told only to their own commander (it is why they do not loose).
+        if (e.kind == sim::TacticEvent::Kind::HeldFire && e.owner != local_) continue;
         const uint64_t key = (static_cast<uint64_t>(e.kind) << 56) ^ (static_cast<uint64_t>(e.owner) << 48) ^
                              (static_cast<uint64_t>(static_cast<uint32_t>(static_cast<int32_t>(at.x / kFloatCell)) & 0xFFFFFF) << 24) ^
                              (static_cast<uint32_t>(static_cast<int32_t>(at.y / kFloatCell)) & 0xFFFFFF);
@@ -77,6 +81,8 @@ void Battle::collectTactics() {
         const bool good = goodFor(e.kind) == (e.owner == local_);
         floats_.push_back({now, e.unit, at, wordOf(e.kind), good});
         if (floats_.size() > kMaxFloats) floats_.erase(floats_.begin());
+        // His order held: the line says why his bowmen do not loose at the mark he gave them (World::heldFire).
+        if (e.kind == sim::TacticEvent::Kind::HeldFire && e.detail == 1) say("Holding fire: friends in the way");
         // A squad taken in the flank or the back is a line in the events too, the viewer's own or the foe's.
         if (e.kind == sim::TacticEvent::Kind::Flanked || e.kind == sim::TacticEvent::Kind::Rear || e.kind == sim::TacticEvent::Kind::Broken) {
             const int q = e.unit != sim::kNoEntity ? squadOfNumber(world_->units()[e.unit - 1].squad) : -1;

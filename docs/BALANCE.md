@@ -820,7 +820,7 @@ Men of a squad in a melee who strike at a given moment: 30 to 35% before, 26 to 
 | horse galloping across | 23 / 12 / 8% | 24 / 21 / 17% |
 | horse galloping at them | 49 / - / 42% | 68 / - / 22% (at 20 m it has arrived and stands) |
 
-Of all arrow hits in a field battle, those on the shooter's own side: 44 to 67% before, 12 to 20% after.
+Of all arrow hits in a field battle, those on the shooter's own side: 44 to 67% before, 12 to 20% after (and 3 to 11% of arrow wounds once a bowman held a shot that would strike a friend: "Bowmen hold for friends").
 
 **Horse** (ordersdiag charge, 8 riders from 70 m at a standing body; 12 fights): at 12 bowmen, light horse won 12 of 12 before and after (120 killed for none; 28 for none: the bowmen now break and run sooner); at braced pikes, horse lost every time, both; at 16 heavy foot standing formed, 0 of 12 before (12 killed, none lost: the horse broke on its own nerve) and 0 of 12 after (none killed, 44 riders lost); at the same foot marching at them, 0 of 12 (10 for 2) before, 12 of 12 (88 for none) after; at a box, nothing happened before, 36 riders lost after.
 
@@ -1563,6 +1563,74 @@ Each item:
 8. **Bowmen answering a call** (the previous agent's fix: the squad's middle to a bowshot, each man keeping his place; a bowman with nobody found to shoot stays): `ai_bowmen_walk_up_once_and_stand_to_shoot` passes, 12 worlds.
 9. **Posted against hold**: kept as the lab measured it. A posted line goes out 20 m to meet what comes and so is drawn out (two halves marched in from 30 m are beaten one at a time); a held line stands to be struck from two sides and holds against them. Both are wanted, and the player now sees which he has: POSTED and HOLD on the card, K toggling between them with one line saying what each does.
 10. **New rules**: horse is not bound by the 1 in 12 rule (it rides at bare bowmen whatever the slope; never past braced pikes or closed foot: `aiRideClear`); on ground it has taken its pikes stand before its bowmen; engines as above. Not done: a hill counted as no cover from fliers (the computer's reading of ground does not count fliers at all).
+
+## Bowmen hold for friends (2026-11-15)
+
+The owner: "Arrow rules need to be modified: they should refuse to shoot if their arrow would hit a friend, 95% of the time (not 100%!)." On the menu's open field the field computer's measure had plan 2 (bowmen posted behind their own foot) put 109 arrows into its own men on one seed against the line plan's 68, and the orders pass had left 12 to 20% of all arrow hits on the shooter's own side: arrows into a melee where friends and foes are mixed, and the spread of a volley about the mark.
+
+### The rule as built
+
+`engine/sim/src/world_friends.cpp`; `World::friendsInShot` and `World::shotSpread` in world.cpp; docs/GAME_DESIGN.md, "Friendly fire".
+
+- **The judgement** is the shot the sim would loose: the mark with its lead (`leadMark`, at the chest), the arc `fire` would choose (flat; the high one over what is in the way; lofted over his own men in the way by `clearingTan`), flown tick by tick with the wind to where it comes down, and the circle `fire` draws the aim from. That circle is `shotSpread`: a recruit's 6 m at 100 m, so **1.2 m at 20 m, 2.4 m at 40 m, 3.3 m at 55 m (his own reach), 4.2 m at 70 m**, tighter by 15% a rank (to 40%), half again wider shaken, wider by a moving mark's spread. A living friend (the same owner: no other side counts as a friend for arrows) is in the way when he stands within that spread, fanned from the bow (nothing at the bow, the whole circle at the mark, more beyond it), of any stretch of the flight at his height. So a friend fighting the mark, one 2 m beside it, one 3 m short of it or 6 m beyond it on the line is in the way; one 5 m to its side, a rank 6 m in front of the bowman or a man 20 m short of the mark (both shot over), one beside or behind the bowman is not (`the_footprint_is_the_spread_the_sim_draws_and_the_arrow_s_low_flight`). Not counted: the high lob's wider scatter when the mark itself is hidden (`kBlindDispersion`).
+- **The 5%.** A shot judged so is held 95 times in 100 and loosed 5, by the world's dice (`World::holdsShot`). Held, it stays held for a reload (`Unit::heldShot`, 4 s) with no fresh throw, is judged again every fifth of a second, and goes the moment it is clear. First shots behind a friend locked with the foe, 400 worlds: 19 loosed anyway. Two minutes of it, 20 worlds: 34 arrows against 600 with nobody in the way (5.7%).
+- **What a holding bowman does.** He takes the nearest other foe in his reach whose shot is clear (a squad-mate's last mark at a tie of 2 m; six marks weighed at most) and looses at once: with a clear foe 14 m beside the first, 92 of 100 arrows went to him. With none he waits, the arrow drawn. Held 3 s with none, he steps to a spot 3 or 6 m to his side or 3 to 4 m up (each man tries his own side first, by his id, so no side of the field is preferred), never within 10 m of a foe and never off his post's leash, from which a foe is clear; and looks again every 3 s. A man on Hold keeps his place; horse and engines do not step. With the only clear foe 58 m off (beyond the 55 m he takes a mark at of himself) he stepped up and loosed at him in 10 worlds of 10, never nearer a foe than 40 m.
+- **Orders.** An attack order at a man or at the ground is judged shot by shot the same way (no other mark: the player's is the mark; at a man he may step aside as above). Ordered 60 s at a foe with a friend at his shoulder, 12 worlds: 11 arrows against 180 with nobody in the way, and he stays at his bowshot. "Holding fire" floats over the squad (to its own side only) and an ordered squad's line says "Holding fire: friends in the way" (`TacticEvent::HeldFire`).
+- **One rule.** The computer's bowmen are the same code: the scene with the bowman the second side's holds and looses exactly as the first's (51 holds and 34 arrows each). Engines, bottles, satchels and fireballs keep `world_aoe.cpp`'s rules (the catapult's twelve worlds, `kAloneSum` 0xadf6501725ef5842, did not move); the hyena-folk's thrown parts are a raider's and are not judged. Hold fire and volleys are as they were.
+
+### Measured: the menu's open field, set and left, 24 seeds, Normal
+
+`illyria_balance play`, PLAY_DIAG's new line `arrows` (by side: loosed, wounded a foe, wounded one of its own, caught on a friend's shield, bowman-seconds held, bowman-seconds standing with a foe in reach). Seeds 20261027, 11, 22, ... 253. Before is this branch with the rule switched off, which fights the same battles to the tick as merge-master bfb6d3f. A cell is before / after, the mean a battle; the share is of a side's arrows that wounded anyone, those that wounded its own.
+
+| The player | Won | Men lost | Killed | His arrows loosed | Wounding his own (share) | Held, bowman-s, of those in reach | The computer's arrows wounding its own (share) |
+|---|---|---|---|---|---|---|---|
+| no orders | 0 / 3 of 24 | 129 / 128 | 108 / 110 | 757 / 811 | 20.7 (10.1%) / 5.4 (2.7%) | 19 of 3289 (0.6%) | 70.8 (31.2%) / 19.1 (10.9%) |
+| the line plan | 20 / 17 | 102 / 115 | 149 / 149 | 1380 / 1413 | 72.9 (18.8%) / 19.6 (5.6%) | 92 of 5649 (1.6%) | 63.3 (30.5%) / 17.2 (8.6%) |
+| plan 2 | 12 / 14 | 119 / 119 | 135 / 136 | 1187 / 1273 | 87.2 (22.9%) / 21.7 (6.4%) | 106 of 6003 (1.8%) | 58.8 (29.9%) / 12.3 (8.0%) |
+| reckless charge | 13 / 9 | 122 / 130 | 152 / 148 | 1162 / 1162 | 63.0 (18.6%) / 16.3 (5.2%) | 122 of 5194 (2.3%) | 66.5 (20.9%) / 17.4 (5.7%) |
+
+On the menu's seed plan 2's arrows struck its own 82 times (70 wounds, 12 on shields) before and 21 after; the line plan's 40 and 24.
+
+- **Friendly fire falls by three quarters, both sides.** The player's share of arrow wounds on his own men from 10 to 23% to 3 to 6%; the computer's from 21 to 31% to 6 to 11%. Arrows loosed did not fall (1 to 7% more on three plans of four) and arrows into the foe rose 4 to 14%.
+- **Not spectators.** Bowmen held for under 2.5% of the seconds they stood with a foe in reach (the computer's 1.5 to 4%): the rest of the time there was a clear mark.
+- **Plan 2 gains most of the four and still trails the line plan**: 12 to 14 won, where the line plan went 20 to 17 and the charge 13 to 9. The computer's bowmen were the worse offenders (30% of their wounds on their own men) and gain as much as the player's: the battles he loses now are lost to a host whose arrows no longer cut its own foot down. Two runs of the same rule a few dice apart (the re-judging every tick, then every fifth of a second) differed by one to three battles a plan, so moves of two to four are at the edge of the noise.
+
+### The lab
+
+`illyria_tacticslab`, 40 seeds both ways round. A new group, **friends** (game/src/lab/friends.cpp), and `illyria_tacticslab --arrows`: each side's arrows a fight (loosed, wounding a foe, striking its own) and its bowman-seconds held. Before / after, of 80 fights (A has the bowmen):
+
+| Scenario | A won | Struck their own, a fight | Loosed, a fight | Held, bowman-s |
+|---|---|---|---|---|
+| Bowmen behind their own foot: 6 heavy foot hold, bows 10 m behind, 12 heavy foot come on | 1 / 0 | 1.5 / 0.1 | 56.5 / 53.0 | 0.5 |
+| Bowmen close behind their foot: the same, 4 m behind | 0 / 0 | 3.3 / 0.4 | 55.1 / 54.5 | 1.5 |
+| Bowmen shoot a melee from aside: 6 light foot march on, bows 18 m to the side, at 12 light foot | 49 / 41 | 2.7 / 0.3 | 69.6 / 66.8 | 9.0 |
+| Bowmen shoot a melee from behind: bows 15 m behind 6 light foot, at 10 light foot | 29 / 24 | 3.0 / 0.3 | 57.8 / 56.8 | 27.0 |
+| Shields lead, bows follow: 6 heavy foot march on, bows to 30 m, at 10 light foot and 6 bowmen standing | 49 / 15 | 5.3 / 0.5 | 107.8 / 61.2 | 14.5 |
+| Both sides: bows behind foot, 6 light foot and 6 bowmen a side | 38 / 36 (B 38 / 38) | 3.6 / 0.4 | 118.9 / 108.9 | 47.7 |
+
+Arrows into their own men fall by nine in ten in every one. Where the bowmen support a melee the side with them wins less: what they put into it before struck the foe's men far more often than their own (shields lead, bows follow: 26 foe wounded a fight against 5 of their own, the heavy foot's shields catching the arrows meant for the light foot they fought), and a held arrow strikes nobody. That fight goes from 49 to 15 won: the light foot the arrows had thinned now win the melee and come on at the bowmen. That is the rule's price: a bowman does not shoot into his own melee, so a melee is won by the men in it.
+
+The main cycle and the triangle (forms-6/12/24-light-meet, clash-6, clash-12, purpose-6, mirror-6, fast-ranged, braced, ranged-foot, shield-wall, loose-order, woods, high-ground): 212 scenarios fought exactly as before (every melee group: there are no bowmen in them), 19 moved by 5 points or less, 10 by more (A wins - B wins - draws):
+
+| Scenario | Before | After | Why |
+|---|---|---|---|
+| fast-ranged: 2 light horse at 6 bowmen | 49-31-0 | 60-20-0 | a bowman's shot at a rider hand to hand with his mate is held |
+| fast-ranged: 2 wolf riders at 6 bowmen | 40-40-0 | 48-32-0 | the same |
+| woods: 3 light horse at 6 bowmen in a wood | 14-66-0 | 21-59-0 | the same |
+| shield-wall: 6 light foot, closed (B the bowmen) | 0-51-29 | 0-61-19 | fewer walk-ins drawn |
+| loose-order: 12 light foot at 6 bowmen and 6 light foot: closed / loose / loose then closed | 40-36 / 31-49 / 49-27 | 24-53 / 13-65 / 26-51 | the bowmen no longer shoot their own foot in the back |
+| loose-order: 12 heavy foot at 6 bowmen and 6 heavy foot: loose / loose then closed | 27-35 / 72-4 | 16-51 / 63-11 | the same |
+| loose-order: 12 pikes at 6 bowmen and 6 pikes, loose then closed | 13-67 | 4-76 | the same |
+
+The cycle does not move. Of the triangle, horse over bowmen grows a little stronger at two riders, and bowmen behind their own foot hold better against foot: the side with them wins 15 to 24 points more in the loose-order group.
+
+### Changed besides
+
+- **The Raid** (scenarios::Raid, the scavengers' determinism benchmark): its archers behind the shield wall, holding for the melee there, now turn on the hyena-folk coming in to the baggage 35 m behind them and shot four of six before one thing was thrown (it threw none, and `raid_scenario_is_deterministic` asks for some). Its baggage, the remains on the way to it and the pack's two marches are set 24 m farther back, out of the archers' reach, as the scenario's own note has them ("out of a bowshot"); it throws again.
+- **The besieger who does nothing** (`battle_end_a_besieger_who_does_nothing_has_his_siege_called_off`) is set on seed 3, 42 before: on 42 the garrison's bowmen, holding for their own men in the fight the host's free men make of it about the gate, no longer cut them down, and the besieger's men took the village at 6:26. Of seeds 1 to 8 under the rule seven are called off by the lull (2:33 to 11:24) and seed 1 is won.
+- **Goldens re-pinned once**, each with its "(was ... before ...)": Ford (`world_matches_golden_checksum`), Melee, Oakhaven, Crossing, the Raid, the conquest, boats. Not moved: the siege with engines, the continent window, the queue, the region, the unit sheet, and the catapult's twelve worlds (`kAloneSum`): engines are not under the rule.
+- `tests/test_friendly_fire.cpp`'s archer test is now `an_archer_shoots_over_his_own_line_and_holds_for_the_melee_at_the_mark`: over the friend in front, 30 loosed and none struck him; at the friend at the mark, none loosed in 6 worlds of 20 s, where before he was struck.
+- Tests: `tests/test_friends_in_the_way.cpp` (the footprint by range and place; about 95 of 100 held over 400 worlds; the clear foe beside taken instead; the 5% when no other mark exists; the step up to a clear mark; the attack order held, told and not walked in; the computer's side alike; engines, bottles and fireballs not under it).
 
 ## What changed, and why
 

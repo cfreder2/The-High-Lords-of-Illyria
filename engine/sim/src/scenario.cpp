@@ -174,19 +174,21 @@ void Raid::setup(World& world) {
     const Vec3 east{Fixed::one(), Fixed::zero(), Fixed::zero()};
     // Ids 1..8: a shield wall of heavy infantry; 9..14 archers behind it,
     // 15..17 healers and 18..19 wizards well back with the baggage (beyond
-    // the archers' cover), 20..22 grenadiers. 23..34: light infantry coming
+    // the archers' cover: 60 m behind them, out of their bowshot; at 35 m the
+    // archers, holding their arrows for the melee at the wall, shot the pack
+    // down on its way in: world_friends.cpp), 20..22 grenadiers. 23..34: light infantry coming
     // at the wall; 35..40 hyena-folk far out on their flank.
     for (int i = 0; i < 8; ++i) world.spawnUnit(0, {m(110), m(112 + i * 2), m(0)}, east, unitStats(UnitType::HeavyInfantry));
     for (int i = 0; i < 6; ++i) world.spawnUnit(0, {m(96), m(112 + i * 3), m(0)}, east, unitStats(UnitType::Archers));
-    for (int i = 0; i < 3; ++i) world.spawnUnit(0, {m(62), m(114 + i * 3), m(0)}, east, unitStats(UnitType::Journeyman));
-    for (int i = 0; i < 2; ++i) world.spawnUnit(0, {m(58), m(108 + i * 20), m(0)}, east, unitStats(UnitType::Wizards));
+    for (int i = 0; i < 3; ++i) world.spawnUnit(0, {m(38), m(114 + i * 3), m(0)}, east, unitStats(UnitType::Journeyman));
+    for (int i = 0; i < 2; ++i) world.spawnUnit(0, {m(34), m(108 + i * 20), m(0)}, east, unitStats(UnitType::Wizards));
     for (int i = 0; i < 3; ++i) world.spawnUnit(0, {m(102), m(114 + i * 5), m(0)}, east, unitStats(UnitType::DwarfGrenadier));
     for (int i = 0; i < 12; ++i) world.spawnUnit(1, {m(150 + (i / 6) * 2), m(112 + (i % 6) * 3), m(0)}, -east, unitStats(UnitType::LightInfantry));
     for (int i = 0; i < 6; ++i) world.spawnUnit(1, {m(140 + (i % 2) * 2), m(40 + (i / 2) * 3), m(0)}, -east, unitStats(UnitType::Hyena));
     // What an earlier skirmish left lying on the way to the baggage.
     const RemainKind left[] = {RemainKind::Head, RemainKind::Arm, RemainKind::Leg, RemainKind::Head, RemainKind::Torso, RemainKind::Arm};
     for (int i = 0; i < 6; ++i)
-        world.launchPart(left[i], 0, {m(66 + (i % 3) * 4), m(92 + (i / 3) * 3), Fixed::fromRatio(1, 10)}, {},
+        world.launchPart(left[i], 0, {m(42 + (i % 3) * 4), m(92 + (i / 3) * 3), Fixed::fromRatio(1, 10)}, {},
                          static_cast<uint8_t>(UnitType::LightInfantry));
 }
 
@@ -201,11 +203,11 @@ Replay Raid::replay(uint64_t seed) {
     // out as they come in: six in a pack are a wizard's mark, and one fireball ends the raid before it begins.)
     for (EntityId id = 35; id <= 40; ++id) {
         const int64_t i = id - 35;
-        r.commands.push_back({0, {1, id, Command::Type::Move, {m(70 + (i % 2) * 2), m(40 + (i / 2) * 3), m(0)}}});
+        r.commands.push_back({0, {1, id, Command::Type::Move, {m(46 + (i % 2) * 2), m(40 + (i / 2) * 3), m(0)}}});
     }
     for (EntityId id = 35; id <= 40; ++id) {
         const int64_t i = id - 35;
-        r.commands.push_back({12 * kTicksPerSecond, {1, id, Command::Type::Move, {m(58 + (i % 2) * 12), m(74 + (i / 2) * 8), m(0)}}});
+        r.commands.push_back({12 * kTicksPerSecond, {1, id, Command::Type::Move, {m(34 + (i % 2) * 12), m(74 + (i / 2) * 8), m(0)}}});
     }
     for (EntityId id = 35; id <= 40; ++id) r.commands.push_back({16 * kTicksPerSecond, {1, id, Command::Type::Raid, {}}});
     return r;

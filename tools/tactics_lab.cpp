@@ -3,6 +3,9 @@
 //   illyria_tacticslab [--seeds N] [--out DIR] [--threads N] [--list] [group | group/scenario ...]
 //   illyria_tacticslab --trace group/scenario [seed] [swapped] [ticks]   one fight, every man once a second or every so many ticks (nothing written)
 //   illyria_tacticslab --bench N           the cost of a tick in a melee of N light foot a side (CPU ms a tick)
+//   illyria_tacticslab --arrows [--seeds N] group | group/scenario ...   each side's arrows over the fights: loosed, that wounded
+//                                          a foe, that struck a man of its own (wounded or on his shield), and bowman-seconds
+//                                          held for friends in the way (docs/BALANCE.md, "Bowmen hold for friends")
 // Writes, for each group fought, into DIR (default: the working directory):
 //   <group>.csv         group,scenario,side_a,side_b,seed,swapped,winner,a_start,a_left,b_start,b_left,seconds
 //   <group>.detail.csv  group,scenario,seed,swapped,contact_s,a_striking,b_striking,a_shape_m,b_shape_m,a_shape_s,b_shape_s,a_aside,b_aside
@@ -19,6 +22,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <string>
 #include <thread>
 #include <vector>
@@ -53,7 +57,7 @@ int main(int argc, char** argv) {
     int seeds = 40;
     unsigned threads = std::max(1u, std::thread::hardware_concurrency());
     std::string out = ".";
-    bool list = false, trace = false;
+    bool list = false, trace = false, arrows = false;
     std::string spread;
     int bench = 0;
     std::vector<std::string> wanted;
@@ -65,6 +69,7 @@ int main(int argc, char** argv) {
         else if (a == "--list") list = true;
         else if (a == "--spread" && i + 1 < argc) spread = argv[++i];
         else if (a == "--trace") trace = true;
+        else if (a == "--arrows") arrows = true;
         else if (a == "--bench" && i + 1 < argc) bench = std::max(12, std::atoi(argv[++i]));
         else wanted.push_back(a);
     }
@@ -153,6 +158,42 @@ int main(int argc, char** argv) {
         }
         std::fclose(f);
         return missing ? 1 : 0;
+    }
+    if (arrows) {
+        for (const lab::Group& g : all.groups)
+            for (const lab::Scenario& s : g.scenarios) {
+                bool want = wanted.empty();
+                for (const std::string& w : wanted) want = want || w == g.name || w == g.name + "/" + s.name;
+                if (!want) continue;
+                // By side, A then B: arrows loosed, that wounded a foe, that struck a man of its own, bowman-ticks held.
+                long loosed[2] = {}, foe[2] = {}, own[2] = {}, held[2] = {};
+                int won[2] = {};
+                for (int seed = 1; seed <= seeds; ++seed)
+                    for (const bool swapped : {false, true}) {
+                        std::map<lab::EntityId, lab::PlayerId> owner;
+                        const lab::Result r = lab::fight(s, static_cast<uint64_t>(seed), swapped, [&](const lab::World& w, int, lab::PlayerId a) {
+                            const auto sideOf = [&](lab::PlayerId p) { return p == a ? 0 : 1; };
+                            for (const lab::Projectile& p : w.projectiles())
+                                if (p.kind == lab::ProjectileKind::Arrow && !p.thrown && owner.emplace(p.id, p.owner).second) ++loosed[sideOf(p.owner)];
+                            for (const lab::ImpactEvent& e : w.impacts()) {
+                                if ((e.kind != lab::ImpactEvent::Kind::Hit && e.kind != lab::ImpactEvent::Kind::Blocked) || e.hitUnit == lab::kNoEntity) continue;
+                                const auto it = owner.find(e.projectile);
+                                if (it == owner.end()) continue;
+                                const bool mine = w.units()[e.hitUnit - 1].owner == it->second;
+                                if (mine) ++own[sideOf(it->second)];
+                                else if (e.kind == lab::ImpactEvent::Kind::Hit) ++foe[sideOf(it->second)];
+                            }
+                            for (const lab::Unit& u : w.units()) held[sideOf(u.owner)] += u.alive() && u.heldFor > 0 && u.heldTick + 1 >= w.tick();
+                        });
+                        won[0] += r.winner == 'a', won[1] += r.winner == 'b';
+                    }
+                const double tps = lab::kTicksPerSecond, fights = seeds * 2;
+                std::printf("%s/%s\n  of %d fights A won %d, B %d. A fight: arrows loosed A %.1f B %.1f; struck a foe A %.1f B %.1f; struck their own A %.1f B %.1f; "
+                            "bowman-seconds held A %.1f B %.1f\n",
+                            g.name.c_str(), s.name.c_str(), seeds * 2, won[0], won[1], loosed[0] / fights, loosed[1] / fights, foe[0] / fights, foe[1] / fights, own[0] / fights,
+                            own[1] / fights, held[0] / tps / fights, held[1] / tps / fights);
+            }
+        return 0;
     }
     if (trace) {
         // One fight, told: each second every man's side, place, hit points, nerve and what he is at.

@@ -695,6 +695,8 @@ void World::startOrder(Unit& unit, const Command& cmd) {
     u->stationed = false;   // ... and an order is not a garrison's station
     u->occupying = false;   // ... nor ground to occupy, unless it says so (Move, below)
     u->posted = false;       // ... nor a post: the next order's end is the next post (Stop: none, he is free)
+    u->stepTicks = 0;        // ... nor a step aside for a clear shot (world_friends.cpp)
+    u->heldFor = 0;
     u->guard = kNoEntity;    // ... nor a guard duty (Command::Guard sets it again after its own Stop)
     u->guardSquad = 0;
     u->helping = kNoEntity;  // ... nor an answer to a friend's call
@@ -1556,6 +1558,8 @@ void World::updateUnit(Unit& u) {
     // to where the order had left him, and the keepers sent him up again, to and fro for as long as a foe was near.)
     if (u.stationed) u.posted = false;
     if (u.reloadRemaining > 0) --u.reloadRemaining;
+    if (u.heldShot > 0) --u.heldShot;
+    if (u.heldFor > 0 && u.heldTick + 1 < tick_) u.heldFor = 0;  // (he held no shot last tick: the wait is over)
     if (u.meleeCooldown > 0) --u.meleeCooldown;
     if (u.healCooldown > 0) --u.healCooldown;
     if (u.layCooldown > 0) --u.layCooldown;
@@ -1696,10 +1700,12 @@ void World::updateUnit(Unit& u) {
         const Fixed range = (u.attackTarget - u.pos).flat().length();
         if (range > shotRange(u, u.stats.ranged.maxRange, u.attackTarget)) {
             walk(u, u.attackTarget);  // close to range before loosing
-        } else if (range >= u.stats.ranged.minRange && readyToLoose(u)) {
+        } else if (range >= u.stats.ranged.minRange && readyToLoose(u) && !stillHolding(u)) {
             Vec3 aim = u.attackTarget;
             const bool atWalk = u.attackGate < 0 && aimHigh(u, aim, Fixed::fromRatio(9, 5));  // a man up there
-            fireAt(u, aim, atWalk);
+            // Ordered there, and still held for a friend where it would come down, shot by shot (world_friends.cpp).
+            if (holdsForFriends(u) && friendsInShot(u, u.pos, aim, atWalk, {}) && holdsShot(u)) heldFire(u, nullptr, true);
+            else fireAt(u, aim, atWalk);
         }
     } else if (u.scav.raiding) {
         // A scavenger let loose runs his own fight (world_scavenge.cpp); else
@@ -1727,6 +1733,8 @@ void World::updateUnit(Unit& u) {
         // (Not one he cannot catch: shieldTarget, below. A man told to hold strikes only what comes to him.)
         u.support = kNoEntity;
         support(u, *enemy);  // (horse round to the flank of a man busy with a friend; anyone else straight in)
+    } else if (u.stepTicks > 0 && stepToClear(u)) {
+        // Held for friends in the way a while: a few metres aside or up, to a clear shot (world_friends.cpp).
     } else if (armed(u) && !u.holdFire && shootNearby(u)) {
         // (From high ground the bow carries farther: shotRange; the walls' shooters first: autoTarget.)
     } else if (armed(u) && !u.holdFire && closeToShoot(u)) {
@@ -1772,12 +1780,14 @@ bool World::shootNearby(Unit& u) {
     // A store of missiles is not spent on a mark not worth one: he watches it, and does what else he can.
     if (u.stats.ranged.ammo > 0 && !worthAShot(u, *target)) return false;
     u.facing = flatDirection(u.pos, target->pos, u.facing);
-    if ((target->pos - u.pos).flat().length() >= u.stats.ranged.minRange && readyToLoose(u)) {
+    if ((target->pos - u.pos).flat().length() >= u.stats.ranged.minRange && readyToLoose(u) && !stillHolding(u)) {
         Fixed spread;
         Vec3 aim = leadMark(u, *target, spread);
         const bool atWalk = aimHigh(u, aim, target->stats.height);
         if (!atWalk) aim = chestOf(u, *target, aim);
-        fireAt(u, aim, atWalk, spread);
+        // A friend where it could come down: held 95 times in 100 (another mark, or he waits: world_friends.cpp).
+        if (holdsForFriends(u) && friendsInShot(u, u.pos, aim, atWalk, spread, target->id) && holdsShot(u)) heldFire(u, target, false);
+        else if (fireAt(u, aim, atWalk, spread)) u.lastMark = target->id;
     }
     return true;
 }
@@ -2429,6 +2439,82 @@ Fixed World::clearingTan(const Vec3& origin, const Vec3& mark, Fixed shortOf, Pl
     return need;
 }
 
+Fixed World::shotSpread(const Unit& u, Fixed range, Fixed widen) const {
+    Fixed rankFactor = max(Fixed::one() - kDispersionPerRank * u.rank, kMinDispersionFactor);
+    if (u.wavering()) rankFactor = rankFactor * 3 / 2;  // shaken hands shoot wide
+    return u.stats.ranged.dispersionAt100m * range / 100 * rankFactor + widen;
+}
+
+bool World::friendsInShot(const Unit& u, const Vec3& from, const Vec3& aim, bool atWalk, Fixed widen, EntityId mark) const {
+    const RangedWeapon& w = u.stats.ranged;
+    const Vec3 origin = from + up(u.stats.height * kMuzzleHeightFraction);
+    const Fixed range = (aim - origin).flat().length();
+    if (range < Fixed::one() || w.muzzleSpeed <= Fixed::zero()) return false;
+    const Fixed spread = shotSpread(u, range, widen);
+    // The arc fire() would loose it by (an arrow, at a man, not placed): the flat one; over what is in the way by the high
+    // one; lofted over his own men in the way (clearingTan). No arc: no shot, and nothing to judge.
+    const LaunchSolution low = solveLowArc(origin, aim, w.muzzleSpeed, config_.gravity);
+    if (!low.inRange) return false;
+    Vec3 vel = low.velocity;
+    const Vec3 over = atWalk ? aim : aim + up(Fixed::one());
+    const Fixed shortOf = atWalk ? kClearShortAtWalk : kClearShort;
+    if (!clearFlight(origin, solveLowArc(origin, over, w.muzzleSpeed, config_.gravity).velocity, over, shortOf)) {
+        if (atWalk) return false;
+        const LaunchSolution high = solveHighArc(origin, over, w.muzzleSpeed, config_.gravity);
+        if (!high.inRange || !clearFlight(origin, high.velocity, over, shortOf)) return false;
+        vel = solveHighArc(origin, aim, w.muzzleSpeed, config_.gravity).velocity;
+        if (vel.lengthSq() == Fixed::zero()) vel = high.velocity;
+    }
+    if (!atWalk) {
+        const Fixed need = clearingTan(origin, aim, kClearShort, u.owner);
+        if (need > elevationTan(low.velocity)) {
+            const LaunchSolution steep = solveHighArc(origin, aim, w.muzzleSpeed, config_.gravity);
+            if (steep.inRange && need <= elevationTan(steep.velocity)) vel = solveFixedElevation(origin, aim, need, w.muzzleSpeed, config_.gravity).velocity;
+        }
+    }
+    // The flight, tick by tick (as updateProjectiles flies it, the wind with it), to the ground, four seconds at most.
+    thread_local std::vector<Vec3> path;
+    path.clear();
+    const Vec3 accel = config_.wind + up(-config_.gravity);
+    Vec3 p = origin, v = vel;
+    path.push_back(p);
+    for (int i = 0; i < 4 * kTicksPerSecond; ++i) {
+        const Fixed z = p.z;
+        p += v * kTickDt + accel * (kTickDt * kTickDt / 2);
+        v += accel * kTickDt;
+        path.push_back(p);
+        if (p.z <= surfaceBelow(p.x, p.y, z)) break;
+    }
+    const Vec3 dir = (aim - origin).flat() / range;
+    const Vec3 end = path.back();
+    const Vec3 mid = (origin + end) * Fixed::fromRatio(1, 2);
+    const Fixed farthest = (end - origin).flat().length();
+    // (The spread at the far end, and a man's girth: no friend farther off the way than that can be reached.)
+    const Fixed widest = spread * max(Fixed::one(), farthest / range) + Fixed::fromInt(2);
+    bool hit = false;
+    nearby(mid.x, mid.y, farthest / 2 + widest, [&](uint32_t k) {
+        if (hit) return;
+        const Unit& o = units_[k];
+        if (o.owner != u.owner || o.id == u.id || o.id == mark || !o.alive() || o.removed) return;
+        const Fixed top = o.pos.z + o.stats.height;
+        for (size_t i = 1; i < path.size(); ++i) {
+            const Vec3 a = path[i - 1], seg = path[i] - a, segFlat = seg.flat();
+            const Fixed lenSq = segFlat.lengthSq();
+            const Fixed t = lenSq > Fixed::zero() ? clamp((o.pos - a).flat().dot(segFlat) / lenSq, Fixed::zero(), Fixed::one()) : Fixed::zero();
+            const Vec3 at = a + seg * t;
+            if (at.z < o.pos.z || at.z > top) continue;  // over his head, or not yet down to him
+            // The circle about the mark, fanned from the bow: an arrow aimed a metre off at the mark is a metre off there.
+            const Fixed along = max(Fixed::zero(), (at - origin).flat().dot(dir));
+            const Fixed reach = spread * along / range + o.stats.radius;
+            if ((at - o.pos).flat().lengthSq() <= reach * reach) {
+                hit = true;
+                return;
+            }
+        }
+    });
+    return hit;
+}
+
 bool World::canLob(const Unit& u, const Vec3& origin, const Vec3& target, Vec3* velocity) const {
     const LaunchSolution high = solveHighArc(origin, target, u.stats.ranged.muzzleSpeed, config_.gravity);
     if (!high.inRange) return false;
@@ -2454,9 +2540,7 @@ bool World::fire(Unit& u, const Vec3& target, bool atWalk, Placed placed, Fixed 
 
     // Pick the aim point uniformly inside the dispersion circle around the target.
     const Fixed range = (target - origin).flat().length();
-    Fixed rankFactor = max(Fixed::one() - kDispersionPerRank * u.rank, kMinDispersionFactor);
-    if (u.wavering()) rankFactor = rankFactor * 3 / 2;  // shaken hands shoot wide
-    Fixed radius = w.dispersionAt100m * range / 100 * rankFactor + spread;
+    Fixed radius = shotSpread(u, range, spread);
     // Arrows and fireballs go over what is in the way when the flat shot
     // would strike it; shot blind (the mark itself hidden), they scatter more.
     Vec3 lob;
@@ -2539,6 +2623,8 @@ bool World::fire(Unit& u, const Vec3& target, bool atWalk, Placed placed, Fixed 
     p.cause = w.damageType;
     projectiles_.push_back(p);
     if (w.ammo > 0) --u.ammo;
+    u.heldShot = 0;  // (a shot loosed: the next is judged afresh, world_friends.cpp)
+    u.heldFor = 0;
     return true;
 }
 
@@ -3268,6 +3354,15 @@ uint64_t World::checksum() const {
         if (u.struckBy != kNoEntity) {
             h.addU64(u.struckBy);
             h.addU64(u.struckTick);
+        }
+        // Friends in the way (world_friends.cpp): only once a bowman has loosed at a man or held a shot.
+        if (u.lastMark != kNoEntity || u.heldShot != 0 || u.heldFor != 0 || u.stepTicks != 0) {
+            h.addU64(u.lastMark);
+            h.addI64(u.heldShot);
+            h.addI64(u.heldFor);
+            h.addU64(u.heldTick);
+            h.addI64(u.stepTicks);
+            if (u.stepTicks != 0) hashVec(h, u.clearSpot);
         }
         // Where his leg of the route began, for the leash.
         if (u.hasMoveTarget) hashVec(h, u.routeFrom);

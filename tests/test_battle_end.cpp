@@ -534,9 +534,13 @@ TEST(battle_end_a_besieger_who_does_nothing_has_his_siege_called_off) {
     // 0:57 to 5:54: the count began at 6:01 and ran out at 6:46, after the 400 s this test waited. It was never broken off:
     // it had not begun. (Either pass alone, the test passed.) What is asked is that the siege is called by the lull, the
     // count on the screen, and not by the limit's; the time is printed.)
+    // (Seed 3; 42 before bowmen held a shot that would strike a friend (world_friends.cpp): on 42 the garrison's bowmen,
+    // holding for their own men in the fight that the host's free men make of it about the gate, no longer cut them down,
+    // and the besieger's men took the village at 6:26. Of seeds 1 to 8 under the rule, seven are called off by the lull
+    // (2:33 to 11:24; seed 3 at 7:16) and one, seed 1, is won.)
     illyria::game::SkirmishSetup setup;
     setup.budget = 200;
-    Battle b(42, illyria::game::Scenario::Siege, setup);
+    Battle b(3, illyria::game::Scenario::Siege, setup);
     std::string line;
     constexpr uint32_t kBeforeTheLimit = LullRule::kLimitTicks - LullRule::kLimitCountTicks;
     for (uint32_t k = 0; k < kBeforeTheLimit && b.outcome() == 0; ++k) {
