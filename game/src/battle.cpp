@@ -599,8 +599,10 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
     // engines before a side wall, to shell the walks from there (World::autoTarget) and to come in by the breach from
     // another quarter: the keeper has two batteries to watch, and a sortie against one is seen by the other.
     if (!classic) {
-        // (The computer besieging a place with timber works brings fire for them.)
-        const sim::FireUse expects = !town.works.empty() && !setup.bareWalls ? sim::FireUse::BurnWorks : sim::FireUse::None;
+        // (The computer besieging a place with outworks brings fire for its palisade and abatis. A place with only a
+        // watchtower by its road is no mark for it: plain arrows shoot the tower's two bowmen off it, and the sixty gold
+        // is a company of foot.)
+        const sim::FireUse expects = town.fortified() && !setup.bareWalls ? sim::FireUse::BurnWorks : sim::FireUse::None;
         std::vector<Buy> all = besieger == kPlayer ? playerBuys(setup, true, kSiegeEngines) : foeBuys(setup, true, kSiegeEngines, kSiegeOddsPct, expects);
         // The engines are dealt first, so the road's door has the first of them.
         std::stable_partition(all.begin(), all.end(), [](const Buy& b) { return b.type == UnitType::Catapult; });

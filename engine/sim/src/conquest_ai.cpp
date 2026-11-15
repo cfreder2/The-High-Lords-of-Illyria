@@ -857,7 +857,8 @@ private:
             }
             // A squad with fire, where the return is plain and the lord has none of the kind: bottles for the light horse
             // of a fortified place when a foe keeps engines (its sortie); fire arrows for the archers of a town with a
-            // walled place not ours within a march of it (timber to burn: its watchtowers, palisade, tower engines), from
+            // fortified place not ours within a march of it (timber to burn: its palisade, abatis, watchtowers; a lone
+            // watchtower by a road is not worth the gold), from
             // the day the walled towns are worked at (kSiegeDay: the first weeks are the villages', and fire is no use there).
             // Raised on purpose, as the engines are; nowhere else, never a second of a kind, never with a foe at the gates.
             UnitType fireWant = UnitType::Count;
@@ -866,7 +867,7 @@ private:
                 bool timber = false;
                 for (size_t j = 0; j < c_.cities_.size() && !timber && c_.day() >= kSiegeDay; ++j) {
                     const Continent::City& there = c_.continent_.cities()[j];
-                    timber = c_.cities_[j].owner != side_ && there.walled && !there.works.empty() && cityDays10(v.index, static_cast<int32_t>(j)) <= t_.rangeDays10;
+                    timber = c_.cities_[j].owner != side_ && there.fortified() && cityDays10(v.index, static_cast<int32_t>(j)) <= t_.rangeDays10;
                 }
                 for (size_t o = 0; o < cs.options.size() && fireWant == UnitType::Count; ++o) {
                     const UnitType type = cs.options[o].type;

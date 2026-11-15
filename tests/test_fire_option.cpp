@@ -769,10 +769,16 @@ TEST(fire_option_the_computer_buys_fire_for_timber_and_for_a_fortified_keep_and_
     setup.defend = true;
     for (const int purse : {300, 450}) {
         setup.budget = purse;
-        Battle b(1, Scenario::Siege, setup);  // (the player holds the village: the computer besieges timber, with half as much gold again)
+        // The player holds the capital: the computer besieges its outworks, with half as much gold again.
+        Battle b(1, Scenario::Capital, setup);
         const FireCount n = fireOf(b, Battle::kEnemy);
-        std::printf("  the village's besieger, %d gold: %d squads of archers with fire arrows, %d of light horse with bottles\n", purse * Battle::kSiegeOddsPct / 100, n.bows, n.horse);
+        std::printf("  the capital's besieger, %d gold: %d squads of archers with fire arrows, %d of light horse with bottles\n", purse * Battle::kSiegeOddsPct / 100, n.bows, n.horse);
         CHECK(n.bows == 1 && n.horse == (purse * Battle::kSiegeOddsPct / 100 >= 500 ? 1 : 0) && n.plainWithStore == 0);
+        // The village has a watchtower by its lane and no outworks: no mark for sixty gold of fire arrows.
+        Battle v(1, Scenario::Siege, setup);
+        const FireCount m = fireOf(v, Battle::kEnemy);
+        std::printf("  the village's besieger, %d gold: %d squads of archers with fire arrows, %d of light horse with bottles\n", purse * Battle::kSiegeOddsPct / 100, m.bows, m.horse);
+        CHECK(m.bows == 0 && m.horse == 0);
     }
 }
 
@@ -925,7 +931,7 @@ TEST(fire_option_on_the_march_is_bought_with_the_army_or_in_camp_and_its_stores_
 // What the computer buys it uses, by orders a player could give (Battle::aiBurn): its besieging archers with fire
 // arrows are sent at the keeper's timber, two to a work, and taken off a work once it burns.
 TEST(fire_option_the_computers_besiegers_burn_the_timber_they_bought_fire_for) {
-    for (const Scenario scenario : {Scenario::Siege, Scenario::Capital}) {
+    for (const Scenario scenario : {Scenario::Capital}) {  // (a village has no outworks, and its besieger buys no fire: above)
         SkirmishSetup setup;
         setup.budget = 450;
         setup.defend = true;
@@ -945,6 +951,16 @@ TEST(fire_option_the_computers_besiegers_burn_the_timber_they_bought_fire_for) {
                     for (const EntityId id : s.members) n += b.world().units()[id - 1].alive() ? b.world().units()[id - 1].fireArrows : 0;
             return n;
         };
+        // The works that stood at the start, and how many of them have fallen (a barricade raised behind a battered gate
+        // is a work too, so the count standing is not the measure).
+        std::vector<size_t> stood;
+        for (size_t k = 0; k < b.world().works().size(); ++k)
+            if (b.world().workHolder(k) == Battle::kPlayer && b.world().works()[k].standing()) stood.push_back(k);
+        const auto fallen = [&] {
+            int n = 0;
+            for (const size_t k : stood) n += !b.world().works()[k].standing();
+            return n;
+        };
         int standing0, alight, standing;
         works(standing0, alight);
         const int arrows0 = arrows();
@@ -952,7 +968,7 @@ TEST(fire_option_the_computers_besiegers_burn_the_timber_they_bought_fire_for) {
         for (int i = 0; i < 1500; ++i) {  // two and a half minutes
             b.advance(0.1);
             works(standing, alight);
-            if (firstLit < 0 && (alight > 0 || standing < standing0)) firstLit = i / 10;
+            if (firstLit < 0 && (alight > 0 || fallen() > 0)) firstLit = i / 10;
             if (std::getenv("FIRE_DIAG") && i % 100 == 0) {
                 int at = 0, kinds[5] = {};
                 V3 c{};
@@ -972,9 +988,9 @@ TEST(fire_option_the_computers_besiegers_burn_the_timber_they_bought_fire_for) {
                             kinds[0], kinds[1], kinds[2], kinds[3], kinds[4]);
             }
         }
-        std::printf("  %s, the computer besieging with 675 gold: the keeper's timber works %d, standing after 150 s %d (alight %d); the first lit at %d s; fire arrows %d of %d left\n",
-                    scenario == Scenario::Siege ? "the village" : "the capital", standing0, standing, alight, firstLit, arrows(), arrows0);
+        std::printf("  %s, the computer besieging with 675 gold: the keeper's timber works %d, %d of them down after 150 s (%d standing, alight %d); the first lit at %d s; fire arrows %d of %d left\n",
+                    scenario == Scenario::Siege ? "the village" : "the capital", standing0, fallen(), standing, alight, firstLit, arrows(), arrows0);
         CHECK(arrows0 == 60);
-        CHECK(standing0 > 0 && firstLit >= 0 && standing < standing0);
+        CHECK(standing0 > 0 && firstLit >= 0 && fallen() > 0);
     }
 }

@@ -678,7 +678,7 @@ TEST(the_computer_attacker_batters_from_range_with_its_foot_in_line_then_masses_
     for (int i = 0; i < 600; ++i) b.advance(0.1);
     float farthest = 0;
     for (size_t q : line) farthest = std::max(farthest, dist(q));
-    std::printf("  60 s after it fell: the %zu companies of the line no farther than %.0f m from the doors\n", line.size(), farthest);
+    std::printf("  60 s after it fell: the %zu companies of the line no farther than %.0f m from the doors%s\n", line.size(), farthest, b.decided() ? (b.outcome() == 1 ? " (decided: the keeper won)" : " (decided: the besieger won)") : "");
     CHECK(farthest < 100.0f);  // on the way in, to the gathering outside the breach, where they wait for the rest
     CHECK(!b.decided());       // (all of it in a battle still being fought)
 }

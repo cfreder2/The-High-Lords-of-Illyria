@@ -80,7 +80,7 @@ struct Army {
 };
 
 // What a computer that raises an army expects fire to be for (Conquest::wantsFire): nothing; timber to burn (a besieger
-// whose mark has timber works: watchtowers, palisade, abatis, tower engines); engines to stop (the keeper of a fortified
+// whose mark has outworks: palisade, abatis, watchtowers; not a place with only a watchtower); engines to stop (the keeper of a fortified
 // place, whose light horse sally against the besieger's train).
 enum class FireUse : uint8_t { None, BurnWorks, Sortie };
 
