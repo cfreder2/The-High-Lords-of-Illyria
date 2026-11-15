@@ -91,7 +91,7 @@ at a gate, at four or more men in the lane a stone rolls down, or at three in it
 | Wizards | fireball | fire | 4 | 24 m/s | 7.0 s |  | 50 m | 45 m |  | 4 m |  | 4.5 m | 90 |  |
 | Dragons | fireball | fire | 6 | 30 m/s | 4.0 s |  | 60 m | 50 m |  | 4 m |  | 5.0 m | 70 |  |
 | Dwarven Grenadiers | Molotov | fire | 3 | 14 m/s | 5.0 s |  | 19 m | 16 m |  | 10 m |  | 3.0 m of fire | 10 a second | burns 8 s |
-| Catapults | stone | blunt | 4 | 40 m/s | 14.0 s |  | 150 m | 140 m |  | 4 m | 30 m | 3.0 m | 100 |  |
+| Catapults | stone | blunt | 4 | 40 m/s | 14.0 s |  | 90 m | 84 m |  | 4 m | 30 m | 3.0 m | 100 |  |
 
 **Fire arrows** (tow and pitch) are loosed only at timber: a foe's engine (it burns, as in a Molotov's fire), a
 palisade, abatis, a watchtower or a barricade (two in three catch).

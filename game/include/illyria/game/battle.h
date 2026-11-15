@@ -15,6 +15,7 @@
 #include "illyria/game/path_lines.h"
 #include "illyria/game/sfx.h"
 #include "illyria/game/voice.h"
+#include "illyria/sim/made_ground.h"
 #include "illyria/sim/conquest.h"
 #include "illyria/sim/continent.h"
 #include "illyria/sim/mode_rules.h"
@@ -301,15 +302,16 @@ public:
     // Conquest: beyond this from the men (metres) an order is not the world's (no fight is there to be ordered), it is a
     // march of their squads (battle_conquest.cpp).
     static constexpr float kLocalReachM = 200.0f;
-    // A siege's besiegers set their engines up this far before a door (inside their 150 m throw less its margin, and the
-    // 140 m at which they begin on a gate unbidden), and a camp before a side wall this far from it (the 120 m at which they
-    // shell the walks).
-    static constexpr float kBatteryM = 132.0f, kFlankM = 112.0f;
+    // A siege's besiegers set their engines up this far before a door (inside their 90 m throw less its margin, and the
+    // 84 m at which they begin on a gate unbidden), and a camp before a side wall this far from it (the 72 m at which they
+    // shell the walks). (132 m and 112 m when an engine threw 150 m: out of every bow's reach. At these the crews stand
+    // under the bows of the door's watchtowers and of the walks.)
+    static constexpr float kBatteryM = 78.0f, kFlankM = 66.0f;
     // The besiegers break off when this share (percent) of their fighting men, or fewer, still stand unbroken.
     static constexpr int kSpentPct = 30;
     // A siege's besiegers buy with this share (percent) of the keepers' purse.
     static constexpr int kSiegeOddsPct = 150;
-    static constexpr float kWallReachM = 160.0f;  // an engine left to itself comes up to the walks' men from this far (World::creepToWall)
+    static constexpr float kWallReachM = 112.0f;  // an engine left to itself comes up to the walks' men from this far (World::creepToWall: the 72 m it throws of itself, and 40 more; 160 when it threw 150 m)
     static constexpr float kStormWeakM = 150.0f;   // ... and a door counts this much nearer for the share of its strength it has lost
     static constexpr float kStormStageM = 110.0f;  // a computer's squad going in by a door it did not camp before forms up this far out from it first (aiStorm)
     static constexpr float kSiegeScope = 250.0f;  // the engines of a computer side take the gates this near them (aimEngines): one siege at a time
@@ -325,6 +327,10 @@ public:
     // field, setZone), else all of it.
     Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim::Continent> continent = {},
            float farReachM = 0);
+    // The same, for a set piece (the tactics lab: mode_lab.h): `ground` is laid over the middle of the field
+    // (sim::laidGround: level but for its slopes, bare but for its patches) and there is no wind, as where it was measured.
+    Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim::Continent> continent, float farReachM,
+           const sim::MadeGround& ground);
     ~Battle();
     // For a conquest battle: what became of every army.
     Scenario scenario() const { return scenario_; }
@@ -833,6 +839,10 @@ public:
     // A squad raised during the battle (a wave, reinforcements); its index.
     int addSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, int count, V3 centre, V3 facing,
                  int rank = 0);
+    // A squad of men already standing in the world (raised by whoever set them out: the tactics lab's Fight): they are
+    // numbered as this battle's squads are and carded, selected and ordered as any. Its index.
+    int adoptSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, const std::vector<sim::EntityId>& men,
+                   Formation formation, V3 facing);
     // Where such a squad can stand: `centre` if every man of its formation
     // can, else the nearest place within `reachM` where they all can (a ruin,
     // a house or a pond in the way), else `centre`.
@@ -1154,7 +1164,7 @@ private:
                 const std::vector<CarriedSquad>* roster = nullptr, bool skirmishers = false, float bowsAhead = 0, bool mirrored = false);
     // The last squad made takes a carried squad's men: each his health, rank and kills, and the squad its full strength.
     void seatCarried(const CarriedSquad& c);
-    void build(uint64_t seed, const sim::Vec3& centre, float farReachM = 0);
+    void build(uint64_t seed, const sim::Vec3& centre, float farReachM = 0, const sim::MadeGround* ground = nullptr);
     void finish();
     void spawnSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, int count, V3 centre,
                     V3 facing, bool fire = false);

@@ -20,6 +20,14 @@ Battle::Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim
     finish();
 }
 
+Battle::Battle(uint64_t seed, const sim::Vec3& centre, std::shared_ptr<const sim::Continent> continent, float farReachM, const sim::MadeGround& ground)
+    : scenario_(Scenario::Mode) {
+    continent_ = continent ? std::move(continent) : std::make_shared<const sim::Continent>(kRegionSeed);
+    foeName_.clear();
+    build(seed, centre, farReachM, &ground);
+    finish();
+}
+
 void Battle::setZone(V3 centre, float radius, int32_t pctPerSecond) {
     zoneCentre_ = {centre.x, centre.y, 0};
     zoneRadius_ = std::max(0.0f, radius);
@@ -50,6 +58,21 @@ int Battle::addSquad(const std::string& name, sim::PlayerId owner, UnitType type
         for (sim::EntityId id : squads_.back().members) world_->setVeterancy(id, rank, 0);
     growUnits();
     return static_cast<int>(squads_.size()) - 1;
+}
+
+int Battle::adoptSquad(const std::string& name, sim::PlayerId owner, UnitType type, const std::vector<sim::EntityId>& men, Formation formation, V3 facing) {
+    Squad s{name, owner, type, men};
+    s.formation = formation;
+    s.facing = facing.normalized();
+    const int index = static_cast<int>(squads_.size());
+    for (sim::EntityId id : men) {
+        world_->setSquad(id, static_cast<uint32_t>(index) + 1, simFormation(formation));
+        if (squadOfUnit_.size() < id) squadOfUnit_.resize(id, -1);
+        squadOfUnit_[id - 1] = index;
+    }
+    squads_.push_back(std::move(s));
+    growUnits();
+    return index;
 }
 
 V3 Battle::clearSpot(UnitType type, int count, V3 centre, V3 facing, float reachM) const {

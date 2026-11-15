@@ -395,9 +395,12 @@ UnitStats unitStats(UnitType type, bool fire) {
             s.mass = r(6, 5);
             s.aggroRange = m(30);
             break;
-        case T::Catapult:  // a wheeled mangonel and its crew: a 15 kg stone up to 150 m
+        case T::Catapult:  // a wheeled mangonel and its crew: a 15 kg stone up to 90 m
+            // (150 m, and 140 m of itself, before: a battery that could reach a door stood 130 m from it, where no bow of
+            // the place could reach its crew. One figure for every mark: gates, timber, the walks, men in the open.
+            // docs/BALANCE.md, "The engines' reach".)
             s = base(type, r(8, 5), r(5, 2), r(7, 5), 380);
-            explosive(s, ProjectileKind::Stone, m(40), sec(14), m(4), m(140), m(150), m(3), 100, m(9));
+            explosive(s, ProjectileKind::Stone, m(40), sec(14), m(4), m(84), m(90), m(3), 100, m(9));
             s.ranged.minRange = m(30);
             s.ranged.ammo = 4;  // the stones on its cart: eight to a train of two engines, and none made in battle
             s.aggroRange = Fixed::zero();

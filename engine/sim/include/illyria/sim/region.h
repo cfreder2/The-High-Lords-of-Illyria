@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -177,7 +178,13 @@ struct Rampart {
 
 // A generated tactical region: terrain, water, ground types, roads and
 // scenery. Fully deterministic from its seed (fixed point throughout).
+struct MadeGround;
+class Region;
+std::shared_ptr<const Region> laidGround(const Region& window, const MadeGround& g);  // made_ground.h
+
 class Region {
+    friend std::shared_ptr<const Region> laidGround(const Region& window, const MadeGround& g);
+
 public:
     // The 1 km battle region of Illyria: northern mountains, a river running
     // south through a ford to a lake, roads with a village and a temple ruin,

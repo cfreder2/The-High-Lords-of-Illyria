@@ -11,6 +11,7 @@
 // `winner` is a, b or draw: a side wins when the other has no man standing (dead or broken); a fight not decided in the
 // scenario's time is a draw. `swapped`: 0, side A is player 0 (raised first); 1, player 1. On open level ground A stands at
 // each end in turn (odd seeds the near end, even the far).
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -53,6 +54,7 @@ int main(int argc, char** argv) {
     unsigned threads = std::max(1u, std::thread::hardware_concurrency());
     std::string out = ".";
     bool list = false, trace = false;
+    std::string spread;
     int bench = 0;
     std::vector<std::string> wanted;
     for (int i = 1; i < argc; ++i) {
@@ -61,6 +63,7 @@ int main(int argc, char** argv) {
         else if (a == "--out" && i + 1 < argc) out = argv[++i];
         else if (a == "--threads" && i + 1 < argc) threads = static_cast<unsigned>(std::max(1, std::atoi(argv[++i])));
         else if (a == "--list") list = true;
+        else if (a == "--spread" && i + 1 < argc) spread = argv[++i];
         else if (a == "--trace") trace = true;
         else if (a == "--bench" && i + 1 < argc) bench = std::max(12, std::atoi(argv[++i]));
         else wanted.push_back(a);
@@ -101,6 +104,55 @@ int main(int argc, char** argv) {
                     squads, 1000.0 * static_cast<double>(spent) / CLOCKS_PER_SEC / std::max(1, timed), timed,
                     1e6 * static_cast<double>(spent) / CLOCKS_PER_SEC / std::max(1, timed) / (squads * 24), alive, squads * 24, static_cast<unsigned long long>(w.checksum()));
         return 0;
+    }
+    if (!spread.empty()) {
+        // What the game shows a player beside his own result (lab.h, Spread): every drill's scenario and the one it is
+        // measured beside, `seeds` seeds both ways round, written as the rows of game/src/lab_spread.inc:
+        //     illyria_tacticslab --spread game/src/lab_spread.inc
+        std::vector<std::pair<std::string, std::string>> names;
+        for (const lab::Drill& d : lab::drills())
+            for (const auto& name : {std::pair{d.group, d.scenario}, std::pair{d.refGroup, d.refScenario}})
+                if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
+        std::FILE* f = std::fopen(spread.c_str(), "w");
+        if (!f) {
+            std::fprintf(stderr, "cannot write %s\n", spread.c_str());
+            return 1;
+        }
+        std::fprintf(f, "// Written by `illyria_tacticslab --spread game/src/lab_spread.inc` (%d seeds, both seats): do not edit.\n", seeds);
+        std::fprintf(f, "// group, scenario, fights, A won, B won, drawn, A's margin in men (quartiles), median men left A and B, median seconds\n");
+        int missing = 0;
+        for (const auto& [group, name] : names) {
+            const lab::Scenario* sc = all.find(group, name);
+            if (sc == nullptr) {
+                std::fprintf(stderr, "no such scenario: %s/%s\n", group.c_str(), name.c_str());
+                ++missing;
+                continue;
+            }
+            std::vector<lab::Result> results(static_cast<size_t>(seeds) * 2);
+            std::atomic<size_t> next{0};
+            std::vector<std::thread> pool;
+            for (unsigned t = 0; t < threads; ++t)
+                pool.emplace_back([&] {
+                    for (size_t k; (k = next++) < results.size();) results[k] = lab::fight(*sc, k / 2 + 1, k % 2 != 0);
+                });
+            for (std::thread& t : pool) t.join();
+            int a = 0, b = 0;
+            std::vector<int> margin, aLeft, bLeft, secs;
+            for (const lab::Result& r : results) {
+                a += r.winner == 'a', b += r.winner == 'b';
+                margin.push_back(r.aLeft - r.bLeft), aLeft.push_back(r.aLeft), bLeft.push_back(r.bLeft), secs.push_back(static_cast<int>(r.seconds + 0.5));
+            }
+            const auto at = [](std::vector<int>& v, int quarter) {
+                std::sort(v.begin(), v.end());
+                return v[std::min(v.size() - 1, v.size() * static_cast<size_t>(quarter) / 4)];
+            };
+            const int n = static_cast<int>(results.size());
+            std::fprintf(f, "{%s, %s, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d},\n", jsonString(group).c_str(), jsonString(name).c_str(), n, a, b, n - a - b, at(margin, 1),
+                         at(margin, 2), at(margin, 3), at(aLeft, 2), at(bLeft, 2), at(secs, 2));
+            std::printf("%-22s %-58s A %2d B %2d of %d, margin %+d / %+d / %+d\n", group.c_str(), name.c_str(), a, b, n, at(margin, 1), at(margin, 2), at(margin, 3));
+        }
+        std::fclose(f);
+        return missing ? 1 : 0;
     }
     if (trace) {
         // One fight, told: each second every man's side, place, hit points, nerve and what he is at.

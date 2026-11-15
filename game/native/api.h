@@ -17,6 +17,8 @@ const char* illyria_march_save();
 int illyria_march_reinforce(int squad);
 int illyria_march_fire(int squad);  // the fire option in camp: given to the squad, or its spent stores made up (1: done)
 void illyria_march_end();
+const char* illyria_mode_hud();    // a match's own state ("{}" with none); the Tactics Lab's: mode_lab.h
+const char* illyria_lab_drills();  // the Tactics Lab's list
 const char* illyria_perf();
 const char* illyria_draw_counts();
 void illyria_hide_parts(unsigned mask);

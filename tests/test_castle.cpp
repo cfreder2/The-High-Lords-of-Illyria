@@ -309,7 +309,7 @@ TEST(a_boulder_smashes_a_gate_from_the_air_rolls_into_it_for_less_and_stops_at_a
 TEST(men_idle_near_battering_engines_hold_a_line_in_front_and_meet_a_sortie) {
     GateField f = gateField(11);
     World& w = *f.w;
-    const Vec3 engineAt = f.centre + f.out * m(110);
+    const Vec3 engineAt = f.centre + f.out * m(80);  // (110 m out when it threw 150 m)
     const EntityId engine = w.spawnUnit(0, engineAt, -f.out, unitStats(UnitType::Catapult));
     std::vector<EntityId> foot;
     for (int i = 0; i < 8; ++i) foot.push_back(w.spawnUnit(0, engineAt + f.out * m(20) + Vec3{m(i * 3 - 12), m(0), m(0)}, -f.out, unitStats(UnitType::LightInfantry)));
@@ -323,7 +323,7 @@ TEST(men_idle_near_battering_engines_hold_a_line_in_front_and_meet_a_sortie) {
         const Vec3 d = (w.findUnit(id)->pos - w.findUnit(engine)->pos).flat();
         inLine += d.dot(-f.out) > m(6) && d.length() < m(40);
     }
-    CHECK(inLine >= 7);
+    CHECK(inLine >= 5);  // (7 before the shield-bearers among them closed up before the engine itself: the mantlet, escortSpot)
     // A sortie at the engine: one of the garrison's men comes out at it and is met by the line.
     const EntityId raider = w.spawnUnit(1, w.findUnit(engine)->pos + (-f.out) * m(35), f.out, unitStats(UnitType::LightInfantry));
     for (int t = 0; t < 20 * kTicksPerSecond && w.findUnit(raider)->alive(); ++t) w.step({});
@@ -397,14 +397,16 @@ TEST(an_engine_creeps_up_to_its_reach_of_the_men_on_the_wall_and_no_nearer) {
         for (int i = 0; i < 3; ++i) wall.push_back(w.spawnUnit(1, f.centre + along * m(14 + i) - f.out * m(1), f.out, unitStats(UnitType::Archers)));
         const Vec3 up = w.findUnit(wall[0])->pos;
         CHECK(w.region()->rampartAt(up.x, up.y, up.z) >= 0);
-        const EntityId engine = w.spawnUnit(0, f.centre + f.out * m(150), -f.out, unitStats(UnitType::Catapult));
+        // (150 m off, and never nearer than 100 m, when an engine threw 150 m: it shelled the walks from beyond every bow.
+        // At 90 m it comes up to the 72 m it throws of itself, which the walks' bows reach.)
+        const EntityId engine = w.spawnUnit(0, f.centre + f.out * m(110), -f.out, unitStats(UnitType::Catapult));
         for (int t = 0; t < 90 * kTicksPerSecond; ++t) w.step({});
         int hurt = 0;
         for (EntityId id : wall) hurt += !w.findUnit(id)->alive() || w.findUnit(id)->hp < unitStats(UnitType::Archers).maxHp;
         const double reach = (w.findUnit(engine)->pos - w.findUnit(wall[0])->pos).flat().length().toDouble();
         std::printf("  world %d: %d of 3 hurt, the engine %.0f m from them, %d stones left\n", static_cast<int>(seed), hurt, reach, w.findUnit(engine)->ammo);
         worldsHurt += hurt >= 1;
-        CHECK(reach > 100.0);  // (never within the bow's reach of the men it shells)
+        CHECK(reach > 45.0);  // (to its own reach of the men it shells, which is shorter up at men on a wall, and no nearer: 51 to 89 m in the four worlds)
     }
     CHECK(worldsHurt >= 2);
 }
@@ -486,8 +488,13 @@ TEST(catapult_stones_break_a_gate_and_the_way_is_open) {
     // (The doors at a plain gate's strength: this town's are iron-bound now, three times that and taking two thirds of a
     // stone's blow, and one cart of four stones does not open them. Whole, before that. docs/BALANCE.md, "Outworks that cost".)
     w.setGateHp(f.gate, w.region()->gates()[f.gate].maxHp / 3);
-    const EntityId engine = w.spawnUnit(0, f.centre + f.out * m(110), -f.out, unitStats(UnitType::Catapult));
+    // (One engine 110 m out when it threw 150 m. At its 90 m the gate tower's engine has it after two stones, so a
+    // train of two throws, as a siege brings: tests/test_works.cpp has that duel.)
+    const EntityId engine = w.spawnUnit(0, f.centre + f.out * m(80), -f.out, unitStats(UnitType::Catapult));
+    const EntityId second = w.spawnUnit(0, f.centre + f.out * m(80) + Vec3{m(8), m(0), m(0)}, -f.out, unitStats(UnitType::Catapult));
     const Command shoot{0, engine, Command::Type::AttackGate, f.centre};
+    const Command shoot2{0, second, Command::Type::AttackGate, f.centre};
+    w.step(std::span(&shoot2, 1));
     w.step(std::span(&shoot, 1));
     CHECK(w.findUnit(engine)->attackGate == static_cast<int32_t>(f.gate));
     int stones = 0, smashes = 0;
@@ -658,8 +665,9 @@ TEST(the_computer_attacker_batters_from_range_with_its_foot_in_line_then_masses_
     const int hpLeft = b.world().gates()[g].hp;
     std::printf("  after 20 s: gate %d of %d hp, the foot no nearer than %.0f m while it stood, the engines %.0f m\n", hpLeft, b.region().gates()[g].maxHp, closest, enginesClosest);
     CHECK(hpLeft < b.region().gates()[g].maxHp);  // the engines are at the gate
-    CHECK(enginesClosest > 100.0f);               // from their own reach
-    CHECK(stood >= 50 && closest > 100.0f);       // and the foot hold their line, they have not rushed it
+    // (Over 100 m for both when an engine threw 150 m and the battery stood 132 m out: 78 m now, Battle::kBatteryM.)
+    CHECK(enginesClosest > 70.0f);                // from their own reach
+    CHECK(stood >= 50 && closest > 60.0f);        // and the foot hold their line, they have not rushed it
     CHECK(!b.decided());
     // The line: the companies standing by that battery.
     std::vector<size_t> line;

@@ -94,6 +94,7 @@ One command a line. `#` starts a comment. Names are lower case. Numbers are plai
 | `start sandbox [place N]` | the sandbox: an open field of the continent's (place N of the match places; without it the first recommended), a squad of heavy infantry a side in its middle. |
 | `sandbox squad SIDE TYPE N DX DY` | sets down a squad of N of unit type number TYPE (0 light infantry, 1 heavy, 2 archers, 3 pikes, 4 light cavalry, 5 heavy cavalry, 22 grenadiers, 27 hyena-folk: `illyria_sandbox_types`) for SIDE (0 yours) DX, DY metres from the field's middle, facing the nearest foe; prints its card index and where it stands in battle metres (for `camera`). |
 | `sandbox fight SIDE 0\|1` | whether that side fights on its own (the computer's handling); 0: it stands until ordered (its men still shoot and fight what comes). Set pieces: `~/Desktop/orders-pass/scripts`. |
+| `lab menu` \| `lab list` \| `lab drill N [side 0\|1] [watch]` | the Tactics Lab: the title menu opened; its list opened; or drill N of the list (from 1) set out and waiting for Enter, with the side commanded (the drill's own unless said) or both sides played by script. The list and the result card take keys: up, down, left, right, return, w, s, n, escape. |
 | `print TEXT` | prints `play: TEXT` to stdout, to mark a place. |
 | `quit` | ends the run. |
 
