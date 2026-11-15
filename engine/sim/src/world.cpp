@@ -2714,7 +2714,7 @@ void World::updateProjectiles() {
             if (!burstsOnImpact(p.kind)) hit->shotTick = tick_ + 1;
             if (burstsOnImpact(p.kind)) {
                 spent = burst(at, StoneFall::Man);
-            } else if (bool covered = false; p.kind == ProjectileKind::Arrow && !p.thrown && arrowSpared(*hit, covered)) {
+            } else if (bool covered = false; p.kind == ProjectileKind::Arrow && !p.thrown && arrowSpared(*hit, covered, arrowRange(p, *hit))) {
                 // Stopped by a trunk, stepped aside from in loose order, or past a man going too fast (world_formation.cpp):
                 // it sticks in the ground by him.
                 if (covered) tell(TacticEvent::Kind::Cover, *hit);

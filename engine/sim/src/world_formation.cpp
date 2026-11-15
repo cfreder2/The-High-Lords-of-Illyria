@@ -48,6 +48,7 @@ constexpr int32_t kWoodsSparePct = 60;  // (40 before: bowmen still beat foot am
 // his speed above kSparedFrom, at most kSparedMostPct (foot walking or running: none; a horse at the gallop, 7 m/s, six in ten).
 constexpr Fixed kSparedFrom = Fixed::fromRatio(5, 2);
 constexpr int32_t kSparedPerMps = 14, kSparedMostPct = 70;
+constexpr Fixed kSparedNear = Fixed::fromInt(8), kSparedFar = Fixed::fromInt(24);
 // An ambush: the shock of the first blow from men unseen; it counts for this long after they break cover.
 constexpr int32_t kAmbushShock = 250;
 constexpr uint32_t kAmbushTicks = 5 * kTicksPerSecond;
@@ -153,13 +154,21 @@ bool World::wallCatches(const Unit& hit, const Vec3& vel) {
     return walled && static_cast<int32_t>(rng_.nextBelow(100)) < kWallCatchPct;
 }
 
-bool World::arrowSpared(const Unit& u, bool& covered) {
+Fixed World::arrowRange(const Projectile& p, const Unit& hit) const {
+    const Unit* shooter = findUnit(p.shooter);
+    return shooter != nullptr ? (shooter->pos - hit.pos).flat().length() : Fixed::fromInt(1000);
+}
+
+bool World::arrowSpared(const Unit& u, bool& covered, Fixed range) {
     const int32_t pct = std::max(inWoods(u) ? kWoodsSparePct : 0, formed(u) ? formationRule(u.formation).sparePct : 0);
     covered = pct > 0 && static_cast<int32_t>(rng_.nextBelow(100)) < pct;
     if (covered) return true;
-    // Going fast, he is past before it lands square: a galloping horse is hard to hit, a man standing is not.
+    // Going fast, he is past before it lands square: a galloping horse is hard to hit, a man standing is not. That is the
+    // arrow's flight: loosed from kSparedNear or nearer there is none to speak of (a rider among the bowmen is a big mark),
+    // and it is whole from kSparedFar.
     const int32_t moving = std::clamp(static_cast<int32_t>(((u.stride.length() * kTicksPerSecond - kSparedFrom) * kSparedPerMps).floorToInt()), 0, kSparedMostPct);
-    return moving > 0 && static_cast<int32_t>(rng_.nextBelow(100)) < moving;
+    const int32_t byRange = range >= kSparedFar ? moving : range <= kSparedNear ? 0 : static_cast<int32_t>((Fixed::fromInt(moving) * (range - kSparedNear) / (kSparedFar - kSparedNear)).floorToInt());
+    return byRange > 0 && static_cast<int32_t>(rng_.nextBelow(100)) < byRange;
 }
 
 void World::disorder(Unit& u, int32_t ticks) {

@@ -1690,7 +1690,9 @@ private:
     bool turnsSlowly(const Unit& u) const;
     // An arrow meant for him that never lands: among trees, or in loose order with room to step aside (told: Cover), or
     // he goes too fast to be hit square (a share by his speed, world_formation.cpp; not told).
-    bool arrowSpared(const Unit& u, bool& covered);
+    // (`range`: how far the arrow has come, for the share a fast mark is spared: arrowRange, from where its bowman stands.)
+    bool arrowSpared(const Unit& u, bool& covered, Fixed range = Fixed::fromInt(1000));
+    Fixed arrowRange(const Projectile& p, const Unit& hit) const;
     // The shield wall (world_formation.cpp): a man with a real shield, formed in closed ranks on firm ground, standing or
     // at a walk. Arrows from his front that his own shield let by are mostly caught on the locked shields; so are those
     // bound for a friend close behind him. Not from the flank or the back, and not an arrow plunging from a high arc

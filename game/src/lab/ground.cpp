@@ -88,10 +88,10 @@ std::vector<Piece> fastRanged() {
         p.a = horse(t, n, word), p.b = bows();
         v.push_back(p);
     };
-    riders(T::LightCavalry, 2, "light horse", "Two riders are enough.", "a>=70");
+    riders(T::LightCavalry, 2, "light horse", "Two riders cost bowmen dear.", "");
     riders(T::LightCavalry, 3, "light horse", "Three riders beat six bowmen.", "a>=70");
     riders(T::LightCavalry, 6, "light horse", "Horse rides bowmen down.", "a>=70");
-    riders(T::WolfRiders, 2, "wolf riders", "Two wolf riders are enough.", "a>=70");
+    riders(T::WolfRiders, 2, "wolf riders", "Two wolf riders cost bowmen dear.", "");
     riders(T::WolfRiders, 6, "wolf riders", "Wolf riders ride bowmen down.", "a>=70");
     riders(T::HeavyCavalry, 2, "heavy horse", "Two knights are enough.", "a>=70");
     riders(T::Hyena, 6, "hyena-folk", "Hyena-folk run bowmen down.", "a>=70");
@@ -349,7 +349,7 @@ std::vector<Piece> woods() {
     add("6 bowmen in the open v 6 in a wood's edge, 40 m", "From a wood's edge, unseen.", "b>=70", "Bowmen in the open against bowmen just inside a wood, 40 m apart; neither moves.",
         bows(6, hold(), "6 bowmen in the open"), bows(6, hold(), "6 bowmen in the wood"), wood(18, kAll), 40);
     add("6 bowmen v 6 bowmen, open, 40 m", "Bowmen in the open: even.", "even", "The same with no wood.", bows(6, hold()), bows(6, hold()), {}, 40);
-    add("3 light horse at 6 bowmen in a wood", "A wood slows the riders.", "", "The riders come over open ground; the bowmen stand 10 m inside a wood's edge.",
+    add("3 light horse at 6 bowmen in a wood", "A wood keeps a few riders off.", "b>=70", "The riders come over open ground; the bowmen stand 10 m inside a wood's edge.",
         horse(T::LightCavalry, 3, "light horse"), bows(6, stand(), "6 bowmen in a wood"), wood(20, kAll));
     add("6 light horse at 6 bowmen, in woods", "Horse among trees is slow.", "", all, horse(T::LightCavalry, 6, "light horse"), bows(), wood(-kAll, kAll));
     add("6 light horse at 6 light foot, open", "In the open horse wins.", "a>=70", "Open level ground, 40 m; the foot march on.", horse(T::LightCavalry, 6, "light horse"),
@@ -410,7 +410,7 @@ std::vector<Piece> scale() {
         v.push_back(p);
     };
     add("24 light horse at 24 bowmen", "Horse rides bowmen down.", "a>=70", "Open level ground, 60 m.", horse(T::LightCavalry, 24, "light horse"), bows(24));
-    add("8 light horse at 24 bowmen", "A third their number in horse.", "", "Open level ground, 60 m.", horse(T::LightCavalry, 8, "light horse"), bows(24));
+    add("8 light horse at 24 bowmen", "A third their number: bowmen hold.", "", "Open level ground, 60 m.", horse(T::LightCavalry, 8, "light horse"), bows(24));
     add("24 light horse at 24 pikes standing", "Braced pikes kill horse.", "b>=70", "Open level ground, 60 m.", horse(T::LightCavalry, 24, "light horse"),
         foot(T::Pikemen, 24, "pikes", Formation::DoubleLine, hold()));
     add("24 light horse at 24 heavy foot standing in two ranks", "A wedge breaks two ranks.", "", "Open level ground, 60 m; all the riders at the middle of the line.",
