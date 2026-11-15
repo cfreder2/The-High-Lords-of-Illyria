@@ -296,10 +296,11 @@ World::World(const WorldConfig& config) : config_(config), rng_(config.seed, 0) 
     }
 }
 
-void World::ObstacleGrid::build(const std::vector<Obstacle>& obstacles) {
+void World::ObstacleGrid::build(const std::vector<Obstacle>& obstacles, bool (*keep)(const Obstacle&)) {
+    const auto in = [&](const Obstacle& o) { return keep ? keep(o) : o.solid; };
     int64_t cx0 = INT64_MAX, cx1 = INT64_MIN, cy0 = INT64_MAX, cy1 = INT64_MIN;
     for (const Obstacle& o : obstacles) {
-        if (!o.solid) continue;
+        if (!in(o)) continue;
         cx0 = std::min(cx0, cellOf(o.pos.x));
         cx1 = std::max(cx1, cellOf(o.pos.x));
         cy0 = std::min(cy0, cellOf(o.pos.y));
@@ -312,13 +313,13 @@ void World::ObstacleGrid::build(const std::vector<Obstacle>& obstacles) {
     const auto slot = [&](const Obstacle& o) { return static_cast<size_t>((cellOf(o.pos.y) - y0_) * w_ + cellOf(o.pos.x) - x0_); };
     start_.assign(static_cast<size_t>(w_ * h_) + 1, 0);
     for (const Obstacle& o : obstacles)
-        if (o.solid) ++start_[slot(o) + 1];
+        if (in(o)) ++start_[slot(o) + 1];
     for (size_t c = 0; c + 1 < start_.size(); ++c) start_[c + 1] += start_[c];
     recs_.resize(start_.back());
     std::vector<uint32_t> fill(start_.begin(), start_.end() - 1);
     for (uint32_t i = 0; i < obstacles.size(); ++i) {
         const Obstacle& o = obstacles[i];
-        if (!o.solid) continue;
+        if (!in(o)) continue;
         const Fixed extent = o.kind == Obstacle::Kind::House ? max(o.halfX, o.halfY) : o.radius;
         recs_[fill[slot(o)]++] = {o.pos.x, o.pos.y, extent, i};
     }
@@ -422,7 +423,7 @@ void World::clearFight(uint64_t seed) {
     changedRemains_.clear();
     afloat_.clear();
     pendingExplosions_.clear();
-    fires_.clear();
+    rebaseFires(static_cast<int32_t>(tick_));  // (what burns goes on burning, and burnt ground stays burnt: world_fire.cpp)
     brokenSides_.clear();
     remainGrid_.clear();
     initWorks();  // (the garrisons mend their works between fights: docs/GAME_DESIGN.md, "Outworks and timber")
@@ -535,6 +536,7 @@ void World::step(std::span<const Command> commands) {
     decisions_.clear();
     deathEvents_.clear();
     deaths_.clear();
+    fireEvents_.clear();
     changedRemains_.clear();
     for (const TestBlow& t : testBlows_)
         if (Unit* u = mutableUnit(t.id); u && u->alive()) {
@@ -1379,7 +1381,7 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
     if (speed == Fixed::zero()) speed = u.stats.moveSpeed / 4;  // wading out of deep water
     else if (onOwnLand(u, under)) speed = speed * (100 + kRealmPacePct) / 100;  // his realm's own kind of country
     if (steeperThan(u.pos.x, u.pos.y, kSteepSlope)) speed *= kSteepSpeed;
-    if (!fires_.empty()) speed = speed * fireWalkPct(u.pos) / 100;  // through burning ground (world_fire.cpp)
+    if (!fireCells_.empty()) speed = speed * fireWalkPct(u.pos) / 100;  // through burning ground (world_fire.cpp)
     if (!works_.empty()) speed = speed * workPacePct(u) / 100;  // over a palisade, through abatis (world_works.cpp)
     if (u.scav.lit) speed = speed * kSprintPct / 100;  // a fuse burning in his hands: he sprints (the satchel run)
     if (dist == Fixed::zero()) return true;
@@ -1423,6 +1425,23 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
         const Fixed run = (Vec3{x, y, Fixed::zero()} - u.pos).flat().length();
         return run > Fixed::zero() && abs(dh) > run * kCliffGrade && steeperThan(x, y, kCliffGrade);
     };
+    // Of his own accord a man does not step into burning ground (world_fire.cpp): he goes round its edge, a half turn
+    // or a quarter to one side or the other, or stands; a man running for his life goes through if there is no other way.
+    bool aside = false;
+    if (!fireCells_.empty() && shunsFire(u) && inFire(next) && !inFire(u.pos)) {
+        constexpr Fixed kHalfTurn = Fixed::fromRatio(7071, 10000);
+        const Fixed first = (u.id & 1) != 0 ? Fixed::one() : -Fixed::one();
+        const Vec3 f = u.facing, side{-f.y, f.x, Fixed::zero()};
+        for (int k = 0; k < 4 && !aside; ++k) {
+            const Fixed way = k % 2 == 0 ? first : -first;
+            const Vec3 dir = k < 2 ? (f + side * way) * kHalfTurn : side * way;
+            const Vec3 cand = u.pos + dir * stepLen;
+            if (inFire(cand) || barred(cand.x, cand.y)) continue;
+            next = cand;
+            aside = true;
+        }
+        if (!aside && !u.routed) return false;
+    }
     if (barred(next.x, next.y)) {
         if (!barred(next.x, u.pos.y)) next.y = u.pos.y;
         else if (!barred(u.pos.x, next.y)) next.x = u.pos.x;
@@ -1431,7 +1450,7 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
     const Vec3 moved = (next - u.pos).flat();
     u.pos = next;
     if (moved.lengthSq() > Fixed::zero()) kickRemains(u, u.facing);
-    return dist <= stepLen;
+    return dist <= stepLen && !aside;
 }
 
 bool World::followPath(Unit& u, Fixed pace) {
@@ -1512,6 +1531,11 @@ void World::updateUnit(Unit& u) {
     // Resting on the ground restores a flier at half the rate flying spends it.
     if (flier && u.stamina < u.stats.staminaTicks && tick_ % kFlierRestTicks == 0) ++u.stamina;
 
+    // In burning ground with no order taking him through it: out of it first (world_fire.cpp).
+    if (!fireCells_.empty() && leaveFire(u)) {
+        u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
+        return;
+    }
     // Broken, he runs from the foes near him; but an order given him since is obeyed.
     if (u.routed && !u.hasMoveTarget && !u.hasAttackTarget && u.targetUnit == kNoEntity && u.attackGate < 0) {
         flee(u);
@@ -3186,14 +3210,25 @@ uint64_t World::checksum() const {
         h.addU64(g.openUntil);
         h.addU64(static_cast<uint64_t>(g.pin) | (g.garrisoned ? 4u : 0u) | (g.garrisoned && !g.recalls ? 8u : 0u));
     }
-    // (Only while a patch burns: a world with no fire hashes as it did before there was any.)
-    for (const GroundFire& f : fires_) {
+    // (Only where there has been fire: a world with none hashes as it did before there was any.)
+    for (const FirePool& f : pools_) {
+        h.addU64(f.id);
         h.addI64(f.at.x.raw);
         h.addI64(f.at.y.raw);
-        h.addI64(f.radius.raw);
-        h.addI64(f.burn);
-        h.addI64(f.ticks);
+        h.addI64(f.lit);
+        h.addI64(f.alight);
         h.addU64(f.owner);
+    }
+    for (const FireCell& c : fireCells_) {
+        h.addU64(fireKey(c.x, c.y));
+        h.addI64(c.out);
+    }
+    if (!burnt_.empty()) h.addU64(burnt_.size());
+    for (const SceneryFire& sf : sceneryFires_) {
+        h.addU64(sf.obstacle);
+        h.addU64(static_cast<uint64_t>(sf.state));
+        h.addI64(sf.falls);
+        h.addI64(sf.out);
     }
     h.addU64(projectiles_.size());
     for (const Projectile& p : projectiles_) {

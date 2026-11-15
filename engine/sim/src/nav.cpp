@@ -770,6 +770,7 @@ uint16_t NavGrid::cellCost(Gait gait, int32_t cell) const {
     }
     if (steep_[k]) best = best * 5 / 4;
     if (!bars_.empty() && (bars_[k] & kBarSlow) && !mountedGait(gait)) best = std::min(best * 3, 65535);
+    if (!fire_.empty() && fire_[k]) best = std::min(best * kFireCost, 65535);  // burning ground (setFire)
     return static_cast<uint16_t>(best);
 }
 
@@ -821,6 +822,19 @@ uint8_t NavGrid::barsAt(const Vec3& p) const {
 Vec3 NavGrid::cellCentre(int32_t cell) const {
     const Fixed half = Fixed::fromInt(cell_) / 2;
     return {Fixed::fromInt((cell % n_) * cell_) + half, Fixed::fromInt((cell / n_) * cell_) + half, Fixed::zero()};
+}
+
+void NavGrid::setFire(int32_t cell, bool on) {
+    if (cell < 0 || static_cast<size_t>(cell) >= open_.size()) return;
+    if (fire_.empty()) {
+        if (!on) return;
+        fire_.assign(open_.size(), 0);
+    }
+    const size_t k = static_cast<size_t>(cell);
+    if ((fire_[k] != 0) == on) return;
+    fire_[k] = on ? 1 : 0;
+    for (int gi = 0; gi < kGaitCount; ++gi)
+        if (!cost_[static_cast<size_t>(gi)].empty()) cost_[static_cast<size_t>(gi)][k] = cellCost(static_cast<Gait>(gi), cell);
 }
 
 void NavGrid::setWorkBars(int32_t cell, uint8_t bars) {
@@ -928,6 +942,7 @@ bool NavGrid::groundClear(const Vec3& from, const Vec3& to, Gait gait) const {
         const size_t k = static_cast<size_t>(index(cellOf(p.x), cellOf(p.y)));
         if (open_[k] == 0) return false;  // groundBlocked
         if (!bars_.empty() && bars_[k] != 0 && ((bars_[k] & (kBarAll | kBarSlow)) || mountedGait(gait))) return false;  // (a bar's way is the planner's: its cost)
+        if (!fire_.empty() && fire_[k]) return false;  // (burning ground: likewise)
         site = site || (!siteAt_.empty() && siteAt_[k] != siteAt_[k + 1]);
         if (!stoneAt_.empty()) {
             for (uint32_t j = stoneAt_[k]; j < stoneAt_[k + 1]; ++j) {

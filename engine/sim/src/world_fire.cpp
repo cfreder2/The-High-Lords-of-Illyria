@@ -1,11 +1,28 @@
-// Fire on the ground: what a Molotov does (the owner's rule: "Molotovs should not explode, that is a satchel's job; they
-// should burn the ground and the wood of a catapult"). A bottle of oil has no blast. It shatters into a patch of burning
-// ground (its weapon's Explosive: `radius` wide, `damage` hit points a second to a man in it, burning `fuseTicks`) that
-// hurts and frightens whoever stands in it or walks through it, and slows the walk (World::walk). Timber it lands on or
-// beside catches: an engine burns on for a while whether or not it rolls out of the patch (it can burn to nothing), and a
-// gate in the patch burns slowly while the patch does. Its fire sets off a satchel it reaches, as before: that is how a
-// dwarf sets off his line. In water it goes out (World::explode). A weapon any unit may carry with a count: nothing here
-// knows who threw it.
+// Fire on the ground (the owner's rule: "Fire should spread outward in uneven rates making it pool more naturally. Start at
+// say a 5 foot radius and spread to 15 - 20 feet unevenly over time, and it should char the ground black, shrubs should
+// catch fire, plants should disappear, and trees should catch fire and fall. A fallen tree has a 35% chance to catch the
+// ground where it falls on fire, restarting the fire. Molotovs should not explode, it's oil burning coating things.").
+//
+// The ground burns a square metre at a time (FireCell). A pool (FirePool) is lit by a bottle of oil, a fireball or a
+// fallen burning tree: a small disc alight at once, then a front that runs out from its middle along twelve spokes, each
+// with its own reach and its own speed (the world's seeded RNG), blended between spokes and roughened square by square,
+// so its edge is ragged. A square catches when the front has reached it, the ground there can burn, and a square next
+// to it has caught already: fire does not jump a road or a stream. Each square burns for its own time and goes out, the
+// first lit first: the middle is out while the edge still burns. What is left is burnt ground (BurntCell), which does not
+// burn again.
+//
+// What the ground is: grass and woods burn (a little further and longer in woods); water, shallows, swamp, mud, bare
+// rock, sand, a made road and a bridge do not. Oil is the exception for its first splash only: it burns where it lies on
+// anything dry, and spreads only onto what can burn. Slope: fire climbs. A spoke that runs uphill gets to its reach
+// sooner and one that runs downhill later (half as fast again at most, either way); how far it gets is the same.
+//
+// A man in a burning square is burned each second, his nerve shaken, his pace halved (World::walk). Timber catches:
+// engines in or beside it, works (world_works.cpp), a gate. A satchel in it goes off, and one in a man's hands. Shrubs
+// and logs in it burn; a tree in it or touching it catches, burns for a quarter to half a minute, falls, and one time
+// in three (35%) sets the ground alight where its top comes down: a new pool. That is how a wood burns. In water nothing
+// burns (World::explode, World::douses).
+//
+// All of it Fixed and integers, in a fixed order; the same in a Skirmish and a Conquest; nothing here knows who threw it.
 #include <algorithm>
 
 #include "gate_geometry.h"
@@ -17,16 +34,63 @@ namespace illyria::sim {
 
 namespace {
 
+constexpr int32_t kSec = kTicksPerSecond;
 // Timber alight (an engine): how long it burns once lit, and its hurt a second.
-constexpr int32_t kTimberBurnTicks = 15 * kTicksPerSecond;
+constexpr int32_t kTimberBurnTicks = 15 * kSec;
 constexpr int32_t kTimberBurnPerSec = 20;
-// A gate in a burning patch: hit points a second (a town gate has 2000: oak burns slowly; satchels and stones break it).
-constexpr int32_t kGateBurnPerSec = 25;
+// A gate with fire against it: hit points a second (a town gate has 2000: oak burns slowly; satchels and stones break it).
+// A square burns 8 to 12 s where it burned 8: the rate is lower by as much, so a bottle still takes about 200 off a gate.
+constexpr int32_t kGateBurnPerSec = 18;
 // A man in the fire: his nerve a second, and how much slower he walks through it.
 constexpr int32_t kFirePanic = 60;
 constexpr int32_t kFireWalkPct = 50;
-// Timber beside the patch catches too: this much beyond its edge.
+// Timber beside the first splash catches at once: this much beyond its edge. A work catches from a square within this of it.
 constexpr Fixed kCatchBeside = Fixed::fromInt(1);
+constexpr Fixed kWorkCatch = Fixed::fromRatio(6, 5);
+
+// A pool, by what lit it: the radius alight at once, how far it runs (least and most along a spoke), how long it takes
+// to get there (least and most), hit points a second, and how long a square burns.
+struct PoolRule {
+    Fixed start, reachLeast, reachMost;
+    int32_t growLeast, growMost, burn, burnTicks;
+};
+// Oil: 5 feet at once, 15 to 20 feet in the end (the owner's figures); its burn and burn time are the bottle's own (units.cpp).
+constexpr PoolRule kOil = {Fixed::fromRatio(3, 2), Fixed::fromRatio(9, 2), Fixed::fromInt(6), 8 * kSec, 16 * kSec, 10, 8 * kSec};
+// A fireball's flash on dry ground: a small pool (no oil to feed it).
+constexpr PoolRule kFlash = {Fixed::fromInt(1), Fixed::fromInt(2), Fixed::fromRatio(7, 2), 5 * kSec, 10 * kSec, 10, 6 * kSec};
+// A burning tree come down on unburnt ground: its crown alight, the grass and litter under it.
+constexpr PoolRule kCrown = {Fixed::fromRatio(3, 2), Fixed::fromRatio(7, 2), Fixed::fromInt(5), 8 * kSec, 16 * kSec, 10, 8 * kSec};
+// In woods the litter carries it this much further and a square burns this much longer.
+constexpr Fixed kWoodsFurther = Fixed::fromRatio(3, 4);
+constexpr int32_t kWoodsLonger = 4 * kSec;
+// Square by square: the front is this much nearer or further (either way), and a square burns up to this much longer.
+constexpr Fixed kCellRagged = Fixed::fromRatio(7, 20);
+constexpr int32_t kCellLonger = 4 * kSec;
+// Fire climbs: over this run of ground a spoke's grade is taken; a grade of kGradeMost or more is half as fast again.
+constexpr Fixed kGradeRun = Fixed::fromInt(5), kGradeMost = Fixed::fromRatio(3, 10);
+// The front is looked at this often.
+constexpr int32_t kSpreadEvery = 5;
+
+// Scenery. A tree whose trunk is within this of a burning square's middle catches (in the fire, or touching it); a shrub
+// or a log within this of its own edge.
+constexpr Fixed kTreeCatch = Fixed::fromRatio(3, 2), kShrubCatch = Fixed::fromRatio(7, 10);
+// A tree burns standing 15 to 30 s, each its own; down, its trunk burns 10 to 20 s more. A shrub burns 4 to 8 s, a log 12 to 22.
+constexpr int32_t kTreeBurnLeast = 15 * kSec, kTreeBurnSpan = 15 * kSec, kTrunkBurnLeast = 10 * kSec, kTrunkBurnSpan = 10 * kSec;
+constexpr int32_t kShrubBurnLeast = 4 * kSec, kShrubBurnSpan = 4 * kSec, kLogBurnLeast = 12 * kSec, kLogBurnSpan = 10 * kSec;
+// A fallen tree sets the ground alight where its top comes down this often (the owner's figure), at this share of its length.
+constexpr int32_t kRekindlePct = 35;
+constexpr Fixed kRekindleAlong = Fixed::fromRatio(3, 4);
+// A burning tree's heat: timber within this of its foot (or of the middle of its fallen trunk) catches.
+constexpr Fixed kTreeHeat = Fixed::fromRatio(5, 2);
+// A falling tree on a man: within this of its trunk's line (and his own radius), this hurt, and his nerve.
+constexpr Fixed kTrunkHalf = Fixed::fromRatio(3, 5);
+constexpr int32_t kTreeCrush = 40, kTreeCrushPanic = 100;
+// A man is in the fire on the ground, not on a wall or a tower over it.
+constexpr Fixed kFireTall = Fixed::fromInt(2);
+// A man in the fire looks this many squares about him for the nearest that is not alight.
+constexpr int32_t kLeaveLook = 9;
+// When fire takes a new piece of ground, the men marching within this of it whose way crosses it plan again.
+constexpr Fixed kReplanReach = Fixed::fromInt(48);
 
 bool timber(const Unit& u) { return u.stats.gait == Gait::Wheeled; }
 constexpr Vec3 up(Fixed z) { return {Fixed::zero(), Fixed::zero(), z}; }
@@ -35,67 +99,513 @@ Vec3 flatDirection(const Vec3& from, const Vec3& to, const Vec3& fallback) {
     const Fixed len = d.length();
     return len == Fixed::zero() ? fallback : d / len;
 }
+int32_t cellOf(Fixed v) { return static_cast<int32_t>(v.floorToInt()); }
+Vec3 cellMiddle(int32_t x, int32_t y) { return {Fixed::fromInt(x) + Fixed::fromRatio(1, 2), Fixed::fromInt(y) + Fixed::fromRatio(1, 2), Fixed::zero()}; }
+
+// Which way a flat offset points, as a number that goes once round from 0 to 4 with the angle (no arctangent: the
+// diamond's angle, even enough for twelve spokes).
+Fixed turnOf(Fixed dx, Fixed dy) {
+    const Fixed sum = abs(dx) + abs(dy);
+    if (sum == Fixed::zero()) return Fixed::zero();
+    Fixed p = dy / sum;                           // -1 to 1
+    if (dx < Fixed::zero()) p = Fixed::fromInt(2) - p;  // 1 to 3
+    else if (p < Fixed::zero()) p += Fixed::fromInt(4);  // 3 to 4
+    return min(p, Fixed::fromRaw(4 * Fixed::kOneRaw - 1));
+}
+
+// A square's own number from the pool's seed, 0 to 65535 (integer mixing: the same everywhere).
+uint32_t cellRoll(uint32_t seed, int32_t x, int32_t y, uint32_t salt) {
+    uint64_t h = (static_cast<uint64_t>(seed) << 32) ^ (static_cast<uint64_t>(static_cast<uint32_t>(x)) * 0x9E3779B1u) ^ (static_cast<uint64_t>(static_cast<uint32_t>(y)) * 0x85EBCA77u) ^ (static_cast<uint64_t>(salt) << 48);
+    h ^= h >> 33;
+    h *= 0xFF51AFD7ED558CCDULL;
+    h ^= h >> 33;
+    h *= 0xC4CEB9FE1A85EC53ULL;
+    h ^= h >> 33;
+    return static_cast<uint32_t>(h & 0xFFFF);
+}
+
+bool isTree(const Obstacle& o) { return o.kind == Obstacle::Kind::Pine || o.kind == Obstacle::Kind::Oak; }
+// What of the region's scenery can burn: trees, shrubs (not the reeds at the water's edge) and fallen logs.
+bool fuel(const Obstacle& o) {
+    if (isTree(o) || o.kind == Obstacle::Kind::Log) return true;
+    return o.kind == Obstacle::Kind::Bush && o.variant != 3;
+}
+
+const PoolRule& ruleOf(FirePool::Source s) { return s == FirePool::Source::Oil ? kOil : s == FirePool::Source::Fireball ? kFlash : kCrown; }
 
 }  // namespace
 
-void World::kindle(const Vec3& at, const Explosive& ex, PlayerId owner) {
-    impacts_.push_back({ImpactEvent::Kind::Burst, at, up(Fixed::one()), kNoEntity, kNoEntity, false, ex.radius, -1, DamageType::Fire});
-    fires_.push_back({at, ex.radius, ex.damage, std::max<int32_t>(1, ex.fuseTicks), owner});
-    // Timber on or beside it catches at once.
-    const Fixed reach = ex.radius + kCatchBeside;
-    for (Unit& u : units_)
-        if (u.alive() && timber(u) && (u.pos - at).flat().length() - u.stats.radius < reach) u.burning = kTimberBurnTicks;
-    igniteWorksNear(at, reach);  // palisades, abatis, watchtowers, barricades (world_works.cpp)
-    (void)owner;
+Vec3 World::fireSpoke(int k) {
+    // (turnOf's inverse at k quarter-turns over three.)
+    const Fixed a = Fixed::fromRatio(((k % FirePool::kSpokes) + FirePool::kSpokes) % FirePool::kSpokes * 4, FirePool::kSpokes);
+    const Fixed one = Fixed::one();
+    Vec3 d;
+    if (a < one) d = {one - a, a, Fixed::zero()};
+    else if (a < one * 2) d = {one - a, one * 2 - a, Fixed::zero()};
+    else if (a < one * 3) d = {a - one * 3, one * 2 - a, Fixed::zero()};
+    else d = {a - one * 3, a - one * 4, Fixed::zero()};
+    return d / d.length();
+}
+
+const SceneryFire* World::sceneryFire(size_t obstacle) const {
+    if (sceneryFires_.empty()) return nullptr;
+    const auto it = sceneryIndex_.find(static_cast<uint32_t>(obstacle));
+    return it == sceneryIndex_.end() ? nullptr : &sceneryFires_[it->second];
 }
 
 bool World::inFire(const Vec3& p) const {
-    for (const GroundFire& f : fires_)
-        if ((p - f.at).flat().lengthSq() < f.radius * f.radius) return true;
-    return false;
+    if (fireCells_.empty()) return false;
+    const int32_t x = cellOf(p.x), y = cellOf(p.y);
+    if (x < fireX0_ || x > fireX1_ || y < fireY0_ || y > fireY1_) return false;
+    return groundFire(x, y) > 0;
 }
 
-int32_t World::fireWalkPct(const Vec3& p) const { return fires_.empty() || !inFire(p) ? 100 : kFireWalkPct; }
+bool World::burntAt(const Vec3& p) const { return !fireGround_.empty() && groundFire(cellOf(p.x), cellOf(p.y)) == kBurnt; }
+
+int32_t World::fireWalkPct(const Vec3& p) const { return inFire(p) ? kFireWalkPct : 100; }
+
+bool World::canBurn(const Vec3& p) const {
+    const Ground g = groundAt(p.x, p.y);
+    if (g != Ground::Plains && g != Ground::Forest) return false;
+    if (!fireGround_.empty() && groundFire(cellOf(p.x), cellOf(p.y)) != 0) return false;
+    return !douses(p);
+}
+
+void World::markFireNav(int32_t x, int32_t y, bool on, bool replan) {
+    if (!nav_) return;
+    const int32_t cell = nav_->cellAt(cellMiddle(x, y));
+    if (cell < 0) return;
+    if (on) {
+        if (++fireNav_[cell] != 1) return;
+        nav_->setFire(cell, true);
+        pathCache_.clear();  // (routes planned this tick did not know of it)
+        if (!replan) return;
+        // Men on the march whose way runs through it think again (the planner prices it: NavGrid::kFireCost).
+        const Vec3 c = nav_->cellCentre(cell);
+        std::vector<uint32_t> through;
+        nearby(c.x, c.y, kReplanReach, [&](uint32_t i) {
+            const Unit& u = units_[i];
+            if (!u.alive() || u.inAir() || !u.hasMoveTarget || u.path.empty() || u.flight != Unit::Flight::Grounded || u.scav.lit) return;
+            Vec3 from = u.pos;
+            Fixed gone;
+            for (size_t k = std::min<size_t>(u.pathIndex, u.path.size() - 1); k < u.path.size() && gone < kReplanReach; ++k) {
+                if (u.path[k].z != Fixed::zero()) return;  // (a way by a ramp or a wall-walk: left as planned)
+                const Vec3 leg = (u.path[k] - from).flat();
+                const Fixed len = leg.length();
+                const int64_t steps = (len / 2).floorToInt() + 1;
+                for (int64_t n = 1; n <= steps; ++n)
+                    if (nav_->cellAt(from + leg * Fixed::fromRatio(n, steps)) == cell) {
+                        through.push_back(i);
+                        return;
+                    }
+                gone += len;
+                from = u.path[k];
+            }
+        });
+        std::sort(through.begin(), through.end());
+        for (const uint32_t i : through) {
+            Unit& u = units_[i];
+            const Vec3 goal = u.path.back();
+            u.path.clear();
+            u.pathIndex = 0;
+            groundPath(u.pos, goal, u.path, u.stats.gait);
+        }
+    } else if (const auto it = fireNav_.find(cell); it != fireNav_.end() && --it->second <= 0) {
+        fireNav_.erase(it);
+        nav_->setFire(cell, false);
+        pathCache_.clear();
+    }
+}
+
+bool World::shunsFire(const Unit& u) { return !u.hasMoveTarget && u.targetUnit == kNoEntity && !u.scav.lit; }
+
+bool World::leaveFire(Unit& u) {
+    // A man standing in burning ground, with no order taking him through it, gets out by the nearest way.
+    if (fireCells_.empty() || !shunsFire(u) || !inFire(u.pos) || u.pos.z > groundHeight(u.pos.x, u.pos.y) + kFireTall) return false;
+    const int32_t x0 = cellOf(u.pos.x), y0 = cellOf(u.pos.y);
+    bool found = false;
+    Fixed best;
+    Vec3 to;
+    for (int32_t ring = 1; ring <= kLeaveLook && !found; ++ring)
+        for (int32_t dy = -ring; dy <= ring; ++dy)
+            for (int32_t dx = -ring; dx <= ring; ++dx) {
+                if (std::max(std::abs(dx), std::abs(dy)) != ring || groundFire(x0 + dx, y0 + dy) > 0) continue;
+                const Vec3 mid = cellMiddle(x0 + dx, y0 + dy);
+                if (groundAt(mid.x, mid.y) == Ground::DeepWater) continue;
+                const Fixed d2 = (mid - u.pos).flat().lengthSq();
+                if (!found || d2 < best) found = true, best = d2, to = mid;
+            }
+    if (!found) return false;
+    walk(u, to);
+    return true;
+}
+
+uint32_t World::lightFire(const Vec3& at, PlayerId owner) {
+    if (douses(at)) return 0;
+    return lightPool(at, FirePool::Source::Oil, owner, kOil.burn, kOil.burnTicks);
+}
+
+void World::kindle(const Vec3& at, const Explosive& ex, PlayerId owner) {
+    impacts_.push_back({ImpactEvent::Kind::Burst, at, up(Fixed::one()), kNoEntity, kNoEntity, false, kOil.start, -1, DamageType::Fire});
+    lightPool(at, FirePool::Source::Oil, owner, ex.damage > 0 ? ex.damage : kOil.burn, ex.fuseTicks > 0 ? ex.fuseTicks : kOil.burnTicks);
+    // Timber on or beside the splash catches at once.
+    const Fixed reach = kOil.start + kCatchBeside;
+    for (Unit& u : units_)
+        if (u.alive() && timber(u) && (u.pos - at).flat().length() - u.stats.radius < reach) u.burning = kTimberBurnTicks;
+    igniteWorksNear(at, reach);  // palisades, abatis, watchtowers, barricades (world_works.cpp)
+    // The bottle throws burning oil as far as its weapon's reach (Explosive::radius), though the ground takes hold only
+    // in the middle: a satchel that far off is set alight at once (the chain's spark), and one in a man's hands.
+    const Fixed r2 = ex.radius * ex.radius;
+    for (Projectile& p : projectiles_) {
+        if (p.kind != ProjectileKind::Bomb || p.fuse != 0 || (p.resting && douses(p.pos))) continue;
+        if ((p.pos - at).flat().lengthSq() >= r2 || p.pos.z > at.z + kFireTall) continue;
+        p.fuse = 4 + static_cast<int32_t>(rng_.nextBelow(8));
+    }
+    for (Unit& u : units_) {
+        if (!u.alive() || !u.scav.satchel || u.inAir() || (u.scav.lit && u.scav.fuse <= 2) || (u.pos - at).flat().lengthSq() >= r2) continue;
+        u.scav.fuse = 2;
+        u.scav.lit = true;
+    }
+}
+
+uint32_t World::lightPool(const Vec3& at, FirePool::Source source, PlayerId owner, int32_t burn, int32_t burnTicks) {
+    const PoolRule& rule = ruleOf(source);
+    FirePool pool;
+    pool.id = nextPool_;
+    pool.source = source;
+    pool.owner = owner;
+    pool.at = {at.x, at.y, groundHeight(at.x, at.y)};
+    pool.lit = static_cast<int32_t>(tick_);
+    pool.ends = pool.lit;
+    pool.burn = burn;
+    pool.burnTicks = burnTicks;
+    pool.start = rule.start;
+    // Each spoke its own reach and its own time to get there; uphill sooner, downhill later.
+    for (int k = 0; k < FirePool::kSpokes; ++k) {
+        pool.reach[static_cast<size_t>(k)] = rule.reachLeast + (rule.reachMost - rule.reachLeast) * rng_.nextUnit();
+        int32_t grow = rule.growLeast + static_cast<int32_t>(rng_.nextBelow(static_cast<uint32_t>(rule.growMost - rule.growLeast + 1)));
+        if (config_.terrain) {
+            const Vec3 d = fireSpoke(k);
+            const Fixed grade = clamp((groundHeight(at.x + d.x * kGradeRun, at.y + d.y * kGradeRun) - pool.at.z) / kGradeRun, -kGradeMost, kGradeMost);
+            grow = static_cast<int32_t>((Fixed::fromInt(grow) * (Fixed::one() - grade / kGradeMost / 3)).floorToInt());  // (a third off its time: half as fast again)
+        }
+        pool.grow[static_cast<size_t>(k)] = std::max(kSec, grow);
+    }
+    pool.seed = rng_.nextU32();
+    pools_.push_back(pool);
+    FirePool& lit = pools_.back();
+    spreadPool(lit);  // the first splash
+    if (lit.alight == 0) {
+        pools_.pop_back();  // (nothing there could burn)
+        return 0;
+    }
+    ++nextPool_;
+    const FireEvent::Kind kind = source == FirePool::Source::Oil ? FireEvent::Kind::Shatter : source == FirePool::Source::Fireball ? FireEvent::Kind::Flash : FireEvent::Kind::Rekindle;
+    fireEvents_.push_back({kind, lit.at, up(Fixed::one()), -1, lit.start, kNoEntity, lit.id});
+    return lit.id;
+}
+
+void World::spreadPool(FirePool& pool) {
+    const int32_t age = static_cast<int32_t>(tick_) - pool.lit;
+    const int32_t x0 = cellOf(pool.at.x) - FirePool::kHalf, y0 = cellOf(pool.at.y) - FirePool::kHalf;
+    const Fixed far = *std::max_element(pool.reach.begin(), pool.reach.end()) + kWoodsFurther + kCellRagged;
+    const auto reached = [&](int32_t i, int32_t j) {
+        return i >= 0 && j >= 0 && i < FirePool::kSpan && j < FirePool::kSpan && pool.reached[static_cast<size_t>(j * FirePool::kSpan + i)] == 1;
+    };
+    for (int32_t j = 0; j < FirePool::kSpan; ++j) {
+        for (int32_t i = 0; i < FirePool::kSpan; ++i) {
+            uint8_t& mark = pool.reached[static_cast<size_t>(j * FirePool::kSpan + i)];
+            if (mark != 0) continue;  // (1: lit by it; 2: nothing there to burn)
+            const int32_t x = x0 + i, y = y0 + j;
+            const Vec3 mid = cellMiddle(x, y);
+            const Fixed dx = mid.x - pool.at.x, dy = mid.y - pool.at.y;
+            const Fixed d2 = dx * dx + dy * dy;
+            if (d2 > far * far) {
+                mark = 2;
+                continue;
+            }
+            const Fixed d = sqrt(d2);
+            const bool splash = d <= pool.start;
+            if (!splash) {
+                // How far the front has come this way: between the two spokes it lies between, roughened for this square.
+                const Fixed turn = turnOf(dx, dy) * FirePool::kSpokes / 4;
+                const size_t k = static_cast<size_t>(turn.floorToInt()) % FirePool::kSpokes, k1 = (k + 1) % FirePool::kSpokes;
+                const Fixed f = turn - Fixed::fromInt(turn.floorToInt());
+                Fixed reach = pool.reach[k] + (pool.reach[k1] - pool.reach[k]) * f;
+                const Fixed grow = Fixed::fromInt(pool.grow[k]) + Fixed::fromInt(pool.grow[k1] - pool.grow[k]) * f;
+                reach = min(reach + kCellRagged * (Fixed::fromRatio(cellRoll(pool.seed, x, y, 1), 32768) - Fixed::one()), ruleOf(pool.source).reachMost);
+                if (groundAt(mid.x, mid.y) == Ground::Forest) reach += kWoodsFurther;
+                // Quick at first and slowing as it thins: 1 - (1 - t)^2.
+                const Fixed t = min(Fixed::one(), Fixed::fromInt(age) / max(grow, Fixed::one()));
+                const Fixed eased = Fixed::one() - (Fixed::one() - t) * (Fixed::one() - t);
+                if (d > pool.start + max(Fixed::zero(), reach - pool.start) * eased) continue;
+                // It runs over the ground: a square beside it must have caught already.
+                bool beside = false;
+                for (int32_t n = 0; n < 9 && !beside; ++n) beside = reached(i + n % 3 - 1, j + n / 3 - 1);
+                if (!beside) continue;
+            }
+            mark = lightCell(pool, x, y, splash && pool.source == FirePool::Source::Oil) ? 1 : 2;
+        }
+    }
+}
+
+bool World::lightCell(FirePool& pool, int32_t x, int32_t y, bool oil) {
+    const Vec3 mid = cellMiddle(x, y);
+    const int32_t was = groundFire(x, y);
+    if (was > 0) return true;  // (alight already, of another pool: this one's fire runs on through it)
+    // Oil burns where it lies on anything dry, burnt ground too; fire takes only what can burn.
+    if (oil ? douses(mid) || groundAt(mid.x, mid.y) == Ground::DeepWater : !canBurn(mid)) return false;
+    FireCell c;
+    c.x = x;
+    c.y = y;
+    c.lit = static_cast<int32_t>(tick_);
+    c.out = c.lit + pool.burnTicks + static_cast<int32_t>(cellRoll(pool.seed, x, y, 2)) * kCellLonger / 65536 + (groundAt(mid.x, mid.y) == Ground::Forest ? kWoodsLonger : 0);
+    c.pool = pool.id;
+    c.again = was == kBurnt;
+    fireCells_.push_back(c);
+    fireGround_[fireKey(x, y)] = std::max(1, pool.burn);
+    ++pool.alight;
+    pool.ends = std::max(pool.ends, c.out);
+    if (fireX1_ < fireX0_) fireX0_ = fireX1_ = x, fireY0_ = fireY1_ = y;
+    fireX0_ = std::min(fireX0_, x), fireX1_ = std::max(fireX1_, x), fireY0_ = std::min(fireY0_, y), fireY1_ = std::max(fireY1_, y);
+    markFireNav(x, y, true, true);
+    // What stands in it or touches it catches: shrubs, logs, trees; and timber works.
+    catchScenery(mid, kTreeCatch);
+    if (!works_.empty()) igniteWorksNear({mid.x, mid.y, groundHeight(mid.x, mid.y)}, kWorkCatch);
+    return true;
+}
+
+void World::catchScenery(const Vec3& at, Fixed reach) {
+    if (!config_.region) return;
+    const auto& obstacles = config_.region->obstacles();
+    if (!fuelBuilt_) {
+        fuelGrid_.build(obstacles, fuel);
+        fuelBuilt_ = true;
+    }
+    // (A log's `radius` is half its length: 3.5 m at most; a shrub's 1.7.)
+    fuelGrid_.queryNear(at, reach + Fixed::fromInt(4), reach, [&](uint32_t k) {
+        const Obstacle& o = obstacles[k];
+        const Fixed d2 = (o.pos - at).flat().lengthSq();
+        const Fixed within = isTree(o) ? kTreeCatch : (o.kind == Obstacle::Kind::Log ? o.radius / 2 : o.radius) + kShrubCatch;
+        if (d2 < within * within) igniteScenery(k);
+    });
+}
+
+void World::igniteScenery(uint32_t obstacle) {
+    if (sceneryIndex_.count(obstacle) != 0) return;
+    const Obstacle& o = config_.region->obstacles()[obstacle];
+    if (douses(o.pos)) return;
+    SceneryFire s;
+    s.obstacle = obstacle;
+    s.lit = static_cast<int32_t>(tick_);
+    if (isTree(o)) {
+        s.falls = s.lit + kTreeBurnLeast + static_cast<int32_t>(rng_.nextBelow(kTreeBurnSpan + 1));
+        s.out = s.falls + kTrunkBurnLeast + static_cast<int32_t>(rng_.nextBelow(kTrunkBurnSpan + 1));
+        const Fixed turn = rng_.nextUnit() * kTwoPi;
+        s.dir = {cos(turn), sin(turn), Fixed::zero()};
+    } else if (o.kind == Obstacle::Kind::Log) {
+        s.falls = s.out = s.lit + kLogBurnLeast + static_cast<int32_t>(rng_.nextBelow(kLogBurnSpan + 1));
+    } else {
+        s.falls = s.out = s.lit + kShrubBurnLeast + static_cast<int32_t>(rng_.nextBelow(kShrubBurnSpan + 1));
+    }
+    sceneryIndex_[obstacle] = static_cast<uint32_t>(sceneryFires_.size());
+    sceneryAlight_.push_back(static_cast<uint32_t>(sceneryFires_.size()));
+    sceneryFires_.push_back(s);
+    fireEvents_.push_back({FireEvent::Kind::Catch, o.pos, s.dir, static_cast<int32_t>(obstacle), o.radius, kNoEntity, 0});
+}
+
+void World::fellTree(SceneryFire& s) {
+    const Obstacle& o = config_.region->obstacles()[s.obstacle];
+    s.state = SceneryFire::State::Fallen;
+    fireEvents_.push_back({FireEvent::Kind::Fall, o.pos, s.dir, static_cast<int32_t>(s.obstacle), o.height, kNoEntity, 0});
+    // A man under it (the smallest rule: it hurts him and shakes him; it does not pin or throw him).
+    const Vec3 a = o.pos + s.dir * Fixed::one(), b = o.pos + s.dir * o.height;
+    const Vec3 mid = (a + b) * Fixed::fromRatio(1, 2);
+    const Fixed len = max(Fixed::one(), o.height - Fixed::one());
+    std::vector<uint32_t> under;
+    nearby(mid.x, mid.y, len / 2 + Fixed::fromInt(3), [&](uint32_t i) {
+        const Unit& u = units_[i];
+        if (!u.alive() || u.inAir() || u.pos.z > o.pos.z + kFireTall + o.height / 2) return;
+        const Vec3 rel = (u.pos - a).flat();
+        const Fixed along = clamp(rel.dot(s.dir), Fixed::zero(), len);
+        const Fixed reach = kTrunkHalf + u.stats.radius;
+        if ((rel - s.dir * along).lengthSq() < reach * reach) under.push_back(i);
+    });
+    std::sort(under.begin(), under.end());
+    for (const uint32_t i : under) {
+        Unit& u = units_[i];
+        fireEvents_.push_back({FireEvent::Kind::Crush, u.pos, s.dir, static_cast<int32_t>(s.obstacle), o.height, u.id, 0});
+        damage(u, kTreeCrush, nullptr, {DamageType::Blunt, s.dir, u.pos + up(u.stats.height * 3 / 4), false, false});
+        if (u.alive()) shakeMorale(u, kTreeCrushPanic);
+    }
+    // One time in three its burning top sets the ground alight where it comes down, if that ground can burn.
+    const bool spark = static_cast<int32_t>(rng_.nextBelow(100)) < kRekindlePct;
+    const Vec3 top = o.pos + s.dir * (o.height * kRekindleAlong);
+    if (spark && static_cast<int32_t>(fireCells_.size()) < kFireCellsMost && canBurn(top))
+        s.rekindled = lightPool(top, FirePool::Source::Tree, GateState::kNoHolder, kCrown.burn, kCrown.burnTicks) != 0;
+}
+
+void World::updateScenery() {
+    if (sceneryAlight_.empty()) return;
+    const int32_t now = static_cast<int32_t>(tick_);
+    const auto& obstacles = config_.region->obstacles();
+    bool done = false;
+    // (By index: a tree that falls may light a pool that catches more, which are added at the end.)
+    for (size_t n = 0; n < sceneryAlight_.size(); ++n) {
+        const uint32_t idx = sceneryAlight_[n];
+        const Obstacle& o = obstacles[sceneryFires_[idx].obstacle];
+        if (sceneryFires_[idx].state == SceneryFire::State::Burning && now >= sceneryFires_[idx].falls) {
+            if (isTree(o)) {
+                SceneryFire s = sceneryFires_[idx];  // (a copy: fellTree may add to sceneryFires_)
+                fellTree(s);
+                sceneryFires_[idx] = s;
+            } else if (o.kind == Obstacle::Kind::Log) {
+                sceneryFires_[idx].state = SceneryFire::State::Out;
+            } else {
+                sceneryFires_[idx].state = SceneryFire::State::Gone;
+                fireEvents_.push_back({FireEvent::Kind::Gone, o.pos, {}, static_cast<int32_t>(sceneryFires_[idx].obstacle), o.radius, kNoEntity, 0});
+            }
+        }
+        SceneryFire& s = sceneryFires_[idx];
+        if (s.state == SceneryFire::State::Fallen && now >= s.out) s.state = SceneryFire::State::Out;
+        if (s.state != SceneryFire::State::Burning && s.state != SceneryFire::State::Fallen) {
+            done = true;
+            continue;
+        }
+        // Its heat: timber beside a burning tree catches (a work, an engine).
+        if (!isTree(o) || (tick_ + s.obstacle) % kSec != 0) continue;
+        const Vec3 at = s.state == SceneryFire::State::Fallen ? o.pos + s.dir * (o.height / 2) : o.pos;
+        if (!works_.empty()) igniteWorksNear(at, kTreeHeat);
+        nearby(at.x, at.y, kTreeHeat + Fixed::fromInt(2), [&](uint32_t i) {
+            Unit& u = units_[i];
+            if (u.alive() && timber(u) && !douses(u.pos) && (u.pos - at).flat().length() - u.stats.radius < kTreeHeat) u.burning = std::max(u.burning, kTimberBurnTicks);
+        });
+    }
+    if (done)
+        std::erase_if(sceneryAlight_, [&](uint32_t idx) {
+            const SceneryFire::State st = sceneryFires_[idx].state;
+            return st != SceneryFire::State::Burning && st != SceneryFire::State::Fallen;
+        });
+}
 
 void World::updateFires() {
-    const bool second = tick_ % kTicksPerSecond == 0;
-    for (GroundFire& f : fires_) {
-        const Fixed r2 = f.radius * f.radius;
-        // Satchels it reaches (laid, or rolled into it) go up a moment later: the chain's spark.
+    const int32_t now = static_cast<int32_t>(tick_);
+    if (!pools_.empty() || !fireCells_.empty()) {
+        // The fronts run on.
+        for (size_t k = 0; k < pools_.size(); ++k) {
+            FirePool& pool = pools_[k];
+            const int32_t age = now - pool.lit;
+            if (age <= 0 || age % kSpreadEvery != 0 || age > *std::max_element(pool.grow.begin(), pool.grow.end()) + kSpreadEvery) continue;
+            spreadPool(pool);
+        }
+        // Squares that have burnt out: burnt ground.
+        bool gone = false;
+        for (const FireCell& c : fireCells_) gone = gone || now >= c.out;
+        if (gone) {
+            size_t keep = 0;
+            fireX0_ = 0, fireX1_ = -1, fireY0_ = 0, fireY1_ = -1;
+            for (size_t i = 0; i < fireCells_.size(); ++i) {
+                const FireCell c = fireCells_[i];
+                if (now < c.out) {
+                    if (fireX1_ < fireX0_) fireX0_ = fireX1_ = c.x, fireY0_ = fireY1_ = c.y;
+                    fireX0_ = std::min(fireX0_, c.x), fireX1_ = std::max(fireX1_, c.x), fireY0_ = std::min(fireY0_, c.y), fireY1_ = std::max(fireY1_, c.y);
+                    fireCells_[keep++] = c;
+                    continue;
+                }
+                fireGround_[fireKey(c.x, c.y)] = kBurnt;
+                if (!c.again) burnt_.push_back({c.x, c.y, now});
+                markFireNav(c.x, c.y, false, false);
+                const auto it = std::lower_bound(pools_.begin(), pools_.end(), c.pool, [](const FirePool& p, uint32_t id) { return p.id < id; });
+                if (it != pools_.end() && it->id == c.pool) --it->alight;
+            }
+            fireCells_.resize(keep);
+            // No more are remembered than kBurntMost: the oldest tenth forgotten (the grass is back, and can burn).
+            if (burnt_.size() > kBurntMost) {
+                const size_t drop = kBurntMost / 10;
+                for (size_t i = 0; i < drop; ++i)
+                    if (groundFire(burnt_[i].x, burnt_[i].y) == kBurnt) fireGround_.erase(fireKey(burnt_[i].x, burnt_[i].y));
+                burnt_.erase(burnt_.begin(), burnt_.begin() + static_cast<long>(drop));
+                ++burntEpoch_;
+            }
+        }
+        // A pool is over when it has run as far as it will and its last square is out.
+        std::erase_if(pools_, [&](const FirePool& p) { return p.alight <= 0 && now - p.lit > *std::max_element(p.grow.begin(), p.grow.end()); });
+    }
+    updateScenery();
+    // The pools as discs (fires()): each one's furthest burning square.
+    fires_.clear();
+    if (!pools_.empty()) {
+        for (FirePool& p : pools_) p.extent = Fixed::zero();
+        for (const FireCell& c : fireCells_) {
+            const auto it = std::lower_bound(pools_.begin(), pools_.end(), c.pool, [](const FirePool& p, uint32_t id) { return p.id < id; });
+            if (it == pools_.end() || it->id != c.pool) continue;
+            const Fixed d = (cellMiddle(c.x, c.y) - it->at).flat().length() + Fixed::fromRatio(1, 2);
+            it->extent = max(it->extent, d);
+        }
+        for (const FirePool& p : pools_)
+            if (p.alight > 0) fires_.push_back({p.at, p.extent, p.burn, std::max(1, p.ends - now), p.owner});
+    }
+    if (!fireCells_.empty()) {
+        // Satchels in it (laid, or rolled into it) go up a moment later: the chain's spark.
         for (Projectile& p : projectiles_) {
-            if (p.kind != ProjectileKind::Bomb || p.fuse != 0 || (p.resting && douses(p.pos))) continue;
-            if ((p.pos - f.at).flat().lengthSq() >= r2 || p.pos.z > f.at.z + Fixed::fromInt(2)) continue;
+            if (p.kind != ProjectileKind::Bomb || p.fuse != 0 || (p.resting && douses(p.pos)) || !inFire(p.pos)) continue;
+            if (p.pos.z > groundHeight(p.pos.x, p.pos.y) + kFireTall) continue;
             p.fuse = 4 + static_cast<int32_t>(rng_.nextBelow(8));
         }
-        // ... and one in a man's hands goes up in them (the satchel run's end: a Molotov at the carrier).
+        const bool second = tick_ % kSec == 0;
         for (Unit& u : units_) {
-            if (!u.alive() || !u.scav.satchel || u.inAir() || (u.scav.lit && u.scav.fuse <= 2) || (u.pos - f.at).flat().lengthSq() >= r2) continue;
-            u.scav.fuse = 2;
-            u.scav.lit = true;
-        }
-        if (second) {
-            // Those in it, on the ground: burned and frightened; timber in it catches.
-            for (Unit& u : units_) {
-                if (!u.alive() || u.inAir() || (u.pos - f.at).flat().lengthSq() >= r2) continue;
-                if (timber(u)) u.burning = kTimberBurnTicks;
-                const Vec3 dir = flatDirection(f.at, u.pos, u.facing);
-                damage(u, f.burn, nullptr, {DamageType::Fire, dir, u.pos + up(u.stats.height / 3), false, false});
-                if (u.alive()) shakeMorale(u, kFirePanic);
+            if (!u.alive() || u.inAir()) continue;
+            const int32_t x = cellOf(u.pos.x), y = cellOf(u.pos.y);
+            if (x < fireX0_ - 1 || x > fireX1_ + 1 || y < fireY0_ - 1 || y > fireY1_ + 1) continue;
+            if (u.pos.z > groundHeight(u.pos.x, u.pos.y) + kFireTall) continue;  // (on a wall or a tower over it)
+            const int32_t burn = groundFire(x, y);
+            // A satchel in a man's hands goes up in them (the satchel run's end: a Molotov at the carrier).
+            if (burn > 0 && u.scav.satchel && !(u.scav.lit && u.scav.fuse <= 2)) {
+                u.scav.fuse = 2;
+                u.scav.lit = true;
             }
-            // A gate in it burns.
-            if (config_.region) {
-                const auto& gs = config_.region->gates();
-                for (size_t i = 0; i < gs.size(); ++i) {
-                    if (gates_[i].broken()) continue;
-                    const Vec3 q = nearestOnGate(gs[i], f.at);
-                    const Fixed d = (q - f.at).flat().length() - gs[i].halfThick;
-                    if (d < f.radius) damageGate(static_cast<int>(i), kGateBurnPerSec, q, (q - f.at).flat());
+            if ((tick_ + u.id) % kSec != 0) continue;  // (each man on his own tick of the second)
+            // Timber in it or beside it catches.
+            if (timber(u)) {
+                bool beside = burn > 0;
+                for (int32_t n = 0; n < 9 && !beside; ++n) beside = groundFire(x + n % 3 - 1, y + n / 3 - 1) > 0;
+                if (beside) u.burning = std::max(u.burning, kTimberBurnTicks);
+            }
+            if (burn <= 0) continue;
+            // In it: burned and frightened.
+            damage(u, burn, nullptr, {DamageType::Fire, u.facing, u.pos + up(u.stats.height / 3), false, false});
+            if (u.alive()) shakeMorale(u, kFirePanic);
+        }
+        // A gate with fire against it burns (once, however many pools lie against it).
+        if (second && config_.region && !gates_.empty()) {
+            const auto& gs = config_.region->gates();
+            std::vector<uint32_t> near;
+            for (const FirePool& f : pools_) {
+                if (f.alight <= 0) continue;
+                const auto g = config_.region->gatesNear(f.at.x, f.at.y);
+                near.insert(near.end(), g.begin(), g.end());
+            }
+            std::sort(near.begin(), near.end());
+            near.erase(std::unique(near.begin(), near.end()), near.end());
+            for (const uint32_t i : near) {
+                if (gates_[i].broken()) continue;
+                // (A square alight at the doors, or just before them on either side, anywhere along them.)
+                const Gate& g = gs[i];
+                const Vec3 along = g.b - g.a;
+                const int32_t steps = std::max(1, static_cast<int32_t>(along.flat().length().floorToInt()));
+                bool alight = false;
+                Vec3 where;
+                for (int32_t k = 0; k <= steps && !alight; ++k) {
+                    const Vec3 q = g.a + along * Fixed::fromRatio(k, steps);
+                    for (const int32_t side : {0, 1, -1}) {
+                        const Vec3 p = q + g.out * ((g.halfThick + Fixed::fromRatio(1, 2)) * side);
+                        if (inFire(p)) alight = true, where = q;
+                    }
                 }
+                if (alight) damageGate(static_cast<int>(i), kGateBurnPerSec, where, g.out * -Fixed::one());
             }
         }
-        --f.ticks;
     }
-    std::erase_if(fires_, [](const GroundFire& f) { return f.ticks <= 0; });
     // Timber alight burns on (the crew do not beat it out).
     for (Unit& u : units_) {
         if (u.burning <= 0) continue;
@@ -104,8 +614,61 @@ void World::updateFires() {
             continue;
         }
         --u.burning;
-        if ((tick_ + u.id) % kTicksPerSecond == 0) damage(u, kTimberBurnPerSec, nullptr, {DamageType::Fire, u.facing, u.pos + up(u.stats.height / 2), false, false});
+        if ((tick_ + u.id) % kSec == 0) damage(u, kTimberBurnPerSec, nullptr, {DamageType::Fire, u.facing, u.pos + up(u.stats.height / 2), false, false});
     }
+}
+
+void World::rebuildFireIndex() {
+    fireGround_.clear();
+    for (const BurntCell& b : burnt_) fireGround_[fireKey(b.x, b.y)] = kBurnt;
+    if (nav_)
+        for (const auto& [cell, n] : fireNav_) nav_->setFire(cell, false);
+    fireNav_.clear();
+    fireX0_ = 0, fireX1_ = -1, fireY0_ = 0, fireY1_ = -1;
+    nextPool_ = 1;
+    for (FirePool& p : pools_) {
+        p.alight = 0;
+        nextPool_ = std::max(nextPool_, p.id + 1);
+    }
+    for (const FireCell& c : fireCells_) {
+        const auto it = std::lower_bound(pools_.begin(), pools_.end(), c.pool, [](const FirePool& p, uint32_t id) { return p.id < id; });
+        const bool mine = it != pools_.end() && it->id == c.pool;
+        if (mine) ++it->alight;
+        fireGround_[fireKey(c.x, c.y)] = std::max(1, mine ? it->burn : kOil.burn);
+        if (fireX1_ < fireX0_) fireX0_ = fireX1_ = c.x, fireY0_ = fireY1_ = c.y;
+        fireX0_ = std::min(fireX0_, c.x), fireX1_ = std::max(fireX1_, c.x), fireY0_ = std::min(fireY0_, c.y), fireY1_ = std::max(fireY1_, c.y);
+        markFireNav(c.x, c.y, true, false);
+    }
+    sceneryIndex_.clear();
+    sceneryAlight_.clear();
+    for (uint32_t i = 0; i < sceneryFires_.size(); ++i) {
+        sceneryIndex_[sceneryFires_[i].obstacle] = i;
+        if (sceneryFires_[i].state == SceneryFire::State::Burning || sceneryFires_[i].state == SceneryFire::State::Fallen) sceneryAlight_.push_back(i);
+    }
+    fires_.clear();
+    for (const FirePool& p : pools_)
+        if (p.alight > 0) fires_.push_back({p.at, p.extent, p.burn, std::max(1, p.ends - static_cast<int32_t>(tick_)), p.owner});
+    ++burntEpoch_;
+}
+
+void World::restoreFire(std::vector<FirePool> pools, std::vector<FireCell> cells, std::vector<BurntCell> burnt, std::vector<SceneryFire> scenery) {
+    pools_ = std::move(pools);
+    fireCells_ = std::move(cells);
+    burnt_ = std::move(burnt);
+    sceneryFires_ = std::move(scenery);
+    std::sort(pools_.begin(), pools_.end(), [](const FirePool& a, const FirePool& b) { return a.id < b.id; });
+    fireEvents_.clear();
+    rebuildFireIndex();
+}
+
+void World::rebaseFires(int32_t by) {
+    fireEvents_.clear();
+    if (by == 0) return;
+    for (FirePool& p : pools_) p.lit -= by, p.ends -= by;
+    for (FireCell& c : fireCells_) c.lit -= by, c.out -= by;
+    for (BurntCell& b : burnt_) b.since = std::max(BurntCell::kLongAgo, b.since - by);
+    for (SceneryFire& s : sceneryFires_) s.lit = std::max(BurntCell::kLongAgo, s.lit - by), s.falls = std::max(BurntCell::kLongAgo, s.falls - by), s.out = std::max(BurntCell::kLongAgo, s.out - by);
+    if (!burnt_.empty()) ++burntEpoch_;
 }
 
 bool World::burnGate(Unit& u) {
@@ -122,7 +685,10 @@ bool World::burnGate(Unit& u) {
         if (st.broken() || st.holder == GateState::kNoHolder || st.holder == u.owner) continue;
         const Vec3 q = nearestOnGate(gs[i], u.pos);
         const Fixed d = (q - u.pos).flat().length();
-        if (d > reach || inFire(q) || douses(q)) continue;
+        if (d > reach || douses(q)) continue;
+        // (Burning already: fire at the doors, or just before them on his side.)
+        const Vec3 toward = flatDirection(q, u.pos, {});
+        if (inFire(q) || inFire(q + toward * (gs[i].halfThick + Fixed::fromRatio(1, 2)))) continue;
         if (best < 0 || d < bestD) best = static_cast<int>(i), bestD = d, mark = q;
     }
     if (best < 0) return false;
