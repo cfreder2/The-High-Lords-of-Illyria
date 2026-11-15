@@ -52,7 +52,7 @@ These remarks assume you are playing against Hard computer lords; Easy ones, and
 
 **Pause and look.** Before you give an order, pause and look at the ground: where the hills are, where the woods and the fords are, where the roads go. Most battles are won before they start.
 
-**Hold the high ground and make them climb.** Height is a small edge to every blow (up to +4%) and throws men harder downhill; your archers shoot a metre further for every metre they stand above their mark; the men who climb to you arrive slower; and a charge uphill is as little as a quarter of itself, where yours down the slope can be doubled (chapter [](#high-ground)).
+**Hold the high ground and make them climb.** Height is a small edge to every blow (up to +4%) and throws men harder downhill; your archers shoot a metre further for every metre they stand above their mark; the men who climb to you on foot arrive slower and strike weaker; and your charge down the slope can be doubled (chapter [](#high-ground)). None of it holds against horse or wings, to whom a slope is nothing: keep pikes or closed ranks with your hill.
 
 **Face the enemy.** A line struck in the flank takes half as much again from every blow, in the back twice as much, and loses its charge, its shields and its nerve. Use the hold-and-drag to set a facing; use **Line** for foot and keep its flanks covered, by pikes, by horse, by a wood or a river.
 

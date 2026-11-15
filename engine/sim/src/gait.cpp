@@ -36,7 +36,8 @@ Fixed gaitSpeed(Gait gait, Ground ground) {
 
 int32_t gaitClimbPct(Gait gait) {
     const int gi = static_cast<int>(gait);
-    return gi >= 0 && gi < kGaitCount ? kClimbPct[gi] : 100;
+    const int32_t pct = gi >= 0 && gi < kGaitCount ? kClimbPct[gi] : 100;
+    return ridersGait(gait) ? pct * kRiderSlopePct / 100 : pct;  // (a slope is nothing to a rider)
 }
 
 const char* gaitName(Gait gait) {
