@@ -428,9 +428,14 @@ bool Battle::aiPrecious(size_t squad, const V3& foe) {
         memo.guardAsked = true;
         const Squad* pick = nullptr;
         float best = 1e30f;
+        // (Not the pikes at Oakhaven Ford: there they have a post of their own, a bridge's end (battle_isle.cpp), and a
+        // squad on guard is given no other order. A host with one squad of pikes had it round its dwarves at the water's
+        // edge and no pikes at either bridge.)
+        Isle ford;
+        const bool bridges = isle(ford);
         for (const Squad& f : squads_) {
             if (f.owner != s.owner || &f == &s || f.garrison || aliveCount(f) == 0 || roleOf(f.type) != Role::Melee || f.type == sim::UnitType::Hero || sim::unitStats(f.type).mounted) continue;
-            if (onGuard(f)) continue;
+            if (onGuard(f) || (bridges && f.type == sim::UnitType::Pikemen)) continue;
             const float d = flat(squadCentre(f, false), c) * (f.type == sim::UnitType::Pikemen ? 0.5f : 1.0f);
             if (d < best) best = d, pick = &f;
         }
