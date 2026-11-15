@@ -577,7 +577,12 @@ public:
     // New state must be written and read there too: tests/test_conquest_save.cpp
     // checks that a restored conquest carries on exactly like the original
     // (while no fight is on: a save settles any, where they stand).
-    std::string save();
+    // `layout`: today's (0, kSaveLayout), or an older one the loader still reads (8 before fire was kept, 9 before the
+    // fire option, 10 before a fallen tree's pose), written byte for byte as the build of that layout wrote it, of what
+    // that layout kept ("" for any other). For the tests of loading old saves: they are made from today's game, so a
+    // new layout does not leave them reading a stale picture of the old one.
+    static constexpr uint32_t kSaveLayout = 11;
+    std::string save(uint32_t layout = 0);
     static std::unique_ptr<Conquest> load(const Continent& continent, const std::string& text, std::string* error = nullptr);
     uint64_t seed() const { return seed_; }
 
