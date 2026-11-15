@@ -808,6 +808,18 @@ private:
             engines += cs.producing >= 0 && cs.options[static_cast<size_t>(cs.producing)].type == UnitType::Catapult;
         }
         bool wantEngines = t_.thrifty && engines * 8 < static_cast<int32_t>(mine_.size()) && c_.day() >= 40;
+        // The fire option (Conquest::wantsFire, the judgement a Skirmish's host buys by too). Gold already on fire: the
+        // squads with it that the lord keeps. An enemy who keeps engines is one whose siege will bring them.
+        int32_t fireGold = 0, fireBows = c_.keptFire(side_, UnitType::Archers), fireHorse = c_.keptFire(side_, UnitType::LightCavalry);
+        fireGold = fireBows * C::firePrice(UnitType::Archers) + fireHorse * C::firePrice(UnitType::LightCavalry);
+        bool foeEngines = false;
+        for (uint8_t e = 0; e < c_.sides_.size(); ++e) foeEngines = foeEngines || (e != side_ && c_.sides_[e].alive && c_.kept(e, UnitType::Catapult) > 0);
+        // Spent stores are made up where a squad with fire stands in a town of ours, when the chest runs to five times the price.
+        for (const C::Stack& s : c_.stacks_) {
+            if (!ours(s)) continue;
+            for (const Army& a : s.armies)
+                if (const int32_t cost = a.fire ? c_.refitPrice(s.id, a.id) : 0; cost > 0 && cost * 5 <= side.gold) c_.refit(s.id, a.id);
+        }
         for (const CityView& v : mine_) {
             C::CityState& cs = c_.cities_[static_cast<size_t>(v.index)];
             const bool danger = threatened(v);
@@ -842,14 +854,44 @@ private:
                         wantEngines = cs.producing == want;  // one more a day at most
                     }
             }
+            // A squad with fire, where the return is plain and the lord has none of the kind: bottles for the light horse
+            // of a fortified place when a foe keeps engines (its sortie); fire arrows for the archers of a town with a
+            // walled place not ours within a march of it (timber to burn: its watchtowers, palisade, tower engines).
+            // Raised on purpose, as the engines are; nowhere else, never a second of a kind, never with a foe at the gates.
+            UnitType fireWant = UnitType::Count;
+            if (!danger && (cs.progress == 0 || cs.producing < 0)) {
+                const Continent::City& here = c_.continent_.cities()[static_cast<size_t>(v.index)];
+                bool timber = false;
+                for (size_t j = 0; j < c_.cities_.size() && !timber; ++j) {
+                    const Continent::City& there = c_.continent_.cities()[j];
+                    timber = c_.cities_[j].owner != side_ && there.walled && !there.works.empty() && cityDays10(v.index, static_cast<int32_t>(j)) <= t_.rangeDays10;
+                }
+                for (size_t o = 0; o < cs.options.size() && fireWant == UnitType::Count; ++o) {
+                    const UnitType type = cs.options[o].type;
+                    if (!fireOption(type)) continue;
+                    const int32_t have = type == UnitType::Archers ? fireBows : fireHorse;  // (with those the towns before this one are to raise)
+                    const bool sortie = C::wantsFire(type, here.fortified() && foeEngines ? FireUse::Sortie : FireUse::None, side.gold, fireGold, have);
+                    const bool burn = C::wantsFire(type, timber ? FireUse::BurnWorks : FireUse::None, side.gold, fireGold, have);
+                    if (!sortie && !burn) continue;
+                    if (home >= 1 && upkeep + C::upkeep(type) > allowed) continue;  // (one more to keep than the realm can pay)
+                    want = static_cast<int32_t>(o);
+                    fireWant = type;
+                }
+            }
             // Can we afford to keep another? (A city with nobody home always trains.)
             if (want >= 0 && !danger && home >= 1) {
                 const C::Option& op = cs.options[static_cast<size_t>(want)];
                 if (upkeep + C::upkeep(op.type) > allowed || side.gold < op.cost) want = -1;
             }
+            if (want < 0) fireWant = UnitType::Count;
             if (want != cs.producing && (cs.progress == 0 || cs.producing < 0)) {
                 cs.producing = want;  // only before it is paid for: nothing is wasted
                 cs.progress = 0;
+            }
+            // (Decided while nothing is paid for: a squad in training is what it was paid as.)
+            if (cs.progress == 0) {
+                cs.fire = fireWant != UnitType::Count && want >= 0 && cs.producing == want;
+                if (cs.fire) fireGold += C::firePrice(fireWant), ++(fireWant == UnitType::Archers ? fireBows : fireHorse);
             }
             if (want >= 0) upkeep += C::upkeep(cs.options[static_cast<size_t>(want)].type);
             // LOC: a quiet rear city sends what it trains to the front.

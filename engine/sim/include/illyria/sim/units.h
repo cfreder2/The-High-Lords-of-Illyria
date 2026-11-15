@@ -47,7 +47,18 @@ enum class UnitType : uint8_t {
 
 inline constexpr int kUnitTypeCount = static_cast<int>(UnitType::Count);
 
-UnitStats unitStats(UnitType type);
+// A soldier of this type as he is raised: plain. `fire`: with the fire option (fireOption), bought for his squad.
+UnitStats unitStats(UnitType type, bool fire = false);
+// The fire option (docs/GAME_DESIGN.md, "Fire is bought"): a squad of light cavalry or of archers may be raised, or refitted
+// in a town of its own, with fire, for gold (Conquest::firePrice). It is the same squad with a store: one Molotov a rider,
+// kFireArrows fire arrows an archer. A plain squad carries none: a plain rider has his sword, a plain archer his arrows.
+// It is the squad's, all of its men or none (Army::fire, game Squad::fire); no other type takes it.
+inline constexpr int32_t kFireBottles = 1, kFireArrows = 5;
+bool fireOption(UnitType type);
+// What a man of a squad with the option carries of it (a rider's bottles, an archer's fire arrows; 0: no such option).
+int32_t fireStores(UnitType type);
+// "Molotovs" or "Fire arrows" (nullptr: the type takes no option): what the buying screens and the camp call it.
+const char* fireStoreName(UnitType type);
 // How hard morale shocks shake this type, in percent of a man's; 0 never breaks.
 int32_t moraleShockPct(UnitType type);
 // Strength on the Warlords scale of 1 to 9 for a fresh unit of this type:

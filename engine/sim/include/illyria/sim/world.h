@@ -1107,7 +1107,10 @@ public:
     static constexpr Fixed kDouseDepth = Fixed::fromRatio(1, 10);
     bool douses(const Vec3& at) const { return waterDepth(at.x, at.y) >= kDouseDepth; }
     // What a man carries, as the conquest kept it between fights (a negative count: his full load).
-    void restoreLoad(EntityId id, int32_t satchels, int32_t ammo);
+    void restoreLoad(EntityId id, int32_t satchels, int32_t ammo, int32_t fireArrows = -1);
+    // A man given the fire option where he stands (a squad refitted in a town of its own: Conquest::refit): his missile
+    // and his fire arrows become those of `with` (unitStats(type, true)), and he carries them full. Nothing else of him changes.
+    void armFire(EntityId id, const UnitStats& with);
     // A standing attack on the ground, a wall, a house or a tree never ends of itself: with orders waiting it is over after this long.
     static constexpr uint32_t kStandingAttackTicks = 10 * kTicksPerSecond;
     // The rest of his route: the waypoints of his path still ahead of him, the last where he can get to (a hunter's: the
