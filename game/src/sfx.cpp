@@ -120,6 +120,8 @@ constexpr Spec kSpecs[kSoundCount] = {
     {"snd_water_splash_body", 2, 3, false},
     {"snd_impact_stone_water", 4, 2, true},
     {"snd_water_steam", 3, 2, false},
+    {"snd_fire_tree_fall", 4, 2, true},
+    {"snd_fire_catch", 2, 6, false},
 };
 static_assert(sizeof(kSpecs) / sizeof(kSpecs[0]) == kSoundCount);
 
@@ -721,13 +723,16 @@ void Sfx::updateAmbience(const sim::World& world, const sim::Continent& continen
     // Fire near the view.
     {
         float n = 0, fireSide = 0;
-        for (const V3& f : fires_) {
-            const V3 d = flat(f - at);
+        for (size_t i = 0; i < fires_.size(); ++i) {
+            const V3 d = flat(fires_[i] - at);
             if (d.length() > 70.0f + zoom_ * 0.5f) continue;
-            n += 1.0f;
-            fireSide += d.dot(listenRight_) > 0 ? 1.0f : -1.0f;
+            const float size = i < fireSizes_.size() ? fireSizes_[i] : 1.0f;
+            n += size;
+            fireSide += d.dot(listenRight_) > 0 ? size : -size;
         }
         a.fire = std::clamp(n / 5.0f, 0.0f, 1.0f) * hear(0, zoom_, false).gain;
+        // A bottle's pool at its widest is about 5; a wood alight with a dozen trees and pools in it is 30 and more.
+        a.roar = std::clamp((n - 5.0f) / 22.0f, 0.0f, 1.0f) * hear(0, zoom_, true).gain;
         a.firePan = n > 0 ? fireSide / n * 0.6f : 0.0f;
     }
 

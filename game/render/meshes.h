@@ -90,6 +90,10 @@ Mesh fence();
 Mesh barrel();
 // A fallen trunk along x from -1 to 1, radius 1 (scale: half length, girth, girth).
 Mesh log();
+// A tree burnt and fallen: a charred trunk lying along +x from its foot at the origin, one unit long and one unit of
+// girth (scale x by the tree's height, y and z by its foot's radius), bent a little, its top broken off, with the
+// stubs of its boughs and the flare of its roots; black, with grey ash on its upper side.
+Mesh charredTrunk();
 // Timber works (sim world_works.cpp), in metres, +y toward the foe, the ground at z = 0: a palisade run 6 m long along x
 // (and its stumps, broken), abatis 5 m long (and what is left of it), a watchtower 3 m square with its platform at 6 m, a
 // barricade 11 m across a gateway, a ballista for a tower's top; and a timber piece along x from -1 to 1 (beams, planks

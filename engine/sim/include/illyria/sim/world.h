@@ -372,6 +372,20 @@ struct SceneryFire {
     Vec3 dir;               // a tree: the way it falls (flat, unit), known from the moment it catches
     bool rekindled = false; // a fallen tree: it set the ground alight where it came down
     EntityId by = kNoEntity; // whose fire caught it (FirePool::by): the men its fall kills, and its pool's, are his kills
+    // A tree's fall, as a long rigid log (World::fellTree): it pivots about its foot from `tipFrom` (radians from upright: 0,
+    // or the lean it had when what held it gave way) from `falls`, and comes down by `lands` where its trunk first meets
+    // the ground or something solid: its top then at `landTop` (the ground, or the tree, rock or wall it leans on:
+    // `leansOn`, an obstacle, or -1). Lying across a steep slope it rolls downhill until `settles`, and lies for good from
+    // `foot` to `top` (each end's height the trunk's underside there; nothing of it below the land). Its trunk is
+    // kTrunkLength of the tree's height. `stage`: 0 falling, 1 down and rolling, 2 at rest. `lean`: its angle from
+    // upright where it came down (a quarter turn on level ground).
+    static constexpr Fixed kTrunkLength = Fixed::fromRatio(9, 10);
+    Fixed tipFrom, lean;
+    Vec3 landTop, foot, top;
+    int32_t lands = 0, settles = 0;
+    int32_t leansOn = -1;
+    uint8_t stage = 0;
+    static constexpr uint8_t kUnposed = 3;  // (a save made before trees fell as logs: posed as it is loaded)
     // How far burnt at `tick`, 0 to 100, while it stands burning.
     int32_t burntPct(int32_t tick) const { return falls <= lit ? 100 : std::clamp((tick - lit) * 100 / (falls - lit), 0, 100); }
 };
@@ -385,7 +399,9 @@ struct FireEvent {
     // Rekindle: a fallen tree set the ground alight (obstacle; pos where; radius the new pool's first reach).
     // Gone: a shrub burnt away (obstacle; pos).
     // Crush: a falling tree struck a man (unit; pos his).
-    enum class Kind : uint8_t { Shatter, Flash, Catch, Fall, Rekindle, Gone, Crush };
+    // Land: a falling tree came down (obstacle; pos the middle of its trunk; dir along it, foot to top; radius its length).
+    // Settle: a tree that rolled down a slope has stopped (as Land).
+    enum class Kind : uint8_t { Shatter, Flash, Catch, Fall, Rekindle, Gone, Crush, Land, Settle };
     Kind kind = Kind::Shatter;
     Vec3 pos;
     Vec3 dir;
@@ -1086,6 +1102,9 @@ public:
     uint32_t lightFire(const Vec3& at, PlayerId owner = 0, EntityId by = kNoEntity);
     // Sets the region's obstacle `i` alight if it is a tree, a shrub or a log not burnt already, as fire touching it does (tests).
     void igniteObstacle(size_t obstacle);
+    // The way a tree alight (and not yet falling) will fall, and (`inTicks` > 0) how soon, set (tests and tools: the dice
+    // choose both as it catches).
+    void setFall(size_t obstacle, const Vec3& flatUnit, int32_t inTicks = 0);
     // The fire as it is, put back as it was (a saved Conquest): pools, squares alight, burnt ground, scenery.
     void restoreFire(std::vector<FirePool> pools, std::vector<FireCell> cells, std::vector<BurntCell> burnt, std::vector<SceneryFire> scenery);
     // A hash of all of it (0: there has been no fire), in World::checksum.
@@ -1786,7 +1805,19 @@ private:
     void catchScenery(const Vec3& at, Fixed reach, EntityId by);
     void igniteScenery(uint32_t obstacle, EntityId by);
     void updateScenery();
-    void fellTree(SceneryFire& s);
+    // A tree's fall (SceneryFire's pose): begun from its lean now; come down; stopped rolling. And where it comes to
+    // rest from a lean `from`: the angle its trunk first meets the land or something solid (`leans`: what, or -1).
+    void fellTree(uint32_t idx, Fixed from);
+    void landTree(uint32_t idx);
+    void settleTree(uint32_t idx);
+    Fixed fallRest(const Obstacle& o, uint32_t self, const Vec3& dir, Fixed from, int32_t& leans) const;
+    void layTrunk(SceneryFire& s, const Obstacle& o) const;
+    void crushUnder(uint32_t idx, const Vec3& from, const Vec3& to, const Vec3& rolled);
+    // Something solid in the way of the segment a-b (a trunk falling or rolling): `what` the obstacle, or kHitWall, or
+    // kHitTrunk for another trunk lying there.
+    bool trunkBlocked(const Vec3& a, const Vec3& b, uint32_t self, int32_t& what) const;
+    // Where a lying trunk is struck first along a-b (0..1 of it), or -1: the missiles' test and a falling trunk's.
+    Fixed lyingTrunkHit(const Vec3& a, const Vec3& b, Fixed limitT, uint32_t skip, int32_t* which = nullptr) const;  // (`which`: its obstacle)
     void rebuildFireIndex();
     // The clock set back by `by` ticks (World::clearFight): what burns goes on burning.
     void rebaseFires(int32_t by);
@@ -2245,6 +2276,8 @@ private:
     std::unordered_map<uint64_t, int32_t> fireGround_;
     std::unordered_map<uint32_t, uint32_t> sceneryIndex_;
     std::vector<uint32_t> sceneryAlight_;  // those of sceneryFires_ still Burning or Fallen, ascending
+    std::vector<uint32_t> lying_;          // trees of sceneryFires_ down (stage 1 or 2), ascending: trunks in the way
+    std::vector<uint32_t> sceneryRejoin_;  // (cold trunks set falling again this tick: back into sceneryAlight_ after it)
     int32_t fireX0_ = 0, fireX1_ = -1, fireY0_ = 0, fireY1_ = -1;  // the box of the squares alight (empty: x1 < x0)
     std::map<int32_t, int32_t> fireNav_;  // nav cells with squares alight in them: how many
     ObstacleGrid fuelGrid_;  // the trees, shrubs and logs by place, built at the first fire

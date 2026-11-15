@@ -59,11 +59,21 @@ void Battle::presentDeaths() {
     // The ground alight where a Molotov fell, men and timber alight, what smoulders after (battle_fire.cpp).
     presentFire();
     {
+        // What burns, for the fire's loop: the smouldering dead, each pool by the squares of it alight (a bottle's pool
+        // at its widest is the loop at four fifths; it is heard to catch, grow and die), each tree alight.
         std::vector<V3> fires;
+        std::vector<float> sizes;
         for (const Smoulder& s : smouldering_)
-            if (tick - s.since < 15 * sim::kTicksPerSecond) fires.push_back(toV3(world_->units()[s.unit - 1].pos));
-        for (const sim::GroundFire& f : world_->fires()) fires.push_back(toV3(f.at));
-        sfx_.setFires(fires);
+            if (tick - s.since < 15 * sim::kTicksPerSecond) fires.push_back(toV3(world_->units()[s.unit - 1].pos)), sizes.push_back(1.0f);
+        for (const sim::FirePool& p : world_->firePools())
+            if (p.alight > 0) fires.push_back(toV3(p.at)), sizes.push_back(0.4f + static_cast<float>(p.alight) / 20.0f);
+        {
+            const auto& obstacles = worldRegion().obstacles();
+            for (const sim::SceneryFire& s : world_->sceneryFires())
+                if ((s.state == sim::SceneryFire::State::Burning || s.state == sim::SceneryFire::State::Fallen) && s.obstacle < obstacles.size())
+                    fires.push_back(toV3(obstacles[s.obstacle].pos)), sizes.push_back(s.state == sim::SceneryFire::State::Burning ? 1.5f : 0.6f);
+        }
+        sfx_.setFires(fires, sizes);
         // Who struck this tick (their attack clips begin now): the blows' sounds wait for the frame that shows them.
         std::vector<Sfx::Striker> strikers;
         const auto& units = world_->units();

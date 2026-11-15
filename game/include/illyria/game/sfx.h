@@ -103,6 +103,9 @@ enum class Sound : uint8_t {
     BodySplash,      // a body going down into water
     StoneWater,      // a catapult's stone into water: the column
     Steam,           // fire on water
+    // What burns (battle_fire.cpp).
+    TreeFall,        // a burning tree cracks, comes down and lands (one sound, timed to the fall)
+    FireCatch,       // oil, a shrub or a tree catching; a fallen tree lighting the ground
     Count
 };
 constexpr int kSoundCount = static_cast<int>(Sound::Count);
@@ -146,9 +149,10 @@ struct Ambience {
     float march = 0, marchPan = 0;
     float bed = 0;
     float fire = 0, firePan = 0;
+    float roar = 0;  // a big fire's roar (a wood alight), over the crackle of `fire` and panned with it
 };
-// The loops of `Ambience` sent by name, in order: battle, march, bed, fire.
-constexpr const char* kLayerNames[4] = {"snd_amb_battle_far", "snd_amb_march_column", "snd_amb_bed_day", "snd_amb_fire"};
+// The loops of `Ambience` sent by name, in order: battle, march, bed, fire, roar.
+constexpr const char* kLayerNames[5] = {"snd_amb_battle_far", "snd_amb_march_column", "snd_amb_bed_day", "snd_amb_fire", "snd_amb_fire_roar"};
 
 // What Sfx::conquest watches for change (filled by the app from the conquest, once a frame).
 struct ConquestPulse {
@@ -186,7 +190,9 @@ public:
     void setSpeed(float speed) { speed_ = speed < 1 ? 1 : speed; }
     float speed() const { return speed_; }
     // Where the ground and the dead burn, for the fire's loop.
-    void setFires(const std::vector<V3>& fires) { fires_ = fires; }
+    // `sizes`: how big each is, 1 a body smouldering or a small fire (none given: all 1); the loop is as loud as what
+    // burns near the view, so a pool is heard to grow and a wood alight roars.
+    void setFires(const std::vector<V3>& fires, const std::vector<float>& sizes = {}) { fires_ = fires, fireSizes_ = sizes; }
     // The ambience worked out now (deployment and the pause do not step the world).
     void refreshAmbience(const sim::World& world, const sim::Continent& continent, const V3& origin, bool enemyLand) {
         tick_ = world.tick();
@@ -282,6 +288,7 @@ private:
     uint32_t closingUntil_ = 0;
     bool calm_ = false;
     std::vector<V3> fires_;
+    std::vector<float> fireSizes_;
     std::vector<Striker> strikers_;
     float blow_[sim::kUnitTypeCount] = {};  // 0: not told, the default
     std::vector<std::pair<sim::EntityId, uint32_t>> fuseNext_;  // lit satchels: when each next hisses

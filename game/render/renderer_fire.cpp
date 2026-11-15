@@ -10,8 +10,10 @@
 // What is burnt stays as long as the simulation remembers it; the simulation burns nothing in water.
 //
 // The scenery. A tree, shrub or log that has caught keeps its place in its batch's instances and is changed where it
-// is: a tree blackens and thins as it burns, tips over along the way it falls and lies charred; a shrub shrinks, blackens
-// and is gone; a log chars. (The flames on them are particles: Battle::presentSceneryFire.)
+// is: a tree's picture is eaten from the outside in to its bare black trunk (kBoardFs); when it falls it is a charred
+// trunk (meshes::charredTrunk, with the stubs of its boughs) that tips about its foot, rolls if it lies across a steep
+// slope, and rests where the simulation laid it (trunkPose: on the land, or leaning on what held it up). A shrub
+// shrinks, blackens and is gone; a log chars. (The flames on them are particles: Battle::presentSceneryFire.)
 //
 // The light on the men: a lamp for each pool and each burning tree, the eight nearest the view (kUnitVs uFireLights).
 #include <algorithm>
@@ -25,7 +27,6 @@ namespace {
 
 constexpr float kDecalFireField = 16;  // kDecalFs
 constexpr int32_t kWarmTicks = 20 * sim::kTicksPerSecond;  // ground gone out glows this long
-constexpr float kFallSeconds = 1.3f;                       // a tree takes this long to come down
 
 // q = a * b (xyzw).
 void mulQuat(const float a[4], const float b[4], float q[4]) {
@@ -122,6 +123,7 @@ void Renderer::uploadFire(const Battle& battle, const Camera& camera, float game
         // Alight now: the last tick's squares cleared, this tick's written.
         for (uint32_t at : hotCells_) {
             burn_[static_cast<size_t>(at) * 4 + 1] = 0;
+            burn_[static_cast<size_t>(at) * 4 + 2] = 0;
             touchFire(static_cast<int>(at % kBurnSize), static_cast<int>(at / kBurnSize), false);
         }
         hotCells_.clear();
@@ -129,6 +131,8 @@ void Renderer::uploadFire(const Battle& battle, const Camera& camera, float game
             if (!inside(c.x, c.y)) continue;
             const uint32_t at = static_cast<uint32_t>(c.y * kBurnSize + c.x);
             burn_[static_cast<size_t>(at) * 4 + 1] = static_cast<uint8_t>(std::clamp(c.heat(now) * 255 / 100, 1, 255));
+            // While it burns, B is how lately it caught (the advancing edge's bright line: three seconds of it).
+            burn_[static_cast<size_t>(at) * 4 + 2] = static_cast<uint8_t>(std::clamp(255 - (now - c.lit) * 255 / (3 * sim::kTicksPerSecond), 0, 255));
             hotCells_.push_back(at);
             touchFire(c.x, c.y, true);
         }
@@ -212,6 +216,7 @@ void Renderer::uploadSceneryFire(const Battle& battle, float gameSeconds) {
     // (The simulation names its scenery by its place in its own region's list: the one the batches were filled from.)
     if (fires.empty() || &battle.region() != &battle.worldRegion()) {
         sceneryDone_.clear();
+        if (fallenShown_) uploadMeshInstances(fallenTrunks_, {}), fallenShown_ = 0;
         return;
     }
     if (sceneryDone_.size() > fires.size()) sceneryDone_.clear();  // another world's
@@ -219,54 +224,83 @@ void Renderer::uploadSceneryFire(const Battle& battle, float gameSeconds) {
     const auto& obstacles = battle.worldRegion().obstacles();
     const float nowTicks = gameSeconds * sim::kTicksPerSecond;
     const int32_t now = static_cast<int32_t>(world.tick());
+    size_t down = 0;  // trees down: each is its charred trunk (meshes::charredTrunk), not its picture
+    bool moving = false;
     for (size_t i = 0; i < fires.size(); ++i) {
-        if (sceneryDone_[i]) continue;
         const sim::SceneryFire& s = fires[i];
         if (s.obstacle >= obstacles.size() || s.obstacle >= sceneryRefs_.size()) continue;
         const SceneryRef& ref = sceneryRefs_[s.obstacle];
-        if (!ref.batch) continue;
         using State = sim::SceneryFire::State;
         const sim::Obstacle& o = obstacles[s.obstacle];
         const bool tree = o.kind == sim::Obstacle::Kind::Pine || o.kind == sim::Obstacle::Kind::Oak;
-        const float sinceFall = (nowTicks - static_cast<float>(s.falls)) / sim::kTicksPerSecond;
-        const bool falling = tree && s.state != State::Burning && sinceFall < kFallSeconds + 0.2f;
-        // A standing fire changes slowly: every eighth tick is enough. A fall is drawn every frame.
-        if (!falling && (s.state == State::Burning || s.state == State::Fallen) && (world.tick() + i) % 8 != 0) continue;
+        if (tree && s.state != State::Burning) {
+            ++down;
+            moving = moving || nowTicks < static_cast<float>(s.settles) + 1.0f || s.settles >= now;
+        }
+        if (!ref.batch || sceneryDone_[i]) continue;
+        // A standing fire changes slowly: every fourth tick is enough.
+        if (s.state == State::Burning && (world.tick() + i) % 4 != 0) continue;
         float inst[13];
         std::copy(ref.base, ref.base + 13, inst);
         float* tint = &inst[10];
-        float black = 1.0f;
-        if (s.state == State::Burning) {
-            const float burnt = static_cast<float>(s.burntPct(now)) * 0.01f;
-            const float k = std::clamp((burnt - 0.03f) / 0.55f, 0.0f, 1.0f);
-            black = 1.0f - 0.84f * k * (2.0f - k);
-            if (tree) {
-                const float thin = 1.0f - 0.45f * std::clamp((burnt - 0.3f) / 0.7f, 0.0f, 1.0f);  // the crown is eaten
-                inst[7] *= thin, inst[8] *= thin;
-            } else if (o.kind == sim::Obstacle::Kind::Bush) {
-                const float gone = 1.0f - 0.65f * burnt;
-                inst[7] *= 0.6f + 0.4f * gone, inst[8] *= 0.6f + 0.4f * gone, inst[9] *= gone;
+        if (tree) {
+            // Its picture is eaten by the fire in the shader (kBoardFs): the tint's green below zero says how far, its
+            // red keeps the tree's own tone. Once it begins to fall the picture is put away for its trunk.
+            const float burnt = s.state == State::Burning ? static_cast<float>(s.burntPct(now)) * 0.01f : 1.0f;
+            tint[1] = -std::max(burnt, 0.004f), tint[2] = 0;
+            if (s.state != State::Burning) {
+                inst[7] = inst[8] = inst[9] = 0;
+                sceneryDone_[i] = 1;
             }
-        } else if (s.state == State::Gone) {
-            inst[7] = inst[8] = inst[9] = 0;
         } else {
-            black = 0.15f;
-            if (tree) {
-                // Down along `dir`: tipped about the level axis square to it, faster as it goes, and lying a little
-                // proud of the ground so that the trunk is not sunk in it.
-                const float t = std::clamp(sinceFall / kFallSeconds, 0.0f, 1.0f);
-                const float angle = 1.5708f * t * t;
-                const V3 d = toV3(s.dir);
-                const float tip[4] = {-d.y * std::sin(angle / 2), d.x * std::sin(angle / 2), 0, std::cos(angle / 2)};
-                mulQuat(tip, &ref.base[3], &inst[3]);
-                inst[7] *= 0.55f, inst[8] *= 0.55f;
-                inst[2] += 0.3f * t;
+            float black = 1.0f;
+            if (s.state == State::Burning) {
+                const float burnt = static_cast<float>(s.burntPct(now)) * 0.01f;
+                const float k = std::clamp((burnt - 0.03f) / 0.55f, 0.0f, 1.0f);
+                black = 1.0f - 0.84f * k * (2.0f - k);
+                if (o.kind == sim::Obstacle::Kind::Bush) {
+                    const float gone = 1.0f - 0.65f * burnt;
+                    inst[7] *= 0.6f + 0.4f * gone, inst[8] *= 0.6f + 0.4f * gone, inst[9] *= gone;
+                }
+            } else if (s.state == State::Gone) {
+                inst[7] = inst[8] = inst[9] = 0;
+                sceneryDone_[i] = 1;
+            } else {
+                black = 0.15f;
+                sceneryDone_[i] = 1;
             }
+            for (int k = 0; k < 3; ++k) tint[k] *= black;
         }
-        for (int k = 0; k < 3; ++k) tint[k] *= black;
         glBindBuffer(GL_ARRAY_BUFFER, ref.batch->instanceVbo);
         glBufferSubData(GL_ARRAY_BUFFER, static_cast<GLintptr>(ref.at * 13 * sizeof(float)), sizeof inst, inst);
-        if (!falling && (s.state == State::Out || s.state == State::Gone)) sceneryDone_[i] = 1;
+    }
+    // The trunks, from the simulation's record of each fall (trunkPose): tipping about the foot as it comes down, rolling
+    // and turning over as it goes down a slope, lying along the line it rests on (the land, or what holds it up). Laid out
+    // again every frame while one moves, and when one more is down.
+    if (down != fallenShown_ || moving || fallenMoving_) {
+        fallenShown_ = down;
+        fallenMoving_ = moving;
+        std::vector<float> trunks;
+        for (size_t i = 0; i < fires.size(); ++i) {
+            const sim::SceneryFire& s = fires[i];
+            if (s.obstacle >= obstacles.size()) continue;
+            const sim::Obstacle& o = obstacles[s.obstacle];
+            TrunkPose pose;
+            if (!trunkPose(s, o, nowTicks, pose)) continue;
+            const V3 along = pose.top - pose.foot;
+            const float len = std::max(0.5f, along.length()), flat = std::sqrt(along.x * along.x + along.y * along.y);
+            const V3 d = toV3(s.dir);
+            const float yaw = flat > 0.05f ? std::atan2(along.y, along.x) : std::atan2(d.y, d.x), pitch = -std::atan2(along.z, flat);
+            const float turn[4] = {0, 0, std::sin(yaw / 2), std::cos(yaw / 2)}, lift[4] = {0, std::sin(pitch / 2), 0, std::cos(pitch / 2)};
+            const float roll[4] = {std::sin(pose.spin / 2), 0, 0, std::cos(pose.spin / 2)};
+            float q0[4], q[4];
+            mulQuat(turn, lift, q0);
+            mulQuat(q0, roll, q);
+            const float own = static_cast<float>((s.obstacle * 2654435761u) >> 16 & 0xFF) / 255.0f, tone = 0.8f + 0.5f * own;
+            // (Its mesh is a unit long to the break of its top: scaled to the trunk's length, its foot at the foot.)
+            trunks.insert(trunks.end(), {pose.foot.x, pose.foot.y, pose.foot.z - 0.03f, q[0], q[1], q[2], q[3], len / 0.9f, pose.girth, pose.girth, tone, tone, tone});
+        }
+        uploadMeshInstances(fallenTrunks_, trunks);
     }
 }
 

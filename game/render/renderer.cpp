@@ -113,7 +113,7 @@ constexpr int kArrowFloats = 8;   // pos 3, dir 3, info 2
 
 constexpr float kDecalBlood = 0, kDecalShadow = 1, kDecalRing = 2, kDecalCrater = 4, kDecalDust = 5, kDecalDot = 7, kDecalArrow = 8;  // (9 a stretch of path, 10 a cross-hair: renderer_orders.cpp)
 constexpr float kDecalFurrow = 14;  // a stretch of a rolling boulder's track
-constexpr float kDecalShock = 17;  // a blast's ring (16: the fire's ground, renderer_fire.cpp)
+// (16: the fire's ground, renderer_fire.cpp)
 constexpr float kPlanBomb = 9, kPlanOrb = 10;
 
 // Instance record for a mesh: position, quaternion, scale, tint.
@@ -554,7 +554,7 @@ void Renderer::uploadMeshInstances(MeshBatch& b, const std::vector<float>& data)
 }
 
 std::vector<Renderer::MeshBatch*> Renderer::scenery(bool includeSmall) {
-    std::vector<MeshBatch*> out{&houses_, &pillars_, &capsules_, &spheres_, &boulders_};
+    std::vector<MeshBatch*> out{&houses_, &pillars_, &capsules_, &spheres_, &boulders_, &fallenTrunks_};
     if (includeSmall) {
         for (auto* list : {&bushes_, &rocks_, &detailBushes_, &detailRocks_}) for (MeshBatch& b : *list) out.push_back(&b);
         for (MeshBatch* b : {&logs_, &stumps_, &detailLogs_, &detailStumps_}) out.push_back(b);
@@ -712,6 +712,8 @@ void Renderer::uploadScenery(const Battle& battle) {
     natural.rock.resize(rocks_.size());
     sceneryRefs_.assign(region.obstacles().size(), {});
     sceneryDone_.clear();
+    fallenTrunks_.count = 0;
+    fallenShown_ = 0;
     for (size_t i = 0; i < region.obstacles().size(); ++i) {
         const sim::Obstacle& o = region.obstacles()[i];
         const V3 pos = toV3(o.pos);
@@ -1782,6 +1784,10 @@ bool Renderer::init(Battle& battle) {
     for (MeshBatch* b : {&walls_, &towers_, &drums_, &keeps_, &stairs_, &houses_, &cityHouses_, &temples_, &sages_}) b->grounded = true;
     for (MeshBatch& b : yard_) b.masonry = MeshBatch::Masonry::Building, b.grounded = true;
     makeMeshBatch(logs_, meshes::log(), 0);
+    makeMeshBatch(fallenTrunks_, meshes::charredTrunk(), 0);
+    fallenTrunks_.lod = 1;  // (seen as far as the trees are: a burnt wood is its fallen trunks)
+    fallenTrunks_.part = Part::Trees;
+    fallenShown_ = 0;
     makeMeshBatch(palisades_, meshes::palisade(), 0);
     makeMeshBatch(palisadeStumps_, meshes::palisadeStumps(), 0);
     makeMeshBatch(abatis_, meshes::abatis(), 0);
@@ -2791,14 +2797,10 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     }
 
     // The particles: what darkens first (smoke, soot, earth), then what glows, so that a fire shows through its own
-    // smoke. A blast's ring is not in the air: it runs over the ground, a mark of this frame.
+    // smoke.
     for (int pass = 0; pass < 2; ++pass) {
         for (const Particle& p : battle.particles()) {
             using K = Particle::Kind;
-            if (p.kind == K::Ring) {
-                if (pass == 0) decals.insert(decals.end(), {p.pos.x, p.pos.y, p.pos.z, 0, p.size, 0, kDecalShock, p.age / p.life, 0, 0, p.seed});
-                continue;
-            }
             const bool glows = p.kind == K::Flame || p.kind == K::Ember || p.kind == K::Spark || p.kind == K::Fire || p.kind == K::Flash || p.kind == K::Heal;
             if (glows != (pass == 1)) continue;
             particles.insert(particles.end(), {p.pos.x, p.pos.y, p.pos.z, static_cast<float>(p.kind), p.age / p.life, p.size, p.seed});

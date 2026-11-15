@@ -410,7 +410,7 @@ Ground Region::groundAt(Fixed x, Fixed y) const {
     return cellGround(ix, iy);
 }
 
-Region Region::fromGround(int32_t cells, const std::vector<Ground>& ground, std::vector<Fixed> heights) {
+Region Region::fromGround(int32_t cells, const std::vector<Ground>& ground, std::vector<Fixed> heights, std::vector<Obstacle> scenery) {
     Region rg;
     const size_t samples = static_cast<size_t>(cells + 1) * static_cast<size_t>(cells + 1);
     if (heights.size() != samples) heights.assign(samples, Fixed::zero());
@@ -418,6 +418,7 @@ Region Region::fromGround(int32_t cells, const std::vector<Ground>& ground, std:
     rg.water_.assign(samples, Fixed::fromRaw(kDryRaw));
     rg.ground_ = ground;
     rg.ground_.resize(static_cast<size_t>(cells) * static_cast<size_t>(cells), Ground::Plains);
+    rg.obstacles_ = std::move(scenery);
     return rg;
 }
 

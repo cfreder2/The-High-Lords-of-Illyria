@@ -321,6 +321,10 @@ void Runner::execute(const Command& c) {
         case Op::Stats: stats(); break;
         case Op::Spread: std::printf("%s\n", illyria_army_spread()), std::fflush(stdout); break;
         case Op::Deaths: {
+            if (c.text == "tree" || c.text == "trees") {
+                std::printf("%s\n", illyria_tree_demo(static_cast<float>(c.a), static_cast<float>(c.b), static_cast<float>(c.c), c.text == "trees" ? 1 : 0)), std::fflush(stdout);
+                break;
+            }
             const char* kinds[] = {"spawn", "blast", "fell", "burn", "cut", "shot", "melee", "foes", "satchel", "charge", "bottle", "fire"};
             for (int k = 0; k < 12; ++k)
                 if (c.text == kinds[k]) std::printf("%s\n", illyria_death_demo(k, static_cast<float>(c.a), static_cast<float>(c.b))), std::fflush(stdout);
@@ -379,11 +383,11 @@ void Runner::stats() {
     char line[640];
     int n = std::snprintf(line, sizeof line,
                           "stats t=%.1f tick=%u fps=%.0f frame_ms=%.1f cpu_ms=%.1f gpu_ms=%.1f sim_ms=%.2f mine=%d/%d foe=%d/%d outcome=%d selected=%d paused=%d speed=%g "
-                          "cam_x=%.1f cam_y=%.1f cam_height=%.0f cam_yaw=%.3f",
+                          "cam_x=%.1f cam_y=%.1f cam_height=%.0f cam_yaw=%.3f particles=%d",
                           now() - wallStart_, static_cast<unsigned>(hud.num("tick")), fps_, loopMs_, cpuMs_, gpuMs_, sim ? std::atof(sim + 4) : 0.0, m.mineAlive, m.mineTotal,
                           m.foeAlive, m.foeTotal, static_cast<int>(hud.num("outcome")), static_cast<int>(hud.num("selCount")), hud.flag("paused") ? 1 : 0,
                           hud.num("slow", 1) < 0.999 ? hud.num("slow", 1) : (camp.find("day") ? camp.num("speed", 1) : hud.num("speed", 1)), cam.num("x"), cam.num("y"),
-                          cam.num("distance"), cam.num("yaw"));
+                          cam.num("distance"), cam.num("yaw"), illyria_particles());
     if (camp.find("day"))
         n += std::snprintf(line + n, sizeof line - static_cast<size_t>(n), " day=%d gold=%d cities=%d winner=%d", static_cast<int>(camp.num("day")), static_cast<int>(camp.num("gold")),
                            static_cast<int>(camp.num("cities")), static_cast<int>(camp.num("winner")));

@@ -1068,7 +1068,13 @@ void Battle::collectEvents() {
     const auto srnd = [&] { return rnd() * 2.0f - 1.0f; };
     for (const sim::Projectile& p : world_->projectiles()) {
         if (p.kind == sim::ProjectileKind::Fireball) {
-            emit(Particle::Kind::Fire, toV3(p.pos), V3{srnd(), srnd(), srnd()} * 0.6f, 0.35f, 0.45f);
+            // Fire coming: a rolling, burning trail behind the ball, and sparks falling from it.
+            const V3 at = toV3(p.pos), back = toV3(p.vel) * -0.033f;
+            // (Three puffs a tick along the way it came, so the trail is one rope of fire and not a string of beads.)
+            for (int k = 0; k < 3; ++k)
+                emitBlast(at + back * (static_cast<float>(k) / 3.0f), V3{srnd(), srnd(), srnd()} * 0.4f + back * 3.0f, 0.45f + 0.3f * rnd(), 0.2f + 0.16f * rnd(), 0.35f + 0.6f * rnd(), true);
+            emit(Particle::Kind::Fire, at, V3{srnd(), srnd(), srnd()} * 0.5f, 0.25f, 0.4f);
+            if (tick & 1) emit(Particle::Kind::Ember, at, V3{srnd() * 1.5f, srnd() * 1.5f, srnd()} + back * 6.0f, 0.5f + rnd() * 0.6f, 0.035f + 0.03f * rnd());
         } else if (p.kind == sim::ProjectileKind::Molotov) {
             emit(Particle::Kind::Fire, toV3(p.pos) + V3{0, 0, 0.12f}, V3{srnd(), srnd(), 1.0f + rnd()} * 0.4f, 0.25f, 0.16f);
         } else if (p.kind == sim::ProjectileKind::Bomb && p.fuse > 0 && (tick & 1)) {
@@ -1308,7 +1314,7 @@ void Battle::updateParticles(float seconds) {
                 p.vel = p.vel * std::exp(-1.6f * seconds);
                 p.vel.z += (p.kind == Particle::Kind::Soot ? 0.5f : 1.6f) * seconds;  // hot: it goes on rising
                 p.pos += p.vel * seconds;
-                p.size += seconds * (p.kind == Particle::Kind::Soot ? 0.3f : 1.1f);
+                p.size += seconds * (p.kind == Particle::Kind::Soot ? 0.3f : 0.8f);
                 break;
             case Particle::Kind::Earth:
                 p.vel = p.vel * std::exp(-1.2f * seconds);
@@ -1316,8 +1322,16 @@ void Battle::updateParticles(float seconds) {
                 p.pos += p.vel * seconds;
                 p.size += seconds * 0.9f;
                 break;
-            case Particle::Kind::Ring:
+            case Particle::Kind::Plume: {
+                // Heavy smoke goes up steadily and is carried off by the air, more the higher it is.
+                const float up = std::min(1.0f, p.age * 0.4f);
+                p.vel.x += (1.1f * up - p.vel.x) * std::min(1.0f, seconds * 0.8f);
+                p.vel.y += (0.65f * up - p.vel.y) * std::min(1.0f, seconds * 0.8f);
+                p.vel.z += (2.3f - p.vel.z) * std::min(1.0f, seconds * 1.2f);
+                p.pos += p.vel * seconds;
+                p.size += seconds * 0.5f;
                 break;
+            }
             case Particle::Kind::Smoke:
             case Particle::Kind::Steam:
                 p.vel = p.vel * std::exp(-0.8f * seconds);
