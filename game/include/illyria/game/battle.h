@@ -289,15 +289,16 @@ public:
     // Conquest: beyond this from the men (metres) an order is not the world's (no fight is there to be ordered), it is a
     // march of their squads (battle_conquest.cpp).
     static constexpr float kLocalReachM = 200.0f;
-    // A siege's besiegers set their engines up this far before a door (inside their 150 m throw less its margin, and the
-    // 140 m at which they begin on a gate unbidden), and a camp before a side wall this far from it (the 120 m at which they
-    // shell the walks).
-    static constexpr float kBatteryM = 132.0f, kFlankM = 112.0f;
+    // A siege's besiegers set their engines up this far before a door (inside their 90 m throw less its margin, and the
+    // 84 m at which they begin on a gate unbidden), and a camp before a side wall this far from it (the 72 m at which they
+    // shell the walks). (132 m and 112 m when an engine threw 150 m: out of every bow's reach. At these the crews stand
+    // under the bows of the door's watchtowers and of the walks.)
+    static constexpr float kBatteryM = 78.0f, kFlankM = 66.0f;
     // The besiegers break off when this share (percent) of their fighting men, or fewer, still stand unbroken.
     static constexpr int kSpentPct = 30;
     // A siege's besiegers buy with this share (percent) of the keepers' purse.
     static constexpr int kSiegeOddsPct = 150;
-    static constexpr float kWallReachM = 160.0f;  // an engine left to itself comes up to the walks' men from this far (World::creepToWall)
+    static constexpr float kWallReachM = 112.0f;  // an engine left to itself comes up to the walks' men from this far (World::creepToWall: the 72 m it throws of itself, and 40 more; 160 when it threw 150 m)
     static constexpr float kStormWeakM = 150.0f;   // ... and a door counts this much nearer for the share of its strength it has lost
     static constexpr float kStormStageM = 110.0f;  // a computer's squad going in by a door it did not camp before forms up this far out from it first (aiStorm)
     static constexpr float kSiegeScope = 250.0f;  // the engines of a computer side take the gates this near them (aimEngines): one siege at a time

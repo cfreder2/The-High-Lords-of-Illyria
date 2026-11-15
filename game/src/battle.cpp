@@ -647,7 +647,9 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
     spawnSquad("Lord Aldric", kPlayer, UnitType::Hero, 1, camp + out * 6.0f, in);
     spawnSquad("Eyrie Griffins", kPlayer, UnitType::Griffins, 3, camp + out * 36.0f + side * -30.0f, in);
     // Two mangonels well back, within a long throw of the gate.
-    spawnSquad("Oakhaven Siege Train", kPlayer, UnitType::Catapult, 2, camp + out * 26.0f + side * 34.0f, in);
+    // (Two mangonels in their throw of the gate: 79 m from it, where they begin on it unbidden. Well back at 140 m,
+    // "within a long throw", when an engine threw 150 m.)
+    spawnSquad("Oakhaven Siege Train", kPlayer, UnitType::Catapult, 2, camp - out * 34.0f + side * 24.0f, in);
 }
 
 bool Battle::siegeFocus(V3& at, float& distance, V3& out) const {

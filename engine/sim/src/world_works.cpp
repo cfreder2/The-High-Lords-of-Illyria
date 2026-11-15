@@ -47,7 +47,7 @@ constexpr int32_t kBarricadeAtPct = 85, kBarricadeHp = 900, kBarricadeBuildPerSe
 constexpr Fixed kBarricadeBehind = Fixed::fromRatio(3, 2), kBarricadeWider = Fixed::fromRatio(3, 2), kBuilderReach = Fixed::fromInt(14);
 // A tower's engine (a ballista): its reach on level ground, its bolt, its rate, its store, and how near an engine a man is
 // its crew (the engine's second mark).
-constexpr Fixed kEngineReach = Fixed::fromInt(160), kBoltSpeed = Fixed::fromInt(75), kBoltSpread = Fixed::fromRatio(3, 2);
+constexpr Fixed kEngineReach = Fixed::fromInt(110), kBoltSpeed = Fixed::fromInt(75), kBoltSpread = Fixed::fromRatio(3, 2);
 constexpr int32_t kBoltDamage = 55, kEngineReloadTicks = 7 * kTicksPerSecond;
 constexpr Fixed kCrewReach = Fixed::fromInt(12);
 // A stone on a tower's top: the engine there takes this share of the blow (percent), and a smash this near it.

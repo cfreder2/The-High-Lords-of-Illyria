@@ -57,7 +57,7 @@ TEST(unit_sheet_is_locked) {
     // (was 0xc0ea5f002036ab67 before explosives became rare and counted: one dwarf of 110 hp at 1.6 m/s with 6 Molotovs and 5 satchels
     // of 5 m and 150, one wizard of 40 hp with 4 fireballs of 4.5 m and 90, a dragon's 6 breaths, a catapult's 16 stones, docs/BALANCE.md)
     // (was 0x09757a5b21562fbb before light horse carried one Molotov and bowmen three fire arrows: docs/GAME_DESIGN.md, "Outworks and timber")
-    constexpr uint64_t kSheet = 0x3617e34802a760f4;
+    constexpr uint64_t kSheet = 0x0eb3e42e5573f76d;  // (was 0x3617e34802a760f4 before a catapult's throw was shortened to 90 m (150 before: a battery in reach of a door stands under the bows of its towers and walks; the tower engine's 110 m, 160 before; the escort's shield-bearers closing up before an engine at work: docs/BALANCE.md, "The engines' reach"))
     if (h.value() != kSheet) std::printf("  unit sheet checksum: 0x%016llx\n", static_cast<unsigned long long>(h.value()));
     CHECK(h.value() == kSheet);
 }
