@@ -474,8 +474,10 @@ struct Unit {
     uint32_t flankShock = 0;
     // Calls for help (world_help.cpp). `called`: the tick his squad last called (0: never). `helping`: the friend whose
     // call he is answering (his march to him is the answer's, not an order: any order ends it). `shotTick`, `flankTick`:
-    // when a missile last struck him, and a blow in his flank or back (0: never).
+    // when a missile last struck him, and a blow in his flank or back (0: never). `calledShot`: that last call was about
+    // arrows (a blade at the squad since is a new trouble, and is called at once).
     uint32_t called = 0;
+    bool calledShot = false;
     EntityId helping = kNoEntity;
     uint32_t helpSince = 0;
     bool helpFlank = false;  // the answer was commanded (Command::Answer): horse ride round to the foe's flank; of itself it goes straight to the friend
@@ -484,6 +486,7 @@ struct Unit {
     // is free again, and goes where the support stance takes him).
     bool posted = false;
     Vec3 postAt;
+    Vec3 postFacing;  // the way he faced when his march ended there: he turns back to it once his fight there is done
     // A rider who has charged home wheels away to re-form and come again: ticks of it left, and the way he rides.
     int32_t wheel = 0;
     Vec3 wheelDir;
@@ -592,6 +595,11 @@ struct Unit {
     // an order, or breaking, ends it.
     bool fireAway = false;
     Vec3 fireHome;
+    // Where he stood when he broke (brokeAt). Turned back with no post to go to (rallyBack), he walks back to the men of
+    // his squad who still stand, or with none to where it stood, if no foe holds that ground; an order, or breaking
+    // again, ends it. (A posted man goes back to his post: returnToPost.)
+    bool rallyBack = false;
+    Vec3 brokeAt;
     // A blast thrower holding his fire for a friend in the way (world_aoe.cpp): ticks held so far in this wait, and the
     // tick he last held. Both rest at zero once he fires (or is left alone for a while).
     int32_t aoeHeld = 0;
@@ -1011,10 +1019,12 @@ public:
     // A lord: whether he may call the Rally now, the ticks until he may, and how many broken men of his are in earshot.
     bool canRally(const Unit& lord) const;
     int32_t rallyHeard(const Unit& lord) const;
-    // (A minute at first. Broken men now come back to him in waves: half a minute lets him call to the next one.)
-    static constexpr int32_t kRallyCooldownTicks = 30 * kTicksPerSecond;
-    // How far the lord's Rally carries.
-    static constexpr Fixed kRallyEarshot = Fixed::fromInt(40);
+    // (A minute at first, then half of one. Broken men come back to him in waves a quarter of a minute apart: a press
+    // made twenty seconds after one that turned men back found the next wave at his feet and the lord silent.)
+    static constexpr int32_t kRallyCooldownTicks = 15 * kTicksPerSecond;
+    // How far the lord's Rally carries. (40 m at first: the men of a wing that broke were 57 to 70 m from a lord who
+    // stood behind the middle of his line, and three presses in four with men broken reached nobody.)
+    static constexpr Fixed kRallyEarshot = Fixed::fromInt(60);
     // A broken man with no foe near to run from falls back on his lord, if one of his side stands unbroken within
     // kFallBackReach: he walks to within kFallBackNear of him and stops there, where the Rally reaches him and he comes
     // back sooner (true: he walks). Without it a lord's call found nobody: his broken men stopped wherever the last foe
@@ -1023,6 +1033,12 @@ public:
     static constexpr Fixed kFallBackReach = Fixed::fromInt(150), kFallBackNear = Fixed::fromInt(15);
     bool fallBackOnLord(Unit& u);
     const Unit* lordToFallBackOn(const Unit& u) const;
+    // A lord with no order (none given him at all: not posted, not told to hold) keeps within his call of his host: he
+    // walks up to within kLordKeep of the middle of his side's foot within kFallBackReach of him, and no nearer a foe
+    // than kLordClear (true: he walks). Mustered in the rear rank he stood 75 to 100 m behind a line that had come up,
+    // and the line's broken men were beyond his call when it broke (world_tactics.cpp).
+    static constexpr Fixed kLordKeep = Fixed::fromInt(35), kLordClear = Fixed::fromInt(40);
+    bool lordKeepsUp(Unit& u);
     static constexpr Fixed kRallyLordReach = Fixed::fromInt(20);
     // What soldiers whose targets fell chose during the last step.
     const std::vector<OrderDecision>& orderDecisions() const { return decisions_; }
@@ -1703,6 +1719,11 @@ private:
     bool friendNear(const Unit& u, const Vec3& at, Fixed radius) const;
     // An engine with no order and no mark in reach, the garrison's men on the wall a little beyond it: it walks up to its own reach.
     bool creepToWall(Unit& u);
+    // An engine with no order (not posted, not held) and nobody in the reach at which it throws of itself: it comes up
+    // toward the nearest foe within kEngineComesUp beyond that reach, as long as a man of its side with a blade stands at
+    // least kEngineBehind nearer that foe than it would (it stays behind its own line). world_help.cpp.
+    bool comeUpToThrow(Unit& u);
+    static constexpr Fixed kEngineComesUp = Fixed::fromInt(100), kEngineBehind = Fixed::fromInt(10), kEngineLine = Fixed::fromInt(60);
     Unit* autoTarget(const Unit& u);
     // How far a man looses on his own: an engine at four fifths of its throw (a stone at the whole of it scatters wide of one man), the rest at autoRange.
     Fixed autoReach(const Unit& u) const;
@@ -1838,6 +1859,8 @@ private:
     bool leaveFire(Unit& u);
     // Back to where he stood when the fire drove him off (Unit::fireAway), once it is out there (true: he is walking).
     bool returnFromFire(Unit& u);
+    // A man turned back from a rout (Unit::rallyBack) goes back to his squad's place (true: he is walking).
+    bool returnFromRout(Unit& u);
     // A satchel's blast shakes those it leaves standing near it (twice its reach), of every side.
     void blastShock(const Vec3& at, const Explosive& ex);
     // Idle with satchels left and the enemy coming: lays one in their path (true).

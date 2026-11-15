@@ -585,6 +585,7 @@ public:
     // ground it stands on, in a word or two ("high ground", "in the ford", "in woods"; "" on plain ground).
     struct SquadState {
         bool idle = false, hold = false;
+        bool posted = false;  // every man of it keeps a post (where an order's march ended), none told to hold
         int rally = 0;
         bool calling = false, answering = false;
         const char* ground = "";
@@ -931,6 +932,7 @@ public:
     static constexpr int kOpenHardPursePct = 125;
     // Easy comes late: it stands this long before it marches (unless the player comes to it).
     static constexpr uint32_t kEasyWaitTicks = 45 * sim::kTicksPerSecond;
+    static constexpr uint32_t kEasyLullTicks = 15 * sim::kTicksPerSecond;  // ... less once a quiet field's count has run this long
     // How well the computer plays (decision quality, never stats). Easy: the
     // nearest foe, marching piecemeal, archers wherever they like, the
     // broken fighting on. Normal: weak and exposed foes first (healers,
@@ -943,12 +945,20 @@ public:
     AiSkill aiSkill() const { return aiSkill_; }
     // What the computer's host is about in the open (runEnemyAi), for the tests and the balance harness: whether it has
     // gone in and when (the world's tick; 0: not yet), and the wing of the foe's line it goes in on (-1, 1; 0: none chosen).
+    // `receive`, `charge`: at its last look his blades were coming on in a body, and had come on 25 m (it stands to
+    // receive them). `ground`: the ground it has taken (1 a crest, 2 behind soft ground, 3 a wood's edge; 0 none, -1 given up).
     struct AiPlan {
         bool assault = false;
         uint32_t assaultTick = 0;
         int wing = 0;
+        bool receive = false, charge = false;
+        int ground = 0;
     };
-    AiPlan aiPlan() const { return {aiAssault_, aiAssaultTick_, aiWing_}; }
+    AiPlan aiPlan() const { return {aiAssault_, aiAssaultTick_, aiWing_, aiReceive_, aiCharge_, aiStandKind_}; }
+    // Ground worth a walk for a host at `army` facing a foe at `foe` (aiGround, by the same weighing): 0 none, 1 a crest,
+    // 2 firm ground behind soft, 3 a wood's edge; `at`: where. `charge`: he is coming on; `myReach`: its bows' reach (0:
+    // they are shooting already, or it has none).
+    int aiGroundAt(const V3& army, const V3& foe, bool charge, float myReach, V3& at) const;
     // A squad of bowmen as a commander across the field reads it (battle_field_ai.cpp): guarded when foot of its side
     // stands beside it or before it (`toward`: the way to whoever would ride at it), when pikes or horse of its side are
     // within a charge of it, or when it stands in a wood. Bowmen nobody guards are ridden at.
@@ -1026,6 +1036,9 @@ public:
     int pursuitSeconds() const;
     static bool pursues(sim::UnitType type);
     static constexpr uint32_t kPursueLookTicks = sim::kTicksPerSecond;  // how often a pursuer with nobody in hand picks a runner
+    // The field computer (Normal and Hard, in the open) lets a host that has quit the field go: it sends nobody after it
+    // and calls its riders off (aiFieldSquad). Riding the rout down to its edge took 69 of the 156 men one battle cost.
+    bool aiLetsGo() const { return local_ != kEnemy && aiSkill_ != AiSkill::Easy && !conquest_ && !mode_ && !capture_.active(); }
     // Decided: the clock runs slow over the last blow (kLastBlowTicks at kLastBlowPace), then the fight stops for good.
     // The ticks are the world's, so every peer stops on the same one; the slowing is the clock's alone.
     static constexpr uint32_t kLastBlowTicks = 8;
@@ -1206,11 +1219,27 @@ private:
     // charge of its bow line; `bowFront`: how far toward him its bow line reaches (metres along `axis`).
     struct AiField {
         bool on = false, goIn = false, wing = false, bows = false, foeComes = false;
+        // `receive`: his blades come on in a body (a third of them on the march within a charge of its front): it stands
+        // to receive them. `head`: how near the foremost is to its front; `massLo`, `massHi`: the body's ends, across.
+        // `letGo`: his host has quit the field; nobody is ridden down.
+        // `charge`: and its head has come on kChargeCome since it was first seen (a line being set a few strides forward
+        // is not a charge: ground is not left for that).
+        // `hisBowsBusy`: he has no bowmen left standing free (half of them or more are fighting, broken or gone).
+        bool receive = false, letGo = false, charge = false, hisBowsBusy = false;
         V3 armyAt, foeAt, axis{1, 0, 0}, across{0, 1, 0}, wingAt;
-        float hisReach = 0, bowFront = 0;
+        float hisReach = 0, bowFront = 0, head = 1e30f, massLo = 0, massHi = 0;
+        // Ground it has chosen to stand on (aiGround): its bowmen draw up there, and the foot about them as ever.
+        bool stand = false;
+        V3 standAt;
         std::vector<uint8_t> bare;
     };
     AiField aiReadField(bool siege);
+    // Ground worth a walk, weighed at each look until it has gone in: a crest the foe must come up at (nearer to it than to
+    // him), firm ground with soft ground before it, the edge of a wood on its own side for its bowmen. Worth it only if its
+    // bows reach him from there, or he is coming on and it can be there first; each metre of the walk costs. Chosen once,
+    // told on the strip, and given up if he does not come and its bows reach nobody from it for half a minute.
+    // 0: none worth it; 1: a crest; 2: behind soft ground; 3: a wood's edge. `myReach`: its bows' reach.
+    int aiGround(const AiField& field, float myReach, V3& at) const;
     // Its orders for one squad of foot, horse, bowmen or engines by that reading. False: the squad is handled as every
     // computer seat handles one (aiFight).
     bool aiFieldSquad(size_t squad, const AiField& field);
@@ -1639,6 +1668,14 @@ private:
     bool rallyAim_ = false;               // the Rally key is held: its ring is drawn (rallyRing)
     int aiBareLooks_ = 0;                 // looks running at which the foe's bowmen stood with nobody guarding them
     int aiWing_ = 0;              // the wing of the foe's line it goes in on (-1, 1; 0: not chosen)
+    int aiStandKind_ = 0;         // the ground it has taken (aiGround; -1: given up, 0: none yet)
+    V3 aiStand_;                  // ... and where
+    bool aiEasyGone_ = false;     // Easy's wait is over early (a quiet field's count has run kEasyLullTicks)
+    int aiBowsFirst_ = 0;         // the most bowmen he has been seen to have (his bows are "busy" when half of that stand free no more)
+    int aiStandIdle_ = 0;         // looks at which that ground did nothing for it
+    bool aiReceive_ = false, aiCharge_ = false;  // its last reading of his blades (aiPlan)
+    bool aiHeadSeen_ = false;     // a body of his is coming on, and where along the field its head was when first seen
+    float aiHeadFirst_ = 0;
     std::vector<AiMemo> aiMemo_;
     std::map<uint32_t, AiMemo> armyAi_;  // the computer's memory of each squad (aiMemo_), by army, kept across the frames' fresh squads
     // The per-soldier presentation state grown for soldiers raised mid-battle.

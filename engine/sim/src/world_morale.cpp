@@ -167,6 +167,8 @@ void World::updateMorale() {
             // order is obeyed: World::applyCommand).
             u.routed = true;
             u.cornered = false;
+            u.brokeAt = u.pos;
+            u.rallyBack = false;
             u.helping = kNoEntity;
             u.helpSince = 0;
             u.wheel = 0;
@@ -176,7 +178,8 @@ void World::updateMorale() {
             u.path.clear();
             u.foe = kNoEntity;
         } else if (u.routed && u.morale >= rallyMorale(u) && nearestEnemy(u, safeReach(u)) == nullptr && !sideBroken(u.owner)) {
-            u.routed = false;  // rallied: stands where it is, ready for orders
+            u.routed = false;  // rallied: back to his post or his squad's place (returnToPost, returnFromRout), ready for orders
+            u.rallyBack = !u.posted;
         }
     }
     if (census) callRallies();

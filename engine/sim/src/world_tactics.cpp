@@ -56,6 +56,9 @@ constexpr int32_t kSupportLook = 10;
 // A broken friend struck within this long by a foe within this of him is being cut down: he is helped as a friend fighting is.
 constexpr uint32_t kCutDownTicks = 2 * kTicksPerSecond;
 constexpr Fixed kCutDownReach = Fixed::fromInt(8);
+// A man turned back from a rout is with his squad again within this of its middle; with none of it standing he goes back
+// to where it stood only if no foe is within kRallyBackClear of that ground.
+constexpr Fixed kRallyBackNear = Fixed::fromInt(8), kRallyBackClear = Fixed::fromInt(25);
 // A man holding meets a foe within this of his reach, and no farther.
 constexpr Fixed kHoldStride = Fixed::fromInt(3);
 // ... and a foe who is fighting a squad-mate within this of him (holdsBy).
@@ -177,14 +180,22 @@ Unit* World::supportFoe(Unit& u) {
         nearby(u.pos.x, u.pos.y, kSupportReach, [&](uint32_t i) {
             const Unit& o = units_[i];
             // (A dwarf or a wizard with a foe closing on him is a friend to go to, though he strikes no blow: World::shyAway.)
-            // A broken friend with a blade at his back this moment is one too: men ridden down are not left to it.
-            const bool cutDown = o.routed && o.struckBy != kNoEntity && tick_ - o.struckTick <= kCutDownTicks;
+            // A broken friend with a blade at his back this moment is one too: men ridden down are not left to it. And a
+            // friend who is struck and fights nobody (a bowman at his bow with a rider among his squad: sixty bowmen were
+            // ridden down with their own foot standing fifteen metres behind them).
+            // (His `foe` may be the mark he is shooting at, fifty metres off: the man who struck him is the one.)
+            const bool cutDown = (o.routed || o.foe != o.struckBy) && o.struckBy != kNoEntity && tick_ - o.struckTick <= kCutDownTicks;
             const EntityId against = cutDown ? o.struckBy : o.foe != kNoEntity ? o.foe : o.menacedBy;
             if (o.owner != u.owner || o.id == u.id || !o.alive() || (o.routed && !cutDown) || against == kNoEntity) return;
             if ((o.pos - u.pos).flat().lengthSq() > kSupportReach * kSupportReach) return;
             const Unit* f = findUnit(against);
             if (f == nullptr || !f->alive() || f->inAir() || f->owner == u.owner || f->fleeing()) return;
-            if (cutDown && (f->pos - o.pos).flat().lengthSq() > kCutDownReach * kCutDownReach) return;  // (an arrow in his back is not a blade)
+            if (cutDown && (f->pos - o.pos).flat().lengthSq() > kCutDownReach * kCutDownReach) {
+                // (An arrow in his back is not a blade: the man he fights, if any, as before.)
+                if (o.routed || o.foe == kNoEntity) return;
+                f = findUnit(o.foe);
+                if (f == nullptr || !f->alive() || f->inAir() || f->owner == u.owner || f->fleeing()) return;
+            }
             // Posted: only against a foe within his post's tether, or one who has this friend in the flank or back.
             if (u.posted && !withinTether(u, *f) && !(o.flankShock != 0 && tick_ + 1 - o.flankShock < kFlankedEvery)) return;
             const Fixed d = (f->pos - u.pos).flat().lengthSq();
@@ -457,6 +468,69 @@ bool World::fallBackOnLord(Unit& u) {
     return (u.pos - from).flat().lengthSq() != Fixed::zero();
 }
 
+bool World::lordKeepsUp(Unit& u) {
+    if (!isHero(u) || u.routed || u.hold || u.posted || u.stationed || u.occupying || u.guard != kNoEntity || hasOrder(u) || !u.queue.empty() || u.inAir() ||
+        u.engaged || u.foe != kNoEntity || sideBroken(u.owner))
+        return false;
+    Vec3 sum;
+    int32_t n = 0;
+    for (const Unit& o : units_) {
+        if (o.owner != u.owner || !o.alive() || o.routed || o.inAir() || isHero(o) || o.stats.mounted || missileTroop(o.stats) || o.stats.melee.damage <= 0 ||
+            o.stats.gait == Gait::Wheeled || o.stationed || o.occupying)
+            continue;
+        if ((o.pos - u.pos).flat().lengthSq() > kFallBackReach * kFallBackReach) continue;
+        sum += o.pos, ++n;
+    }
+    if (n == 0) return false;
+    const Vec3 middle = sum / Fixed::fromInt(n);
+    const Vec3 to = (middle - u.pos).flat();
+    const Fixed far = to.length();
+    if (far <= kLordKeep + Fixed::fromInt(5)) return false;
+    const Vec3 step = u.pos + to / far * min(far - kLordKeep, u.stats.moveSpeed);
+    if (isWater(step.x, step.y) || !standable(step)) return false;
+    // (Not at a town: a garrison at its stations within his reach, his or the foe's, is a siege, not a line. Walked up
+    // to the battery, the lord of a besieger who gave no order drew the walls' men out and took the courtyard; a keeper's
+    // lord walked out into the horseshoe of his own gate.)
+    bool walls = false;
+    nearby(u.pos.x, u.pos.y, kFallBackReach, [&](uint32_t i) { walls = walls || (units_[i].alive() && units_[i].stationed); });
+    if (walls) return false;
+    bool near = false;
+    nearbyNotOf(u.owner, step.x, step.y, kLordClear, [&](uint32_t i) {
+        const Unit& o = units_[i];
+        near = near || (o.alive() && !o.routed && !o.inAir() && (o.pos - step).flat().lengthSq() <= kLordClear * kLordClear);
+    });
+    if (near) return false;
+    walk(u, step);
+    return true;
+}
+
+bool World::returnFromRout(Unit& u) {
+    // The men of his squad who stand (not broken, not on their own way back): their middle is the squad's place.
+    Vec3 sum;
+    int32_t n = 0;
+    if (u.squad != 0)
+        for (const Unit& o : units_)
+            if (o.alive() && o.owner == u.owner && o.squad == u.squad && o.id != u.id && !o.routed && !o.rallyBack) sum += o.pos, ++n;
+    const Vec3 place = n > 0 ? sum / Fixed::fromInt(n) : u.brokeAt;
+    const Fixed near = n > 0 ? kRallyBackNear : Fixed::fromInt(3);
+    if ((place - u.pos).flat().lengthSq() <= near * near) {
+        u.rallyBack = false;
+        return false;
+    }
+    if (n == 0) {
+        // Nobody of his squad stands: back to where it stood, unless the foe holds that ground now.
+        bool held = false;
+        nearbyNotOf(u.owner, place.x, place.y, kRallyBackClear, [&](uint32_t i) {
+            const Unit& o = units_[i];
+            held = held || (o.alive() && !o.routed && !o.inAir() && (o.pos - place).flat().lengthSq() <= kRallyBackClear * kRallyBackClear);
+        });
+        if (held) return false;  // (he waits by his lord; he looks again at every step)
+    }
+    const Vec3 from = u.pos;
+    walk(u, place);
+    return (u.pos - from).flat().lengthSq() != Fixed::zero();
+}
+
 bool World::canRally(const Unit& lord) const {
     return lord.alive() && isHero(lord) && !lord.routed && !lord.inAir() && lord.rallyCooldown == 0 && !sideBroken(lord.owner);
 }
@@ -480,6 +554,7 @@ void World::orderRally(Unit& lord) {
         if (o.routed) {
             o.routed = false;
             o.cornered = false;
+            o.rallyBack = !o.posted;
             o.morale = std::max(o.morale, kRalliedMorale);
             ++call.rallied;
             ++call.heard;

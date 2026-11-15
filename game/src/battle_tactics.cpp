@@ -104,7 +104,13 @@ void Battle::holdSelected() {
         pending_.push_back(c);
     }
     sfx_.ui(Sound::Toggle);
-    say(hold ? "Hold: they keep their place" : "Support: they go to the help of friends fighting near them");
+    // The three stances, in what each does when a foe comes (a held line stands to be struck; a posted one goes out to
+    // meet him and can be drawn; men with no order go wherever friends are fighting).
+    bool posted = false;
+    for (sim::EntityId id : alive) posted = posted || world_->units()[id - 1].posted;
+    say(hold ? "Hold: they stand fast and strike only what reaches them"
+             : posted ? "Posted: they go out 20 m to meet a foe, help the squad beside them, and come back"
+                      : "Support: they go to the help of friends fighting within 40 m");
 }
 
 const char* Battle::groundTag(const Squad& s) const {
@@ -184,8 +190,9 @@ void Battle::collectCalls() {
         // Over the squad that calls, and over the one that goes (the words floated, as position's are).
         floats_.push_back({now, c.caller, toV3(c.pos), "Help!", false});
         if (a >= 0) floats_.push_back({now, c.answerer, toV3(c.answerPos), "Answering", true});
-        std::string line = squads_[static_cast<size_t>(q)].name + " call for help: " + whyOf(c.why);
-        if (a >= 0) line += ". " + squads_[static_cast<size_t>(a)].name + " answer";
+        // (A squad with no order under bowmen nobody guards, and no friend free to go: it goes at them itself.)
+        std::string line = squads_[static_cast<size_t>(q)].name + (a == q ? std::string(" under arrows: they go at the bowmen") : std::string(" call for help: ") + whyOf(c.why));
+        if (a >= 0 && a != q) line += ". " + squads_[static_cast<size_t>(a)].name + " answer";
         announce(line);
     }
 }
@@ -361,7 +368,7 @@ bool Battle::answerCall(V3& at) {
 
 Battle::SquadState Battle::squadState(const Squad& s, bool ground) const {
     SquadState st;
-    int alive = 0, idle = 0, hold = 0, broken = 0, longest = 0;
+    int alive = 0, idle = 0, hold = 0, posted = 0, broken = 0, longest = 0;
     bool pressed = false;
     for (sim::EntityId id : s.members) {
         const sim::Unit& u = world_->units()[id - 1];
@@ -369,6 +376,7 @@ Battle::SquadState Battle::squadState(const Squad& s, bool ground) const {
         ++alive;
         idle += sim::World::standsIdle(u);
         hold += u.hold;
+        posted += u.posted;
         if (u.routed) {
             ++broken;
             const int32_t t = world_->rallyTicks(u);
@@ -379,6 +387,7 @@ Battle::SquadState Battle::squadState(const Squad& s, bool ground) const {
     // (Not a garrison at its stations, nor the lord, who is kept out of the front rank and goes to nobody's help.)
     st.idle = alive > 0 && idle == alive && !s.garrison && s.type != sim::UnitType::Hero;
     st.hold = alive > 0 && hold == alive;
+    st.posted = alive > 0 && posted == alive && hold == 0;
     const uint32_t now = world_->tick();
     for (sim::EntityId id : s.members) {
         const sim::Unit& u = world_->units()[id - 1];

@@ -660,12 +660,13 @@ void World::applyCommand(const Command& cmd) {
         u->queue.clear();
         // (A posted man keeps his post through it: he goes back when the answer is done. returnToPost.)
         const bool posted = u->posted;
-        const Vec3 postAt = u->postAt;
+        const Vec3 postAt = u->postAt, postFacing = u->postFacing;
         Command stop = cmd;
         stop.type = Command::Type::Stop;
         startOrder(*u, stop);
         u->posted = posted;
         u->postAt = postAt;
+        u->postFacing = postFacing;
         answerCall(*u, *caller, true);  // (commanded: horse ride for the flank)
         return;
     }
@@ -1574,6 +1575,7 @@ void World::updateUnit(Unit& u) {
 
     // In burning ground with no order taking him through it: out of it first (world_fire.cpp).
     if (u.fireAway && (hasOrder(u) || u.routed)) u.fireAway = false;
+    if (u.rallyBack && (hasOrder(u) || u.routed || u.posted)) u.rallyBack = false;
     if (!fireCells_.empty() && leaveFire(u)) {
         u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
         return;
@@ -1670,6 +1672,7 @@ void World::updateUnit(Unit& u) {
             u.helping = kNoEntity;
             u.helpSince = 0;
             if (u.arriveFacing != Vec3{}) u.facing = u.arriveFacing;
+            if (u.posted) u.postFacing = u.facing;
             // Sent to take up a satchel: here (world_scavenge.cpp).
             if (u.scav.fetching) takeUp(u);
             // Sent to lay a satchel: here, the way he came (world_satchels.cpp).
@@ -1735,6 +1738,8 @@ void World::updateUnit(Unit& u) {
     } else if (const int gate = engineGateInReach(u, u.pos, u.stats.ranged.autoRange); gate >= 0) {
         // An engine with no foe in reach throws at a gate of a foe's that is (never walking up to it).
         batterGate(u, gate);
+    } else if (comeUpToThrow(u)) {
+        // An engine with no order and no gate in its throw: up behind its own line until a foe is in it (world_help.cpp).
     } else if (occupyGround(u)) {
         // Back to the ground he was sent to occupy (world_siege.cpp).
     } else if (escortSpot(u)) {
@@ -1744,8 +1749,12 @@ void World::updateUnit(Unit& u) {
         support(u, *helped);
     } else if (u.fireAway && returnFromFire(u)) {
         // Back to where fire drove him from, now it is out there (world_fire.cpp).
+    } else if (u.rallyBack && returnFromRout(u)) {
+        // Turned back from a rout: to his squad's place (world_tactics.cpp).
     } else if (returnToPost(u)) {
         // Back to the ground he was posted on (world_tactics.cpp).
+    } else if (lordKeepsUp(u)) {
+        // A lord with no order keeps within his call of his host's foot (world_tactics.cpp).
     } else if (seekWounded(u)) {
         // A healer: to the wounded (world_help.cpp).
     } else if (Unit* t = shieldTarget(u, enemy)) {
@@ -3124,6 +3133,7 @@ uint64_t World::checksum() const {
             h.addU64(static_cast<uint64_t>(u.formation));
             h.addI64(u.ranked);
             h.addU64(u.called);
+            if (u.calledShot) h.addU64(1);
         }
         if (u.disorder != 0) h.addI64(u.disorder);
         if (u.backed != 0 || u.flankShock != 0) {
@@ -3146,7 +3156,7 @@ uint64_t World::checksum() const {
             h.addI64(u.wheel);
             hashVec(h, u.wheelDir);
         }
-        if (u.posted) hashVec(h, u.postAt);
+        if (u.posted) hashVec(h, u.postAt), hashVec(h, u.postFacing);
         if (u.helpFlank) h.addU64(0xF1A);
         h.addU64(u.hasMoveTarget);
         hashVec(h, u.moveTarget);
@@ -3188,6 +3198,10 @@ uint64_t World::checksum() const {
         if (u.fireAway) {
             h.addU64(0xF12E);
             hashVec(h, u.fireHome);
+        }
+        if (u.routed || u.rallyBack) {
+            h.addU64(u.rallyBack ? 0xBAC2 : 0xBAC1);
+            hashVec(h, u.brokeAt);
         }
         // The works and sorties (world_works.cpp, world_sortie.cpp): only once a man has them, so battles without hash as before.
         if (u.stats.fireArrows > 0) h.addI64(u.fireArrows);

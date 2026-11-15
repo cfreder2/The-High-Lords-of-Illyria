@@ -1747,6 +1747,7 @@ void Hud::draw(Overlay& o, float w, float h) {
         ig::CardFacts facts;
         facts.rallyIn = static_cast<int>(q.num("rallyIn"));
         facts.calling = q.flag("calling"), facts.answering = q.flag("answering"), facts.hold = q.flag("hold"), facts.idle = q.flag("idle");
+        facts.posted = q.flag("posted");
         facts.holdFire = q.flag("holdFire");
         facts.guarding = !q.str("guards").empty(), facts.guarded = q.flag("guarded");
         facts.lit = q.flag("lit");
@@ -1957,10 +1958,10 @@ void Hud::draw(Overlay& o, float w, float h) {
               {"M", "show or hide the map (click or drag it to look)"},
               {"Z, V", "attack mode, force march (one order)"},
               {"Space, B", "stop the march (halt)"},
-              {"K", "hold: keep their place (again: support friends near)"},
+              {"K", "hold: stand fast (again: posted, they meet a foe within 20 m)"},
               {"J", "the next squad standing idle"},
               {". (full stop)", "send the nearest free squad to a call for help"},
-              {"Y", "the lord rallies broken men within 40 m"},
+              {"Y", "the lord rallies broken men within 60 m"},
               {"T, X, C", "special, scatter, find selection"},
               {"T + click", "lay a satchel (Shift: a line)"},
               {"L + click", "detonate a satchel"},

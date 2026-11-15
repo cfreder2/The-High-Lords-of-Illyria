@@ -22,6 +22,10 @@ namespace {
 
 constexpr uint32_t kCallLook = kTicksPerSecond;          // squads are looked over once a second
 constexpr uint32_t kSideCallGap = 4 * kTicksPerSecond;   // a side's calls are this far apart at least
+// ... its calls about a blade (flanked, outnumbered, wavering, hunted, the lord down) this far apart, and not held up by
+// a call about arrows. (One gap of 4 s for every call: a line of four squads struck together got one call out in four
+// seconds, a squad shot at took the turn of a squad flanked, and the line broke in ten with its reserve unasked.)
+constexpr uint32_t kSideBladeGap = 2 * kTicksPerSecond;
 constexpr uint32_t kRecent = 3 * kTicksPerSecond;        // "lately" struck in the flank, or shot
 // How far a free squad comes from: foot, bowmen, horse (and anything as quick).
 // (70, 90 and 160 at first, with horse riding for the flank of themselves: an army nobody commanded then fought as well
@@ -38,6 +42,7 @@ constexpr uint32_t kAnswerLong = 60 * kTicksPerSecond;   // an answer not there 
 constexpr Fixed kGallop = Fixed::fromRatio(5, 2);
 constexpr Fixed kWoundedReach = Fixed::fromInt(40);
 constexpr Fixed kShootersWithin = Fixed::fromInt(110);
+constexpr Fixed kBareBows = Fixed::fromInt(25);          // bowmen with no blade of their side within this are bare
 
 bool isHero(const Unit& u) { return u.stats.type == static_cast<uint8_t>(UnitType::Hero); }
 bool shooter(const Unit& u) { return missileTroop(u.stats); }
@@ -49,6 +54,7 @@ struct SquadSum {
     int32_t reserve = 0;  // its men posted with nobody to fight (World::postedReserve)
     Vec3 sum;
     uint32_t called = 0;
+    bool calledShot = false;
     EntityId man = kNoEntity, fighter = kNoEntity, freeMan = kNoEntity;
     bool hero = false, shooters = false, quick = false;
     Fixed reach;  // its bows' own reach (shooters)
@@ -89,15 +95,17 @@ void World::callForHelp() {
     if (tick_ % kCallLook != 0 && heroDeaths_.empty()) return;
     // The squads, in the order of their side and number (a map by key: the same on every machine).
     std::map<std::pair<PlayerId, uint32_t>, SquadSum> squads;
-    std::map<PlayerId, uint32_t> sideCalled;
+    std::map<PlayerId, uint32_t> sideCalled, sideBlade;  // when each side last called at all, and about a blade
     for (const Unit& u : units_) {
         if (!u.alive() || u.squad == 0) continue;
         SquadSum& s = squads[{u.owner, u.squad}];
         ++s.alive;
         s.sum += u.pos;
+        if (u.called >= s.called) s.calledShot = u.calledShot;
         s.called = std::max(s.called, u.called);
         uint32_t& side = sideCalled[u.owner];
         side = std::max(side, u.called);
+        if (!u.calledShot) sideBlade[u.owner] = std::max(sideBlade[u.owner], u.called);
         if (s.man == kNoEntity) s.man = u.id;
         s.hero = s.hero || isHero(u);
         s.shooters = s.shooters || shooter(u);
@@ -129,6 +137,8 @@ void World::callForHelp() {
             s.pressed += foes > friends;
         }
     }
+    // The calls about a blade first, then those about arrows.
+    for (const bool shotPass : {false, true})
     for (auto& [key, s] : squads) {
         const PlayerId owner = key.first;
         if (s.alive == 0 || s.routed == s.alive || sideBroken(owner)) continue;
@@ -145,16 +155,21 @@ void World::callForHelp() {
         if (!trouble && s.shaken * 3 >= s.alive && (s.engaged > 0 || s.shot > 0)) trouble = true, why = HelpCall::Why::Wavering;
         if (!trouble && s.shot >= 2 && s.engaged == 0 && s.loosing == 0) trouble = true, why = HelpCall::Why::Shot;
         if (!trouble) continue;
-        // Not noise: the squad has not called lately, nor has its side just now.
-        if (s.called != 0 && tick_ + 1 - s.called < kCallAgainTicks) continue;
-        if (const uint32_t side = sideCalled[owner]; side != 0 && tick_ + 1 - side < kSideCallGap) continue;
+        // Not noise: the squad has not called lately, nor has its side just now. (A call about arrows does not spend the
+        // squad's voice for a blade: a line that called "under arrows" and was struck in the flank five seconds later
+        // stood mute for twenty more, and its reserve, 45 m behind it, never heard.)
+        const bool shotCall = why == HelpCall::Why::Shot;
+        if (shotCall != shotPass) continue;
+        if (s.called != 0 && tick_ + 1 - s.called < kCallAgainTicks && !(s.calledShot && !shotCall)) continue;
+        if (const uint32_t side = shotCall ? sideCalled[owner] : sideBlade[owner]; side != 0 && tick_ + 1 - side < (shotCall ? kSideCallGap : kSideBladeGap)) continue;
         sideCalled[owner] = tick_ + 1;
+        if (!shotCall) sideBlade[owner] = tick_ + 1;
         // The longer the side has been fighting, the farther the word has gone: a metre a second on every reach, so that
         // the far wing comes late (an army nobody commands is slow, and arrives piecemeal) but nobody sits a battle out.
         if (owner < firstCall_.size() && firstCall_[owner] == 0) firstCall_[owner] = tick_ + 1;
         const Fixed word = owner < firstCall_.size() ? Fixed::fromInt(std::min<int64_t>((tick_ + 1 - firstCall_[owner]) / kTicksPerSecond, kWordFarthest)) : Fixed::zero();
         for (Unit& u : units_)
-            if (u.alive() && u.owner == owner && u.squad == key.second) u.called = tick_ + 1;
+            if (u.alive() && u.owner == owner && u.squad == key.second) u.called = tick_ + 1, u.calledShot = shotCall;
         HelpCall call{s.fighter != kNoEntity ? s.fighter : s.man, owner, key.second, centre, why, 0, kNoEntity, {}};
         // Who answers: the nearest free squad of the side within its kind's reach (horse count nearer: they are there
         // first). Against missiles, horse or bowmen only; to a melee (outnumbered, flanked, wavering, the lord down), foot
@@ -165,10 +180,20 @@ void World::callForHelp() {
         // nobody guards is a commander's: the full stop key, the computer's own answers).
         // A posted squad with nobody to fight answers a melee call from its own part of the line when no free squad can
         // (`reserve`), and goes back to its post after.
-        const bool shot = why == HelpCall::Why::Shot;
+        const bool shot = shotCall;
         const Unit* shotBy = shot ? findUnit(s.shotBy) : nullptr;
         if (shotBy != nullptr && (!shotBy->alive() || shotBy->owner == owner || !shooter(*shotBy))) shotBy = nullptr;
-        const auto pick = [&](bool bowsToo, bool reserve) {
+        // The bowmen shooting it stand bare: no blade of their side within kBareBows of the one who shot last.
+        bool bare = false;
+        if (shotBy != nullptr) {
+            bare = true;
+            nearbyNotOf(owner, shotBy->pos.x, shotBy->pos.y, kBareBows, [&](uint32_t i) {
+                const Unit& o = units_[i];
+                if (o.owner != shotBy->owner || !o.alive() || o.routed || o.inAir() || shooter(o) || o.stats.melee.damage <= 0 || o.stats.gait == Gait::Wheeled) return;
+                bare = bare && (o.pos - shotBy->pos).flat().lengthSq() > kBareBows * kBareBows;
+            });
+        }
+        const auto pick = [&](bool shot, bool bowsToo, bool reserve) {
             const SquadSum* best = nullptr;
             uint32_t bestSquad = 0;
             Fixed bestScore;
@@ -187,10 +212,31 @@ void World::callForHelp() {
             return std::pair{best, bestSquad};
         };
         // Under arrows: free bowmen. To a melee: free foot or horse, then a posted squad, then free bowmen.
-        auto [best, bestSquad] = pick(shot, false);
+        // Under arrows from bowmen nobody guards, with no bow to answer them: free foot or horse go at them, and with
+        // none of those the squad itself, if it has no order (men with no order stood to be shot down by three squads
+        // of bowmen who had nobody left before them).
+        auto [best, bestSquad] = pick(shot, shot, false);
         bool reserve = false;
-        if (best == nullptr && !shot) std::tie(best, bestSquad) = pick(false, true), reserve = best != nullptr;
-        if (best == nullptr && !shot) std::tie(best, bestSquad) = pick(true, false);
+        if (best == nullptr && shot && bare) std::tie(best, bestSquad) = pick(false, false, false);
+        if (best == nullptr && (!shot || bare)) std::tie(best, bestSquad) = pick(false, false, true), reserve = best != nullptr;
+        if (best == nullptr && !shot) std::tie(best, bestSquad) = pick(false, true, false);
+        if (best == nullptr && shot && bare && s.free > 0 && s.free * 2 >= s.alive && !s.shooters && !s.hero) {
+            const Unit* first = nullptr;
+            const Unit* second = nullptr;
+            for (const Unit& u : units_) {
+                if (!u.alive() || u.owner != owner || u.squad != key.second || u.routed) continue;
+                if (first == nullptr) first = &u;
+                else if (second == nullptr) second = &u;
+            }
+            if (first != nullptr && second != nullptr) {
+                call.answer = key.second;
+                call.answerer = s.freeMan;
+                call.answerPos = centre;
+                const EntityId a = first->id, b = second->id;
+                for (Unit& u : units_)
+                    if (u.owner == owner && u.squad == key.second && freeToAnswer(u) && !gateKeeper(u)) answerCall(u, *findUnit(u.id == a ? b : a));
+            }
+        }
         if (best != nullptr) {
             call.answer = bestSquad;
             call.answerer = best->freeMan;
@@ -205,7 +251,13 @@ void World::callForHelp() {
 }
 
 bool World::returnToPost(Unit& u) {
-    if (!u.posted || u.hold || (u.postAt - u.pos).flat().lengthSq() < Fixed::fromInt(4)) return false;
+    if (!u.posted || u.hold) return false;
+    if ((u.postAt - u.pos).flat().lengthSq() < Fixed::fromInt(4)) {
+        // Back at his post with nothing to fight: to his order's front again. (A posted man who had turned to help the
+        // man beside him stood turned for good: a line that had helped once faced every way.)
+        if (u.postFacing != Vec3{} && u.facing != u.postFacing) turnToward(u, u.postFacing);
+        return false;
+    }
     walk(u, u.postAt);
     return true;
 }
@@ -226,7 +278,7 @@ void World::answerCall(Unit& u, const Unit& caller, bool flank) {
         }
     }
     if (foe == nullptr || !foe->alive() || foe->owner == u.owner) foe = nearestEnemy(caller, kFoeNear);
-    if (foe == nullptr && flank && caller.shotTick != 0) {
+    if (foe == nullptr && (flank || shooter(u)) && caller.shotTick != 0) {
         // Shot at, and nobody of his squad hurt yet to say by whom (the arrows caught on shields): the bowmen nearest him
         // within two bowshots are the ones.
         Fixed best = kShootersWithin * kShootersWithin;
@@ -236,7 +288,9 @@ void World::answerCall(Unit& u, const Unit& caller, bool flank) {
             if (d < best) best = d, foe = &o;
         }
     }
-    Vec3 spot = caller.pos;
+    // (A bowman with no foe to shoot at stays where he is: sent to the caller's own place, a squad of them crowded on
+    // the one point, could not reach it for the men standing there, and stood on the march 22 to 24 s without loosing.)
+    Vec3 spot = foe == nullptr && shooter(u) ? u.pos : caller.pos;
     const auto dry = [&](const Vec3& p) { return standable(p) && !isWater(p.x, p.y); };
     if (foe != nullptr) {
         const Vec3 along = (foe->pos - caller.pos).flat();
@@ -244,12 +298,23 @@ void World::answerCall(Unit& u, const Unit& caller, bool flank) {
         const Vec3 toMe = (u.pos - foe->pos).flat();
         const Fixed far = toMe.length();
         if (shooter(u)) {
-            // A good bowshot from the foe, on his own side of him.
+            // A good bowshot from the foe, on his own side of him: the squad's middle to that, each man keeping his
+            // place from it. (Each man for his own bowshot of the one foe sent a squad to one point: it crowded a
+            // stride short of it and stood, on the march still, 22 to 24 s without loosing an arrow.)
             const Fixed keep = autoReach(u) * 4 / 5;
-            spot = far > keep && far > Fixed::zero() ? foe->pos + toMe / far * keep : u.pos;
-        } else if (flank && u.stats.mounted && missileTroop(foe->stats) && foe->foe == kNoEntity) {
+            Vec3 sum;
+            int32_t n = 0;
+            for (const Unit& o : units_)
+                if (o.alive() && o.owner == u.owner && o.squad == u.squad && u.squad != 0 && !o.routed) sum += o.pos, ++n;
+            const Vec3 middle = n > 0 ? sum / Fixed::fromInt(n) : u.pos;
+            const Vec3 toMiddle = (middle - foe->pos).flat();
+            const Fixed farMiddle = toMiddle.length();
+            if (far <= keep) spot = u.pos;  // (in reach already: he shoots from where he stands)
+            else if (farMiddle > keep) spot = u.pos + (foe->pos + toMiddle / farMiddle * keep - middle);
+            else spot = foe->pos + toMe / far * keep;
+        } else if ((flank ? u.stats.mounted : len > kFoeNear) && missileTroop(foe->stats) && foe->foe == kNoEntity) {
             // Bowmen shooting, with nobody at their throats: there is no flank to take, he rides at them (and fights whom
-            // he finds there).
+            // he finds there). Of itself, foot too: the call was "under arrows" and they stand bare (callForHelp).
             spot = foe->pos;
         } else if (flank && u.stats.mounted && len > Fixed::zero()) {
             // Round to the wing: out to the side of the foe (his own side of it), a little behind him.
@@ -317,6 +382,33 @@ bool World::answering(Unit& u) {
         answerCall(u, *caller, u.helpFlank);
         return u.helping != kNoEntity;
     }
+    return true;
+}
+
+bool World::comeUpToThrow(Unit& u) {
+    // (An engine mustered in the rear rank with no order sat out the battle beyond its throw: two catapults, one kill.)
+    if (u.stats.gait != Gait::Wheeled || u.stats.ranged.autoRange <= Fixed::zero() || !armed(u) || u.hold || u.posted || u.stationed || u.occupying || u.routed ||
+        hasOrder(u) || !u.queue.empty() || u.guard != kNoEntity)
+        return false;
+    const Fixed reach = autoReach(u);
+    const Unit* foe = nearestEnemy(u, reach + kEngineComesUp);
+    if (foe == nullptr || foe->routed || foe->inAir()) return false;
+    const Vec3 to = (foe->pos - u.pos).flat();
+    const Fixed dist = to.length();
+    if (dist <= reach * 9 / 10 || dist == Fixed::zero()) return false;
+    const Vec3 step = u.pos + to / dist * min(dist - reach * 9 / 10, u.stats.moveSpeed);
+    if (isWater(step.x, step.y) || !standable(step)) return false;
+    // Behind its line: a man of its side with a blade, on foot or mounted, nearer that foe than the engine would be.
+    const Fixed after = (foe->pos - step).flat().length();
+    bool covered = false;
+    nearby(step.x, step.y, kEngineLine, [&](uint32_t i) {
+        const Unit& o = units_[i];
+        if (covered || o.owner != u.owner || !o.alive() || o.routed || o.inAir() || o.stats.melee.damage <= 0 || shooter(o) || o.stats.gait == Gait::Wheeled || isHero(o)) return;
+        if ((o.pos - step).flat().lengthSq() > kEngineLine * kEngineLine) return;
+        covered = (foe->pos - o.pos).flat().length() + kEngineBehind <= after;
+    });
+    if (!covered) return false;
+    walk(u, step);
     return true;
 }
 
