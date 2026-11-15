@@ -149,6 +149,11 @@ struct Gate {
     int32_t maxHp = 1;
     int32_t ring = 0;   // the rampart (ring of walls) it opens
     bool side = false;  // the second gate of a ring that has two (the road runs to the first)
+    // The share of a stone's blow it takes, percent: 100 a plain gate; the iron-bound doors of a place with outworks
+    // less (region.cpp kFortifiedStonePct). Axes, satchels and fire do to it what they do to any gate.
+    int32_t stonePct = 100;
+    // What a plain gate of its width has (maxHp, but for the iron-bound doors of a place with outworks).
+    int32_t plainHp = 1;
     // True inside that ring's walls.
     static bool inside(const Rampart& ring, const Vec3& p);
 };

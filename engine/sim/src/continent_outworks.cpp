@@ -36,6 +36,13 @@ constexpr Fixed kCrossingClear = Fixed::fromInt(25);
 constexpr Fixed kMoatNear = Fixed::fromInt(160), kMoatLevel = Fixed::fromRatio(6, 5);
 // The works' strength (hit points) and size.
 constexpr int32_t kPalisadeHp = 500, kAbatisHp = 400, kTowerHp = 280, kEngineHp = 260;  // (a watchtower: one good stone)
+// The barrier: beams and stakes across a causeway at the palisade's line. Its holder's men lift the bar and pass; nobody
+// else does until it is down (World::workBars): two stones, or a minute or two of axes under the towers' bows (six men
+// had one down in 109 s: tests/test_outworks.cpp), or the palisade beside it climbed.
+constexpr int32_t kBarrierHp = 600;
+constexpr Fixed kBarrierHeight = Fixed::fromRatio(8, 5), kBarrierHalf = Fixed::fromRatio(3, 5), kBarrierLap = Fixed::fromRatio(3, 2);
+// A causeway wider than this (half its width) is a crossing's open ground, not a road's or a door's: it has no barrier.
+constexpr Fixed kBarrierMost = Fixed::fromInt(9);
 constexpr Fixed kPalisadeHeight = Fixed::fromRatio(13, 10), kAbatisHeight = Fixed::fromRatio(8, 5);
 constexpr Fixed kTowerPlatform = Fixed::fromInt(6), kTowerHalf = Fixed::fromRatio(3, 2);
 
@@ -251,34 +258,70 @@ void Continent::planOutworks() {
                 city.works.push_back(w);
             }
         }
-        // Watchtowers on the bank either side of the main causeway, one beside each other door's.
+        // Watchtowers on the bank either side of every door's causeway (one beside each other door's before: the sally
+        // port was the way in nobody watched).
         for (size_t di = 0; di < doors.size(); ++di) {
             const Vec3 out = doors[di], side{-out.y, out.x, Fixed::zero()};
             for (const Fixed s : {kDoorCauseway + m(5), -(kDoorCauseway + m(5))}) {
                 const Vec3 p = c + out * (d.inner - m(3)) + side * s;
                 if (!dry(p)) continue;
                 tower(ground(p), out, outer, static_cast<uint8_t>((ci + di) & 3));
-                if (di > 0) break;
             }
         }
-        // The engines: on the main gate's flanking towers (one at a town, both at a seat), at the towers' tops.
+        // A barrier across every causeway a road or a door goes out by, at the palisade's line, lapping its ends: the
+        // works stand between whoever comes and the doors.
         {
-            const Vec3 gm = doorMids.front();
-            int placed = 0;
-            const int want = city.capital ? 2 : 1;
-            for (const Castle::Tower& t : k.towers) {
-                if (placed >= want || t.roofed || (t.pos - gm).flat().length() > ring.gateTowerAt() + m(1)) continue;
+            const Fixed pr = d.inner - kPalisadeIn;
+            for (size_t wi = 0; wi < d.causeways.size(); ++wi) {
+                const Vec3& cw = d.causeways[wi];
+                if (cw.z > kBarrierMost) continue;
+                const Vec3 out{cw.x, cw.y, Fixed::zero()}, side{-out.y, out.x, Fixed::zero()};
+                const Vec3 mid = c + out * pr;
+                if (!dry(mid)) continue;
+                // (One barrier a causeway: a road that goes out by a door's shares it.)
+                bool have = false;
+                for (const Work& o : city.works) have = have || (o.kind == Work::Kind::Barricade && ((o.a + o.b) * r(1, 2) - mid).flat().length() < cw.z + kBarrierLap + m(6));
+                if (have) continue;
                 Work w;
-                w.kind = Work::Kind::Engine;
-                w.a = w.b = Vec3{t.pos.x, t.pos.y, c.z + t.height};
-                w.halfThick = r(6, 5);
-                w.height = t.height;
-                w.out = doors.front();
-                w.maxHp = kEngineHp;
+                w.kind = Work::Kind::Barricade;
+                w.a = ground(mid - side * (cw.z + kBarrierLap));
+                w.b = ground(mid + side * (cw.z + kBarrierLap));
+                w.halfThick = kBarrierHalf;
+                w.height = kBarrierHeight;
+                w.out = out;
+                w.maxHp = kBarrierHp;
                 w.ring = outer;
+                w.variant = static_cast<uint8_t>(noise::lattice(sw ^ 0xBA, static_cast<int64_t>(ci), static_cast<int64_t>(wi)).raw & 0xFF);
                 city.works.push_back(w);
-                ++placed;
             }
+        }
+        // The engines, at the tops of the doors' flanking towers: one at a town's main gate; at a seat one at each door,
+        // and its second by the main gate when it has one door or the other's towers are roofed. (Both stood by the
+        // main gate before, and the train before the sally port was shot at by nobody.)
+        {
+            const int total = city.capital ? 2 : 1;
+            int placed = 0;
+            std::vector<uint8_t> used(k.towers.size(), 0);
+            const auto place = [&](size_t di) {
+                for (size_t ti = 0; ti < k.towers.size(); ++ti) {
+                    const Castle::Tower& t = k.towers[ti];
+                    if (used[ti] || t.roofed || (t.pos - doorMids[di]).flat().length() > ring.gateTowerAt() + m(1)) continue;
+                    Work w;
+                    w.kind = Work::Kind::Engine;
+                    w.a = w.b = Vec3{t.pos.x, t.pos.y, c.z + t.height};
+                    w.halfThick = r(6, 5);
+                    w.height = t.height;
+                    w.out = doors[di];
+                    w.maxHp = kEngineHp;
+                    w.ring = outer;
+                    city.works.push_back(w);
+                    used[ti] = 1;
+                    ++placed;
+                    return;
+                }
+            };
+            for (size_t di = 0; di < doorMids.size() && placed < total; ++di) place(di);
+            for (int more = 0; more < 2 && placed < total; ++more) place(0);
         }
     }
 }

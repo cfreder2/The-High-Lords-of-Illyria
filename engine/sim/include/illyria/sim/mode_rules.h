@@ -5,6 +5,7 @@
 // the price of a squad. Integers and fixed point, read from the simulation
 // only, so every peer reaches the same verdict at the same tick.
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -112,6 +113,8 @@ public:
     static constexpr PlayerId kNobody = 255;
     // After each step of the world. The first host beaten quits (two at once: the one with fewer men standing).
     void step(World& world, const std::vector<HostSquad>& squads);
+    // This host quits now, beaten or not (a battle called by the lull: LullRule). Nothing when one has quit already.
+    void quit(World& world, PlayerId owner);
     PlayerId quitter() const { return quitter_; }
     uint32_t quitTick() const { return quitTick_; }
     // The pursuit is over: the battle is called.
@@ -123,6 +126,62 @@ public:
 private:
     PlayerId quitter_ = kNobody;
     uint32_t quitTick_ = 0;
+};
+
+// A storm's odds by its men (thousandths, as the Conquest's dice give them): `mine` against `theirs` behind works that
+// make each of them worth `wallPct` hundredths of a man (Continent::City::wallWorthPct). Even at as many men as the
+// works make of them; nothing under half that; never over 950.
+int32_t stormOdds(int64_t mine, int64_t theirs, int32_t wallPct);
+
+// The lull and the limit (docs/GAME_DESIGN.md §4.5.1; docs/BALANCE.md, "Every battle ends"): a battle that nobody is
+// fighting is called, and none runs past kLimitTicks. Fighting is any of: kFewDeaths men or more fallen in the last
+// kWindowTicks; the gates and timber works kFewDamage hit points or more the weaker, all told, than they were that long
+// ago (a train's stones, a squad's axes, a fire; not one man's dagger on six thousand points of oak, and not a barricade
+// its keepers mend as fast as it is hacked); a flag moving on its pole in the last kWorkTicks;
+// the hosts closing in that time, told as a gap in metres (the besiegers' distance from the town's heart, or one host's
+// from the other) that counts only when it is less than it has ever been by kStepM (so walking to and fro earns
+// nothing). With none of these for
+// kQuietTicks the count begins and is shown; after kCountTicks of it, or at the limit (its count shown from
+// kLimitCountTicks before), the battle is called, and whoever keeps the battle says who has lost it: the side whose
+// work it was to come on. The count stops the moment the fighting is taken up again. Integers only; hashed.
+class LullRule {
+public:
+    static constexpr uint32_t kWindowTicks = 60 * kTicksPerSecond;
+    static constexpr int32_t kFewDeaths = 4;
+    static constexpr int32_t kFewDamage = 300;
+    static constexpr uint32_t kWorkTicks = 20 * kTicksPerSecond;
+    static constexpr uint32_t kQuietTicks = 15 * kTicksPerSecond;
+    static constexpr uint32_t kCountTicks = 45 * kTicksPerSecond;
+    static constexpr uint32_t kLimitTicks = 20 * 60 * kTicksPerSecond;
+    static constexpr uint32_t kLimitCountTicks = 2 * 60 * kTicksPerSecond;
+    static constexpr int32_t kStepM = 10;
+    static constexpr int32_t kNoGap = INT32_MAX;
+    // After each step of the world: the men who fell in it and what its gates and works have left are read from it;
+    // `flagMoved` and `gapM` (kNoGap: none to tell) are the battle's.
+    void step(const World& world, bool flagMoved, int32_t gapM);
+    // The count is running (a lull's, or the limit's), and what is left of it in ticks (0 when none runs).
+    bool counting(uint32_t now) const { return ticksLeft(now) != 0 || called(now); }
+    uint32_t ticksLeft(uint32_t now) const;
+    // The count that runs is the limit's, not a lull's.
+    bool limit(uint32_t now) const;
+    // The battle is called: the count ran out, or the limit is reached.
+    bool called(uint32_t now) const;
+    // The men fallen in the last kWindowTicks, and how much the weaker the gates and works are than they were then (for
+    // tests and the tools).
+    int32_t recentDeaths() const;
+    int32_t recentDamage() const;
+    void hash(StateHasher& h) const;
+
+private:
+    static constexpr uint32_t kNever = UINT32_MAX;
+    static constexpr size_t kSlots = kWindowTicks / kTicksPerSecond;
+    std::array<uint16_t, kSlots> deaths_{};  // by the second, a ring
+    std::array<int64_t, kSlots> left_{};     // what the gates and works had left, all told, when each second began
+    uint32_t slot_ = 0;                      // the second the rings were last turned to
+    int64_t structure_ = -1;                 // what they have left now (-1: not yet read)
+    uint32_t workTick_ = kNever;             // the last tick a flag moved or the hosts closed
+    uint32_t quietSince_ = kNever;           // the tick the fighting stopped (kNever: it has not)
+    int32_t leastGap_ = kNoGap;
 };
 
 // Horde's waves: what comes at the hill in round `wave` (1, 2, ...). Each

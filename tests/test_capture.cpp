@@ -159,7 +159,11 @@ TEST(a_town_is_taken_only_when_the_banner_has_risen) {
     CHECK(t.banner == Conquest::kNeutral);
     // Kept up by the armies standing there: the full banner over (2 + armies) a tick, seen every half second; over a seat, a third of that.
     const int32_t whole = Conquest::kSeatBannerSlow * Conquest::kBannerFull / (Conquest::kBannerBase + armies);
-    CHECK(std::abs(ticks - whole) <= whole / 3 + 2 * Conquest::kThinkTicks);  // (the men come in through the gate one after another, and the banner counts armies with a man inside the wall)
+    // (The men come in through the gate one after another, and the banner counts armies with a man inside the wall. Was
+    // within a third of `whole` either way, 2895 ticks, before a seat's outer doors were iron-bound (three times a plain
+    // gate's strength) with a barrier on each causeway: the squads that go round to the other door are a day longer at
+    // it, 4350 ticks, with nobody on the walls.)
+    CHECK(ticks >= whole - whole / 3 - 2 * Conquest::kThinkTicks && ticks <= whole * 5 / 2);
     bool news = false;
     for (const Conquest::Deed& d : c.deeds()) news = news || (d.side == 0 && d.text.find("Our banner flies over") != std::string::npos);
     CHECK(news);

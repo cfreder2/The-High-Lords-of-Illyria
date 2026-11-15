@@ -178,6 +178,7 @@ std::string Battle::siegeLine() const {
 }
 
 std::string Battle::siegeResult() const {
+    if (const std::string called = endingResult(); !called.empty()) return called;
     if (brokeOff_) return "The besiegers break off.";
     if (siegeTimedOut()) return "The siege ran out of time.";
     if (!capture_.taken()) return "";
