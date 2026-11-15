@@ -10,7 +10,7 @@ The game runs in a web browser, on a phone, a tablet or a computer, with nothing
 
 ## The title screen and settings {#title-screen}
 
-The game opens on its title screen, where you choose what to play: **Continue** (your latest saved war, once there is one), the **Conquest** (a new war, or one you saved), a **Skirmish** (a battle on its own: Oakhaven Ford, a siege, or open ground), **Horde** or **Capture the Flag** (chapter [](#other-wars)), the **Sandbox** (set any army down and let them fight), and along the bottom the **Manual**, the **Settings**, the **Controls** (every tap, click and key on one page) and **About**. While you play, the ☰ menu at the top right has Restart (in a battle), Save (in a Conquest), Settings, Controls, the Manual and **Main menu**, which brings you back here. The manual opens in a tab of its own, so the game waits where you left it.
+The game opens on its title screen, where you choose what to play: **Continue** (your latest saved war, once there is one), the **Conquest** (a new war, or one you saved), a **Skirmish** (a battle on its own: Oakhaven Ford, a siege, or open ground), **Horde**, **King of the Hill** (chapter [](#other-wars)), the **Tactics Lab**, the **Sandbox** (set any army down and let them fight), and along the bottom the **Manual**, the **Settings**, the **Controls** (every tap, click and key on one page) and **About**. While you play, the ☰ menu at the top right has Restart (in a battle), Save (in a Conquest), Settings, Controls, the Manual and **Main menu**, which brings you back here. The manual opens in a tab of its own, so the game waits where you left it.
 
 The **settings** (⚙) have four tabs, and the game keeps your choices on the device:
 

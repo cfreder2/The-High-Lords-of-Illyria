@@ -56,6 +56,7 @@ set(ILLYRIA_APP_SOURCES
     input.cpp
     overlay.cpp
     hud.cpp
+    hud_koth.cpp
     audio.cpp
     assets.cpp
 )

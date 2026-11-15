@@ -298,7 +298,7 @@ The Skirmish at Oakhaven Ford was one host wading a river into another: unfair t
 
 - **The ground** (`sim::Continent::FairGround`, `engine/sim/src/continent.cpp`; `Region::fromContinent`; docs/MAP.md): at Oakhaven the Aldwater runs dead straight for 400 m, 36 m wide. In the middle is the **ford**, 11 m of shallows either side of an **isle** 26 m by 34 m that stands 1.4 m out of the water, the old east road crossing over it. Above and below the ford the water is deep (3.5 m; nobody wades it), and 96 m up and down stream a **timber bridge** 6 m wide crosses it (Heron Bridge and Teal Bridge). For 200 m either side of the river and 160 m up and down it the east bank is the west bank's mirror image: every height, the water, the ground kinds, every tree, bush and rock. No ruin, creek, pool, house or lane to a town lies on it (one bank would have it and the other not). Along the road either side of the ford is a green, 120 m out from the river and 40 m either side of the road, with no tree, bush or rock on it; the woods stand beyond it, between the green and the bridges. It is the continent's own land, so a Conquest's armies fight over the same isle and bridges.
 - **The hosts** (`Battle::setUpFord`): each 80 m back from the river's middle, facing it, squad for squad the other's image (`Battle::muster`, `mirrored`), each with its lord, bought with the same purse (on Easy the computer's is three quarters, as everywhere). A Skirmish started at the Ford always buys (`kFordPurse`, 300 gold a side, when no purse is named). The classic muster (`budget` 0: Oakhaven's host and the Red Hand's, every kind of soldier between them, where they always stood) is not a fair fight and is not offered: it is the title screen's backdrop and the field the command tests are set on, on the same ground with no pole (the Red Hand comes over the river, as it did).
-- **The flag: hold, not carry** (`CapturePoint::placeNeutral`, `game/src/battle_capture.cpp`): a bare pole stands on the isle. A host with men within 12 m of it and none of the other's there raises its own flag: **a minute** to the top, however many men. The other host, alone at the pole, hauls it down three times as fast and then raises its own. With both there, or nobody, the flag stays where it is. The first flag to the top wins, and the other host lays down its arms; a host that quits the field (§3.6) loses as on any ground. (The matches' Capture the Flag, §4.5, is Myth's: each team guards its own flag and a flag falls the instant a foe stands on it unopposed. That rule on one flag in the middle would end the battle on the first man over the ford; the siege's pole, which must be held, is the rule that makes the isle a fight.)
+- **The flag: hold, not carry** (`CapturePoint::placeNeutral`, `game/src/battle_capture.cpp`): a bare pole stands on the isle. A host with men within 12 m of it and none of the other's there raises its own flag: **a minute** to the top, however many men. The other host, alone at the pole, hauls it down three times as fast and then raises its own. With both there, or nobody, the flag stays where it is. The first flag to the top wins, and the other host lays down its arms; a host that quits the field (§3.6) loses as on any ground. (The matches' Capture the Flag, §4.5, is Myth's: each team guards its own flag and a flag falls the instant a foe stands on it unopposed. That rule on one flag in the middle would end the battle on the first man over the ford; the siege's pole, which must be held, is the rule that makes the isle a fight. King of the Hill, §4.5.2, counts total time held instead; the Ford keeps its pole: see there.)
 - **Why the isle**: the flag is where the shortest way is the worst way. Men in the ford strike weaker and are struck harder (`World::wading`), and satchels, fire and most of a fireball's blast are lost on water, so a host that wades at a held isle pays for it, and one that holds the isle stands under the other bank's bows 54 m away (each bank has a berm above the ford for them). The bridges are the way round on dry feet: 6 m of deck, where pikes hold and a column cannot spread.
 - **On screen**: the line under the title ("Skirmish: Oakhaven Ford   Objective: raise your flag on the isle, or rout the other host"), the deployment's brief, the pole with one flag at a time in its raiser's colour, the line and bar beside the minimap (`Battle::siegeLine`: "Raise your flag on the isle", "Your flag 40%, rising", "Their flag 62%, contested", "Their flag 25%, coming down"; the bar gold for yours and red for theirs), a line in the events strip and the alarm when the other host's flag starts up the pole unopposed, the pole on the minimap with its flag as high as it has climbed (`battleMinimapText`, "p"), and the result ("Your flag flies over the isle.").
 - **The computer** (`game/src/battle_isle.cpp`, called from `Battle::runEnemyAi` for whichever squads it gives orders to): two squads of its foot go to the isle and stand on it on Hold, cutting down who comes onto it and following nobody into the water; its pikes stand at its own ends of the bridges, a squad to each, facing the deck; its bowmen stand on its berm over the ford, its bombers at the water's edge, its lord behind them. The rest of its foot goes to its own end of the bridge whose far end has the fewer of the foe about it and its horse to the other's, and they stand there closed up, on Hold behind the pikes, until the other host has come forward (a fifth of its men within 65 m of the river's middle line, or over it): a host sitting in its camp is not charged over a bridge, the flag is going up without that. Then they cross, but never onto a far end that is held (five of the foe within 25 m of it): they go by the other bridge if its far end is open, and else keep their own. Once across they go for the men on the far bank's dry ground. A third squad of foot goes to the isle while the pole is disputed or the other host's flag is on it; its horse rides for the isle at once if that flag is going up unopposed; a squad with the foe on its own bank within 50 m turns on him first. Its foot and horse never choose a man standing in water as their mark (`aiDryFoes_`: he is the bowmen's), and a squad cut to a third falls back behind its bowmen. On Easy one squad goes to the isle, the squads that go round wait 45 s first and go a squad to each bridge in turn without closing up, and the broken fight on.
@@ -665,7 +665,7 @@ Still to settle: temple quests.
 
 ### 4.6 The Title Screen, Game Modes and Saved Games (built)
 
-The game opens on a **title screen** (`game/web/title.js`, `title.css`): the name in the HUD's gold serif over the battlefield, which the engine keeps drawing behind a vignette, still, the camera slowly circling the player's army (a full turn in three minutes; cheap on phones: one pixel a CSS point and every other frame). Its buttons sit low, in thumb reach: **Continue** (the most recently saved Conquest, when there is one), **Conquest**, **Skirmish** (a setup page: the map, which side, the gold, the squads bought, the difficulty, the colour), **Horde**, **Capture the Flag** (marked *soon* until built in), then **Manual** (`manual.html`, opened beside the game), **Settings**, **Controls** and **About** (version, credits). Arrow keys move between buttons, Enter chooses, Esc goes back. The address can skip it: `?play` (the Ford battle), `?siege`, `?conquest` (`=easy`); automated browsers (`navigator.webdriver`) skip it unless the address has `?title`, so the screenshot scripts keep working.
+The game opens on a **title screen** (`game/web/title.js`, `title.css`): the name in the HUD's gold serif over the battlefield, which the engine keeps drawing behind a vignette, still, the camera slowly circling the player's army (a full turn in three minutes; cheap on phones: one pixel a CSS point and every other frame). Its buttons sit low, in thumb reach: **Continue** (the most recently saved Conquest, when there is one), **Conquest**, **Skirmish** (a setup page: the map, which side, the gold, the squads bought, the difficulty, the colour), **Horde**, **King of the Hill** (marked *soon* until built in; Capture the Flag is built but off the menu), **Tactics Lab**, **Sandbox**, then **Manual** (`manual.html`, opened beside the game), **Settings**, **Controls** and **About** (version, credits). Arrow keys move between buttons, Enter chooses, Esc goes back. The address can skip it: `?play` (the Ford battle), `?siege`, `?conquest` (`=easy`); automated browsers (`navigator.webdriver`) skip it unless the address has `?title`, so the screenshot scripts keep working.
 
 **Save slots.** Three, in the browser's local storage (`illyria.save.1` to `.3`), each showing the day, gold, cities, the lords' difficulty and when it was saved, with Continue, New game and Delete. A slot holds the Conquest's **whole state** (`Conquest::save`, `engine/sim/src/conquest_save.cpp`): every changing field as varints and length-prefixed strings, base64 text with the prefix `ILC2.` (`ILC1.` before the one clock: such saves are refused as from another version), sealed with a hash of its bytes and ending with the Conquest's checksum; what the map decides (terrain, rivers, hexes, outposts, march fields) is rebuilt by the constructor from the same continent and seed. `Conquest::load` refuses a save that is damaged, from another layout, or from another map (a print of the Conquest grid and the cities' cells), and one whose restored state does not hash to the saved checksum. About 45 KB at day 30; loading is instant. The Conquest **autosaves into its slot at every dawn** (Settings, Gameplay), and on the way to the main menu; the ☰ menu's **Save** saves now, or asks for a slot when the Conquest has none. A Conquest saved while a battle waits comes back with that battle waiting (one saved in the middle of its 3D battle comes back at the choice to fight or resolve it). `tests/test_conquest_save.cpp` checks that a restored Conquest hashes and saves the same as the original and then carries on identically day after day, with a pending battle too, and that damaged and foreign saves are refused. **New Conquest state must be written and read in `conquest_save.cpp`**; the round-trip test fails otherwise.
 
@@ -679,7 +679,7 @@ In play, the ☰ menu has Restart (a battle), Save (a Conquest), Settings, Contr
 
 - C++: `int illyria_start_mode(const char* id, const char* optionsJson)` (`game/web/main.cpp`), 1 when started, 0 when the mode is not built in or could not start (`illyria_mode_error()` says why); `int illyria_mode_available(const char* id)`.
 - JS: `IllyriaGame.startMode(id, options)` (index.html) calls it with the options as JSON (through the heap: a save is too big for the stack), clears the HUD and sets the page up for the mode; `IllyriaGame.toMenu(save)` goes back to the title (saving a Conquest first when asked).
-- Ids and options: `"title"` (the menu's backdrop: the last battlefield, still), `"march"` (§3.7), `"skirmish"` `{"scenario": 0 Ford | 1 a village's siege | 2 a capital's siege | 3 open ground, "budget": gold each side, "army": "type:squads,..." (what you bought, at `Conquest::price`; the other side buys as much), "defend": 1 to keep the walls, "hard": 0 for the battle AI's Easy}`, `"Conquest"` `{"hard": 0|1, "speed": 1-8}` or `{"save": "ILC2....", "speed": n}`, `"horde"`, `"ctf"`.
+- Ids and options: `"title"` (the menu's backdrop: the last battlefield, still), `"march"` (§3.7), `"koth"` (§4.5.2), `"skirmish"` `{"scenario": 0 Ford | 1 a village's siege | 2 a capital's siege | 3 open ground, "budget": gold each side, "army": "type:squads,..." (what you bought, at `Conquest::price`; the other side buys as much), "defend": 1 to keep the walls, "hard": 0 for the battle AI's Easy}`, `"Conquest"` `{"hard": 0|1, "speed": 1-8}` or `{"save": "ILC2....", "speed": n}`, `"horde"`, `"ctf"`.
 - A new mode (Horde, Capture the Flag: `game/src/mode_*.cpp`) answers in `otherModeAvailable(id)` and starts in `startOtherMode(id, options)` in main.cpp (calling `stopPlaying()` first, then setting up its battle); the title screen then lists it as playable. On the page it may register `window.IllyriaModes[id] = { available, menu(), started(options), stopped() }`: `menu` shows its own page of options before calling `IllyriaGame.startMode` itself, `started` sets up its HUD, `stopped` tears it down.
 - Returning to the menu: the player's ☰ Main menu, the Victory/Defeat overlay's Main menu (the battle's `outcome` in `illyria_hud`), or the mode calling `IllyriaGame.toMenu()` (from C++: `EM_ASM(window.IllyriaGame && IllyriaGame.toMenu(false))`).
 
@@ -688,14 +688,26 @@ In play, the ☰ menu has Restart (a battle), Save (a Conquest), Settings, Contr
 - Nobody can micromanage nine fronts. Any army can be delegated to an AI general (with a stance: hold, skirmish, assault, retreat at X% losses).
 - Attention is the scarce resource: a "hot spot" control jumps the camera to the most dramatic fight in progress.
 
-### 4.5 Matches: Horde and Capture the Flag (built)
+### 4.5 Matches: Horde and King of the Hill (built)
 
-Two battle modes outside the Conquest, played offline now against the computer and built for up to
-four players online (the lockstep protocol: `docs/NETCODE.md`). Both are fought on a field cut from
-the continent (`Region::fromContinent`) at a place the player picks from a list read from the
-continent itself (`battlePlaces`, `game/src/mode_places.cpp`): its most prominent climbable hills
-("Hill above <town>"), its fords and bridges, its passes and its ruins and temples, the recommended
-first (the two best hills, the best ford, pass and ruin). Tapping a place flies the camera over it.
+Two battle modes outside the Conquest on the title menu, Horde and King of the Hill, played offline now
+against the computer and built for up to four players online (the lockstep protocol: `docs/NETCODE.md`);
+Capture the Flag is built too, and kept with its tests, but is off the title menu (King of the Hill took its
+place, §4.5.2). Horde (and Capture the Flag) are fought on a field cut from the continent
+(`Region::fromContinent`) at a place the player picks from a list read from the continent itself
+(`battlePlaces`, `game/src/mode_places.cpp`): its most prominent climbable hills ("Hill above <town>"), its
+fords and bridges, its passes and its ruins and temples, the recommended first (the two best hills, the best
+ford, pass and ruin). Tapping a place flies the camera over it. King of the Hill is fought on its own sites
+(§4.5.2).
+
+**The footbridge rule.** No match forces a host through a gap a file wide. `WideWays` (`mode_koth.h`) walks a
+battlefield on a 2 m grid for a column ten metres wide (every point within 5 m open: no deep water, no wall; rock
+and the shallows are slow, not closed; no step steeper than about 37°). Every King of the Hill start reaches the
+flag's circle and every other start that way; every capture-the-flag flag reaches every other flag (two, three and
+four teams), and Horde's hill is reached from every edge its waves form up at. A place that fails is not offered
+(`narrowPlace`): today one, **The Drowned Abbey**, whose western flag stands in a pocket of land closed by creeks
+crossed only by footbridges. `tests/test_koth.cpp` (`koth_footbridge_rule_every_match_place`,
+`koth_sites_fair_on_foot`) runs the check over every place and site the game can pick and holds the list to it.
 
 A match is a `BattleMode` set on the battle (`game/include/illyria/game/mode.h`). Each tick it
 gathers every **seat**'s input (the local player's orders and HUD actions, the computer seats'
@@ -752,7 +764,82 @@ place he takes gets his). Each team keeps its colour whoever sits on it.
   (draining while the horde holds it alone: "Retake the hill!"), the local hero (level, or fallen),
   and the reinforcement panel in the breaks. Seats 2-4 can be computer allies, who hold their side of the hill and buy their own picks.
 
-**Capture the flag** (`mode_ctf.cpp`), Myth's rule: 2-4 teams, each of one or more seats, each with
+#### 4.5.2 King of the Hill (built)
+
+**King of the Hill** (`mode_koth.cpp`, `mode_koth_sites.cpp`; the rule `sim::HoldRule` in `engine/sim/src/mode_rules.cpp`)
+puts every team on the offence: one neutral flag in a marked circle in the middle of a site, every start the same way
+from it on foot.
+
+- **The rule.** 2 to 4 teams, each of one or more seats, each with an army bought from a points budget (24, 36 or 48;
+  36 by default; with no picks every team's first seat buys the same balanced army: `matchArmy`, so a start is all that
+  differs). The circle is **13 m** about the flag. Each tick a team has men in it (alive, on their feet, not broken:
+  `standsGround`) and no other team has any, that team scores a tick of **hold**; one man of another team in it
+  **contests** it and no clock runs. Broken men neither hold nor contest. The first team to the **hold target** wins
+  (3:00 by default; 2:00 or 5:00); at the **time limit** (12 minutes by default; 15, or none) the team that has held
+  longest wins (on a tie for it the stronger host, the hit points of its men standing; a tie again is a draw). A team
+  whose host is beaten (`sim::hostBeaten`, as a skirmish's: every squad spent, or under a third left and outnumbered
+  three to two) is **out**: its army breaks and flees for good (`World::breakSide`), its clock stops where it was, and
+  it neither holds nor contests; the last team in wins. Fixed point and integers, in the seats' inputs and the
+  simulation's state only: replays and lockstep as the other modes (`KothMode::checksum`).
+- **The flag and the circle** (the area must be obvious at every height): the pole in the middle flies the holder's
+  colour while one holds, nobody's undyed linen while the circle is empty or contested (the poles lower one before the
+  other goes up: `flag_poles.h`); a ring of short stakes with pennants every 7 m round the circle in the holder's colour,
+  linen otherwise, half down while contested; a worn ring of earth on the ground (`Renderer::uploadSettlements`); and a
+  ring of large dots on the ground (`pushModeRing`): the holder's colour while it scores, pale when empty, red, broken
+  and pulsing while contested.
+- **On screen** (desktop `game/native/hud_koth.cpp`, page `game/web/modes.js`): the status line *King of the Hill:
+  <site>   Objective: hold the flag 3:00*; beside the minimap a bar for every team, its colour, *Blue (you)  1:12 of
+  3:00  holds* (or *3 in*, or *broke*), and under them the local team's line: **Hold the flag**, **You hold: 1:12 of
+  3:00**, **Contested**, **Red holds: 0:40 of 3:00**. When a foe comes into the circle the local team holds, the alarm
+  and the herald (*Situation::HillContested*) and the banner **Contested: an enemy is in the circle**. The results
+  sheet's line is the mode's (`BattleMode::resultLine`): *Blue held the flag 3:00.*, *Time is up. Red held longest,
+  2:10.*, *Gold is the last host on the field.*
+- **The sites.** Each a named place with its own ground, laid alike for every team (`sim::SiteGround`,
+  `engine/sim/src/site_ground.cpp`): within 140 m of the flag the window's own land is folded onto itself under the
+  site's turns (a half turn for two teams, a third for three, a quarter for four) or, for the long sites, the mirrors
+  across and along it: each height the mean of the window's at the point's images, its relief kept at 40-60% and eased
+  off to open grass within 80 m of the flag, each cell the kind most of its images have, each tree of the window
+  repeated at every image of one; then the site's rises, water (shoaling to its banks), woods (trees on a grid of
+  their own), walls, stones and bridges at every image; over 32 m more it eases back into the land. The starts are
+  95 m from the flag, where capture the flag put its flags (west and east; west, north-east and south-east;
+  south-west, north-east, north-west and south-east). The continent is crowded (towns every few hundred metres, rivers
+  between them), so a made site stands on the open, fieldable ground clear of the towns and of the Ford that the
+  continent has (`kothSites`: the flattest and driest first, a bridge or a ruin under one not drawn:
+  `Battle::siteCovers`), and two sites may share a place, each match on its own ground there (as the Tactics Lab's
+  drills share one field). The seven:
+  | Site | Ground | Teams |
+  |---|---|---|
+  | **Oakhaven Ford** | The continent's own fair ground (§4.1.4): the flag on the isle in the ford, deep water above and below, a timber bridge up and down stream; the ford is the wide way | 2 |
+  | **Hill by …** | A broad hill 8 m high, its top level and the flag on it; a copse on either hand of each way up, boulders on the slopes | 2, 3, 4 |
+  | **Mere by …** | An isle 1.5 m out of a shallow mere 96 m across, waded from every side (men in it strike weaker and are struck harder; fire and satchels are lost); copses by each start | 2, 3, 4 |
+  | **Ruin by …** | A ruined round keep: twelve sides of broken walls 27 m out, the side facing each start fallen (a 12 m breach), the others cracked through and of uneven height; inside the stump of a hall's wall and a pillar on each start's side; walls stop arrows | 2, 3, 4 |
+  | **Vale by …** | A vale between two ridges 9 m high and 42 m off, a wood on each far slope; two teams start at its mouths, four at the corners beyond the ridges | 2, 4 |
+  | **Bridge by …** | A long water 26 m wide and too deep to wade, a stone bridge 6 m wide over its middle with the flag on it (the circle takes the deck and a few metres of each bank); fords 18 m wide 60 m above and below it, and dry land round its ends | 2, 4 |
+  | **Glade by …** | A clearing 60 m across in a wood, the flag in the middle; a ride 16 m wide from each start through the wood, which hides men and stops arrows between them | 2, 3, 4 |
+  Measured with the pathfinder (`koth_sites_fair_on_foot`), every start's way to the flag is the same within 0.5% in
+  time for two and four teams on the made sites (the turns and mirrors of the grid are exact), within 5% for three
+  (a third of a turn is not; the Ruin's three starts 0.7%), and the Ford's within 0.3% (its lengths differ by the
+  pathfinder's tie-breaking, 101 to 108 m).
+- **The computer** (`KothMode::think`, any team it plays, the field computer's own `aiFight`, `aiAttack`, `aiSteer`):
+  its foot, its lord and its fliers go into the circle, each squad on its own part of it; its bowmen and casters go to
+  their team's three highest open, dry places 45 to 65 m from the flag on its own side and shoot into the circle; its
+  bombers stand at the circle's edge; its horse ride at the foe's bowmen, casters and bombers within 140 m of the
+  flag, and at men wading beside it; outmatched at the circle (the strongest foe there half again its whole strength),
+  only two squads go in to contest it and the rest wait 40 m out by the bowmen; leading with nobody in the circle, or
+  with no foot left, every squad it has (bowmen and horse too) force-marches in. Bowmen with no arrows left are foot.
+- **Setup** (desktop: the menu's **King of the Hill** row; page: the title's *King of the Hill*, `IllyriaModes.koth`):
+  the site (or any fair site that takes that many teams, at random), the teams, your colour, your start, you alone or
+  with a computer ally, the points, the time limit, the hold that wins, and (page) your army. Options (`makeMatch`
+  "koth"): `site` (-1 any), `teams`, `seats`, `seatTeams`, `starts`, `local`, `budget`, `army`, `time`, `hold`, `seed`.
+  Test address `?mode=koth&go` (`&site=N&teams=N&team=T&start=P`); play script `start koth [site N] [teams N] [watch]
+  [seed N]` (docs/PLAYTEST.md).
+- Tests (`tests/test_koth.cpp`): the hold clock (scores alone, stops for one man of another team, the broken neither
+  hold nor contest, a team out stops), the win at the target and at the limit, four teams with a person on gold replayed
+  from his seat and from another's, every site's starts alike on foot, the footbridge rule over every place and site,
+  and the computer's teams playing every site to a winner (`KOTH_SEEDS=n` for the table in docs/BALANCE.md).
+
+**Capture the flag** (off the title menu; `?mode=ctf` and `makeMatch` "ctf" still start it, and `title.js` names the
+entry to put back), Myth's rule: 2-4 teams, each of one or more seats, each with
 its flag at its start (evenly round the middle of the field) and a fixed army bought before the match
 from a points budget (36 by default, shared by the team's seats; the default army is a balance of
 line, missiles and healers). A flag falls the moment an enemy soldier stands on it (5 m) while none of
@@ -770,14 +857,14 @@ plays a team by keeping its missile troops, healers and every third squad of the
 sending the rest at the nearest enemy flag (marching with initiative, cutting down the guards on it,
 then force-marching onto it); when its attack is spent, or after six minutes, its guards go too.
 
-Entry (the contract of §4.6): the title screen lists both as playable (`illyria_mode_available`)
-and opens their menu (`window.IllyriaModes.horde/.ctf`, `game/web/modes.js`): the setup panel,
+Entry (the contract of §4.6): the title screen lists Horde and King of the Hill as playable (`illyria_mode_available`)
+and opens their menu (`window.IllyriaModes.horde/.koth`, `game/web/modes.js`; `.ctf` is registered, off the list): the setup panel,
 which starts the match with `IllyriaGame.startMode(id, options)` (`illyria_start_mode` →
 `startOtherMode` in `game/web/main.cpp`; the options are `makeMatch`'s in `mode.h`; without a place,
 the first recommended). The end panel's Menu, and Back on the setup, return with
 `IllyriaGame.toMenu()` (the page also hears `illyria:mode-exit`). Test addresses: `?mode=horde`,
-`?mode=ctf` (`&place=N&go` starts at once; `&allies=N&seat=S` for Horde, `&teams=N&team=T&start=P`
-for capture the flag).
+`?mode=koth`, `?mode=ctf` (`&place=N&go` starts at once, King of the Hill `&go` with `&site=N` or none; `&allies=N&seat=S`
+for Horde, `&teams=N&team=T&start=P` for King of the Hill and capture the flag).
 
 ## 5. Technical Network Architecture
 

@@ -11,7 +11,7 @@ namespace illyria::native::play {
 
 enum class Op {
     Size,       // size W H            (window, in points)
-    Start,      // start conquest | skirmish ford | skirmish siege | march | horde | ctf  [lord N] [easy]
+    Start,      // start conquest | skirmish ford | skirmish siege | march | horde | ctf | koth [site N] [teams N] [watch]  [lord N] [easy]
     Key,        // key NAME [down|up|SECONDS]
     Mouse,      // mouse X Y
     Click,      // click left|right|middle [X Y]
@@ -48,6 +48,10 @@ struct Command {
     bool easy = false;      // Start
     int lord = -1;          // Start
     int place = -1;         // Start sandbox (or another match): which of the continent's places (-1: the first recommended)
+    int site = -1;          // Start koth: which of King of the Hill's sites (-1: a fair one at random)
+    int teams = 2;          // Start koth: 2 to 4
+    bool watch = false;     // Start koth: every team the computer's (the person at seat 0 watches blue)
+    int seed = 1;           // Start koth: the match's seed
     int budget = 0;         // Start skirmish: the gold each side raises (0: the classic muster of the Ford and the village siege)
     bool defend = false;    // Start skirmish siege or capital: the player keeps the walls
     bool deploy = false;    // Start skirmish: with the deployment pause and the opening glide (else the clock runs at once)

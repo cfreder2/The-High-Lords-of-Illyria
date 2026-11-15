@@ -68,6 +68,8 @@ public:
     bool labResultOpen() const;  // a drill's fight is over and its card is up
     enum class LabAfter { Again, Swap, Next, Watch, Back };
     void labAfter(LabAfter what);
+    // King of the Hill (game/include/illyria/game/mode_koth.h; hud_koth.cpp): its setup on the menu, and its hold beside the minimap.
+    void kothOpen();
     void saveConquest();  // the conquest being played, to the file
     void tick();           // once a frame, before drawing: a start asked for, now begun
 
@@ -115,6 +117,24 @@ private:
     bool labPage_ = false, labWatch_ = false;
     int labRow_ = 0, labDrill_ = 0, labSide_ = kLabOwn;
     unsigned labSeed_ = 1;  // a new fight each time: the next seed
+
+    // King of the Hill: its setup page (the site, -1 any fair one; the teams, the player's colour and start, an ally, and the
+    // indices of the points, the time limit and the hold), and over a match its panel.
+    void kothKey(Key k);
+    void kothStep(int row, int by);
+    void kothStart();
+    bool kothClick(int what);
+    bool kothSiteTakes(int site) const;
+    void drawKothPage(Overlay& o, float w, float h);
+    void drawKothPlay(Overlay& o, const Json& mode, float w, float h);
+    struct KothSite {
+        std::string name, kind, ground;
+        int sides = 0;  // bit n: takes n teams
+    };
+    std::vector<KothSite> kothSites_;
+    bool kothPage_ = false, kothAlly_ = false;
+    int kothRow_ = 0, kothSite_ = -1, kothTeams_ = 2, kothColour_ = 0, kothStart_ = 0, kothPoints_ = 1, kothTime_ = 0, kothHold_ = 1;
+    unsigned kothSeed_ = 1;
 
     std::string savePath_, marchPath_, perf_;
     bool marchPage_ = false, skMarch_ = false;  // the March's camp is up; the Skirmish screen is buying a march's army

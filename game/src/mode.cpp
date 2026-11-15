@@ -192,7 +192,7 @@ void SeatedMode::seatTeams(Battle& b, int teams, const std::array<TeamSeat, sim:
 }
 
 std::vector<SeatedMode::Raised> SeatedMode::raiseTeam(Battle& b, int team, const sim::Vec3& at, const sim::Vec3& in, int budget,
-                                                      const std::vector<uint8_t>& localArmy) {
+                                                      const std::vector<uint8_t>& localArmy, bool alike) {
     std::vector<Raised> out;
     const sim::Vec3 r = rightOf(in);
     int seatsOn = 0;
@@ -201,10 +201,11 @@ std::vector<SeatedMode::Raised> SeatedMode::raiseTeam(Battle& b, int team, const
     for (int seat = 0; seat < static_cast<int>(seats_.size()) && seat < sim::kMaxSeats; ++seat) {
         const sim::Seat& s = seats_[static_cast<size_t>(seat)];
         if (!s.playing() || s.team != team) continue;
-        const int share = budget / seatsOn + (nth++ == 0 ? budget % seatsOn : 0);
+        const int share = budget / seatsOn + (nth == 0 ? budget % seatsOn : 0);
         const std::vector<uint8_t> army = seat == localSeat_ && s.control == sim::SeatControl::Human && !localArmy.empty()
                                               ? affordable(localArmy, share)
-                                              : matchArmy(share, team + seat);
+                                              : matchArmy(share, alike ? nth : team + seat);
+        ++nth;
         for (uint8_t pick : army) {
             const sim::Offer& o = sim::squadOffers()[pick];
             const sim::Vec3 p = at + in * sim::Fixed::fromInt(9 + (k / 3) * 11) + r * sim::Fixed::fromInt((k % 3 - 1) * 15);

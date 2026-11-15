@@ -78,8 +78,8 @@ void KothMode::setUp(Battle& b) {
         Vec3 in = (places.flag - start).flat();
         const Fixed len = in.length();
         in = len > Fixed::zero() ? in / len : compass(0);
-        // Formed up behind the start, facing the flag: the front rank at the start.
-        raiseTeam(b, t, start - in * Fixed::fromInt(20), in, opt_.budget, opt_.army);
+        // Formed up behind the start, facing the flag, every team's army alike (the person's own picks apart).
+        raiseTeam(b, t, start - in * Fixed::fromInt(20), in, opt_.budget, opt_.army, true);
     }
     for (const Squad& q : b.squads()) hosts_.push_back({q.owner, q.members, static_cast<int32_t>(q.members.size())});
     choosePosts(b);
@@ -141,6 +141,13 @@ void KothMode::think(Battle& b) {
         if (flatDist(toV3(u.pos), flag) < 60.0f) near[u.owner] += u.hp;
     }
     const sim::PlayerId leader = hold_.leader();
+    // Each team's foot still fit to hold (squads of the line on their feet, not cut to pieces): with none left, its
+    // bowmen and its horse hold the circle themselves.
+    std::array<int, 4> foot{};
+    for (const Squad& f : b.squads()) {
+        if (f.owner >= 4 || b.aliveCount(f) == 0 || b.standing(f).broken == b.aliveCount(f)) continue;
+        if (roleOf(f.type) == Role::Melee && !sim::unitStats(f.type).mounted && !b.aiShattered(f)) ++foot[f.owner];
+    }
     std::array<int, 4> nth{}, bows{};
     for (size_t q = 0; q < b.squads().size(); ++q) {
         const int seat = seatOfSquad(q);
@@ -160,7 +167,14 @@ void KothMode::think(Battle& b) {
         const bool emptyAndLeading = leader == team && hold_.menIn(team) == 0;
         const V3 home = toV3(layout_.starts[team]);
         const V3 back = flag + (home - flag).normalized() * 40.0f;
-        if (role == Role::Ranged || role == Role::Caster || role == Role::Bomber) {
+        // Bowmen with no arrows left are foot.
+        bool armed = false;
+        for (sim::EntityId id : s.members) {
+            const sim::Unit& u = b.world().units()[id - 1];
+            armed = armed || (u.alive() && sim::World::armed(u));
+        }
+        const bool holds = foot[team] == 0 || emptyAndLeading;
+        if ((role == Role::Ranged || role == Role::Caster || role == Role::Bomber) && armed && !holds) {
             const std::vector<V3>& posts = posts_[team];
             const V3 post = posts[static_cast<size_t>(bows[team]++) % posts.size()];
             const float range = std::max(30.0f, static_cast<float>(stats.ranged.autoRange.toDouble()));
@@ -168,11 +182,11 @@ void KothMode::think(Battle& b) {
             else b.aiFight(q, post, post, range * 1.1f);
             continue;
         }
-        if (role == Role::Healer || role == Role::Siege || role == Role::Scout) {
+        if (role == Role::Healer || role == Role::Siege) {
             b.aiFight(q, back, c, 40.0f);
             continue;
         }
-        if (stats.mounted && role == Role::Melee) {
+        if (stats.mounted && role == Role::Melee && !holds) {
             // The horse: the foe's bowmen, his casters and bombers within reach of the circle, or a man of his wading by it.
             sim::EntityId mark = sim::kNoEntity;
             float best = 140.0f;
@@ -185,24 +199,24 @@ void KothMode::think(Battle& b) {
                 const float score = flatDist(toV3(u.pos), c) * (soft ? 1.0f : 1.3f);
                 if (d < 140.0f && score < best) best = score, mark = u.id;
             }
-            if (mark != sim::kNoEntity && !emptyAndLeading) {
+            if (mark != sim::kNoEntity) {
                 if (best < 90.0f) b.aiAttack(q, mark);
                 else b.aiSteer(q, toV3(b.world().units()[mark - 1].pos));
             } else {
-                b.aiFight(q, emptyAndLeading ? flag : back, flag, radius + 30.0f);
+                b.aiFight(q, back, flag, radius + 30.0f);
             }
             continue;
         }
-        // The foot, the lord and the fliers: into the circle, each squad on its own part of it. Outmatched, only the two
-        // nearest the flag go in to contest it; the rest wait by the bowmen.
+        // The foot, the lord and the fliers (and with no foot left, whoever is): into the circle, each squad on its own part
+        // of it. Outmatched, only two go in to contest it; the rest wait by the bowmen.
         const int k = nth[team]++;
-        if (outmatched && k >= 2 && !emptyAndLeading) {
+        if (outmatched && k >= 2 && !holds) {
             b.aiFight(q, back, back, 30.0f);
             continue;
         }
         const float a = std::atan2(home.y - flag.y, home.x - flag.x) + static_cast<float>(k) * 1.3f;
         const V3 spot = flag + V3{std::cos(a), std::sin(a), 0} * (k == 0 ? 2.0f : radius * 0.55f);
-        if (emptyAndLeading && flatDist(c, flag) > radius) b.aiForceMarch(q, spot);
+        if (holds && flatDist(c, flag) > radius) b.aiForceMarch(q, spot);
         else b.aiFight(q, spot, flag, radius + 16.0f);
     }
 }
@@ -288,6 +302,18 @@ std::string KothMode::line() const {
     return "Hold the flag";
 }
 
+std::string KothMode::resultLine() const {
+    if (phase_ != Phase::Over) return "";
+    const std::string who = winner_ == kNobody ? "" : teamName(winner_);
+    switch (end_) {
+        case End::Hold: return who + " held the flag " + clock(hold_.targetTicks() / kTps) + ".";
+        case End::Time: return winner_ == kNobody ? "Time is up. No team held longest." : "Time is up. " + who + " held longest, " + clock(hold_.heldTicks(winner_) / kTps) + ".";
+        case End::Rout: return winner_ == kNobody ? "Every host has broken." : who + " is the last host on the field.";
+        case End::None: break;
+    }
+    return "";
+}
+
 std::string KothMode::hudJson(const Battle& b) const {
     static const char* kEnds[] = {"", "hold", "time", "rout"};
     char buf[768];
@@ -330,15 +356,15 @@ ModeRing KothMode::ring() const {
 }
 
 std::vector<ModeFlag> KothMode::flags(const Battle& b) const {
-    // The pole at the middle: the holder's flag at its top while one holds it, bare when the circle is contested or
-    // empty. Round the circle a ring of short stakes: the holder's colour while held, undyed linen otherwise, and half
-    // down while it is contested.
+    // The pole at the middle: the holder's flag at its top while one holds it, nobody's (undyed linen) when the circle is
+    // contested or empty; the poles lower the one before the other goes up. Round the circle a ring of short stakes: the
+    // holder's colour while held, undyed linen otherwise, and half down while it is contested.
     std::vector<ModeFlag> out;
     V3 base = toV3(layout_.flag);
     base.z = b.floorAt(base);
     const sim::PlayerId holder = hold_.holder();
     const V3 linen{0.92f, 0.9f, 0.82f};
-    out.push_back({base, holder != kNobody ? 1.0f : 0.0f, holder != kNobody ? teamColour(holder) : linen, 12, 3.0f});
+    out.push_back({base, 1.0f, holder != kNobody ? teamColour(holder) : linen, 12, 3.0f});
     const float r = static_cast<float>(hold_.radiusM());
     const int n = std::max(12, static_cast<int>(2 * 3.14159265f * r / 7.0f));
     for (int i = 0; i < n; ++i) {

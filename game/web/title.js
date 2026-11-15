@@ -176,11 +176,13 @@
   }
 
   // ---- The title screen ----
-  // Horde and Capture the Flag come from another part of the game: until the
-  // engine has them (illyria_mode_available), they are marked "soon".
+  // Horde and King of the Hill come from another part of the game: until the
+  // engine has them (illyria_mode_available), they are marked "soon". (Capture the
+  // flag is built in but off this list: King of the Hill took its place. To bring it
+  // back: { id: "ctf", name: "Capture the Flag", blurb: "Take their flag where it stands, and hold your own." }.)
   const extraModes = [
     { id: "horde", name: "Horde", blurb: "Wave on wave of the Red Hand against your line. How long can you hold?" },
-    { id: "ctf", name: "Capture the Flag", blurb: "Take their flag where it stands, and hold your own." },
+    { id: "koth", name: "King of the Hill", blurb: "One flag in the middle. Hold its circle alone; first to the hold time wins." },
     { id: "lab", name: "Tactics Lab", blurb: "Short drills, six or twelve men a side. Each shows one thing." },
     { id: "sandbox", name: "Sandbox", blurb: "Set any army down, let them fight, play any animation." },
   ];

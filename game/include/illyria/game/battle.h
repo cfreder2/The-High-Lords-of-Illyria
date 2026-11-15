@@ -328,6 +328,7 @@ public:
     size_t siteDecksFrom() const { return siteDecksFrom_; }
     // On the site's ground or its margin (battle metres): the continent's bridges and ruins there are not drawn, the
     // site's own ground is.
+    float siteReach() const { return siteReach_; }  // (its radius and margin, metres from the middle; 0 without a site)
     bool siteCovers(float x, float y) const {
         const float dx = x - kWorldSize / 2, dy = y - kWorldSize / 2;
         return siteReach_ > 0 && dx * dx + dy * dy < siteReach_ * siteReach_;

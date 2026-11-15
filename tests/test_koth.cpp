@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 
 #include "illyria/game/battle.h"
@@ -244,4 +245,133 @@ TEST(koth_footbridge_rule_every_match_place) {
     }
     CHECK(wrong == 0);
     for (const Place& pl : battlePlaces(*continent())) CHECK(!narrowPlace(pl.name));
+}
+
+TEST(koth_computer_teams_play_to_a_winner) {
+    // Computer teams on every site, two and four of them (KOTH_SEEDS=n plays n seeds each and prints the table for
+    // docs/BALANCE.md; by default one seed of two sites): every match ends with a winner, by the hold, a rout or the time.
+    const char* env = std::getenv("KOTH_SEEDS");
+    const int seeds = env ? std::max(1, std::atoi(env)) : 1;
+    struct Tally {
+        int matches = 0, hold = 0, rout = 0, time = 0, draws = 0;
+        int64_t seconds = 0;
+        std::array<int, 4> wins{};
+    };
+    for (size_t i = 0; i < sites().size(); ++i) {
+        if (!env && i != 1 && i != 3) continue;
+        const KothSite& s = sites()[i];
+        for (int teams : {2, 4}) {
+            if (!s.takes(teams)) continue;
+            Tally tally;
+            for (int seed = 1; seed <= seeds; ++seed) {
+                KothOptions o = computerTeams(teams, static_cast<uint64_t>(seed * 7919 + teams));
+                o.place = s.name;
+                const std::unique_ptr<Battle> b = KothMode::make(s, o, continent());
+                const KothMode& k = *static_cast<const KothMode*>(b->mode());
+                while (k.phase() == KothMode::Phase::Battle) run(*b, sim::kTicksPerSecond);
+                ++tally.matches;
+                tally.seconds += k.elapsedTicks() / sim::kTicksPerSecond;
+                tally.hold += k.end() == KothMode::End::Hold;
+                tally.rout += k.end() == KothMode::End::Rout;
+                tally.time += k.end() == KothMode::End::Time;
+                if (k.winner() == KothMode::kNobody) ++tally.draws;
+                else ++tally.wins[k.winner()];
+                CHECK(k.phase() == KothMode::Phase::Over);
+            }
+            std::printf("  %-22s %d teams: %d matches, mean %lld s; by hold %d, rout %d, time %d; wins by start %d %d %d %d, draws %d\n", s.name.c_str(), teams, tally.matches,
+                        static_cast<long long>(tally.seconds / std::max(1, tally.matches)), tally.hold, tally.rout, tally.time, tally.wins[0], tally.wins[1], tally.wins[2], tally.wins[3],
+                        tally.draws);
+        }
+    }
+}
+
+TEST(koth_win_at_the_target_and_at_the_limit) {
+    // Two people (no computer): blue's men are marched into the circle and red's stay at their start. Blue's clock runs
+    // to the target and blue wins by the hold. Then a short limit with nobody moving: nobody holds, and at the limit
+    // the stronger host wins (an army of four squads of warriors against the balanced one).
+    const KothSite& s = sites()[1];
+    {
+        KothOptions o;
+        o.place = s.name;
+        o.seats[0] = {sim::SeatControl::Human, 0};
+        o.seats[1] = {sim::SeatControl::Human, 1};
+        o.holdSeconds = 30;
+        const std::unique_ptr<Battle> b = KothMode::make(s, o, continent());
+        KothMode& k = *static_cast<KothMode*>(b->mode());
+        CHECK(k.line() == "Hold the flag");
+        for (size_t q = 0; q < b->squads().size(); ++q)
+            if (k.seatOfSquad(q) == 0) {
+                b->selectSquad(static_cast<int>(q));
+                b->orderMove(toV3(k.layout().flag));
+            }
+        b->clearSelection();
+        int t = 0, contestedTicks = 0;
+        for (; t < 240 * sim::kTicksPerSecond && k.phase() == KothMode::Phase::Battle; ++t) {
+            run(*b, 1);
+            contestedTicks += k.hold().contested();
+        }
+        std::printf("  blue held %d s and won by the hold after %d s\n", k.hold().heldTicks(0) / sim::kTicksPerSecond, t / sim::kTicksPerSecond);
+        CHECK(k.phase() == KothMode::Phase::Over && k.end() == KothMode::End::Hold && k.winner() == 0 && k.outcome() == 1);
+        CHECK(k.hold().heldTicks(0) == 30 * sim::kTicksPerSecond && k.hold().heldTicks(1) == 0 && contestedTicks == 0);
+        CHECK(k.resultLine() == "Blue held the flag 0:30.");
+        CHECK(k.hudJson(*b).find("\"end\":\"hold\"") != std::string::npos);
+    }
+    {
+        KothOptions o;
+        o.place = s.name;
+        o.seats[0] = {sim::SeatControl::Human, 0};
+        o.seats[1] = {sim::SeatControl::Human, 1};
+        o.army = {0, 0, 0, 0};  // the local seat: four squads of warriors
+        o.timeLimitSeconds = 5;
+        const std::unique_ptr<Battle> b = KothMode::make(s, o, continent());
+        const KothMode& k = *static_cast<const KothMode*>(b->mode());
+        run(*b, 6 * sim::kTicksPerSecond);
+        CHECK(k.phase() == KothMode::Phase::Over && k.end() == KothMode::End::Time && k.hold().heldTicks(0) == 0 && k.hold().heldTicks(1) == 0);
+        CHECK(k.winner() == (k.strength(*b, 0) > k.strength(*b, 1) ? 0 : 1) && k.strength(*b, 0) != k.strength(*b, 1));
+    }
+}
+
+TEST(koth_seats_and_replay) {
+    // Four teams, a person on gold at seat 2: his squads are the ones he orders, his team's line and alarm; the computer
+    // plays the rest. The same match replayed from its inputs, and watched from seat 0, hashes alike.
+    const KothSite& s = sites()[1];
+    const auto options = [&](int local) {
+        KothOptions o = computerTeams(4, 31);
+        o.place = s.name;
+        o.seats[2] = {sim::SeatControl::Human, 2};
+        o.localSeat = local;
+        return o;
+    };
+    const std::unique_ptr<Battle> a = KothMode::make(s, options(2), continent());
+    KothMode& ka = *static_cast<KothMode*>(a->mode());
+    CHECK(ka.localTeam() == 2 && a->localSide() == 2);
+    int gold = -1, red = -1;
+    for (size_t q = 0; q < a->squads().size(); ++q) {
+        if (ka.seatOfSquad(q) == 2 && gold < 0) gold = static_cast<int>(q);
+        if (ka.seatOfSquad(q) == 1 && red < 0) red = static_cast<int>(q);
+    }
+    a->selectSquad(red);
+    CHECK(a->selectedAlive().empty());
+    a->selectSquad(gold);
+    CHECK(!a->selectedAlive().empty());
+    a->orderMove(toV3(ka.layout().flag));
+    a->clearSelection();
+    run(*a, 1);
+    bool gave = false;
+    for (const sim::SeatInput& in : ka.log().inputs()) gave = gave || (in.seat == 2 && !in.orders.empty());
+    CHECK(gave);
+    CHECK(ka.hudJson(*a).find("\"team\":2,\"name\":\"Gold\"") != std::string::npos && ka.hudJson(*a).find("\"localTeam\":2") != std::string::npos);
+    run(*a, 150 * sim::kTicksPerSecond);
+    for (int pass = 0; pass < 2; ++pass) {
+        const std::unique_ptr<Battle> c = KothMode::make(s, options(pass == 0 ? 2 : 0), continent());
+        KothMode& kc = *static_cast<KothMode*>(c->mode());
+        kc.replay(ka.log());
+        run(*c, 150 * sim::kTicksPerSecond + 1);
+        std::printf("  replay from seat %d: world %016llx / %016llx, mode %016llx / %016llx\n", kc.localSeat(), static_cast<unsigned long long>(a->world().checksum()),
+                    static_cast<unsigned long long>(c->world().checksum()), static_cast<unsigned long long>(ka.checksum()), static_cast<unsigned long long>(kc.checksum()));
+        CHECK(a->world().checksum() == c->world().checksum() && ka.checksum() == kc.checksum() && ka.log().checksum() == kc.log().checksum());
+    }
+    bool from[4] = {};
+    for (const sim::SeatInput& in : ka.log().inputs()) from[in.seat] = true;
+    CHECK(from[0] && from[1] && from[2] && from[3]);
 }

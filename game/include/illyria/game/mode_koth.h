@@ -97,6 +97,7 @@ public:
     std::string hudJson(const Battle& b) const override;
     std::vector<ModeFlag> flags(const Battle& b) const override;
     ModeRing ring() const override;
+    std::string resultLine() const override;
 
     Phase phase() const { return phase_; }
     End end() const { return end_; }

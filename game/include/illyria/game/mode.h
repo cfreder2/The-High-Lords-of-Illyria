@@ -137,6 +137,8 @@ public:
     virtual std::vector<ModeFlag> flags(const Battle& b) const = 0;
     // Its circle to mark on the ground (none but King of the Hill's).
     virtual ModeRing ring() const { return {}; }
+    // How it ended, in a line for the results sheet ("" while it is played, or for the sheet's own).
+    virtual std::string resultLine() const { return ""; }
     // What the local player chose on the HUD (a pick, ready): sent with the next tick's input.
     void act(const sim::MatchAction& a) { localActions_.push_back(a); }
 
@@ -202,7 +204,8 @@ protected:
     // rest the computer), the computer sitting in for a team nobody took, and the local seat (seatFor).
     void seatTeams(Battle& b, int teams, const std::array<TeamSeat, sim::kMaxSeats>& asked, int localSeat);
     // Each seat of `team` buys its share of `budget` (the first seat the odd points; the local person's own picks
-    // when he made some, else matchArmy) and forms up before `at`, facing along `in` (flat, unit): three squads abreast,
+    // when he made some, else matchArmy: `alike`, every team's first seat the same army, its second the next, ...; else
+    // each team's a little different) and forms up before `at`, facing along `in` (flat, unit): three squads abreast,
     // rank on rank. The squads raised, in order, with what each is.
     struct Raised {
         int squad = 0;
@@ -210,7 +213,7 @@ protected:
         int nth = 0;  // its place in the team's ranks
     };
     std::vector<Raised> raiseTeam(Battle& b, int team, const sim::Vec3& at, const sim::Vec3& in, int budget,
-                                  const std::vector<uint8_t>& localArmy);
+                                  const std::vector<uint8_t>& localArmy, bool alike);
 
     std::vector<sim::Seat> seats_;
     int localSeat_ = 0;

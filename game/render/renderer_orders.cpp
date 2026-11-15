@@ -10,6 +10,7 @@
 #include <cmath>
 
 #include "renderer.h"
+#include "illyria/game/mode.h"
 
 namespace illyria::game {
 
@@ -89,18 +90,35 @@ void pushRangeRings(const Battle& battle, float seconds, std::vector<float>& dec
 
 // The lord's call while the Rally key is held (Battle::rallyRing): a ring of dots as far as it carries, gold with broken men
 // inside it, pale with none.
+// A ring of dots on the floor, turning slowly: `size` metres each, every third left out when `broken`.
+void pushDotRing(const Battle& battle, V3 centre, float radius, const float c[3], float seconds, float size, bool broken, std::vector<float>& decals) {
+    const int dots = std::max(24, static_cast<int>(6.2831853f * radius / 2.5f));
+    for (int i = 0; i < dots; ++i) {
+        if (broken && i % 3 == 2) continue;
+        const float a = 6.2831853f * (static_cast<float>(i) + 0.3f * seconds) / static_cast<float>(dots);
+        V3 p{centre.x + std::cos(a) * radius, centre.y + std::sin(a) * radius, 0};
+        p.z = battle.floorAt(p);
+        decals.insert(decals.end(), {p.x, p.y, p.z, 0, size, 0, kDecalDot, c[0], c[1], c[2], 0.1f});
+    }
+}
+
 void pushRallyRing(const Battle& battle, float seconds, std::vector<float>& decals) {
     const Battle::RallyRing ring = battle.rallyRing();
     if (!ring.on) return;
     constexpr float kGold[3] = {1.0f, 0.85f, 0.3f}, kPale[3] = {0.85f, 0.85f, 0.85f};
-    const float* c = ring.heard > 0 ? kGold : kPale;
-    const int dots = std::max(24, static_cast<int>(6.2831853f * ring.radius / 2.5f));
-    for (int i = 0; i < dots; ++i) {
-        const float a = 6.2831853f * (static_cast<float>(i) + 0.3f * seconds) / static_cast<float>(dots);
-        V3 p{ring.centre.x + std::cos(a) * ring.radius, ring.centre.y + std::sin(a) * ring.radius, 0};
-        p.z = battle.floorAt(p);
-        decals.insert(decals.end(), {p.x, p.y, p.z, 0, 1.1f, 0, kDecalDot, c[0], c[1], c[2], 0.1f});
-    }
+    pushDotRing(battle, ring.centre, ring.radius, ring.heard > 0 ? kGold : kPale, seconds, 1.1f, false, decals);
+}
+
+// A match's circle (King of the Hill's flag: ModeRing): in the holder's colour while one holds it, red and broken and
+// pulsing while it is contested, pale when nobody is in it.
+void pushModeRing(const Battle& battle, float seconds, std::vector<float>& decals) {
+    const BattleMode* mode = battle.mode();
+    const ModeRing ring = mode ? mode->ring() : ModeRing{};
+    if (!ring.on) return;
+    constexpr float kContested[3] = {1.0f, 0.22f, 0.12f}, kEmpty[3] = {0.92f, 0.9f, 0.82f};
+    const float held[3] = {ring.colour.x, ring.colour.y, ring.colour.z};
+    const float pulse = ring.contested ? 1.0f + 0.35f * std::sin(seconds * 8.0f) : 1.0f;
+    pushDotRing(battle, ring.centre, ring.radius, ring.contested ? kContested : ring.held ? held : kEmpty, seconds, 1.7f * pulse, ring.contested, decals);
 }
 
 // The charges the viewer's side has laid (Battle::satchelMarks): a mark on each and a ring of dots as wide as its blast, amber;

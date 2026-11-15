@@ -290,6 +290,10 @@ const char* kothKindName(KothSite::Kind k) {
 }
 
 std::vector<KothSite> kothSites(const sim::Continent& c) {
+    // (Read once for each continent: the search for open ground takes a moment.)
+    static uint64_t cachedSeed = 0;
+    static std::vector<KothSite> cached;
+    if (!cached.empty() && cachedSeed == c.seed()) return cached;
     std::vector<KothSite> out;
     // The Ford: the continent's own fair ground, its isle in the ford, a river to wade or two timber bridges to go round by.
     {
@@ -329,6 +333,8 @@ std::vector<KothSite> kothSites(const sim::Continent& c) {
         s.sides = kMade[i].sides;
         out.push_back(s);
     }
+    cachedSeed = c.seed();
+    cached = out;
     return out;
 }
 

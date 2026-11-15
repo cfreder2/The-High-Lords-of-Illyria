@@ -74,7 +74,7 @@ void CtfMode::setUp(Battle& b) {
         Vec3 in = (mid - flag).flat();
         const Fixed len = in.length();
         in = len > Fixed::zero() ? in / len : compass(0);
-        for (const Raised& r : raiseTeam(b, t, flag, in, opt_.budget, opt_.army)) {
+        for (const Raised& r : raiseTeam(b, t, flag, in, opt_.budget, opt_.army, false)) {
             // The computer keeps its missile troops, healers and every
             // third squad of the line back to guard the flag.
             const Role role = roleOf(r.type);

@@ -407,6 +407,7 @@ bool Renderer::buildPrograms() {
         s.p.sink = glGetUniformLocation(s.p.id, "uSink");
         s.p.patch = glGetUniformLocation(s.p.id, "uPatch");
         s.p.patchSink = glGetUniformLocation(s.p.id, "uPatchSink");
+        s.p.siteHole = glGetUniformLocation(s.p.id, "uSiteHole");
         s.p.masonry = glGetUniformLocation(s.p.id, "uMasonry");
         s.p.grounded = glGetUniformLocation(s.p.id, "uGrounded");
         s.p.house = glGetUniformLocation(s.p.id, "uHouse");
@@ -2755,6 +2756,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     pushOrderMarks(battle, static_cast<float>(timeSeconds), decals);
     pushRangeRings(battle, static_cast<float>(timeSeconds), decals);
     pushRallyRing(battle, static_cast<float>(timeSeconds), decals);
+    pushModeRing(battle, static_cast<float>(timeSeconds), decals);
     pushSatchelMarks(battle, static_cast<float>(timeSeconds), decals);
     pushStoneForecasts(battle, static_cast<float>(timeSeconds), decals);
     pushPathLines(battle, camera, static_cast<float>(timeSeconds), decals);
@@ -2897,6 +2899,8 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         glUniform1f(p.sink, sink);
         glUniform4fv(p.patch, 1, patch_);
         glUniform1f(p.patchSink, patchSink);
+        // (A match's site: the continent's own land under its made ground sinks well out of the way; Battle::siteCovers.)
+        glUniform3f(p.siteHole, Battle::kWorldSize / 2, Battle::kWorldSize / 2, battle.siteReach() * 0.85f);
     };
     // The continent-wide land only needs the cut where no finer land sinks it out of the way.
     const auto covers = [&](const float* r) {

@@ -23,6 +23,7 @@
 #include "illyria/game/march.h"
 #include "illyria/game/mode.h"
 #include "illyria/game/mode_horde.h"
+#include "illyria/game/mode_koth.h"
 #include "illyria/game/mode_lab.h"
 #include "illyria/game/mode_sandbox.h"
 #include "illyria/game/underwater.h"
@@ -815,12 +816,14 @@ void stepTitle(double dtMs) {
     app->camera.lookAt(app->titleAt.x, app->titleAt.y, 95);
 }
 
-// The other game modes (Horde, Capture the Flag: game/src/mode_*.cpp) are
+// The other game modes (Horde, King of the Hill, Capture the Flag: game/src/mode_*.cpp) are
 // listed and started here: otherModeAvailable says whether one is built in,
 // startOtherMode starts it (stopPlaying() first) and is true when it has. See
 // docs/GAME_DESIGN.md §4.6 for the contract; until a mode is built in, the
-// title screen marks it "coming soon".
-bool otherModeAvailable(const std::string& id) { return id == "horde" || id == "ctf" || id == "sandbox"; }
+// title screen marks it "coming soon". (Capture the flag is built in but off the
+// title menu: King of the Hill took its place, §4.5.2.)
+bool otherModeAvailable(const std::string& id) { return id == "horde" || id == "koth" || id == "ctf" || id == "sandbox"; }
+
 
 // The places a match can be fought over, read once from the continent.
 const std::vector<Place>& modePlaces() {
@@ -3051,7 +3054,13 @@ ILLYRIA_API const char* illyria_mode_places() {
     s = placesJson(modePlaces());
     return s.c_str();
 }
-// The squads on offer (Horde's reinforcements, capture the flag's armies).
+// King of the Hill's sites, for its setup: [{"i","name","kind","ground","sides":[...]}].
+ILLYRIA_API const char* illyria_koth_sites() {
+    static std::string s;
+    s = app ? illyria::game::kothSitesJson(illyria::game::kothSites(app->battle->continent())) : "[]";
+    return s.c_str();
+}
+// The squads on offer (Horde's reinforcements, capture the flag's and King of the Hill's armies).
 ILLYRIA_API const char* illyria_mode_offers() {
     static std::string s;
     s = "[";
@@ -3360,7 +3369,7 @@ static void endState(const Battle& b, std::string& s) {
                                       {"The enemy quit the field.", "Your host quit the field."},
                                       {"The courtyard is taken.", "The courtyard is lost."}};
     // (A siege says it in its own words: the keep taken, the besiegers gone. Battle::siegeResult.)
-    const std::string siegeWhy = b.siegeResult();
+    const std::string siegeWhy = b.mode() && !b.mode()->resultLine().empty() ? b.mode()->resultLine() : b.siegeResult();  // (or a match's: BattleMode::resultLine)
     const char* line = r.conquest && r.how == Battle::Result::How::Wiped ? (r.outcome == 1 ? "The field is yours." : "None of yours is left standing.") : kLine[static_cast<int>(r.how)][r.outcome == 1 ? 0 : 1];
     std::snprintf(buf, sizeof buf, ",\"result\":{\"outcome\":%d,\"conquest\":%s,\"how\":\"%s\",\"line\":\"%s\",\"seconds\":%d,\"killed\":%d,\"lost\":%d,\"promoted\":%d,\"best\":\"%s\",\"fallen\":[", r.outcome,
                   r.conquest ? "true" : "false", kHow[static_cast<int>(r.how)], siegeWhy.empty() || r.conquest ? line : siegeWhy.c_str(), r.seconds, r.killed, r.lost, r.promoted, r.best.c_str());
