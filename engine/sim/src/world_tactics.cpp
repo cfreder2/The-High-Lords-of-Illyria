@@ -40,9 +40,15 @@ constexpr Fixed kShoulder = Fixed::fromInt(6);
 constexpr int32_t kShoulderPct = 50;
 // A squad fighting to its front and struck in its flank or back (flankedInMelee): what it does to the nerve of every man of
 // it within kFlankedReach of the man struck, and how often (a squad is shaken once in this long, however many blows land).
-constexpr int32_t kFlankedSquad = 160, kRearSquad = 260;
+// By a second body (a squad other than the one he is fighting): the flank attack. By the squad he is fighting, lapping
+// round: less (kLapped; before the tactics lab every such blow was the whole 160 or 260 and one at the side of a busy man
+// counted as his back, so two blows aside broke a squad of six whatever its shape; docs/BALANCE.md).
+constexpr int32_t kFlankedSquad = 250, kRearSquad = 400, kLappedFlank = 100, kLappedRear = 180;
 constexpr Fixed kFlankedReach = Fixed::fromInt(12);
 constexpr uint32_t kFlankedEvery = 3 * kTicksPerSecond;
+// A wedge's blow on a single rank (brokenThrough): the man struck is out of his order this long, and what it does to the
+// nerve of his squad within kFlankedReach.
+constexpr int32_t kBrokenThrough = 5 * kTicksPerSecond, kPiercedSquad = 300;
 // Support: an idle man looks this far for a friend who is fighting, every kSupportLook ticks (each man on his own
 // tick), and gives the foe up beyond kSupportLeash.
 constexpr Fixed kSupportReach = Fixed::fromInt(40), kSupportLeash = Fixed::fromInt(60);
@@ -52,6 +58,8 @@ constexpr uint32_t kCutDownTicks = 2 * kTicksPerSecond;
 constexpr Fixed kCutDownReach = Fixed::fromInt(8);
 // A man holding meets a foe within this of his reach, and no farther.
 constexpr Fixed kHoldStride = Fixed::fromInt(3);
+// ... and a foe who is fighting a squad-mate within this of him (holdsBy).
+constexpr Fixed kHoldBy = Fixed::fromInt(7);
 // Horse coming to help swing round: to a place this far out to the side of the foe and this far behind him, then in.
 constexpr Fixed kFlankOut = Fixed::fromInt(12), kFlankBehind = Fixed::fromInt(5), kFlankArrive = Fixed::fromInt(5);
 // A man come to help (or to meet a foe on his own) stops this short of the water's edge.
@@ -77,6 +85,22 @@ bool World::miry(const Unit& u, const Vec3& at) const {
     return (g == Ground::Swamp || g == Ground::Mud) && !familiarGround(u.stats.gait, g);
 }
 
+int32_t World::slopeBetween(const Unit& a, const Unit& b) {
+    if (a.inAir() || b.inAir()) return 0;
+    return std::min(slopePct(a.stats), slopePct(b.stats));
+}
+
+Fixed World::heightOver(const Unit& shooter, Fixed from, const Vec3& mark) const {
+    // How far a missile's start stands over its mark, as high ground: a flier's height is not ground. A shooter in the air is
+    // reckoned from the surface under him, and a mark more than kAloft over the surface under it (a flier's chest) from
+    // that surface.
+    constexpr Fixed kAloft = Fixed::fromInt(4), kChest = Fixed::one();
+    if (shooter.inAir()) from = surfaceBelow(shooter.pos.x, shooter.pos.y, shooter.pos.z) + (from - shooter.pos.z);
+    Fixed to = mark.z;
+    if (const Fixed under = surfaceBelow(mark.x, mark.y, mark.z); to - under > kAloft) to = under + kChest;
+    return from - to;
+}
+
 int32_t World::positionPct(const Unit& u, const Unit& enemy, Fixed dist, Fixed dz) const {
     int32_t pct = 0;
     const Footing mine = footing(u), his = footing(enemy);
@@ -87,9 +111,11 @@ int32_t World::positionPct(const Unit& u, const Unit& enemy, Fixed dist, Fixed d
     // Horse among trees: no room to swing or to turn.
     if (mine == Footing::Woods && u.stats.mounted) pct -= kWoodsHorseBlowPct;
     if (his == Footing::Woods && enemy.stats.mounted) pct += kWoodsHorseStruckPct;
-    if (dist > Fixed::zero() && !u.inAir() && !enemy.inAir()) {
+    // The slope between them: as much as it is to the one of them it is least to (nothing to a flier or to those who
+    // strike at him; a rider's share to a rider and to those who strike at him: units.h slopePct).
+    if (const int32_t share = slopeBetween(u, enemy); dist > Fixed::zero() && share > 0) {
         const int32_t grade = static_cast<int32_t>((-dz * kHighPctPerGrade / dist).floorToInt());
-        pct += std::clamp(grade, -kLowMaxPct, kHighMaxPct);
+        pct += std::clamp(grade, -kLowMaxPct, kHighMaxPct) * share / 100;
     }
     return pct;
 }
@@ -187,15 +213,92 @@ bool World::withinHold(const Unit& u, const Unit& foe) const {
     return gap <= u.stats.melee.reach + kHoldStride;
 }
 
-void World::flankedInMelee(Unit& struck, HitSide side) {
+void World::brokenThrough(Unit& struck) {
+    disorder(struck, kBrokenThrough);
+    // His squad sees its rank pierced (once in kFlankedEvery, with the flank's own shock: flankedInMelee).
     if (!struck.alive() || struck.squad == 0 || (struck.flankShock != 0 && tick_ + 1 - struck.flankShock < kFlankedEvery)) return;
-    const int32_t shock = (side == HitSide::Rear ? kRearSquad : kFlankedSquad) * (100 + formFlankShockPct(struck)) / 100;
+    nearby(struck.pos.x, struck.pos.y, kFlankedReach, [&](uint32_t i) {
+        Unit& o = units_[i];
+        if (o.owner != struck.owner || o.squad != struck.squad || !o.alive() || (o.pos - struck.pos).flat().lengthSq() >= kFlankedReach * kFlankedReach) return;
+        o.flankShock = tick_ + 1;
+        shakeMorale(o, o.id == struck.id ? kPiercedSquad : kPiercedSquad * 3 / 4);
+    });
+}
+
+bool World::holdsBy(const Unit& u, const Unit& foe) const {
+    if (u.squad == 0 || foe.foe == kNoEntity) return false;
+    const Unit* mate = findUnit(foe.foe);
+    return mate != nullptr && mate->alive() && mate->owner == u.owner && mate->squad == u.squad && (mate->pos - u.pos).flat().lengthSq() <= kHoldBy * kHoldBy;
+}
+
+bool World::takenAside(const Unit& struck, const Unit& by, const Vec3& dir, HitSide& side) const {
+    // By where the bodies stand, not by how one man has turned. His squad's line: from him to its man farthest from him
+    // (within kFlankedReach). The first body: the foes of other squads than `by`'s that its men near him are fighting.
+    // `by`'s squad (its men about him) is then before the line with the first body (no flank attack: a squad fighting
+    // beside another and lapping the line's end is still at its front), behind it (the back), or off its end (the flank).
+    (void)dir;
+    if (struck.squad == 0) return false;
+    Vec3 far = struck.pos, first;
+    Fixed farSq;
+    int32_t firstN = 0, matesN = 0;
+    constexpr int32_t kMates = 32;
+    Vec3 mates[kMates];
+    nearby(struck.pos.x, struck.pos.y, kFlankedReach, [&](uint32_t i) {
+        const Unit& o = units_[i];
+        if (o.id == struck.id || o.owner != struck.owner || o.squad != struck.squad || !o.alive() || o.routed) return;
+        const Fixed d = (o.pos - struck.pos).flat().lengthSq();
+        if (d >= kFlankedReach * kFlankedReach) return;
+        if (matesN < kMates) mates[matesN++] = (o.pos - struck.pos).flat();
+        if (d > farSq) farSq = d, far = o.pos;
+        const Unit* f = o.foe != kNoEntity ? findUnit(o.foe) : nullptr;
+        if (f == nullptr || !f->alive() || f->owner == struck.owner || (f->owner == by.owner && f->squad == by.squad)) return;
+        first += f->pos;
+        ++firstN;
+    });
+    if (firstN == 0 || farSq == Fixed::zero()) return false;
+    Vec3 middle = by.pos;
+    int32_t n = 1;
+    if (by.squad != 0)
+        nearby(by.pos.x, by.pos.y, kFlankedReach, [&](uint32_t i) {
+            const Unit& o = units_[i];
+            if (o.id == by.id || o.owner != by.owner || o.squad != by.squad || !o.alive() || o.routed) return;
+            if ((o.pos - by.pos).flat().lengthSq() >= kFlankedReach * kFlankedReach) return;
+            middle += o.pos;
+            ++n;
+        });
+    const Vec3 line = (far - struck.pos).flat() / sqrt(farSq);
+    const Vec3 across{-line.y, line.x, Fixed::zero()};
+    const Vec3 theirs = (middle / Fixed::fromInt(n) - struck.pos).flat(), firsts = (first / Fixed::fromInt(firstN) - struck.pos).flat();
+    // The line's ends as he sees them (his squad's men near him, along it), a metre's grace: off an end is the flank.
+    Fixed lo, hi;
+    for (int32_t k = 0; k < matesN; ++k) lo = min(lo, mates[k].dot(line)), hi = max(hi, mates[k].dot(line));
+    const Fixed along = theirs.dot(line), over = theirs.dot(across), firstOver = firsts.dot(across);
+    if (along < lo - Fixed::one() || along > hi + Fixed::one()) {
+        side = HitSide::Flank;
+        return true;
+    }
+    if ((over > Fixed::zero()) == (firstOver > Fixed::zero())) return false;  // before the line, with the first body
+    side = HitSide::Rear;
+    return true;
+}
+
+void World::flankedInMelee(Unit& struck, HitSide side, bool second) {
+    if (!struck.alive() || struck.squad == 0 || (struck.flankShock != 0 && tick_ + 1 - struck.flankShock < kFlankedEvery)) return;
+    // `second`: a second body come in at the flank or back of the front his squad is fighting on (takenAside): the flank
+    // attack proper. Else it is the squad he is fighting, lapping round his end: the lesser thing.
+    const int32_t base = side == HitSide::Rear ? (second ? kRearSquad : kLappedRear) : (second ? kFlankedSquad : kLappedFlank);
+    const int32_t shock = base * (100 + formFlankShockPct(struck)) / 100;
+    // Taken by a second body while he fights the first, he is out of his order (no rank covers him, nor he his neighbour):
+    // a line is rolled up from the man the flankers reach.
     nearby(struck.pos.x, struck.pos.y, kFlankedReach, [&](uint32_t i) {
         Unit& o = units_[i];
         if (o.owner != struck.owner || o.squad != struck.squad || !o.alive() || (o.pos - struck.pos).flat().lengthSq() >= kFlankedReach * kFlankedReach) return;
         o.flankShock = tick_ + 1;
         o.flankTick = tick_ + 1;
         shakeMorale(o, o.id == struck.id ? shock : shock * 3 / 4);
+        // Taken by a second body while it fights the first, the squad about the man struck is out of its order (no rank
+        // covers a man, nor he his neighbour): a line is rolled up from where the flankers reach it.
+        if (second) disorder(o, kFlankedDisorder);
     });
     if (struck.alive()) tell(side == HitSide::Rear ? TacticEvent::Kind::Rear : TacticEvent::Kind::Flanked, struck);
 }

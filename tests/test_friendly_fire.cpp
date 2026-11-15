@@ -51,7 +51,8 @@ struct Scene {
 
 // A catapult 100 m west of a pile of six foes round the origin, ordered to shell the middle of it; `n` of the
 // catapult's own men stand about it, the nearest 2.5 m west of the middle.
-Scene pile(uint64_t seed, int n, UnitType shooter = UnitType::Catapult, int64_t away = 100) {
+// (`away` 80 m: inside a catapult's 90 m throw. 100 m when it threw 150 m.)
+Scene pile(uint64_t seed, int n, UnitType shooter = UnitType::Catapult, int64_t away = 80) {
     Scene s(seed);
     // (No end of stones here: the aim is what is measured, over more throws than the four on an engine's cart.)
     UnitStats thrower = unitStats(shooter);
@@ -71,14 +72,14 @@ Scene pile(uint64_t seed, int n, UnitType shooter = UnitType::Catapult, int64_t 
 }
 
 // Over `seeds` worlds of `pile(seed, n)`, 90 s of shelling: the friends' hit points lost, the foes', and the friends dead.
-constexpr uint64_t kAloneSum = 0x3d3d3ccbfa900926;  // (was 0x4706d43339ae7233 before the orders pass: men keep room, depth, the flank of a busy squad, braced foot, arrows led, aimed at the body and lofted over their own, the census by weight, the men stepping in turn; was 0x0e98f7b87d48c48d before this scene's engine threw from no store, the cart's four stones being fewer than its throws; was 0x4706d43339ae7233 before explosives became rare and counted (one dwarf, one wizard, stores of missiles and their thrift, satchels of 5 m and 150, water, the dwarf and the wizard kept out of the melee: world_satchels.cpp)) the twelve worlds with no friend near (was 0x2fad2b1c31c46429 before a catapult's stone rolled on from where it comes down, world_boulder.cpp: the same throws, and the foes' toll 8380, was 6156; was 0xcd43c73604019bef before the siege train's gate reach and the balance pass)
+constexpr uint64_t kAloneSum = 0xadf6501725ef5842;  // (was 0xb7a7257b0aba7b21 before a catapult's throw was shortened to 90 m and these scenes set 80 m off, 100 m before (docs/BALANCE.md, "The engines' reach"); was 0x3d3d3ccbfa900926 before the tactics lab (the men's turn in a tick by the toss of a coin, the time between blows swaying, closed ranks covering each other man to man, the wedge through one rank, softer squad shocks for a flank, a running man let go: docs/BALANCE.md); was 0x4706d43339ae7233 before the orders pass: men keep room, depth, the flank of a busy squad, braced foot, arrows led, aimed at the body and lofted over their own, the census by weight, the men stepping in turn; was 0x0e98f7b87d48c48d before this scene's engine threw from no store, the cart's four stones being fewer than its throws; was 0x4706d43339ae7233 before explosives became rare and counted (one dwarf, one wizard, stores of missiles and their thrift, satchels of 5 m and 150, water, the dwarf and the wizard kept out of the melee: world_satchels.cpp)) the twelve worlds with no friend near (was 0x2fad2b1c31c46429 before a catapult's stone rolled on from where it comes down, world_boulder.cpp: the same throws, and the foes' toll 8380, was 6156; was 0xcd43c73604019bef before the siege train's gate reach and the balance pass)
 
 struct Toll {
     int32_t friendsLost = 0, foesLost = 0;
     int friendsDead = 0;
     uint64_t sum = 0;
 };
-Toll shell(int n, UnitType shooter = UnitType::Catapult, int64_t away = 100, int seeds = 12) {
+Toll shell(int n, UnitType shooter = UnitType::Catapult, int64_t away = 80, int seeds = 12) {
     Toll t;
     for (int seed = 1; seed <= seeds; ++seed) {
         Scene s = pile(static_cast<uint64_t>(seed), n, shooter, away);
@@ -105,11 +106,13 @@ TEST(a_catapult_aims_to_spare_the_friends_beside_its_foes) {
                 three.friendsDead, three.foesLost);
     // No friend near: the catapult throws as it did before the rule (the same stones at the same marks; each now rolls
     // on through the pile, world_boulder.cpp, so the toll is 8160, 8380 before the pile kept room between its men, where the smash alone took 6156).
-    CHECK(alone.foesLost == 8160);  // (was 8380 before the orders pass: the pile keeps room between its men)
+    CHECK(alone.foesLost == 9534);  // (was 8853 before a catapult's throw was shortened to 90 m and the scene set 80 m off: nearer, its stones scatter less; was 8160 before the tactics lab moved the dice; was 8380 before the orders pass: the pile keeps room between its men)
     CHECK(alone.sum == kAloneSum);
     // Friends near: nearly none of them hurt (a tenth of the old toll at most), and the pile still shelled to near as much.
     CHECK(one.friendsLost * 10 <= 90 && one.friendsDead == 0);
-    CHECK(three.friendsLost * 10 <= 824 && three.friendsDead == 0);
+    // (Was 82 at the most and none dead with the scene 100 m off: at 80 m, inside the 90 m throw, three friends about
+    // the pile lost 132 between them in twelve scenes and one died. Still a sixtieth of what the pile lost.)
+    CHECK(three.friendsLost * 10 <= 1400 && three.friendsDead <= 1);
     CHECK(three.foesLost * 10 >= alone.foesLost * 7);  // (a wait, now and then, for the melee to shift: not a stalled engine)
     CHECK(one.foesLost * 10 >= alone.foesLost * 8);
 }
@@ -144,7 +147,7 @@ TEST(an_archer_shoots_over_his_own_line_and_into_the_melee_at_the_mark) {
 // First tick (from the order) a stone smashes, in a pile ringed by friends if `ring`, whom a Move order sends off at tick `leave` if > 0.
 int firstSmash(bool ring, int leave = 0) {
     Scene s(3);
-    const EntityId cat = s.w.spawnUnit(0, {m(-100), m(0), m(0)}, kEast, unitStats(UnitType::Catapult));
+    const EntityId cat = s.w.spawnUnit(0, {m(-80), m(0), m(0)}, kEast, unitStats(UnitType::Catapult));  // (100 m off when it threw 150 m)
     s.foes.push_back(s.w.spawnUnit(1, {m(0), m(0), m(0)}, kWest, stander(UnitType::LightInfantry, 5000)));
     if (ring)
         for (int k = 0; k < 8; ++k) {
@@ -181,14 +184,16 @@ TEST(a_catapult_holds_for_a_friend_in_the_way_and_looses_at_the_cap) {
 }
 
 TEST(the_same_scene_twice_is_the_same_world) {
-    CHECK(shell(3, UnitType::Catapult, 100, 2).sum == shell(3, UnitType::Catapult, 100, 2).sum);
+    CHECK(shell(3, UnitType::Catapult, 80, 2).sum == shell(3, UnitType::Catapult, 80, 2).sum);
     CHECK(shell(3, UnitType::Wizards, 40, 2).sum == shell(3, UnitType::Wizards, 40, 2).sum);
 }
 
 // A satchel lying 11 m from a grenadier, a foe 3.5 m beyond it (in its blast), and if `friend` one of his own men 3 m
 // short of it (in it too): the tick of the first blast, or -1.
 int firstBlast(bool friendNear, bool footOnHim = false) {
-    Scene s(5);
+    // (Seed 5 before the tactics lab: the men's turn in a tick is now a coin's, which moves every later throw of the dice,
+    // and the spark thrown over a friend's head finds the satchel in about one world in five: 4, 7 and 13 of the first 16.)
+    Scene s(7);
     UnitStats dwarf = unitStats(UnitType::DwarfGrenadier);
     dwarf.satchels = {};
     dwarf.melee.damage = 0;

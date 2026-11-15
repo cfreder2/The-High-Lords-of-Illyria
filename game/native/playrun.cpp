@@ -257,6 +257,17 @@ void Runner::execute(const Command& c) {
             startFrames_ = 0;
             break;
         }
+        case Op::Lab:
+            if (c.text == "drill") {
+                hud_.labStart(static_cast<int>(c.a), static_cast<int>(c.b), c.c != 0);
+                block_ = Block::Start;
+                blockedAt_ = t;
+                startFrames_ = 0;
+            } else {
+                hud_.openMenu();
+                if (c.text == "list") hud_.labOpen();
+            }
+            break;
         case Op::Key:
             if (c.action == KeyAction::Down) key(c.scancode, true);
             else if (c.action == KeyAction::Up) key(c.scancode, false);

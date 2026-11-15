@@ -284,9 +284,10 @@ int main() {
                 "own fastest way: to the road and along it rather than straight over the fields, round a wood that\n"
                 "slows it more than the detour does. A road doubles every gait's pace. A bridge is walked at the pace\n"
                 "of the fields: Bridge is the ground of every deck, a castle's walls and ramps as well as the bridges\n"
-                "over rivers. Deep water is impassable on foot. Climbing divides speed by 1 + grade x 2.5 x the gait's\n"
+                "over rivers. Deep water is impassable on foot. Climbing divides speed by 1 + grade x 1.875 x the gait's\n"
                 "climb percentage; going down is up to 15%% quicker; slopes steeper than 35%% slow walkers a further\n"
-                "20%%. Fliers walk like men. The conquest map marches by the same table and the same climbs, cell by\n"
+                "20%%. Fliers walk like men, but a slope is nothing to them, nor to horse and wolf riders, in pace or in\n"
+                "blows (docs/BALANCE.md, Slopes). The conquest map marches by the same table and the same climbs, cell by\n"
                 "cell (`engine/sim/src/conquest_march.cpp`): a stack at the pace of its slowest army, a road cell as\n"
                 "road, a hill as plains to be climbed, marsh as swamp, mountains and water closed.\n\n");
     const Ground grounds[] = {Ground::Road, Ground::Plains, Ground::Forest, Ground::Swamp, Ground::Shallows,

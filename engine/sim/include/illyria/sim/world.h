@@ -958,6 +958,11 @@ public:
     struct FormationRule {
         int32_t blowPct, asidePct, shockPct, flankShockPct, struckAsidePct, struckFrontPct, shotPct, sparePct;
         bool allRound, tight;
+        // Its blow from the front breaks the order of a man in closed ranks with nobody at his back (the wedge through a
+        // single rank: world_combat.cpp, landBlow).
+        bool breaks = false;
+        // One rank deep by its drill (the line, the V's arms): what a wedge goes through.
+        bool thin = false;
     };
     static const FormationRule& formationRule(FormationKind f);
     // Braced for horse (bracedFoot, below), or pikes in order, or closed ranks already in the melee: to these a rider counts as
@@ -975,6 +980,11 @@ public:
     int32_t positionPct(const Unit& attacker, const Unit& target, Fixed dist, Fixed dz) const;
     // A missile's share more for the height it was loosed from over its mark, in percent (100: none).
     static int32_t heightShotPct(Fixed above);
+    // The share of a slope's effect that counts in a blow between these two (units.h slopePct: the lesser of theirs; none
+    // with either in the air), and how far a missile's start (`from`, a height) stands over its mark as high ground: a
+    // flier's height in the air is not ground, for him or against him.
+    static int32_t slopeBetween(const Unit& a, const Unit& b);
+    Fixed heightOver(const Unit& shooter, Fixed from, const Vec3& mark) const;
     // ... and for a mark who is wading.
     int32_t wadeShotPct(const Unit& mark) const;
     // Whether a man with no order stands idle: nothing in hand, nobody to fight or shoot, not broken (for the cards).
@@ -1676,6 +1686,11 @@ private:
     // A route to a target beyond a shut gate: up to the gate's face (false if no gate lies between).
     bool routeToGate(const Vec3& from, const Vec3& to, std::vector<Vec3>& out, Gait gait);
     void fight(Unit& unit, Unit& enemy);
+    // The blow itself, once he is in reach, facing his man and his arm is ready (world_combat.cpp); and the blow of a man
+    // cut down earlier in the same tick, which was due and still lands (partingBlow: `felled_` are this tick's).
+    void landBlow(Unit& unit, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz);
+    void partingBlow(Unit& unit);
+    std::vector<EntityId> felled_;
     // Scavengers (world_scavenge.cpp).
     // Raiding (Command::Raid): his own fight from where he was let loose,
     // as far as he can see: fetch, throw, fall back, go again.
@@ -1814,11 +1829,23 @@ private:
     // Battle mechanics in world_combat.cpp.
     // The enemy to fight: the foe still in reach, or the nearest within aggro range.
     Unit* meleeTarget(Unit& unit, EntityId lastFoe);
+    // Whether `foe` has no place for this man (ringed by his share, or covered by his rank from where this man could
+    // stand); and the nearest other foe within `range` of him who has one (null: none).
+    bool noPlace(const Unit& unit, const Unit& foe, Fixed gap) const;
+    Unit* openFoe(Unit& unit, const Unit& taken, Fixed range);
     // How many men may strike one foe at once, and whether that many already do (a foe ringed, so the rest must wait or go round).
     int32_t meleeCap(const Unit& unit, const Unit& foe) const;
     bool meleeFull(const Unit& unit, const Unit& foe) const;
     // A free place on the ring at which `unit` strikes `foe`, the nearest to him and away from his friends; false when all are held.
     bool ringSlot(const Unit& unit, const Unit& foe, Vec3& slot) const;
+    // Closed ranks cover each other: whether `foe`, formed in them, is covered against a man who stands the way `from` of
+    // him (unit length, flat): not face to face with him, not at his back, and a formed squad-mate of his on that side.
+    // Such a man finds no place there and lands no blow from there.
+    bool coveredFrom(const Unit& foe, const Vec3& from) const;
+    // (The ways from him to the formed squad-mates within a shoulder's reach, unit length; and the test against them.)
+    static constexpr int32_t kCoverMates = 8;
+    int32_t coverMates(const Unit& foe, Vec3 mates[kCoverMates]) const;
+    static bool coveredBy(const Unit& foe, const Vec3& from, const Vec3* mates, int32_t n);
     // Turns toward a flat unit direction at the unit's own pace; true once facing it.
     bool turnToward(Unit& unit, const Vec3& dir) const;
     // Melee damage multiplier (percent) of a blow from `attacker` to `target`,
@@ -1879,7 +1906,20 @@ private:
     // A man struck in the flank or back while he fights another to his front (world_tactics.cpp): his squad-mates near
     // him are shaken (a flank kFlankedSquad, the back kRearSquad; a line's weak flank more), once in kFlankedEvery, and it
     // is told (Flanked, Hit from behind) for both sides to see.
-    void flankedInMelee(Unit& struck, HitSide side);
+    void flankedInMelee(Unit& struck, HitSide side, bool second);
+    // Whether a blow by `by` travelling `dir` comes in at the flank or back of the front `struck`'s squad is fighting on
+    // against another squad (the way its engaged men near him face): a second body's flank attack, though the man struck
+    // has turned to meet it. `side`: which.
+    bool takenAside(const Unit& struck, const Unit& by, const Vec3& dir, HitSide& side) const;
+    // A wedge's blow from the front on a man formed one rank deep (world_combat.cpp): he is out of his order, and his squad
+    // is shaken to see its rank pierced.
+    void brokenThrough(Unit& struck);
+    // A man on a march with no foe of his own: a foe within kCloseOn of him who is fighting a man of his own squad (the
+    // wings of a line that overlaps a narrower body turn in on it; world_orders.cpp).
+    Unit* closesOn(Unit& u);
+    // A man told to hold steps up to a foe who is fighting a squad-mate at his shoulder or in front of him (within
+    // kHoldBy of him): the rank behind fills in, the body does not stand to be cut down a man at a time (world_tactics.cpp).
+    bool holdsBy(const Unit& u, const Unit& foe) const;
     // A bowman (any shooter with a reach of his own) with a foe near but not yet on him: he shoots, he does not stand to
     // meet him (world_tactics.cpp). Within kHoldStride of his reach he fights hand to hand.
     bool shootsInstead(const Unit& u, const Unit& foe) const;
@@ -1896,6 +1936,8 @@ private:
     // Formations (world_formation.cpp): what his formation adds to his blow where it lands (percent), to a blow or a
     // missile landing on him, and to a shock to his nerve; whether it has no flank (a square); whether it turns slowly.
     int32_t formBlowPct(const Unit& u, HitSide side) const;
+    // What the target's formation takes off his blow: a wedge's edge is blunted on closed ranks more than one deep.
+    int32_t formBluntedPct(const Unit& u, const Unit& target) const;
     int32_t formStruckPct(const Unit& target, HitSide side, bool missile) const;
     int32_t formShockPct(const Unit& u) const;
     // What his formation does to a blast's hurt (percent): loose order halves it; close order pays the missiles' price.

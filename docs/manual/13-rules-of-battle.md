@@ -10,7 +10,7 @@ No battle is settled by one roll of the dice. It is decided man by man: an arrow
 
 ## Ground and gaits {#terrain}
 
-Every soldier walks at his **speed** (in the compendium) times what the ground under him does for his kind: his **gait**. Cavalry are fast on roads and open ground, slow in woods and hopeless in a bog, so they ride round a wood that infantry cut through. Wolf riders and archers move well among the trees; dwarves are the least slowed by rock and slopes; giants, minotaurs and elephants stride through mud and fords; the dead do not mind the swamp; engines want roads; fliers on the ground walk like men.
+Every soldier walks at his **speed** (in the compendium) times what the ground under him does for his kind: his **gait**. Cavalry are fast on roads and open ground, slow in woods and hopeless in a bog, so they ride round a wood that infantry cut through. Wolf riders and archers move well among the trees; dwarves are the least slowed by rock and slopes; giants, minotaurs and elephants stride through mud and fords; the dead do not mind the swamp; engines want roads; fliers on the ground walk like men, but for slopes, which are nothing to wings or to a horse.
 
 ::: sheet Ground
 :::
@@ -20,7 +20,7 @@ The same table sets every soldier's path: each takes the way that is quickest **
 - **Deep water** cannot be walked. Fords and their margins are shallows and mud: slow to cross, slower to climb out of.
 - **Bridges** are real: men walk on their decks, arrows land on them, and narrow timber footbridges take infantry over one at a time.
 - **His realm's own country.** A soldier walks **15% quicker** over the kind of land his realm is at home on (the table under [](#battle-edges)), and strikes harder there too.
-- **Climbing.** Speed divides by 1 + 2.5 × the slope × the gait's climb (a 1 in 4 slope takes a man about 1.6 times as long), and going down is up to 15% quicker. Slopes steeper than 35% slow a walker a further fifth. An army that charges uphill arrives late and tired.
+- **Climbing.** Speed divides by 1 + 1.875 × the slope × the gait's climb (a 1 in 4 slope takes a man about 1.5 times as long, a 1 in 8 slope a quarter longer), and going down is up to 15% quicker. Slopes steeper than 35% slow a walker a further fifth. Foot that charge uphill arrive late and tired. **Horse, wolf riders and fliers do not climb: a slope costs them nothing.**
 - **Cliffs are walls.** No one walks a face steeper than 45 degrees.
 - **Bodies have room and weight.** Soldiers do not pass through one another: the lighter gives way. The dead lie where they fell and are walked over; only a blast or a heavy blow moves them. Trees, rocks, houses and deep water stand in the way.
 
@@ -64,7 +64,7 @@ Every soldier faces a way, and it matters.
 - A blow lands on his **front** (the 120 degrees he faces, which his shield covers), a **flank**, or his **rear** (the 120 degrees behind). A blow in the flank does **half as much again**; one in the rear **twice** as much. A berserker strikes 25 to the front, 37 or 38 to the flank, 50 to the back.
 - Missiles do **+30%** in the flank and **+60%** in the back (an archer's arrow: 16, 20, 25).
 - **Off guard.** A soldier trading blows keeps to his foe while the foe is within reach; anyone else who comes at him then finds him off guard, and a blow in the flank counts as one in the back. Two men on one is murder.
-- **Flanked.** A squad fighting to its front and struck in its flank or back is shaken as one: every man of it within 12 m loses 160 of his nerve (260 for the back; a line half again), once in 3 s. "Flanked" or "Hit from behind" stands over it and the events say whose. It is how a smaller squad beats a bigger one.
+- **Flanked.** A squad fighting one foe to its front and struck by a second body in its flank or back is shaken as one and loses its order: every man of it within 12 m loses 250 of his nerve (400 for the back; a line a quarter more, a wedge half again, two ranks three quarters more) and for four seconds no rank covers him, once in 3 s. The same squad lapping round the end of the one it fights does less (100, 180 for the back). "Flanked" or "Hit from behind" stands over it and the events say whose. Pin the front and land on the flank at the same moment: it is how a force wins at even numbers. A part that arrives alone is beaten alone.
 - **Room.** Men of a side keep half a metre between them, so a melee is a line, not a ball. A man takes his place against a foe on his own side of him: the ends of a wider line wrap the enemy's flank, the ranks behind wait and step up as men fall. Each rank at a man's back (two at most) steadies him 15% and adds 10% to his blows, and they push with him: deep holds and pushes, wide envelops.
 - **Turning.** Soldiers turn on the spot at 270 degrees a second; riders, and anything as heavy as a minotaur, at 120. They strike only within 45 degrees of facing their foe. So a man struck from behind loses a blow or two turning round.
 - A blow in the flank or rear also shakes the man struck (chapter [](#morale)).
@@ -77,7 +77,7 @@ A man in the air cannot strike, shoot or use his shield. When he lands he needs 
 
 ## The high ground {#high-ground}
 
-Height does three things in a melee, none of them large: it is one of the small edges (**+1% damage for each 0.05 of grade** between the striker and the man below him, at most **+4%**, reached on a 1 in 5 slope); a blow struck downhill **throws** up to half as hard again; and the man who had to climb to you arrived slower (a man takes 1.6 times as long up a 1 in 4 slope). Striking uphill costs nothing but the edge you lack. A charge is another matter: the slope of the run-in can double it or kill it (below).
+Height does three things in a melee, none of them large: it is one of the small edges (**+1% damage for each 0.05 of grade** between the striker and the man below him, at most **+4%**, reached on a 1 in 5 slope); a blow struck downhill **throws** up to half as hard again; and the man who had to climb to you arrived slower (a man takes 1.5 times as long up a 1 in 4 slope). Striking uphill costs nothing but the edge you lack. A charge is another matter: a run-in down a slope can double it (below).
 
 For **archers**, height is reach: missile range grows by a metre for every metre the shooter stands above his target (up to half again) and shrinks as much shooting up (by a quarter at most). Archers 16 m up a 1 in 4 slope hit troops 64 m away, beyond their flat reach of 55 m, who cannot answer them. A **plunging** arrow strikes harder: +1% for each hundredth of the sine of its fall beyond a quarter (about 15 degrees), up to **+25%** (shot down from a 20 m hill at 70 m: about +18%). The small edge for height is for blows only; missiles have the plunge instead.
 
@@ -85,8 +85,8 @@ For **archers**, height is reach: missile range grows by a metre for every metre
 
 Beyond the small edge, position has teeth in the fight itself, and a word floats over the men when it tells:
 
-- **The high ground.** A blow struck downhill does **+3% for each 0.01 of grade**, at most **+40%** (a 1 in 8 slope); struck uphill it does as much less, at most **-35%**, and the man who struck up is a quarter slower to strike again ("High ground", "Uphill").
-- **A volley from above** does **+5% for each metre** the shooter stands over his mark beyond the first, at most **+50%**; shot uphill it loses as much, at most **-40%**.
+- **The high ground.** A blow struck downhill does **+3% for each 0.01 of grade**, at most **+40%** (a 1 in 8 slope); struck uphill it does as much less, at most **-35%**, and the man who struck up is a quarter slower to strike again ("High ground", "Uphill"). **This is between men on foot.** A slope is nothing to a rider (cavalry, wolf riders, unicorns) or a flier, in his own blows or in the blows struck at him, up or down: a hill held by bowmen or loose foot is no hill to horse. What holds a hill against horse is what holds the level: pikes and closed ranks standing.
+- **A volley from above** does **+5% for each metre** the shooter stands over his mark beyond the first, at most **+50%**; shot uphill it loses as much, at most **-40%**. The height is the land's (or a wall's): a flier in the air is neither above nor below anyone, for his own missiles or for those shot at him.
 - **Water.** Any man wading, on either side (not the giants and their like, who are at home there), strikes **half as hard**; a man on firm ground strikes him **half as hard again**, and each such blow shakes him; missiles do **three quarters more** to him; his shield turns half as many blows and arrows; what he looses from the water himself is **40% weaker**; he cannot brace a pike and keeps no formation ("In the ford", "Shot in the water"). Deep water is not crossed at all. Fight from the bank, never from the stream.
 - **Mud and swamp.** The same, less: a quarter weaker, struck a quarter harder, **+30%** from missiles, no brace, no formation ("In the mud").
 - **Woods.** Four arrows in ten meant for a man among the trees are stopped ("Cover"). Horse cannot gallop there, and neither horse nor closed ranks keep their order. Men in a wood are not shot at or gone for by a side with nobody within **25 m** of them, and their first blow or volley out of it is an **ambush**: it shakes the man struck by 250 and costs him his order ("Ambush").
@@ -100,13 +100,16 @@ Every formation is a bargain. It counts only while its men stand together (two s
 
 | Formation | What it gives | What it costs |
 |---|---|---|
-| Line | the widest front | a blow or a charge in its flank or back shakes it half as much again |
-| Double line | it holds: shocks to its nerve 30% less | half the front; missiles +15% |
-| Box | no flank and no rear: every blow and charge meets a front, and its pikes are braced on every side | its blows 25% weaker; missiles +40%; it marches at 0.7 pace |
-| Wedge | its blows and its charges 25% harder | struck in the flank or back it takes 30% more, and half as much shock again |
-| Loose | half the arrows miss; a blast does half its hurt | its blows 20% weaker; shocks 30% worse |
-| Encircle | its blows into a flank or back 25% harder; two arrows in ten miss | shocks 30% worse |
-| V | its blows into a flank or back 25% harder | struck in the front it takes 20% more |
+| Line | the widest front: it wraps a narrower one; blows on its front 25% weaker | one rank deep: a wedge goes through it; a flank or back shakes it a quarter as much again |
+| Double line | it holds: shocks to its nerve 30% less, blows on its front 35% weaker, a wedge's edge blunted | half the front, so a line wraps it; a flank or back shakes it three quarters as much again; missiles +15% |
+| Box | no flank and no rear: every blow and charge meets a front, braced on every side | its blows 40% weaker; missiles +40%; it marches at 0.7 pace |
+| Wedge | its blows and charges 25% harder; its blow from the front breaks the order of a man in a single rank and shakes his squad | no edge against two ranks or a square; struck in the flank or back it takes 30% more, and half as much shock again |
+| Loose | half the arrows miss; a blast does half its hurt | no rank covers a man; its blows 20% weaker |
+| V | its blows into a flank or back 25% harder: it closes on a wedge | blows on its front only 15% weaker |
+
+Closed ranks cover each other. A man in a closed formation can be come at face to face, at his back, or from a side where none of his squad stands at his shoulder: so one man fights him at a time, and the second finds a place only at the end of the rank or at a gap. Keep the ranks closed; the ends and the gaps are where men die.
+
+What each is for: a line wraps two ranks; two ranks hold a wedge; a wedge goes through a line; a V closes on a wedge and loses to a line; a square of pikes stands when horse ride round it and is the arrows' best mark; loose order crosses a bowshot and loses a melee.
 
 A formed body turns as slowly as horse (120 degrees a second); loose order turns as a man does (270). So a line taken in the flank is struck before it can face about.
 
@@ -130,7 +133,7 @@ A melee call is answered by foot or horse, bowmen only when none is free (and th
 
 Riders (the mounted kinds: light and heavy cavalry, wolf riders, pegasi, elephants) build **momentum** as they gather speed: most of the way to their full speed in about a second, shed at 8 m/s a second when slowing, lost at once below 1 m/s, when thrown, or once in melee.
 
-With momentum of at least 60% of their speed (and 2.5 m/s), the **first blow on contact** adds the **impact** of the charge, momentum × mass × 1.2, to the blow, whatever its cooldown, and throws the foe back. The run-in sets a multiplier on the impact: each 0.1 of grade **downhill** adds 20%, up to twice as hard; each 0.1 **uphill** takes 25% off, down to a quarter. Flank and rear multiply the whole of it, blow and impact (×1.5, ×2). A shield may turn the blow but not the weight: half the impact still lands.
+With momentum of at least 60% of their speed (and 2.5 m/s), the **first blow on contact** adds the **impact** of the charge, momentum × mass × 1.2, to the blow, whatever its cooldown, and throws the foe back. The run-in sets a multiplier on the impact: each 0.1 of grade **downhill** adds 20%, up to twice as hard; **uphill** takes nothing off (a slope is nothing to a rider). Flank and rear multiply the whole of it, blow and impact (×1.5, ×2). A shield may turn the blow but not the weight: half the impact still lands.
 
 A climb also slows the horse, and a horse too slow has no charge at all: heavy cavalry (5.5 m/s) need 3.3 m/s, which they lose on anything steeper than about 1 in 5.
 
@@ -163,7 +166,7 @@ No shot is sure. Every arrow, bottle, fireball and stone is a real thing in flig
 
 - **Aim.** Each shot is aimed at a point chosen evenly inside a **circle** around the mark. The circle's radius is the weapon's spread at 100 m (archers 6 m, wizards, dragons and catapults 4 m, grenadiers 10 m) in proportion to the range: an archer's circle at 50 m has a radius of 3 m, at 25 m of 1.5 m. Each **rank** makes it 15% smaller (a regular's 85%, a veteran's 70%, an elite's 55%); a **wavering** man's is half again as wide; a shot lobbed blind over a wall at a mark he cannot see, twice as wide.
 - **Leading.** Ordered at a soldier, an archer aims ahead of a walking man by his pace times the arrow's flight (and a fifth for the arc), at most 15 m.
-- **Range.** Every missile has a **maximum range** (archers 70 m, grenadiers 19 m, wizards 50 m, catapults 150 m, and no nearer than 30 m); ordered to shoot farther, they walk into range first. Idle missile troops shoot on their own at the nearest foe inside a shorter **auto range** (archers 55 m). Height adds to both and takes from both (above).
+- **Range.** Every missile has a **maximum range** (archers 70 m, grenadiers 19 m, wizards 50 m, catapults 90 m, and no nearer than 30 m); ordered to shoot farther, they walk into range first. Idle missile troops shoot on their own at the nearest foe inside a shorter **auto range** (archers 55 m). Height adds to both and takes from both (above).
 - **Reload and draw.** An archer looses every **4 s** (a wizard every 7, a dragon 4, a grenadier 5, a catapult 14). On a fresh mark he must first **draw and aim for 1.5 s**, however long he has been idle. A wavering man reloads a quarter slower. Rank does not quicken the reload; a blessing does.
 - **The arc.** A shot goes by the flat arc when the way is clear. With a brow, a tree, a house or a wall in the way it is lofted just enough to clear it; if only the high lob gets over, it is lobbed. If no arc gets there, it is not loosed, and men under orders move to find one. A catapult always throws high, at 53 degrees, and its stone comes down plunging.
 - **What it hits.** A missile strikes the **first body on its path**, whoever's it is, the shooter's own excepted. An arrow that misses flies on and comes down where it comes down. **Friendly fire** is real; mind your archers when your own men are in the melee. (A kill of your own man earns no rank.)

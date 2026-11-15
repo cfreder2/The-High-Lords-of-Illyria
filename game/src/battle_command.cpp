@@ -102,6 +102,19 @@ const char* formationName(Formation f) {
     return "?";
 }
 
+const char* formationPurpose(Formation f) {
+    switch (f) {
+        case Formation::Line: return "Wide: wraps a narrower front.";
+        case Formation::DoubleLine: return "Deep: holds a wedge.";
+        case Formation::Box: return "No back: stands against horse.";
+        case Formation::Wedge: return "Breaks a single line.";
+        case Formation::Loose: return "Spread out: arrows miss.";
+        case Formation::Encircle: return "Rings a point; loses a melee.";  // (not offered: kPickerOrder)
+        case Formation::Vee: return "Closes on a wedge.";
+    }
+    return "";
+}
+
 std::vector<FormationSlot> formationLayout(Formation f, int count, float spacing) {
     std::vector<FormationSlot> slots;
     if (count <= 0) return slots;
@@ -1231,9 +1244,10 @@ void Battle::keepShape() {
 }
 
 void Battle::cycleFormation() {
+    // (Through the picker's six; from a formation that is not among them, to the first.)
     int k = 0;
-    while (k < kFormationCount && kFormationOrder[k] != selFormation_) ++k;
-    setFormation(kFormationOrder[(k + 1) % kFormationCount]);
+    while (k < kPickerCount && kPickerOrder[k] != selFormation_) ++k;
+    setFormation(kPickerOrder[(k + 1) % kPickerCount]);
 }
 
 // --- Taps and presses -------------------------------------------------------

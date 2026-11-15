@@ -542,7 +542,13 @@ TEST(a_burning_or_fallen_tree_gives_no_cover_and_hides_no_one) {
     if (!w.woodsBurnt(w.findUnit(far)->pos)) CHECK(w.inWoods(*w.findUnit(far)) == (rg->groundAt(w.findUnit(far)->pos.x, w.findUnit(far)->pos.y) == Ground::Forest));
     // Fallen and cold, they are still no cover.
     for (int t = 0; t < 55 * kTicksPerSecond; ++t) w.step({});
-    if (w.findUnit(man)->alive()) CHECK(!w.inWoods(*w.findUnit(man)));
+    // (was checked of the man wherever he was. Whether a tree's fall lights the ground by him is the dice, and the tactics
+    // lab moved them (the men's turn in a tick by the toss of a coin): in this world it does now, and he walks out of it
+    // to trees that never burned. So: of the place, and of him while he is still at it.)
+    const Unit& him = *w.findUnit(man);
+    std::printf("  55 s on: the place burnt %d; he is %.1f m from it, alive %d, in woods %d\n", w.woodsBurnt(by), (him.pos - by).flat().length().toDouble(), him.alive(), w.inWoods(him));
+    CHECK(w.woodsBurnt(by));
+    if (him.alive() && (him.pos - by).flat().length() < m(2)) CHECK(!w.inWoods(him));
 }
 
 TEST(a_falling_tree_hurts_the_man_it_lands_on_and_no_one_else) {

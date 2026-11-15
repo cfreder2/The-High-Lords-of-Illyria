@@ -8,6 +8,7 @@
 //   high-ground   foot against foot on a slope, by its steepness; bowmen above and below
 //   woods         the same fights among trees: bowmen, foot and horse
 //   soft-ground   mud, swamp and shallows in front of a line that holds the firm ground
+//   slopes        riders and fliers at men on a slope against the same on the level; foot climbing at bowmen
 //   scale-24      the decisive ones again at 24 a side
 // The ground of every scenario is data (sim::MadeGround: boxes of wood, mud or water and slopes, in metres from the middle
 // of the fight), built by sim::makeGround: whoever starts the scenario builds the same ground from the same description.
@@ -40,18 +41,7 @@ Scenario scenarioOf(const Piece& p) {
     Scenario s;
     s.name = p.name, s.shows = p.shows, s.note = p.note, s.expect = p.expect;
     s.a = p.a, s.b = p.b, s.apart = p.apart, s.secs = p.secs;
-    if (!p.ground.flat() || p.middle != 0) {
-        const Made ground = p.ground;
-        const double middle = p.middle;
-        s.field = [ground, middle](uint64_t) {
-            Field f;
-            f.config.region = sim::makeGround(ground);
-            f.cx = ground.metres / 2.0 + middle, f.cy = ground.metres / 2.0;
-            f.ax = 1, f.ay = 0;
-            f.mirror = false;  // (the ground is not the same from both ends)
-            return f;
-        };
-    }
+    s.ground = p.ground, s.middle = p.middle;  // (the ground is data on the scenario: lab.h)
     return s;
 }
 
@@ -286,7 +276,7 @@ std::vector<Piece> highGround() {
         if (oneIn) p.ground = slope(-24, 24, 1000 / oneIn);
         v.push_back(p);
     };
-    hill(T::LightInfantry, "light foot", 0, "Level: the attack wins.", "a>=70");
+    hill(T::LightInfantry, "light foot", 0, "Level: the posted line holds.", "");
     hill(T::LightInfantry, "light foot", 50, "A slope too slight to matter.", "");
     hill(T::LightInfantry, "light foot", 25, "A slope too slight to matter.", "");
     hill(T::LightInfantry, "light foot", 12, "A gentle slope evens it.", "");
@@ -325,6 +315,74 @@ std::vector<Piece> highGround() {
     };
     up(T::LightInfantry, "light foot", "Uphill at bowmen: worse.", "b>=70");
     up(T::HeavyInfantry, "heavy foot", "The wall climbs to them.", "");
+    return v;
+}
+
+// Slopes and those they do not hinder: riders and fliers at men on a 1 in 8 slope against the same on the level; and foot
+// climbing at bowmen, for what the climb costs in time under arrows.
+std::vector<Piece> slopes() {
+    std::vector<Piece> v;
+    // The slope rises toward side B for 60 m; B stands at its top, A starts at its foot, 60 m off.
+    const auto ride = [&](SideSpec a, SideSpec b, const char* what, bool hill, const char* shows, const char* expect) {
+        Piece p;
+        p.name = a.label + " at " + what + (hill ? ", up a 1 in 8 slope" : ", level");
+        p.shows = shows, p.expect = expect;
+        p.note = hill ? "The riders start at the foot of a 1 in 8 slope 60 m long and are ordered at the men at its top." : "Open level ground, 60 m: the same fight with no slope.";
+        p.a = std::move(a), p.b = std::move(b);
+        if (hill) p.ground = slope(-30, 30, 125);
+        v.push_back(p);
+    };
+    for (int hill = 0; hill < 2; ++hill) {
+        ride(horse(T::LightCavalry, 6, "light horse"), bows(), "6 bowmen", hill, hill ? "Horse takes a hill from bowmen." : "Horse rides bowmen down.", "a>=70");
+        ride(horse(T::LightCavalry, 3, "light horse"), bows(), "6 bowmen", hill, hill ? "Three riders, up a hill." : "Three riders beat six bowmen.", "");
+        ride(horse(T::LightCavalry, 6, "light horse"), foot(T::LightInfantry, 6, "light foot, loose", Formation::Loose, hold()), "6 light foot in loose order", hill,
+             hill ? "Horse takes a hill from loose foot." : "Horse rides through loose order.", "a>=70");
+        ride(horse(T::LightCavalry, 6, "light horse"), foot(T::Pikemen, 6, "pikes", Formation::Line, hold()), "6 pikes standing", hill,
+             hill ? "Pikes hold a hill against horse." : "Braced pikes kill horse.", "b>=70");
+        ride(horse(T::LightCavalry, 6, "light horse"), foot(T::HeavyInfantry, 6, "heavy foot", Formation::DoubleLine, hold()), "6 heavy foot standing closed", hill,
+             hill ? "Closed foot hold a hill against horse." : "Closed foot standing stops horse.", "b>=65");
+        ride(horse(T::HeavyCavalry, 6, "heavy horse"), foot(T::HeavyInfantry, 6, "heavy foot", Formation::DoubleLine, hold()), "6 heavy foot standing closed", hill,
+             hill ? "Knights at closed foot, up a hill." : "Knights at closed foot.", "");
+        ride(horse(T::LightCavalry, 6, "light horse"), foot(T::LightInfantry, 6, "light foot", Formation::DoubleLine, hold()), "6 light foot standing closed", hill,
+             hill ? "Light foot on a hill, and horse." : "Light foot standing, and horse.", "");
+    }
+    // The hill's keeper: the same bowmen at the top with three pikes posted before them.
+    ride(horse(T::LightCavalry, 6, "light horse"), guarded(T::Pikemen, "pikes", true), "6 bowmen and 3 pikes in front", true, "Keep pikes with your hill.", "b>=70");
+    // Fliers come over 60 m at men posted on the slope, or on the level.
+    const auto fly = [&](T t, int n, const char* word, SideSpec b, const char* what, bool hill, const char* shows) {
+        Piece p;
+        p.name = std::to_string(n) + " " + word + " at " + what + (hill ? ", on a 1 in 8 slope" : ", level");
+        p.shows = shows;
+        p.note = hill ? "The fliers start at the foot of a 1 in 8 slope 60 m long and are ordered at the men at its top." : "Open level ground, 60 m: the same fight with no slope.";
+        p.a = side(std::to_string(n) + " " + word, {squad(t, n, Formation::Loose, 0, 0, {attack()})}), p.b = std::move(b);
+        if (hill) p.ground = slope(-30, 30, 125);
+        v.push_back(p);
+    };
+    for (int hill = 0; hill < 2; ++hill) {
+        fly(T::Griffins, 3, "griffins", foot(T::LightInfantry, 6, "light foot", Formation::DoubleLine, hold()), "6 light foot", hill, hill ? "A hill is nothing to wings." : "Griffins at foot, level.");
+        fly(T::Pegasi, 4, "pegasi", foot(T::LightInfantry, 6, "light foot", Formation::DoubleLine, hold()), "6 light foot", hill, hill ? "A hill is nothing to wings." : "Pegasi at foot, level.");
+        fly(T::Griffins, 3, "griffins", bows(), "6 bowmen", hill, hill ? "Bowmen on a hill, and wings." : "Griffins at bowmen, level.");
+        fly(T::Archons, 3, "archons", foot(T::HeavyInfantry, 6, "heavy foot", Formation::DoubleLine, hold()), "6 heavy foot", hill, hill ? "A hill is nothing to wings." : "Archons at heavy foot, level.");
+    }
+    // Foot climbing at bowmen: the time under arrows.
+    const auto climb = [&](T t, const char* word, Formation f, int oneIn, const char* shows, const char* expect) {
+        Piece p;
+        p.name = std::string("6 ") + word + " at 6 bowmen, 60 m" + (oneIn ? std::string(", up a 1 in ") + std::to_string(oneIn) + " slope" : std::string(", level"));
+        p.shows = shows, p.expect = expect;
+        p.note = "The foot march 60 m at six bowmen" + std::string(oneIn ? " at the top of the slope." : " on level ground.");
+        p.a = foot(t, 6, word, f), p.b = bows(6, stand(), oneIn ? "6 bowmen above" : "6 bowmen");
+        if (oneIn) p.ground = slope(-30, 30, 1000 / oneIn);
+        v.push_back(p);
+    };
+    climb(T::LightInfantry, "light foot", Formation::DoubleLine, 0, "Bowmen shoot down foot in the open.", "b>=70");
+    climb(T::LightInfantry, "light foot", Formation::DoubleLine, 12, "A climb is longer under arrows.", "b>=70");
+    climb(T::LightInfantry, "light foot", Formation::DoubleLine, 8, "A climb is longer under arrows.", "b>=70");
+    climb(T::LightInfantry, "light foot, loose", Formation::Loose, 0, "Loose order crosses a bowshot.", "");
+    climb(T::LightInfantry, "light foot, loose", Formation::Loose, 12, "Loose order, and a climb.", "");
+    climb(T::LightInfantry, "light foot, loose", Formation::Loose, 8, "Loose order, and a climb.", "");
+    climb(T::HeavyInfantry, "heavy foot", Formation::DoubleLine, 0, "A shield wall walks through arrows.", "a>=70");
+    climb(T::HeavyInfantry, "heavy foot", Formation::DoubleLine, 12, "The wall climbs to them.", "");
+    climb(T::HeavyInfantry, "heavy foot", Formation::DoubleLine, 8, "The wall climbs to them.", "");
     return v;
 }
 
@@ -452,6 +510,8 @@ void add_ground(Lab& l) {
     fill(l, "high-ground", "High ground", "Foot against the same foot holding a slope, by its steepness; bowmen above and below.", highGround());
     fill(l, "woods", "Woods", "The fights of the open ground again among trees.", woods());
     fill(l, "soft-ground", "Soft ground and water", "Mud, swamp and shallows before a line that holds the firm ground; and under the arrows.", softGround());
+    fill(l, "slopes", "Slopes: riders, fliers and the climb",
+         "Riders and fliers at men on a 1 in 8 slope against the same fight on the level (a slope is nothing to horse or wings); and foot climbing at bowmen.", slopes());
     fill(l, "scale-24", "The same at 24 a side", "The decisive fights of the groups above at four times the size.", scale());
 }
 

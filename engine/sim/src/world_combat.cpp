@@ -33,14 +33,23 @@ constexpr Fixed kFoeSlack = Fixed::fromRatio(1, 2);
 // Myth's rule: no man is ringed by a crowd. A foe takes only so many men's blows at once (meleeCap); the rest take another
 // foe within kFlankSlack of the nearest, or, with none, stand off this far from his reach and wait for a place.
 constexpr Fixed kFlankSlack = Fixed::fromInt(3);
+// A man with no order lets a broken, running foe go beyond this of his reach (meleeTarget).
+constexpr Fixed kLetGo = Fixed::fromInt(2);
 constexpr Fixed kStandOff = Fixed::fromInt(2);
 // Closing on a foe, within this of his reach a man heads for a free place on his ring (ringSlot) rather than for his middle; a friend
 // within kFlankCrowd of a place counts kCrowdCost metres against it.
 constexpr Fixed kSlotRange = Fixed::fromInt(4), kFlankCrowd = Fixed::fromRatio(5, 2), kCrowdCost = Fixed::fromRatio(3, 4);
 constexpr Fixed kRingShare = Fixed::fromRatio(3, 1);  // of the ring round a foe, a third is the front
 constexpr Fixed kSlotBehind = Fixed::fromRatio(1, 4);  // (cos of about 105 degrees: how far round a foe a man looks for his place)
+// Closed ranks (coveredFrom): a man formed in them is covered against anyone who comes at him from the side a formed
+// squad-mate stands on: a mate within kShoulderGap of his body, the way to him within about 110 degrees of the way the
+// attacker comes (kCoverCos). The place face to face with him (within about 25 degrees of his facing) is always open, and
+// so is his back.
+constexpr Fixed kShoulderGap = Fixed::fromRatio(17, 10), kCoverCos = Fixed::fromRatio(-34, 100), kFrontPlaceCos = Fixed::fromRatio(9, 10);
 // Melee blows are blocked less often than arrows: the attacker can work round the shield.
 constexpr Fixed kMeleeBlockScale = Fixed::fromRatio(7, 10);
+// The time between a man's blows varies by one part in this many either way (landBlow).
+constexpr int32_t kBlowSwayShare = 8;
 // Charges. Momentum builds toward the rider's speed by this share a tick
 // (most of the way in about a second at the gallop) and is lost below a walk.
 constexpr Fixed kMomentumGain = Fixed::fromRatio(1, 16);
@@ -176,7 +185,7 @@ Vec3 World::chestOf(const Unit& u, const Unit& t, const Vec3& at) {
 }
 
 Fixed World::shotRange(const Unit& u, Fixed base, const Vec3& target) const {
-    const Fixed above = u.pos.z - target.z;
+    const Fixed above = heightOver(u, u.pos.z, target);
     return base + clamp(above * kHeightRangePerMetre, -base / 4, base / 2);
 }
 
@@ -257,6 +266,37 @@ bool World::meleeFull(const Unit& u, const Unit& foe) const {
     return full;
 }
 
+int32_t World::coverMates(const Unit& foe, Vec3 mates[kCoverMates]) const {
+    if (!formed(foe) || !formationRule(foe.formation).tight) return 0;
+    int32_t n = 0;
+    const Fixed reach = foe.stats.radius * 2 + kShoulderGap;
+    nearby(foe.pos.x, foe.pos.y, reach, [&](uint32_t i) {
+        const Unit& o = units_[i];
+        if (n >= kCoverMates || o.id == foe.id || o.owner != foe.owner || o.squad != foe.squad || !formed(o)) return;
+        const Vec3 rel = (o.pos - foe.pos).flat();
+        const Fixed len = rel.length();
+        if (len == Fixed::zero() || len > reach) return;
+        mates[n++] = rel / len;
+    });
+    return n;
+}
+
+bool World::coveredBy(const Unit& foe, const Vec3& from, const Vec3* mates, int32_t n) {
+    const Fixed ahead = from.dot(foe.facing);
+    if (ahead >= kFrontPlaceCos || ahead < -kSlotBehind) return false;  // face to face with him, or round at his back
+    for (int32_t k = 0; k < n; ++k)
+        if (from.dot(mates[k]) >= kCoverCos) return true;  // a squad-mate of his on the side this man comes from
+    return false;
+}
+
+bool World::coveredFrom(const Unit& foe, const Vec3& from) const {
+    const Fixed ahead = from.dot(foe.facing);
+    if (ahead >= kFrontPlaceCos || ahead < -kSlotBehind) return false;
+
+    Vec3 mates[kCoverMates];
+    return coveredBy(foe, from, mates, coverMates(foe, mates));
+}
+
 bool World::ringSlot(const Unit& u, const Unit& foe, Vec3& slot) const {
     // Eight places round the foe at his reach (evenly by angle), the nearest to him that no friend holds or crowds, so that a line
     // closing on one man wraps him instead of piling at the point it met him.
@@ -279,19 +319,37 @@ bool World::ringSlot(const Unit& u, const Unit& foe, Vec3& slot) const {
     for (int k = 0; k < 8; ++k) at[k] = foe.pos + dirs[k] * radius;
     nearby(foe.pos.x, foe.pos.y, radius + kFlankCrowd, [&](uint32_t i) {
         const Unit& o = units_[i];
-        if (o.id == u.id || o.owner != u.owner || !o.alive() || o.inAir()) return;
-        for (int k = 0; k < 8; ++k) {
-            const Fixed d = (o.pos - at[k]).flat().length();
-            if (d < width) taken[k] = true;
-            if (d < kFlankCrowd) crowd[k] += Fixed::one();
+        if (o.id == u.id || o.id == foe.id || !o.alive() || o.inAir()) return;
+        if (o.owner == u.owner) {
+            for (int k = 0; k < 8; ++k) {
+                const Fixed d = (o.pos - at[k]).flat().length();
+                if (d < width) taken[k] = true;
+                if (d < kFlankCrowd) crowd[k] += Fixed::one();
+            }
+            return;
         }
+        // Another foe's body is in a place: nobody stands inside their rank.
+        for (int k = 0; k < 8; ++k)
+            if ((o.pos - at[k]).flat().lengthSq() < (o.stats.radius + u.stats.radius) * (o.stats.radius + u.stats.radius)) taken[k] = true;
     });
+    // Closed ranks cover each other (coveredFrom): the second man finds a place only at an open shoulder or behind him.
+    Vec3 mates[kCoverMates];
+    if (const int32_t n = coverMates(foe, mates); n > 0)
+        for (int k = 0; k < 8; ++k)
+            if (coveredBy(foe, dirs[k], mates, n)) taken[k] = true;
     int best = -1;
     Fixed bestScore;
+    // (Of two places as good, the one more nearly on his own side of the foe, then the one to his left: by where he stands,
+    // never by the compass, so that a fight turned end for end is the same fight.)
+    const auto nearer = [&](int k, int than) {
+        const Fixed a = dirs[k].dot(bearing), b = dirs[than].dot(bearing);
+        if (a != b) return a > b;
+        return bearing.x * dirs[k].y - bearing.y * dirs[k].x > bearing.x * dirs[than].y - bearing.y * dirs[than].x;
+    };
     for (int k = 0; k < 8; ++k) {
         if (taken[k] || dirs[k].dot(bearing) < -kSlotBehind) continue;
         const Fixed score = (at[k] - u.pos).flat().length() + crowd[k] * kCrowdCost;
-        if (best < 0 || score < bestScore) best = k, bestScore = score;
+        if (best < 0 || score < bestScore || (score == bestScore && nearer(k, best))) best = k, bestScore = score;
     }
     if (best < 0) return false;
     slot = at[best];
@@ -308,24 +366,57 @@ Unit* World::meleeTarget(Unit& u, EntityId lastFoe) {
     }
     Unit* near = nearestEnemy(u, u.stats.aggroRange);
     if (near == nullptr) return nullptr;
+    // A man who has broken and runs is let go once he is out of reach (a man of the same pace never catches him, and
+    // followed him for ever): the nearest who still stands, if there is one.
+    const auto ran = [&](const Unit& o) {
+        return o.fleeing() && (o.pos - u.pos).flat().length() - u.stats.radius - o.stats.radius > u.stats.melee.reach + kLetGo;
+    };
+    if (ran(*near)) {
+        Unit* stands = nullptr;
+        Fixed best;
+        uint32_t bestIndex = 0;
+        nearbyNotOf(u.owner, u.pos.x, u.pos.y, u.stats.aggroRange, [&](uint32_t i) {
+            Unit& o = units_[i];
+            if (!o.alive() || o.inAir() || o.owner == u.owner || o.fleeing() || concealed(o, u.owner)) return;
+            const Fixed d = (o.pos - u.pos).flat().lengthSq();
+            if (d > u.stats.aggroRange * u.stats.aggroRange || (stands != nullptr && (d > best || (d == best && i > bestIndex)))) return;
+            stands = &o, best = d, bestIndex = i;
+        });
+        if (stands == nullptr) return nullptr;
+        near = stands;
+    }
     const Fixed nearGap = (near->pos - u.pos).flat().length() - u.stats.radius - near->stats.radius;
-    if (nearGap > u.stats.melee.reach + kFlankSlack || !meleeFull(u, *near)) return near;
+    if (nearGap > u.stats.melee.reach + kFlankSlack || !noPlace(u, *near, nearGap)) return near;
     // His nearest is ringed already: the nearest of the rest that is not, within a few strides more.
+    Unit* open = openFoe(u, *near, std::min(u.stats.aggroRange, nearGap + u.stats.radius + near->stats.radius + kFlankSlack));
+    return open != nullptr ? open : near;  // none: he waits on the nearest, standing off (fight)
+}
+
+bool World::noPlace(const Unit& u, const Unit& o, Fixed gap) const {
+    // Ringed by his share of men, or no place by him that this man could take: closed ranks cover him.
+    if (meleeFull(u, o)) return true;
+    const Vec3 from = (u.pos - o.pos).flat();
+    const Fixed len = from.length();
+    if (gap <= u.stats.melee.reach && (len == Fixed::zero() || !coveredFrom(o, from / len))) return false;  // (he is on him already)
+    Vec3 slot;
+    return !ringSlot(u, o, slot);
+}
+
+Unit* World::openFoe(Unit& u, const Unit& taken, Fixed range) {
     Unit* open = nullptr;
     Fixed openDist;
     uint32_t openIndex = 0;
-    const Fixed range = std::min(u.stats.aggroRange, nearGap + u.stats.radius + near->stats.radius + kFlankSlack);
     nearbyNotOf(u.owner, u.pos.x, u.pos.y, range, [&](uint32_t i) {
         Unit& o = units_[i];
-        if (!o.alive() || o.inAir() || o.owner == u.owner || o.id == near->id) return;
+        if (!o.alive() || o.inAir() || o.owner == u.owner || o.id == taken.id || o.fleeing()) return;
         const Fixed d = (o.pos - u.pos).flat().length();
         if (open != nullptr && (d > openDist || (d == openDist && i > openIndex))) return;
-        if (meleeFull(u, o)) return;
+        if (noPlace(u, o, d - u.stats.radius - o.stats.radius)) return;
         open = &o;
         openDist = d;
         openIndex = i;
     });
-    return open != nullptr ? open : near;  // none: he waits on the nearest, standing off (fight)
+    return open;
 }
 
 int32_t World::blowPct(const Unit& u, const Unit& enemy, Fixed dist, Fixed dz) const {
@@ -333,7 +424,7 @@ int32_t World::blowPct(const Unit& u, const Unit& enemy, Fixed dist, Fixed dz) c
     // small edges (world_edges.cpp): the ground, the rank, a hero near, and
     // the high ground over this foe.
     // ... and position (world_tactics.cpp): wading, and the slope between them.
-    int32_t pct = gracePct(u) + edgesOf(u, dist, dz).total() + positionPct(u, enemy, dist, dz);
+    int32_t pct = gracePct(u) + edgesOf(u, dist, dz * slopeBetween(u, enemy) / 100).total() + positionPct(u, enemy, dist, dz);
     if (enemy.stats.mounted) pct += u.stats.melee.bonusVsMountedPct;
     return std::max(10, pct);
 }
@@ -344,11 +435,14 @@ void World::fight(Unit& u, Unit& enemy) {
     const Vec3 dir = dist > Fixed::zero() ? delta / dist : u.facing;
     const MeleeWeapon& m = u.stats.melee;
     const Fixed gap = dist - u.stats.radius - enemy.stats.radius;
-    if (gap > m.reach) {
+    // A rider at the gallop rides straight at his man: a charge is no place in the ring, and wheeling to one at the last
+    // stride would lose it (he must be facing his man to strike: turnToward, below).
+    const bool charging = chargeReady(u);
+    // In reach of him, but at the shoulder his rank covers: no blow from here. A place face to face or at an open
+    // shoulder, if there is one; else he waits his turn.
+    const bool barred = gap <= m.reach && !charging && coveredFrom(enemy, -dir);
+    if (gap > m.reach || barred) {
         if (shutGateBetween(u, enemy.pos)) return;  // not at a foe the other side of a shut gate (he holds his place)
-        // A rider at the gallop rides straight at his man: a charge is no place in the ring, and wheeling to one at the last
-        // stride would lose it (he must be facing his man to strike: turnToward, below).
-        const bool charging = chargeReady(u);
         // A foe ringed by his full share: no pushing in behind them. He closes to a stand-off and waits his turn, facing him.
         if (!charging && gap <= m.reach + kStandOff && meleeFull(u, enemy)) {
             turnToward(u, dir);
@@ -360,6 +454,15 @@ void World::fight(Unit& u, Unit& enemy) {
                 walk(u, slot);
                 return;
             }
+            // No place by him (his rank covers him, or friends hold them all): a stride off, waiting for one.
+            if (gap <= m.reach + kStandOff) {
+                turnToward(u, dir);
+                return;
+            }
+        }
+        if (barred) {
+            turnToward(u, dir);
+            return;
         }
         // A little inside reach: closing on the exact edge of it never quite arrives.
         walk(u, u.pos + dir * min(gap - m.reach + kCloseIn, u.stats.moveSpeed));
@@ -378,10 +481,35 @@ void World::fight(Unit& u, Unit& enemy) {
         return;
     }
     if (u.meleeCooldown > 0) return;
-    u.meleeCooldown = attackTicks(u, m.cooldownTicks);
+    landBlow(u, enemy, dir, dist, dz);
+}
+
+void World::partingBlow(Unit& u) {
+    // Two blows that fall in one tick both land: the man cut down a moment before his own turn still strikes, if his blow
+    // was due and his foe is where he was fighting him. (Else whoever is first in the tick's order wins every even trade.)
+    if (u.meleeCooldown > 1 || u.foe == kNoEntity || u.stats.melee.damage <= 0) return;
+    Unit* enemy = mutableUnit(u.foe);
+    if (enemy == nullptr || !enemy->alive() || enemy->inAir() || enemy->owner == u.owner) return;
+    const Vec3 delta = (enemy->pos - u.pos).flat();
+    const Fixed dist = delta.length();
+    if (dist == Fixed::zero() || dist - u.stats.radius - enemy->stats.radius > u.stats.melee.reach) return;
+    const Vec3 dir = delta / dist;
+    const Fixed dz = enemy->pos.z - u.pos.z;
+    if (u.facing.dot(dir) < kStrikeCos || dz > u.stats.height + u.stats.melee.reach || -dz > enemy->stats.height + u.stats.melee.reach) return;
+    landBlow(u, *enemy, dir, dist, dz);
+}
+
+void World::landBlow(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) {
+    const MeleeWeapon& m = u.stats.melee;
+    // The time to the next blow is never quite the same (an eighth either way): two men trading blows do not strike on the
+    // same tick for ever, so no fight is settled by which of them the tick takes first.
+    const int32_t between = attackTicks(u, m.cooldownTicks), sway = between / kBlowSwayShare;
+    u.meleeCooldown = std::max(1, between - sway + static_cast<int32_t>(rng_.nextBelow(static_cast<uint32_t>(2 * sway + 1))));
     // Up a slope: weaker (positionPct) and slower to strike again.
-    if (dist > Fixed::zero() && dz * 100 >= dist * kHighToldGrade) {
-        u.meleeCooldown = u.meleeCooldown * (100 + kUphillSlowPct) / 100;
+    // (As much as the slope is to the two of them: nothing to a flier or a man striking at one, a rider's share to a rider.)
+    const int32_t slopeShare = slopeBetween(u, enemy);
+    if (slopeShare > 0 && dist > Fixed::zero() && dz * 100 >= dist * kHighToldGrade) {
+        u.meleeCooldown = u.meleeCooldown * (100 + kUphillSlowPct * slopeShare / 100) / 100;
         tell(TacticEvent::Kind::Uphill, u);
     }
 
@@ -395,23 +523,34 @@ void World::fight(Unit& u, Unit& enemy) {
         shakeMorale(enemy, kFordShock);  // struck from the bank with the water round his knees
     } else if (his == Footing::Mire && mine == Footing::Firm) {
         tell(TacticEvent::Kind::Mire, enemy);
-    } else if (dist > Fixed::zero() && -dz * 100 >= dist * kHighToldGrade) {
+    } else if (slopeShare > 0 && dist > Fixed::zero() && -dz * 100 >= dist * kHighToldGrade) {
         tell(TacticEvent::Kind::HighGround, enemy);
     }
     ambush(u, enemy);
+    // A wedge driven at a single rank goes through it: the man it strikes from the front, formed one rank deep (a line, a
+    // V), is out of his order (no shoulder covers him or is covered by him, his blows and his nerve the worse for it) until
+    // he re-forms. Two ranks hold it: the man behind keeps the front man in his place.
+    if (side == HitSide::Front && formed(u) && formationRule(u.formation).breaks && formed(enemy) && formationRule(enemy.formation).thin)
+        brokenThrough(enemy);
     // (A man in the water cannot keep his shield up.)
-    if (shieldBlocks(enemy, dir, his == Footing::Ford ? kMeleeBlockScale / 2 : kMeleeBlockScale)) {
+    // (Nor a man out of his order: his shield is where the press has left it. Heavy foot broken through die as light do.)
+    if (shieldBlocks(enemy, dir, his == Footing::Ford || enemy.disorder > 0 ? kMeleeBlockScale / 2 : kMeleeBlockScale)) {
         impacts_.push_back({ImpactEvent::Kind::Blocked, at, dir, kNoEntity, enemy.id, false, {}, -1, m.damageType});
         return;
     }
     // ... and the formations (world_formation.cpp): his own where the blow lands, and the one it lands on.
-    const int32_t amount = scaledDamage(m.damage, std::max(10, blowPct(u, enemy, dist, dz) + formBlowPct(u, side)),
+    const int32_t amount = scaledDamage(m.damage, std::max(10, blowPct(u, enemy, dist, dz) + formBlowPct(u, side) + formBluntedPct(u, enemy)),
                                         sidePct(side, false) * (100 + formStruckPct(enemy, side, false)) / 100);
     const bool killed = damage(enemy, amount, &u, {m.damageType, dir, at});
+    if (killed) felled_.push_back(enemy.id);
     if (side != HitSide::Front) enemy.flankTick = tick_ + 1;
     shakeBySide(enemy, side, false);
     // Struck in the flank or back while he fights another to his front: his whole squad feels it (world_tactics.cpp).
-    if (side != HitSide::Front && busyAside) flankedInMelee(enemy, side);
+    // (His back is his back: a blow at the side of a busy man is hurt as one in the back, but his squad sees a flank.)
+    // ... and a second body that has come in at the flank or back of the front his squad fights on (though he himself has
+    // turned to meet it) is the flank attack proper.
+    if (HitSide aside; takenAside(enemy, u, dir, aside)) flankedInMelee(enemy, aside, true);
+    else if (side != HitSide::Front && busyAside) flankedInMelee(enemy, behind ? HitSide::Rear : HitSide::Flank, false);
     if (m.knockback > Fixed::zero()) {
         const Fixed downhill = dist > Fixed::zero() ? clamp(-dz / dist, Fixed::zero(), Fixed::fromRatio(1, 2)) : Fixed::zero();
         knock(enemy, dir, m.knockback * (Fixed::one() + downhill));
@@ -448,7 +587,7 @@ void World::charge(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) 
     // Down a slope the weight of horse and rider multiplies the blow; up one it is sapped.
     const int32_t slopePct =
         100 + (grade < Fixed::zero() ? std::min(kChargeDownhillPctMax, floorPct(-grade * kChargeDownhillPctPerGrade))
-                                     : std::max(kChargeUphillPctMin, -floorPct(grade * kChargeUphillPctPerGrade)));
+                                     : std::max(kChargeUphillPctMin, -floorPct(grade * kChargeUphillPctPerGrade)) * sim::slopePct(u.stats) / 100);
     const Fixed weight = speed * u.stats.mass * slopePct / 100;
     const int32_t impact = floorPct(weight * kChargeDamage);
     // (A square's front meets it all round, and its pikes are braced.)

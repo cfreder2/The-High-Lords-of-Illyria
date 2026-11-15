@@ -23,6 +23,7 @@
 #include "illyria/game/march.h"
 #include "illyria/game/mode.h"
 #include "illyria/game/mode_horde.h"
+#include "illyria/game/mode_lab.h"
 #include "illyria/game/mode_sandbox.h"
 #include "illyria/game/underwater.h"
 #include "illyria/sim/conquest.h"
@@ -883,6 +884,37 @@ double optionNumber(const std::string& json, const char* key, double fallback) {
     return std::atof(json.c_str() + at + k.size());
 }
 
+// The Tactics Lab (mode_lab.h): one drill of the lab's list in a battle that waits at its first tick. {"drill":N,
+// "seed":N,"side":0|1 (the side commanded; none: the drill's own),"watch":1 (both sides by the scenario's orders)}.
+bool startLab(const std::string& opts) {
+    illyria::game::LabOptions o;
+    o.drill = static_cast<int>(optionNumber(opts, "drill", 0));
+    o.seed = static_cast<uint64_t>(std::max(1.0, optionNumber(opts, "seed", 1)));
+    o.side = optionNumber(opts, "watch", 0) != 0 ? illyria::game::LabOptions::kWatch : static_cast<int>(optionNumber(opts, "side", illyria::game::LabOptions::kOwn));
+    std::unique_ptr<Battle> b = illyria::game::LabMode::make(o, app->battle->continentShared());
+    if (!b) {
+        app->error = "No such drill.";
+        return false;
+    }
+    stopPlaying();
+    app->introStartMs = -1;
+    app->battle = std::move(b);
+    const illyria::game::LabMode& lab = static_cast<const illyria::game::LabMode&>(*app->battle->mode());
+    const V3 org = app->battle->origin();
+    app->camera.setBounds(-org.x, -org.y, illyria::sim::Continent::kWidth - org.x, illyria::sim::Continent::kHeight - org.y);
+    // The camera stays over the made ground, framed on the two set-ups from behind the side he commands.
+    const V3 mid = lab.middle();
+    app->camera.setCircle(Battle::kWorldSize / 2, Battle::kWorldSize / 2, 190, 420);
+    app->camera.setHeightFn([](float x, float y) { return app->battle->heightAt(x, y); });
+    app->renderer.reset(*app->battle);
+    app->renderer.setShowUnits(true);
+    app->camera.rotate(-app->camera.yaw() + (lab.view() == 1 ? 3.14159265f : 0.0f));
+    // (A little toward the other side: the set-up card lies over the top of the view, and the far line must show under it.)
+    app->camera.lookAt(mid.x + (lab.view() == 1 ? -0.12f : 0.12f) * lab.span(), mid.y, std::clamp(lab.span() * 1.2f + 22.0f, 40.0f, 180.0f));
+    platform::modeStarted("lab");
+    return true;
+}
+
 // The soldiers are heard from the view centre, the camera's right to the right: before the world steps (the sounds
 // are made in the steps), for a skirmish and a conquest alike.
 void listenFromCamera() {
@@ -1252,14 +1284,16 @@ ILLYRIA_API int illyria_cycle_group(int dir) {
     return 1;
 }
 // Every formation's shape for the picker's glyphs, in picker order, then as
-// they stand (any shape: a face drawn in men): [{"id","name","slots":[[x,y],...]}].
+// they stand (any shape: a face drawn in men): [{"id","name","purpose","slots":[[x,y],...]}]. `purpose`: what it is for,
+// in six words or fewer (formationPurpose), for the picker to show as it is.
 ILLYRIA_API const char* illyria_formations() {
     static std::string out;
     out = "[";
-    char buf[96];
-    for (int k = 0; k < kFormationCount; ++k) {
-        const Formation f = kFormationOrder[k];
-        std::snprintf(buf, sizeof buf, "%s{\"id\":%d,\"name\":\"%s\",\"slots\":[", k ? "," : "", static_cast<int>(f), formationName(f));
+    char buf[192];
+    for (int k = 0; k < kPickerCount; ++k) {
+        const Formation f = kPickerOrder[k];
+        std::snprintf(buf, sizeof buf, "%s{\"id\":%d,\"name\":\"%s\",\"purpose\":\"%s\",\"slots\":[", k ? "," : "", static_cast<int>(f), formationName(f),
+                      formationPurpose(f));
         out += buf;
         const std::vector<FormationSlot> slots = formationLayout(f, 9, 1.0f);
         for (size_t i = 0; i < slots.size(); ++i) {
@@ -2985,6 +3019,25 @@ ILLYRIA_API const char* illyria_mode_hud() {
     s = app && app->battle->mode() ? app->battle->mode()->hudJson(*app->battle) : "{}";
     return s.c_str();
 }
+// The Tactics Lab's list (lab.h, drills()), in order: [{"name":..,"shows":..,"brief":..,"side":0|1,"you":"the side he
+// commands, in the scenario's words","foe":"the other","men":"6 v 6","choose":true|false}].
+ILLYRIA_API const char* illyria_lab_drills() {
+    static std::string s;
+    s = "[";
+    for (const illyria::game::lab::Drill& d : illyria::game::lab::drills()) {
+        const illyria::game::lab::Scenario* sc = illyria::game::lab::table().find(d.group, d.scenario);
+        if (sc == nullptr) continue;
+        int men[2] = {0, 0};
+        for (const auto& q : sc->a.squads) men[0] += q.n;
+        for (const auto& q : sc->b.squads) men[1] += q.n;
+        char buf[600];
+        std::snprintf(buf, sizeof buf, "%s{\"name\":\"%s\",\"shows\":\"%s\",\"brief\":\"%s\",\"side\":%d,\"you\":\"%s\",\"foe\":\"%s\",\"men\":\"%d v %d\",\"choose\":%s}",
+                      s.size() > 1 ? "," : "", d.name.c_str(), d.shows.c_str(), d.brief.c_str(), d.side, illyria::game::lab::sideWords(*sc, d.side).c_str(),
+                      illyria::game::lab::sideWords(*sc, 1 - d.side).c_str(), men[d.side], men[1 - d.side], d.choose ? "true" : "false");
+        s += buf;
+    }
+    return (s += "]").c_str();
+}
 // The local player's action: 0 recruit offer `option`, 1 ready, 2 recall the fallen hero.
 ILLYRIA_API void illyria_mode_act(int kind, int option) {
     if (!app || !app->battle->mode()) return;
@@ -3679,6 +3732,11 @@ static int startMode(const char* id, const char* options) {
         app->camp.speed = std::clamp(static_cast<int>(optionNumber(opts, "speed", 1)), 1, 8);
         return 1;
     }
+    if (mode == "lab") {
+        if (!startLab(opts)) return 0;
+        app->title = false;
+        return 1;
+    }
     if (startOtherMode(mode, opts)) {
         app->title = false;
         return 1;
@@ -3690,7 +3748,7 @@ ILLYRIA_API const char* illyria_mode_error() { return app ? app->error.c_str() :
 // Whether a mode is built into this version (the title screen asks, to mark the rest "coming soon").
 ILLYRIA_API int illyria_mode_available(const char* id) {
     const std::string mode = id ? id : "";
-    return mode == "title" || mode == "skirmish" || mode == "march" || mode == "conquest" || otherModeAvailable(mode) ? 1 : 0;
+    return mode == "title" || mode == "skirmish" || mode == "march" || mode == "conquest" || mode == "lab" || otherModeAvailable(mode) ? 1 : 0;
 }
 
 // The March (march.h). Its book as JSON for the camp between battles and the end: {} when there is none; else which
