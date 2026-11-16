@@ -255,7 +255,7 @@ TEST(koth_computer_teams_play_to_a_winner) {
     const int seeds = env ? std::max(1, std::atoi(env)) : 1;
     struct Tally {
         int matches = 0, hold = 0, rout = 0, time = 0, draws = 0;
-        int64_t seconds = 0;
+        int64_t seconds = 0, held = 0;
         std::array<int, 4> wins{};
     };
     for (size_t i = 0; i < sites().size(); ++i) {
@@ -268,6 +268,7 @@ TEST(koth_computer_teams_play_to_a_winner) {
             for (int seed = 1; seed <= seeds; ++seed) {
                 KothOptions o = computerTeams(teams, static_cast<uint64_t>(seed * 7919 + teams));
                 o.place = s.name;
+                if (const char* hold = std::getenv("KOTH_HOLD")) o.holdSeconds = std::atoi(hold);
                 if (const char* shift = std::getenv("KOTH_SHIFT"))  // every team a start further round: is it the start or the team?
                     for (int t = 0; t < teams; ++t) o.starts[static_cast<size_t>(t)] = (t + std::atoi(shift)) % teams;
                 const std::unique_ptr<Battle> b = KothMode::make(s, o, continent());
@@ -275,6 +276,9 @@ TEST(koth_computer_teams_play_to_a_winner) {
                 while (k.phase() == KothMode::Phase::Battle) run(*b, sim::kTicksPerSecond);
                 ++tally.matches;
                 tally.seconds += k.elapsedTicks() / sim::kTicksPerSecond;
+                int32_t most = 0;
+                for (int t = 0; t < teams; ++t) most = std::max(most, k.hold().heldTicks(static_cast<sim::PlayerId>(t)));
+                tally.held += most / sim::kTicksPerSecond;
                 tally.hold += k.end() == KothMode::End::Hold;
                 tally.rout += k.end() == KothMode::End::Rout;
                 tally.time += k.end() == KothMode::End::Time;
@@ -282,8 +286,8 @@ TEST(koth_computer_teams_play_to_a_winner) {
                 else ++tally.wins[k.winner()];
                 CHECK(k.phase() == KothMode::Phase::Over);
             }
-            std::printf("  %-22s %d teams: %d matches, mean %lld s; by hold %d, rout %d, time %d; wins by start %d %d %d %d, draws %d\n", s.name.c_str(), teams, tally.matches,
-                        static_cast<long long>(tally.seconds / std::max(1, tally.matches)), tally.hold, tally.rout, tally.time, tally.wins[0], tally.wins[1], tally.wins[2], tally.wins[3],
+            std::printf("  %-22s %d teams: %d matches, mean %lld s, longest hold %lld s; by hold %d, rout %d, time %d; wins by start %d %d %d %d, draws %d\n", s.name.c_str(), teams, tally.matches,
+                        static_cast<long long>(tally.seconds / std::max(1, tally.matches)), static_cast<long long>(tally.held / std::max(1, tally.matches)), tally.hold, tally.rout, tally.time, tally.wins[0], tally.wins[1], tally.wins[2], tally.wins[3],
                         tally.draws);
         }
     }

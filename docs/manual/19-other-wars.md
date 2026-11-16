@@ -14,7 +14,7 @@ The title screen offers these things to play. All are fought on the same contine
 | **Skirmish** | One set battle, fought out in full: **Oakhaven Ford** or **The siege** | The enemy destroyed, or the courtyard taken; or your army destroyed |
 | **The March** | Five battles in a row with one army, bought once: [](#the-march) | All five won; or one lost |
 | **Horde** | Your hero and a small army hold a hilltop against wave after wave | The waves you chose survived; or the hill lost, or every holder dead |
-| **King of the Hill** | Two to four armies go for one flag in the middle; holding its circle alone runs your clock | First to the hold time (3:00); or the longest hold at the time limit; or the last host left |
+| **King of the Hill** | Two to four armies go for one flag in the middle; holding its circle alone runs your clock | First to the hold time (2:00); or the longest hold at the time limit; or the last army with a man alive |
 | **Tactics Lab** | Short drills, six or twelve men a side, each showing one thing | Each drill's own end |
 | **Sandbox** | Any squads of any side set down on a field of your choosing, to watch, command and tune | It does not: nothing is won or lost |
 
@@ -180,7 +180,7 @@ One flag in the middle of the field, in a marked circle, and every army goes for
 - **Your team:** you alone, or you and a computer ally (with two or three teams).
 - **Army points:** 24, 36 or 48 for each team (36 to start), shared with your ally. Buy nothing and you get the army every team the computer plays gets: the same for all of them.
 - **Time limit:** 12 minutes (as it starts), 15, or none.
-- **Hold to win:** 2:00, 3:00 (as it starts) or 5:00.
+- **Hold to win:** 2:00 (as it starts), 3:00 or 5:00.
 - **Your army:** on the page, as for any match: tap squads to buy them with your points.
 
 ### The rule {#koth-rule}
@@ -188,14 +188,14 @@ One flag in the middle of the field, in a marked circle, and every army goes for
 - **The circle** is 13 m about the flag. A soldier counts in it when he is alive, on his feet and not broken (a flier must land).
 - **Each second your men are in the circle and no enemy is, you score a second of hold.** However few of yours, however many: alone is what counts.
 - **One enemy in the circle contests it:** nobody's clock runs, yours or his, until one side is alone in it again. The clock you had is kept.
-- **The first team to the hold time wins.** At the time limit the team that has held longest wins (on a tie, the stronger host; a tie again is a draw).
-- **A host that breaks is out** (the rule of [](#rout)): its army flees for good, its clock stops where it was, and it can neither hold nor contest. The last host on the field wins.
+- **The first team to the hold time wins**: 2:00 as it starts. At the time limit the team that has held longest wins (on a tie, the stronger host; a tie again is a draw).
+- **An army with no man left alive is out**; its clock stops where it was. The last army with a man alive wins. An army that breaks is not out: broken men rally and come back to the circle (the circle is the battle here, not the field).
 
 ### Seeing it {#koth-screen}
 
 - **The flag** flies your colour while you hold the circle, undyed linen while it is empty or contested.
 - **Round the circle** stand short stakes with pennants, in the holder's colour, half down while it is contested, and a ring of large dots on the ground: the holder's colour while he scores, pale when nobody is in it, red, broken and pulsing while it is contested. The ground under the ring is worn bare.
-- **Beside the map**, a bar for every team: *Blue (you) 1:12 of 3:00 holds* (or *3 in*, or *broke*). Under them, your line: **Hold the flag**, **You hold: 1:12 of 3:00**, **Contested**, **Red holds: 0:40 of 3:00**.
+- **Beside the map**, a bar for every team: *Blue (you) 1:12 of 2:00 holds* (or *3 in*, or *broke*). Under them, your line: **Hold the flag**, **You hold: 1:12 of 2:00**, **Contested**, **Red holds: 0:40 of 2:00**.
 - **The alarm.** When an enemy comes into the circle you hold, the alarm sounds, the herald calls, and **Contested: an enemy is in the circle** flashes over the field.
 
 ### The sites {#koth-sites}
@@ -214,7 +214,7 @@ Every site is laid out alike for every team: the land round the flag is turned o
 
 ### The computer's teams {#koth-computer}
 
-A team the computer plays sends its foot into the circle, each squad to its own part of it; puts its bowmen on the highest open ground on its side within a bowshot of the circle; and sends its horse at your bowmen and at anyone wading near the flag. When it is outmatched at the circle it sends only two squads in to contest it and keeps the rest back by its bowmen. When it is ahead and nobody of its own is in the circle, everyone it has goes in.
+A team the computer plays plays the ring. Two squads of its foot stand in the circle on Hold and strike whoever comes in, chasing nobody out; the rest stand on Hold just outside it and step in as those fall. Its bowmen shoot into the circle from the highest open ground on its side, and its horse rides at your bowmen and at anyone wading near the flag. When it is losing the fight for the circle it sends in one squad to contest and keeps the rest of its army back out of the fight until the balance turns. When it is ahead and nobody of its own is in the circle, everyone it has goes in.
 
 ::: tip "Holding the hill"
 The clock runs only while you are alone: one of theirs in the circle is worth as much as all of yours. Kill the one man, and the clock runs again. Bowmen on high ground beside the circle make it a hard place to stand in; horse sent at those bowmen frees it. A man in the water is a poor fighter: let them wade, and meet them as they come out.

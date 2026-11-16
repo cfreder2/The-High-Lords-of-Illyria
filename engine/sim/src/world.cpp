@@ -1472,6 +1472,43 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
             if (!aside && !u.routed) return false;
         }
     }
+    // A step into a tree's trunk or a rock is turned along its side, the side toward his way unless a stride along it runs
+    // him into another, then the other side. (Pushed straight out of each in turn, a man walked into the notch between a
+    // boulder and a rock beside it, his way behind the boulder, stood there for minutes: tests/test_horde.cpp.)
+    if (config_.region && !winged && !aside) {
+        const auto& obstacles = config_.region->obstacles();
+        const auto inside = [&](const Vec3& p, Vec3& centre) {
+            bool found = false;
+            obstacleGrid_.queryNear(p, u.stats.radius + obstacleReach_, u.stats.radius, [&](uint32_t k) {
+                const Obstacle& o = obstacles[k];
+                if (found || !o.solid || o.kind == Obstacle::Kind::House || o.standingStone()) return;
+                if (!sceneryFires_.empty())
+                    if (const SceneryFire* burnt = sceneryFire(k); burnt && burnt->state != SceneryFire::State::Burning) return;
+                const Fixed reach = o.radius + u.stats.radius;
+                if ((p - o.pos).flat().lengthSq() >= reach * reach) return;
+                found = true;
+                centre = o.pos;
+            });
+            return found;
+        };
+        Vec3 c;
+        if (inside(next, c)) {
+            Vec3 n = (u.pos - c).flat();
+            const Fixed len = n.length();
+            if (len > Fixed::zero()) {
+                n = n / len;
+                const Vec3 toward{-n.y, n.x, Fixed::zero()};
+                const Vec3 first = toward.dot(u.facing) >= Fixed::zero() ? toward : -toward;
+                const Fixed stride = max(stepLen, u.stats.radius * 3);
+                for (const Vec3& t : {first, -first}) {
+                    Vec3 other;
+                    if (inside(u.pos + t * stepLen, other) || inside(u.pos + t * stride, other)) continue;
+                    next = u.pos + t * stepLen;
+                    break;
+                }
+            }
+        }
+    }
     if (barred(next.x, next.y)) {
         if (!barred(next.x, u.pos.y)) next.y = u.pos.y;
         else if (!barred(u.pos.x, next.y)) next.x = u.pos.x;

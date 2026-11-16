@@ -103,7 +103,7 @@
   // seat: Horde's place on the hill (0-3); team, start: the colour and the start (King of the Hill), or where the flag
   // stands (capture the flag); site: King of the Hill's site (-1: a fair one at random); hold: its hold that wins.
   const state = { id: "horde", place: 0, difficulty: 1, waves: 10, allies: 0, seat: 0, teams: 2, team: 0, start: 0, budget: 36, time: 900,
-                  teamAlly: false, army: [], site: -1, hold: 180 };
+                  teamAlly: false, army: [], site: -1, hold: 120 };
   const teamsMode = () => state.id === "ctf" || state.id === "koth";
   // Horde's four seats: each hero's side of the hill (mode_horde.cpp sector: east, north, west, south).
   const SEATS = [["East", "Lord Aldric"], ["North", "Lady Wren"], ["West", "Sir Corvin"], ["South", "Dame Isolde"]];
@@ -398,7 +398,7 @@
     } else if (s.mode === "koth") {
       const w = s.teams.find((t) => t.team === s.winner);
       title = s.outcome === 1 ? "Victory: you hold the hill" : s.draw ? "A draw" : "Defeat";
-      const how = !w ? "No team held longest" : s.end === "hold" ? `${w.name} held the flag ${fmt(s.target)}` : s.end === "time" ? `Time is up. ${w.name} held longest` : `${w.name} is the last host on the field`;
+      const how = !w ? "No team held longest" : s.end === "hold" ? `${w.name} held the flag ${fmt(s.target)}` : s.end === "time" ? `Time is up. ${w.name} held longest` : `${w.name} is the last army on the field`;
       lines = [how, ...s.teams.map((t) => `${t.name}: ${fmt(t.held)} held${t.out ? ", broke" : ""}`), `${fmt(s.time)} of battle`];
     } else {
       const w = s.teams.find((t) => t.team === s.winner);

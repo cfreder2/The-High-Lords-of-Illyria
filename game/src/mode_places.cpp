@@ -363,7 +363,11 @@ sim::Vec3 firmGround(const sim::Region& r, const sim::Vec3& p, int32_t searchM) 
         }
         return true;
     };
-    // Rings outward, each in one order: the first good cell found.
+    // The point itself when its cell is good (not the cell's corner: a squad set out at a start mirrored round a flag is
+    // set at its mirror image, not at the corner of a grid that is not mirrored; snapped down to it, the hosts at the
+    // low corners of the field stood farther from the flag than the others, and lost: docs/BALANCE.md, "King of the Hill").
+    if (good(cx, cy) && cx == (p.x / cell).floorToInt() && cy == (p.y / cell).floorToInt()) return {p.x, p.y, t.heightAt(p.x, p.y)};
+    // Else rings outward, each in one order: the first good cell found.
     const int32_t reach = std::max(1, searchM / static_cast<int32_t>(cell.floorToInt()));
     for (int32_t ring = 0; ring <= reach; ++ring)
         for (int32_t k = -ring; k <= ring; ++k) {
