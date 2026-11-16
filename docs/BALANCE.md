@@ -20,6 +20,186 @@ Fights are decided by morale in seconds (a side that loses a few men breaks whol
 5. **Shooters.** The dragon's fireball (6 s, 50) was too slow to matter against a mass of foot.
 6. **Economy.** Upkeep is a quarter of the price a day and a town pays about 25 a day, so a town carries about eight armies of light infantry: the cap is the gold. Nothing is free: an army is paid for when training starts, and one that cannot be paid for deserts. Not broken; the one real hole was price (light infantry the best value in the game), changed below. Upkeep follows the new prices (`(price + 3) / 4`).
 
+## Sieges and the March for a beta (2026-11-15, review 7: R7-1, R7-2, R7-3)
+
+Review 7 (merge-master 3083876) scored 7.5 and named three must-fix items before an open beta. Measured headless with
+`illyria_balance endings`, `illyria_balance sieges` (tools/balance_siege.cpp) and the review's own play scripts through
+`illyria_balance play` (tools/balance_play.cpp, which now reads `start skirmish ... defend` and `start march`), and the
+review's scripts through the app (`build-app`, dev hooks). Seeds: the menu's (20261027) and the next five.
+
+### R7-1: a patient besieger at his breach was called off as beaten
+
+**Cause.** The lull (`sim::LullRule`) counts any 15 s with no deaths, no damage to timber, no flag and no advance. In
+the village the train had the gate down by 0:30; the host, waiting to form up 110 to 150 m out, was doing none of
+those, and the count called the siege off at 2:04, DEFEAT, nobody lost.
+
+**Changed.**
+- `Battle::judge` (battle_end.cpp) tells the rule when the besiegers are **poised**: a door of the ring they must take
+  is down and the middle of their host is within 160 m of it (`Battle::kStrikeM`).
+- `LullRule::step` (mode_rules.cpp): while poised the quiet does not run, for two minutes in all in one battle
+  (`kBreachTicks`; `held_`, `heldAll_`, hashed). Not per lull: a host stood under the walks' bows is "fighting" after
+  each volley, and would have had the two minutes again every time. A count already shown stands still while poised.
+- A siege called off with under a quarter of the besieger's men lost (`Battle::kWithdrawShare`, `siegeWithdrew`) reads
+  **WITHDRAWN** on the results sheet, "The fighting stopped. You withdraw. The walls are held.", not DEFEAT. The
+  outcome is still the walls held (2): the March ends there as before.
+- Kept: a besieger with no breach is called off as before (the capital besieged with no orders: 3:00, 3 lost, now
+  "You withdraw"; 3:05 before); the capital and village defences and the Ford end as before (`g3` won 1:38, `g0` lost 1:36,
+  unchanged). The besieger who does nothing on seed 3 (`battle_end_a_besieger_who_does_nothing_has_his_siege_called_off`)
+  is called off at 10:08, 7:16 before: his engines break the gate and he stands within reach of it.
+
+| Script (village, the menu's muster) | Before | After |
+|---|---|---|
+| `s1-siege-patient-long`, headless, menu seed | lost 2:04, 0 lost, 0 killed | **won 6:10, 17 lost, 25 killed** |
+| the same, six seeds | | won 5 of 6, 10 lost on average (one lost at 8:54) |
+| the same, through the app | (review 7: L 2:04, 0/0) | **won 6:19, 12 lost, 25 killed** |
+| `s2-siege-rush-long`, six seeds | won 3:25, 7 lost | won 6 of 6, 12 lost on average (menu seed unchanged: 3:25, 7) |
+| `s3b-siege-defend-long-long` (keep, nothing), six seeds | lost 2:25, 92 lost (review 7) | lost 6 of 6, 2:16 to 2:58, 90 lost on average |
+
+### R7-2: the skirmish capital was lopsided
+
+**Cause.** At the menu's purse (300) the besiegers buy with 150% of the keepers', and most of the difference goes on
+what a siege needs and a keeper does not: two trains (four engines), dwarves and fire for the works. The computer
+besieging the player's capital stood 134 men to 127 behind walls, iron-bound doors (`kFortifiedGatePct` 300) and the
+towers' bows over its battery: kept with no orders it broke off at 3:08. A player storming it met the lull (R7-1) on
+top: review 6's orders lost 52 men at 12:24, the review's plan 71.
+
+**Levers tried.**
+- `kFortifiedGatePct` 300 to 200: a door fell to two trains at 47 s and to three at 33 s; at 450 gold review 6's naive
+  storm won 6 of 6 and the computer 6 of 6; at 300 the computer still won 1 of 6. Left at 300 (region.cpp says so).
+- The besieger's purse before a place with outworks at 200%: the computer won 5 of 6 at the menu's purse, but the
+  keeper's purse (150 gold) bought foot instead of the sortie's riders (84 men, not 74), and the review's plan
+  (`c1p`) lost 6 of 6; at 450 the planned storm on the road's door won 2 of 6 inside twelve minutes (the rest at 12:30
+  to 13:14).
+- **Turned: the besieger's purse before a place with outworks, 175% of the keeper's** (`Battle::kFortifiedOddsPct`,
+  `Battle::setUpSiege`; 150% elsewhere, `kSiegeOddsPct`), whichever side the player takes. The plainest lever and a
+  fair one: the works are a keeper's for nothing, and the besieger is paid for them.
+- Not turned: the siege computer's shield-bearers. Its engines are not what it lost (0 to 6 of 24 lost before a door
+  fell); its trains each batter a door no one train can open, and its foot is shot at the doors. More men at the doors
+  was enough.
+
+**The plan** (`SIEGE_PLAN=3`, `plan3Orders`, review 7's terms): both trains on the road's door, the second marched
+round to the first's camp; the shield-bearers (foot with shields of three in ten or better) sent before the engines
+(at the door they stand as its mantlet, `World::escortSpot`); the bowmen at the bowmen in the door's watchtowers, one
+man at a time; the rest formed 120 m out; everyone in when the door is down or the stones are spent; at the keep's gate
+when the courtyard is taken or at 10:00. `SIEGE_PLAN=2` is the same on the side door (review 7's door): it wins less
+(the side door is 67 m from the courtyard's pole, the road's 31 m). `SIEGE_PLAN=1` is the older plan (both trains on
+the side door, no shields, no towers).
+
+The capital, Normal, the game's purses, 12 minutes (sieges tool; the menu's purse 6 seeds, 450 gold 5 or 6):
+
+| Row | Before (3083876) | After |
+|---|---|---|
+| 300 gold (the menu's), planned storm on the road's door | (not run: no such plan) | **won 4 of 6, 45 lost of 99** |
+| 300, review 7's plan on the side door (plan 2) | | won 1 of 6, 48 lost |
+| 300, the older plan (plan 1) | | won 2 of 6, 42 lost |
+| 300, review 6's storm (`stormOrders`) | | won 4 of 6, 52 lost of 99 |
+| 300, the computer besieges, the keeper gives no orders | the keeper won 6 of 6 at 3:08 to 5:10 (c2 script) | **the computer won 5 of 6, mean 6:32**, 70 lost of 172 |
+| 450, planned storm on the road's door | | **won 5 of 6, 29 lost of 145** |
+| 450, the older plan | won 4 of 5, 59 lost | won 4 of 5, 48 lost; 5 of 6 on six seeds, 53 lost |
+| 450, review 6's storm | won 3 of 5, 36 lost | won 4 of 5, 50 lost; 5 of 6, 47 lost |
+| 450, the computer besieges | won 3 of 5, mean 290 s | won 2 of 5, mean 305 s; 3 of 6 on six seeds |
+| 450, even purse rows | 0 of 5 (both storms), computer 0 of 5 | the same (the even purse is reckoned from the place's odds) |
+
+The review's scripts, headless, six seeds, the menu's muster:
+
+| Script | Before | After |
+|---|---|---|
+| `c1-capital-keep-long` (review 6's orders) | lost 1 of 1, 52 lost (review 7: L 13:22, 49) | won 1 of 6, 65 lost on average |
+| `c1p-capital-plan` (review 7's plan, side door) | (review 7: L 13:39, 71) | won 3 of 6, 46 lost, at 13:46 to 17:05: past the twelve minutes |
+| `c2-capital-defend-nothing-long` (keep, nothing) | won 3:08, 36 lost (review 7: W 3:08) | **lost 5 of 6, 4:35 to 10:40**; won 1 at 4:44 |
+
+The full table (`illyria_balance sieges 5`, 450 gold, before and after) is below.
+
+| Place | Purse | Who attacks | Before: won, attackers lost, keepers lost, mean time | After |
+|---|---|---|---|---|
+| capital, fortified | even | player storms | 0 of 5 (2 undecided), 102 of 145, 101 of 182, 558 s | 0 of 5 (2 undecided), 102 of 145, 101 of 182, 558 s |
+| capital, fortified | even | player, a plan | 0 of 5 (2 undecided), 108 of 145, 115 of 182, 666 s | 0 of 5 (2 undecided), 109 of 145, 109 of 182, 651 s |
+| capital, fortified | even | computer besieges | 0 of 5 (0 undecided), 60 of 134, 31 of 199, 187 s | 0 of 5 (0 undecided), 60 of 134, 31 of 199, 187 s |
+| capital, fortified | the game's | player storms | 3 of 5 (1 undecided), 36 of 145, 60 of 102, 565 s | 4 of 5 (1 undecided), 50 of 145, 59 of 82, 495 s |
+| capital, fortified | the game's | player, a plan | 4 of 5 (1 undecided), 59 of 145, 71 of 102, 609 s | 4 of 5 (1 undecided), 48 of 145, 53 of 82, 611 s |
+| capital, fortified | the game's | computer besieges | 3 of 5 (0 undecided), 79 of 222, 112 of 199, 290 s | 2 of 5 (0 undecided), 140 of 274, 118 of 199, 305 s |
+| capital, outworks removed | even | player storms | 0 of 5 (1 undecided), 98 of 145, 92 of 198, 553 s | 0 of 5 (3 undecided), 92 of 145, 101 of 198, 664 s |
+| capital, outworks removed | even | player, a plan | 0 of 5 (2 undecided), 98 of 145, 106 of 198, 667 s | 1 of 5 (4 undecided), 76 of 145, 107 of 198, 698 s |
+| capital, outworks removed | even | computer besieges | 0 of 5 (0 undecided), 74 of 166, 91 of 199, 226 s | 0 of 5 (0 undecided), 88 of 166, 93 of 199, 240 s |
+| capital, outworks removed | the game's | player storms | 5 of 5 (0 undecided), 53 of 145, 77 of 114, 470 s | 4 of 5 (1 undecided), 63 of 145, 75 of 114, 539 s |
+| capital, outworks removed | the game's | player, a plan | 2 of 5 (1 undecided), 43 of 145, 74 of 114, 593 s | 4 of 5 (1 undecided), 42 of 145, 78 of 114, 636 s |
+| capital, outworks removed | the game's | computer besieges | 5 of 5 (0 undecided), 94 of 278, 144 of 199, 279 s | 5 of 5 (0 undecided), 74 of 278, 144 of 199, 266 s |
+| village (Eastwatch) | even | player storms | 0 of 5 (0 undecided), 102 of 145, 105 of 198, 452 s | 0 of 5 (1 undecided), 102 of 145, 104 of 198, 457 s |
+| village (Eastwatch) | even | player, a plan | 0 of 5 (0 undecided), 102 of 145, 105 of 198, 452 s | 0 of 5 (1 undecided), 102 of 145, 104 of 198, 457 s |
+| village (Eastwatch) | even | computer besieges | 1 of 5 (0 undecided), 73 of 166, 118 of 199, 177 s | 1 of 5 (0 undecided), 74 of 166, 118 of 199, 176 s |
+| village (Eastwatch) | the game's | player storms | 4 of 5 (1 undecided), 79 of 145, 78 of 114, 390 s | 4 of 5 (1 undecided), 79 of 145, 78 of 114, 390 s |
+| village (Eastwatch) | the game's | player, a plan | 4 of 5 (1 undecided), 79 of 145, 78 of 114, 390 s | 4 of 5 (1 undecided), 79 of 145, 78 of 114, 390 s |
+| village (Eastwatch) | the game's | computer besieges | 5 of 5 (0 undecided), 95 of 278, 137 of 199, 181 s | 5 of 5 (0 undecided), 95 of 278, 137 of 199, 181 s |
+
+(Before: merge-master 3083876. After: this branch. The village and the bare capital do not take the fortified odds; their
+rows move only by the breach's hold and the engines' reserve.)
+
+**Not met, and why.** The planned storm wins 4 of 6 at the menu's purse and 5 of 6 at 450, for 29 to 45 men, but the
+review's own side-door plan takes longer than twelve minutes on most seeds: men sent into a courtyard hold it
+(`Command::occupy`) and do not drive a garrison that stands off by the pole; ordered at the keep's gate they go in.
+Sent at the keep two minutes after going in, the scripted plan did worse (0 of 6). Review 6's storm still wins 4 of 6
+at the menu's purse for half the host in the table's version (everyone at the road's door at 90 s), 1 of 6 in the
+review's script. The scripts select squads by their index in the battle, keepers first: a purse that changes the
+keeper's squads moves the player's numbers (at 175% and 200% the keeper has five squads, as before).
+
+### R7-3: the March died at battle 2
+
+**Cause.** Two things. Left alone in the open field a train throws a stone wherever four of the foe stand in its lane
+(`World::worthAShot`), and a formed squad always does: review 7's battle 1 left 1 stone of 8. And "Fill what the purse
+can" (`March::reinforceAll`) fills the most worn squad first; a train is never worn (its two engines live), so the purse
+was gone before the 18 gold for its stones.
+
+**Changed.**
+- `March::reinforceAll` (march.cpp): before a battle at walls (the village, the defence, the capital) it **makes up
+  every siege train's stones first**, each train in the book's order; then, as before, the most worn squad first, each
+  squad's load before its men. Before the Ford and the field the order is unchanged.
+- The camp shows a train's stones as **a line of its own** under it: "Stones: 4 of 8, +10 gold" (full: "Stones: 8 of
+  8"), its own key and click (`Hud::drawMarch`, `marchStonesLine`; the page's `render.march`), buying the stones
+  alone (`illyria_march_resupply`, `March::resupply`). The camp's JSON says which squad is a train (`"stones"`).
+- `World::worthAShot` (world_satchels.cpp): of its own accord an engine throws at men in the open only while it has
+  more than half its cart (`kStoneKeepShare`): the rest waits for a gate, the walls or an order. A stone at a gate, at
+  the men on the walks and at an ordered mark is unchanged. In the open field a train's eight stones killed 3 to 14
+  men on review 7's scripts (14 on the run with no orders); it now keeps four of them.
+
+| | Before | After |
+|---|---|---|
+| Stones after battle 1 (`mA-march-b1`, the guard plan) | 1 of 8 (review 7) | 4 of 8, every seed |
+| The camp before the village, 62 gold | the foot filled, the stones not | the stones first (8 of 8), 52 gold to the foot |
+| Battle 2, review 7's planned storm (`mB2-march-b2-plan`), through the app | lost 6:16, 87 lost | **won 2:54, 51 lost of 146** |
+
+**How far the March gets**, headless (`PLAY_MARCH=1 illyria_balance play mA-march-b1.txt SEED`): battle 1 by the
+review's guard plan, then each battle by `marchOrders` (a siege: the planned storm on the road's door; the Ford: review
+6's bridges; the defence: everyone held), "Fill what the purse can" in every camp:
+
+| Seed | Battle 1, the field | Battle 2, the village | Battle 3, the Ford | Battle 4, the defence | Battle 5, the capital |
+|---|---|---|---|---|---|
+| 20261027 (the menu's) | won 2:21, 85 lost of 178 | won 4:17, 43 lost | won 2:55, 52 lost | won 2:36, 35 lost (the train lost) | called off 3:53, no train |
+| 11 | won 2:07, 74 lost | won 6:10, 47 lost | won 2:42, 57 lost | lost 3:26 | |
+| 22 | won 2:38, 114 lost | lost: 8:00 ran out, 65 lost of 88 | | | |
+| 33 | won 2:22, 97 lost | lost: 8:00 ran out, 84 lost of 109 | | | |
+| 44 | won 3:05, 116 lost | lost: 8:00 ran out, 70 lost of 86 | | | |
+| 55 | won 2:38, 104 lost | won 4:55, 44 lost | won 5:22, 52 lost | lost 2:44 | |
+
+Every camp before the village had 62 gold and filled the stones first (4 of 8 to 8 of 8, 10 gold).
+
+Review 7 reached battle 2 twice; review 6 battle 5. A sensible plan now gets to battle 4 or 5 on three seeds in six;
+on the other three the field cost 97 to 116 of 178 and the village's eight minutes ran out. The defence on Hold lost
+two of three it was fought; the capital, reached without a train (lost in the defence), was called off.
+
+### Goldens and tests
+
+No golden moved (`conquest_is_deterministic`, `siege_with_engines_is_deterministic_and_pinned`, `boats_are_deterministic`,
+`a_battle_with_a_queue_is_deterministic_and_hashes_the_queue_only_while_there_is_one`, `raid_scenario_is_deterministic`,
+`world_matches_golden_checksum`, `melee_scenario_is_deterministic`, `region_is_deterministic_and_pinned`,
+`crossing_scenario_is_deterministic_and_pinned`). New: `battle_end_a_besieger_poised_at_a_breach_holds_the_count_two_minutes_in_a_battle`,
+`battle_end_a_patient_besieger_at_his_breach_is_not_called_off_and_one_who_stands_off_withdraws`,
+`march_before_walls_the_purse_restocks_the_siege_trains_stones_first`. Changed: the capital's besieger's fire in
+`fire_option_the_computer_buys_fire_for_timber_and_for_a_fortified_keep_and_none_for_an_open_field` reads
+`kFortifiedOddsPct`. Four tests fail on merge-master 3083876 as on this branch, untouched:
+`a_block_ordered_across_open_ground_arrives_in_time_and_keeps_its_width`, `an_idle_human_garrison_takes_its_stations_when_a_foe_is_at_60_m`,
+`outworks_in_battle_the_escorts_shield_bearers_close_up_before_an_engine_at_work_and_their_shields_lock`,
+`the_catapults_boulder_forecast_is_shown_for_the_ground_they_are_ordered_to_shell`.
+
 ## King of the Hill (2026-11-15)
 
 The match that replaced capture the flag on the title menu (docs/GAME_DESIGN.md §4.5.2): hold a 13 m circle alone to

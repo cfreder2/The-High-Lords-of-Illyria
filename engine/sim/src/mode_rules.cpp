@@ -299,7 +299,7 @@ int32_t stormOdds(int64_t mine, int64_t theirs, int32_t wallPct) {
 
 // --- The lull ----------------------------------------------------------------
 
-void LullRule::step(const World& world, bool flagMoved, int32_t gapM) {
+void LullRule::step(const World& world, bool flagMoved, int32_t gapM, bool poised) {
     const uint32_t now = world.tick();
     // The ring turns a slot a second; the seconds nobody stepped through are empty.
     // What the gates and the works have left, all told (a barricade going up adds to it: mended as fast as it is hacked,
@@ -323,8 +323,15 @@ void LullRule::step(const World& world, bool flagMoved, int32_t gapM) {
     }
     if (work) workTick_ = now;
     const bool fighting = recentDeaths() >= kFewDeaths || recentDamage() >= kFewDamage || (workTick_ != kNever && now - workTick_ < kWorkTicks);
-    if (fighting) quietSince_ = kNever;
+    if (fighting) quietSince_ = kNever, held_ = 0;
     else if (quietSince_ == kNever) quietSince_ = now;
+    else if (poised && heldAll_ < kBreachTicks) ++held_, ++heldAll_;  // (a step is a tick)
+}
+
+uint32_t LullRule::quietFor(uint32_t now) const {
+    if (quietSince_ == kNever) return 0;
+    const uint32_t ran = now - quietSince_;
+    return ran > held_ ? ran - held_ : 0;
 }
 
 int32_t LullRule::recentDeaths() const {
@@ -342,14 +349,14 @@ int32_t LullRule::recentDamage() const {
 bool LullRule::limit(uint32_t now) const {
     if (now + kLimitCountTicks < kLimitTicks) return false;
     // (A lull's count that ends sooner is the one that runs.)
-    return quietSince_ == kNever || now - quietSince_ < kQuietTicks || quietSince_ + kQuietTicks + kCountTicks > kLimitTicks;
+    return quietSince_ == kNever || quietFor(now) < kQuietTicks || now - quietFor(now) + kQuietTicks + kCountTicks > kLimitTicks;
 }
 
 uint32_t LullRule::ticksLeft(uint32_t now) const {
     uint32_t left = 0;
-    if (quietSince_ != kNever && now - quietSince_ >= kQuietTicks) {
-        const uint32_t end = quietSince_ + kQuietTicks + kCountTicks;
-        left = end > now ? end - now : 0;
+    if (quietSince_ != kNever && quietFor(now) >= kQuietTicks) {
+        const uint32_t ran = quietFor(now);
+        left = ran < kQuietTicks + kCountTicks ? kQuietTicks + kCountTicks - ran : 0;
     }
     if (now + kLimitCountTicks >= kLimitTicks) {
         const uint32_t toLimit = kLimitTicks > now ? kLimitTicks - now : 0;
@@ -359,7 +366,7 @@ uint32_t LullRule::ticksLeft(uint32_t now) const {
 }
 
 bool LullRule::called(uint32_t now) const {
-    return now >= kLimitTicks || (quietSince_ != kNever && now - quietSince_ >= kQuietTicks + kCountTicks);
+    return now >= kLimitTicks || (quietSince_ != kNever && quietFor(now) >= kQuietTicks + kCountTicks);
 }
 
 void LullRule::hash(StateHasher& h) const {
@@ -369,6 +376,8 @@ void LullRule::hash(StateHasher& h) const {
     h.addU64(slot_);
     h.addU64(workTick_);
     h.addU64(quietSince_);
+    h.addU64(held_);
+    h.addU64(heldAll_);
     h.addI64(leastGap_);
 }
 

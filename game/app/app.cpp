@@ -3500,8 +3500,9 @@ static void endState(const Battle& b, std::string& s) {
     // (A siege says it in its own words: the keep taken, the besiegers gone. Battle::siegeResult.)
     const std::string siegeWhy = b.mode() && !b.mode()->resultLine().empty() ? b.mode()->resultLine() : b.siegeResult();  // (or a match's: BattleMode::resultLine)
     const char* line = r.conquest && r.how == Battle::Result::How::Wiped ? (r.outcome == 1 ? "The field is yours." : "None of yours is left standing.") : kLine[static_cast<int>(r.how)][r.outcome == 1 ? 0 : 1];
-    std::snprintf(buf, sizeof buf, ",\"result\":{\"outcome\":%d,\"conquest\":%s,\"how\":\"%s\",\"line\":\"%s\",\"seconds\":%d,\"killed\":%d,\"lost\":%d,\"promoted\":%d,\"best\":\"%s\",\"fallen\":[", r.outcome,
-                  r.conquest ? "true" : "false", kHow[static_cast<int>(r.how)], siegeWhy.empty() || r.conquest ? line : siegeWhy.c_str(), r.seconds, r.killed, r.lost, r.promoted, r.best.c_str());
+    std::snprintf(buf, sizeof buf, ",\"result\":{\"outcome\":%d,\"conquest\":%s,\"how\":\"%s\",\"line\":\"%s\",\"seconds\":%d,\"killed\":%d,\"lost\":%d,\"promoted\":%d,\"best\":\"%s\",\"withdrew\":%s,\"fallen\":[", r.outcome,
+                  r.conquest ? "true" : "false", kHow[static_cast<int>(r.how)], siegeWhy.empty() || r.conquest ? line : siegeWhy.c_str(), r.seconds, r.killed, r.lost, r.promoted, r.best.c_str(),
+                  !r.conquest && b.siegeWithdrew() ? "true" : "false");
     s += buf;
     for (size_t i = 0; i < r.fallen.size(); ++i) s += (i ? ",\"" : "\"") + r.fallen[i] + "\"";
     s += "],\"rows\":[";
@@ -3926,7 +3927,7 @@ ILLYRIA_API const char* illyria_march_state() {
         m.load(i, carried, full);
         if (full > 0) {
             s.pop_back();
-            std::snprintf(buf, sizeof buf, ",\"load\":%d,\"loadFull\":%d,\"resupply\":%d}", carried, full, m.resupplyCost(i));
+            std::snprintf(buf, sizeof buf, ",\"load\":%d,\"loadFull\":%d,\"resupply\":%d,\"stones\":%s}", carried, full, m.resupplyCost(i), m.siegeTrain(i) ? "true" : "false");
             s += buf;
         }
         // The fire option in camp (March::fireCost): a plain squad that may be given it ("fireLine": what and for how much),
@@ -3965,6 +3966,11 @@ ILLYRIA_API const char* illyria_march_save() {
 ILLYRIA_API int illyria_march_reinforce(int squad) {
     if (!gMarch || (gMarchBattle && !gMarchSettled)) return 0;
     return squad < 0 ? gMarch->reinforceAll() : gMarch->reinforce(static_cast<size_t>(squad));
+}
+// A squad's satchels and missiles made up from the purse, and nothing else (a train's stones: March::resupply). 1: done.
+ILLYRIA_API int illyria_march_resupply(int squad) {
+    if (!gMarch || (gMarchBattle && !gMarchSettled) || squad < 0) return 0;
+    return gMarch->resupply(static_cast<size_t>(squad)) ? 1 : 0;
 }
 // The fire option in camp: the squad is given it, or its spent bottles or fire arrows are made up (March::buyFire). 1: done.
 ILLYRIA_API int illyria_march_fire(int squad) {

@@ -765,11 +765,12 @@ TEST(fire_option_the_computer_buys_fire_for_timber_and_for_a_fortified_keep_and_
     setup.defend = true;
     for (const int purse : {300, 450}) {
         setup.budget = purse;
-        // The player holds the capital: the computer besieges its outworks, with half as much gold again.
+        // The player holds the capital: the computer besieges its outworks, with 175% of his gold (kFortifiedOddsPct; half
+        // as much again, kSiegeOddsPct, before review 7's R7-2).
         Battle b(1, Scenario::Capital, setup);
         const FireCount n = fireOf(b, Battle::kEnemy);
-        std::printf("  the capital's besieger, %d gold: %d squads of archers with fire arrows, %d of light horse with bottles\n", purse * Battle::kSiegeOddsPct / 100, n.bows, n.horse);
-        CHECK(n.bows == 1 && n.horse == (purse * Battle::kSiegeOddsPct / 100 >= 500 ? 1 : 0) && n.plainWithStore == 0);
+        std::printf("  the capital's besieger, %d gold: %d squads of archers with fire arrows, %d of light horse with bottles\n", purse * Battle::kFortifiedOddsPct / 100, n.bows, n.horse);
+        CHECK(n.bows == 1 && n.horse == (purse * Battle::kFortifiedOddsPct / 100 >= 500 ? 1 : 0) && n.plainWithStore == 0);
         // The village has a watchtower by its lane and no outworks: no mark for sixty gold of fire arrows.
         Battle v(1, Scenario::Siege, setup);
         const FireCount m = fireOf(v, Battle::kEnemy);

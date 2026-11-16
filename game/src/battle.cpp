@@ -548,6 +548,8 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
     // capital has two; the besiegers come to both). `defend`: the player keeps the walls.
     const bool classic = setup.budget == 0 && setup.army.empty() && scenario_ == Scenario::Siege && !setup.defend;
     const sim::PlayerId keeper = setup.defend ? kPlayer : kEnemy, besieger = setup.defend ? kEnemy : kPlayer;
+    // (A place with outworks: the besiegers' odds are the larger, whichever side the player takes: kFortifiedOddsPct.)
+    const int odds = town.fortified() && !setup.bareWalls ? kFortifiedOddsPct : kSiegeOddsPct;
     foeName_ = (setup.defend ? "Besiegers of " : "Garrison of ") + town.name;
     const sim::Continent::Castle& k = town.castle;
     const V3 o = origin();
@@ -590,7 +592,7 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
         } else {
             // (The computer keeping a fortified place expects engines: light horse with bottles for the sortie.)
             const sim::FireUse expects = town.fortified() && !setup.bareWalls ? sim::FireUse::Sortie : sim::FireUse::None;
-            for (const Buy& b : keeper == kPlayer ? playerBuys(setup, false) : foeBuys(setup, false, kFieldEngines, 10000 / kSiegeOddsPct, expects))
+            for (const Buy& b : keeper == kPlayer ? playerBuys(setup, false) : foeBuys(setup, false, kFieldEngines, 10000 / odds, expects))
                 companies.push_back({sim::unitTypeName(b.type), b.type, b.squads * sim::Conquest::squadSize(b.type), nullptr, b.fire && sim::fireOption(b.type)});
             if (keeper == kPlayer) companies.push_back({"The Lord", UnitType::Hero, 1});
         }
@@ -633,7 +635,7 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
         // watchtower by its road is no mark for it: plain arrows shoot the tower's two bowmen off it, and the sixty gold
         // is a company of foot.)
         const sim::FireUse expects = town.fortified() && !setup.bareWalls ? sim::FireUse::BurnWorks : sim::FireUse::None;
-        std::vector<Buy> all = besieger == kPlayer ? playerBuys(setup, true, kSiegeEngines) : foeBuys(setup, true, kSiegeEngines, kSiegeOddsPct, expects);
+        std::vector<Buy> all = besieger == kPlayer ? playerBuys(setup, true, kSiegeEngines) : foeBuys(setup, true, kSiegeEngines, odds, expects);
         // The engines are dealt first, so the road's door has the first of them.
         std::stable_partition(all.begin(), all.end(), [](const Buy& b) { return b.type == UnitType::Catapult; });
         std::vector<V3> camps = gates, faces = outs;

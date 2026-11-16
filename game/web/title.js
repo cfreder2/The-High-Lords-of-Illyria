@@ -405,12 +405,16 @@
     const fireRow = (q) => !plain || !(q.fireCost > 0) ? "" :
       `<tr><td colspan="5"><small>${esc(q.fire ? `${q.fireName}: ${q.load} of ${q.loadFull} left. Refill: +${q.fireCost} gold` : q.fireLine)}</small></td><td>` +
       `<button data-fire="${q.i}" style="min-height:36px"${st.purse >= q.fireCost ? "" : " disabled"}>${q.fire ? "Refill" : "Buy"}</button></td></tr>`;
+    // A siege train's stones, a row under it: "Stones: 1 of 8, +18 gold", made up from the purse.
+    const stonesRow = (q) => !plain || !q.stones ? "" :
+      `<tr><td colspan="5"><small>Stones: ${q.load} of ${q.loadFull}${q.resupply > 0 ? `, +${q.resupply} gold` : ""}</small></td><td>` +
+      (q.resupply > 0 ? `<button data-stones="${q.i}" style="min-height:36px"${st.purse >= q.resupply ? "" : " disabled"}>Restock</button>` : "") + `</td></tr>`;
     body.innerHTML = `<p class="lead">${esc(head)}</p>` +
       ((st.stage > 0 || st.over) && st.last.survivors + st.last.lost > 0 ? `<p class="note">Last battle: ${st.last.lost} lost, ${st.last.survivors} came through, ${st.last.promoted} promoted.</p>` : "") +
       (plain ? `<p class="note">Purse: ${st.purse} gold. Fill a squad's gaps with recruits. The lord, the magi and dwarves are never replaced.</p>` : "") +
       `<table style="width:100%;border-collapse:collapse;text-align:left"><tr><th>Squad</th><th>Men</th><th>Rank</th><th>Kills</th><th>Battles</th><th></th></tr>` +
       st.squads.map((q) => `<tr><td>${esc(q.name)}${q.fire && q.loadFull > 0 && !(q.fireCost > 0) ? ` <small>(${q.load} of ${q.loadFull} ${esc(q.fireName.toLowerCase())})</small>` : ""}</td><td>${q.men} / ${q.full}</td><td>${rank(q)}</td><td>${q.kills}</td><td>${q.battles}</td><td>` +
-        (plain && q.cost > 0 ? `<button data-fill="${q.i}" style="min-height:36px"${st.purse > 0 ? "" : " disabled"}>Fill, ${q.cost} gold</button>` : plain && q.fixed && q.men < q.full ? "never" : "") + `</td></tr>` + fireRow(q)).join("") +
+        (plain && q.cost > 0 ? `<button data-fill="${q.i}" style="min-height:36px"${st.purse > 0 ? "" : " disabled"}>Fill, ${q.cost} gold</button>` : plain && q.fixed && q.men < q.full ? "never" : "") + `</td></tr>` + stonesRow(q) + fireRow(q)).join("") +
       `</table>` + (st.gone.length ? `<p class="note">Gone for good: ${st.gone.map(esc).join(", ")}</p>` : "") +
       `<button class="big primary" data-on="1" style="margin-top:14px"><span>${st.fighting ? "Back to the battle" : st.over ? "Put the march away" : "March on"}</span><small>${plain ? esc(st.next) : ""}</small></button>` +
       (plain ? `<button data-fillall="1" style="margin-top:8px;min-height:44px"${st.purse > 0 ? "" : " disabled"}>Fill what the purse can</button> <button data-giveup="1" style="margin-top:8px;min-height:44px">Give up the march</button>` : "");
@@ -418,6 +422,7 @@
     if (fillAll) fillAll.onclick = () => { if (api().marchReinforce(-1) > 0) marchSaved(); render.march(el); };
     body.querySelectorAll("[data-fill]").forEach((b) => { b.onclick = () => { if (api().marchReinforce(+b.dataset.fill) > 0) marchSaved(); render.march(el); }; });
     body.querySelectorAll("[data-fire]").forEach((b) => { b.onclick = () => { if (api().marchFire(+b.dataset.fire) > 0) marchSaved(); render.march(el); }; });
+    body.querySelectorAll("[data-stones]").forEach((b) => { b.onclick = () => { if (api().marchResupply(+b.dataset.stones) > 0) marchSaved(); render.march(el); }; });
     const away = () => { api().marchEnd(); store.remove(marchKey); back(); renderTitle(); };
     body.querySelector("[data-on]").onclick = () => {
       if (st.fighting) return closeAll();

@@ -90,8 +90,13 @@ struct March {
     // 0: neither (another kind, a full load). Doing it is all or nothing.
     int fireCost(size_t squad) const;
     bool buyFire(size_t squad);
-    // The purse spent as far as it goes: the squad with the smallest share of its men left first, again and again.
+    // The purse spent as far as it goes. Before a battle at walls (the village, the defence, the capital) the siege
+    // train's stones first, each train in the book's order (siegeTrain); then the squad with the smallest share of its
+    // men left, again and again (its satchels and missiles first, then its men: reinforce). Squads filled, a train's
+    // stones counted as one.
     int reinforceAll();
+    // The squad is a siege train: what it carries is stones (the camp's "Stones" line).
+    bool siegeTrain(size_t squad) const;
 
     // One line of text, with no quote in it; load is false for anything it did not write. A line written before the
     // fire option ("march1") is of an army whose riders all carried a bottle and whose archers fire arrows: its light

@@ -45,10 +45,21 @@ void Battle::judge() {
             const bool siege = capture_.active() && !capture_.neutral();
             if (siege && n[capture_.attacker()] > 0) gap = static_cast<int32_t>((sum[capture_.attacker()] / sim::Fixed::fromInt(n[capture_.attacker()]) - capture_.at()).flat().length().floorToInt());
             else if (!siege && n[0] > 0 && n[1] > 0) gap = static_cast<int32_t>((sum[0] / sim::Fixed::fromInt(n[0]) - sum[1] / sim::Fixed::fromInt(n[1])).flat().length().floorToInt());
+            // Poised: the besiegers have a door of the ring they must take down, and their host stands within kStrikeM
+            // of it (forming up to go in: the lull's quiet does not run while they do, for two minutes at most).
+            bool poised = false;
+            if (siege && n[capture_.attacker()] > 0 && capture_.stage() < capture_.stages().size()) {
+                const sim::Vec3 host = sum[capture_.attacker()] / sim::Fixed::fromInt(n[capture_.attacker()]);
+                const int ring = capture_.stages()[capture_.stage()].ring;
+                const auto& gates = world_->region()->gates();
+                for (size_t g = 0; g < gates.size() && g < world_->gates().size() && !poised; ++g)
+                    poised = gates[g].ring == ring && world_->gates()[g].broken() &&
+                             ((gates[g].a + gates[g].b) / sim::Fixed::fromInt(2) - host).flat().length() <= sim::Fixed::fromInt(kStrikeM);
+            }
             const int32_t flag = capture_.active() ? capture_.progress() + CapturePoint::kFull * static_cast<int32_t>(capture_.stage()) : 0;
             // (A town's flag: only higher than it has ever been. Sinking is nobody's work, and a flag that goes up a
             // little and comes down again, over and over, is no storm. The isle's: any hand on it.)
-            lull_.step(*world_, capture_.neutral() ? flag != lastFlag_ : flag > bestFlag_, gap);
+            lull_.step(*world_, capture_.neutral() ? flag != lastFlag_ : flag > bestFlag_, gap, poised);
             lastFlag_ = flag;
             bestFlag_ = std::max(bestFlag_, flag);
             if (lull_.called(world_->tick())) callBattle();
@@ -94,7 +105,17 @@ void Battle::callBattle() {
     switch (ending_) {
         case Ending::SiegeOff:
             if (loser == kEnemy && besiegers_ > 0) brokeOff_ = true;  // (they march off: aiBreakOff)
-            else calledOff_ = true;
+            else {
+                calledOff_ = true;
+                // (Light losses: he withdraws. Of the men his host brought to this field.)
+                int32_t brought = 0, lost = 0;
+                for (const sim::Unit& u : world_->units()) {
+                    if (u.owner != loser || !u.present() || u.stats.ranged.kind == sim::ProjectileKind::Stone) continue;
+                    ++brought;
+                    lost += !u.alive();
+                }
+                withdrew_ = lost * kWithdrawShare < brought;
+            }
             break;
         case Ending::Flag: capture_.award(); break;  // (the other side lays down its arms: judge, next step)
         case Ending::Field: rout_.quit(*world_, loser); break;
@@ -123,7 +144,7 @@ std::string Battle::endingLine() const {
 std::string Battle::endingResult() const {
     const std::string why = endingByLimit_ ? "Time ran out. " : "The fighting stopped. ";
     switch (ending_) {
-        case Ending::SiegeOff: return why + (calledOff_ ? "Your siege is called off." : "The besiegers withdraw.");
+        case Ending::SiegeOff: return why + (withdrew_ ? "You withdraw. The walls are held." : calledOff_ ? "Your siege is called off." : "The besiegers withdraw.");
         case Ending::Flag: return why + (capture_.attacker() == local_ ? "Your flag is on the isle." : "Their flag is on the isle.");
         case Ending::Field: return why + (rout_.quitter() == local_ ? "Your host quit the field." : "The enemy quit the field.");
         case Ending::None: break;
