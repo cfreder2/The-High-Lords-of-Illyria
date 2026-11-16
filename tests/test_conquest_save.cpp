@@ -281,13 +281,25 @@ TEST(a_conquest_saved_in_mid_fire_loads_burning_the_same) {
     size_t down = 0;
     for (const SceneryFire& s : again->world()->sceneryFires()) down += s.state == SceneryFire::State::Out || s.state == SceneryFire::State::Fallen;
     CHECK(down >= static_cast<size_t>(fell));
+    // The same written as the layout before a fallen tree's pose was kept (10): it loads, with every tree down laid on
+    // the land as it would have come to rest, and the same burnt ground.
+    std::unique_ptr<Conquest> older = Conquest::load(continent(), c.save(10), &why);
+    CHECK(older != nullptr);
+    if (!older) return;
+    size_t laid = 0, trees = 0;
+    for (const SceneryFire& s : older->world()->sceneryFires()) {
+        const Obstacle& o = older->world()->region()->obstacles()[s.obstacle];
+        if ((o.kind != Obstacle::Kind::Pine && o.kind != Obstacle::Kind::Oak) || s.state == SceneryFire::State::Burning) continue;
+        ++trees, laid += s.stage == 2 && s.top != s.foot;
+    }
+    std::printf("  written as layout 10 and loaded: %zu of %zu fallen trees laid where they would have come to rest\n", laid, trees);
+    CHECK(trees >= 1 && laid == trees && older->world()->burntGround().size() == w.burntGround().size());
 }
 
 // A save of the layout before fire was kept (layout 8) loads as it was written: nothing burning, nothing burnt; it
-// plays on and is saved in today's layout. The old save is made here from today's of a game with no fire and nobody
-// given the fire option, which differs from it by the layout's number (the first byte) and by seven empty counts
-// before the checksum (the fire's four, layout 9; the fire option's three, layout 10): so it is byte for byte what the
-// game wrote before. (A kept file of layout 9, written by the build that was live when fire came, is the next
+// plays on and is saved in today's layout. The old save is written by Conquest::save(8) from today's game, one with no
+// fire and nobody given the fire option: byte for byte what the game wrote before (today's less the layout's number and
+// the fire's and the fire option's empty counts before the checksum). (A kept file of layout 9, written by the build that was live when fire came, is the next
 // test's.) One thing is not as the game of today that it was made from:
 // a save from before the fire option is of a game in which every rider carried a bottle and every archer fire arrows,
 // so its light cavalry and archers load with the option (tests/test_fire_option.cpp has the test of that).
@@ -315,23 +327,6 @@ std::string base64(const std::vector<uint8_t>& in) {
     }
     return out;
 }
-// Today's save of a game with no fire, as the layout before fire had it ("" if it is not such a save).
-std::string asLayout8(const std::string& today) {
-    std::vector<uint8_t> bytes = unBase64(today, 5);
-    if (bytes.size() < 32 || bytes[0] != 11) return {};  // (today's layout: was 10 before a fallen tree's pose was kept)
-    bytes.resize(bytes.size() - 8);  // (the seal)
-    size_t sum = bytes.size() - 1;   // the checksum's first byte: those before its last all carry on
-    while (sum > 0 && (bytes[sum - 1] & 0x80)) --sum;
-    if (sum < 7) return {};
-    for (size_t k = 1; k <= 7; ++k)
-        if (bytes[sum - k]) return {};
-    bytes.erase(bytes.begin() + static_cast<std::ptrdiff_t>(sum) - 7, bytes.begin() + static_cast<std::ptrdiff_t>(sum));
-    bytes[0] = 8;
-    StateHasher h;
-    for (const uint8_t b : bytes) h.addU64(b);
-    for (int k = 0; k < 8; ++k) bytes.push_back(static_cast<uint8_t>(h.value() >> (8 * k)));
-    return today.substr(0, 5) + base64(bytes);
-}
 }  // namespace
 
 TEST(a_save_of_the_layout_before_fire_was_kept_loads_with_nothing_burning) {
@@ -339,7 +334,7 @@ TEST(a_save_of_the_layout_before_fire_was_kept_loads_with_nothing_burning) {
     was.setHuman(4, true);
     days(was, 1);
     const std::string today = was.save();
-    const std::string old = asLayout8(today);
+    const std::string old = was.save(8);  // (was made from today's bytes by hand: Conquest::save writes any layout the loader reads)
     CHECK(old.size() > 10000 && old.size() < today.size() + 4 && old != today);
     std::string why;
     std::unique_ptr<Conquest> c = Conquest::load(continent(), old, &why);
@@ -369,7 +364,7 @@ TEST(a_save_of_the_layout_before_fire_was_kept_loads_with_nothing_burning) {
     // A layout it does not know is refused in plain words.
     std::vector<uint8_t> next = unBase64(today, 5);
     next.resize(next.size() - 8);
-    next[0] = 12;  // (was 11, before layout 11 kept a fallen tree's pose)
+    next[0] = static_cast<uint8_t>(Conquest::kSaveLayout + 1);
     StateHasher h;
     for (const uint8_t b : next) h.addU64(b);
     for (int k = 0; k < 8; ++k) next.push_back(static_cast<uint8_t>(h.value() >> (8 * k)));

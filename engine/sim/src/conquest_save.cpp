@@ -37,7 +37,7 @@ constexpr const char* kMagic8 = "ILC8.";
 // save's checksum is of the state before that (the bytes' seal has vouched for them) and is not asked for.
 // 11: a fallen tree's pose (it falls as a log: SceneryFire's tipFrom .. stage). A save of layout 9 or 10 has its trees
 // down laid where they would have come to rest, as it is loaded (World::restoreFire).
-constexpr uint32_t kFormat = 11;
+constexpr uint32_t kFormat = Conquest::kSaveLayout;
 constexpr uint32_t kFormatBeforeFall = 10;
 constexpr uint32_t kFormatBeforeOption = 9;
 constexpr uint32_t kFormatBeforeFire = 8;
@@ -324,10 +324,12 @@ uint64_t mapPrint(const Conquest& c) {
 
 }  // namespace
 
-std::string Conquest::save() {
+std::string Conquest::save(uint32_t layout) {
+    if (layout == 0) layout = kFormat;
+    if (layout < kFormatBeforeFire || layout > kFormat) return {};
     reseatAll();  // nothing of a moment is kept (arrows in the air, cooldowns): the men are saved where they stand
     Writer w;
-    w.u(kFormat);
+    w.u(layout);
     w.u(seed_);
     w.u(setup_.player);
     w.u(setup_.enemies);
@@ -467,7 +469,7 @@ std::string Conquest::save() {
         w.u(h.owner);
         w.i(h.claim);
     }
-    {
+    if (layout >= kFormatBeforeOption) {
         // The fire (world_fire.cpp), as the world holds it after reseatAll: times from the world's tick 0.
         const World& wd = *world_;
         w.u(wd.firePools().size());
@@ -525,6 +527,7 @@ std::string Conquest::save() {
             w.i(sf.dir.x.raw);
             w.i(sf.dir.y.raw);
             w.b(sf.rekindled);
+            if (layout < kFormat) continue;  // (layout 9 and 10: no fall's pose)
             w.i(sf.tipFrom.raw);
             w.i(sf.lean.raw);
             for (const Vec3* v : {&sf.landTop, &sf.foot, &sf.top}) w.i(v->x.raw), w.i(v->y.raw), w.i(v->z.raw);
@@ -534,7 +537,7 @@ std::string Conquest::save() {
             w.u(sf.stage);
         }
     }
-    {
+    if (layout >= kFormatBeforeFall) {
         // The fire option: three lists, empty in a war where nobody has bought it.
         std::vector<const Army*> all;
         for (const Stack& s : stacks_)

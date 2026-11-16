@@ -513,47 +513,6 @@ TEST(fire_option_a_refit_in_a_home_town_gives_it_or_makes_up_what_was_spent_and_
 
 // A squad keeps the option and what it has spent from fight to fight (its men taken out of the world and put back),
 // and through a save; and a save of the layout before the option loads its riders and archers with it.
-namespace {
-const char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-std::vector<uint8_t> unBase64(const std::string& in, size_t from) {
-    std::vector<uint8_t> out;
-    uint32_t acc = 0;
-    int bits = 0;
-    for (size_t k = from; k < in.size() && in[k] != '='; ++k) {
-        const char* at = std::strchr(kB64, in[k]);
-        acc = (acc << 6) | static_cast<uint32_t>(at - kB64);
-        if ((bits += 6) >= 8) out.push_back(static_cast<uint8_t>(acc >> (bits -= 8)));
-    }
-    return out;
-}
-std::string base64(const std::vector<uint8_t>& in) {
-    std::string out;
-    for (size_t k = 0; k < in.size(); k += 3) {
-        const uint32_t n = (static_cast<uint32_t>(in[k]) << 16) | (k + 1 < in.size() ? static_cast<uint32_t>(in[k + 1]) << 8 : 0u) | (k + 2 < in.size() ? in[k + 2] : 0u);
-        out += kB64[(n >> 18) & 63];
-        out += kB64[(n >> 12) & 63];
-        out += k + 1 < in.size() ? kB64[(n >> 6) & 63] : '=';
-        out += k + 2 < in.size() ? kB64[n & 63] : '=';
-    }
-    return out;
-}
-// Today's save of a game in which nobody has the option, as the layout before it had it: the layout's number (the
-// first byte) and, before the checksum, the option's three empty lists gone. "" if it is not such a save.
-std::string asLayout9(const std::string& today) {
-    std::vector<uint8_t> bytes = unBase64(today, 5);
-    if (bytes.size() < 32 || bytes[0] != 10) return {};
-    bytes.resize(bytes.size() - 8);  // (the seal)
-    size_t sum = bytes.size() - 1;   // the checksum's first byte: those before its last all carry on
-    while (sum > 0 && (bytes[sum - 1] & 0x80)) --sum;
-    if (sum < 3 || bytes[sum - 1] || bytes[sum - 2] || bytes[sum - 3]) return {};
-    bytes.erase(bytes.begin() + static_cast<std::ptrdiff_t>(sum) - 3, bytes.begin() + static_cast<std::ptrdiff_t>(sum));
-    bytes[0] = 9;
-    StateHasher h;
-    for (const uint8_t b : bytes) h.addU64(b);
-    for (int k = 0; k < 8; ++k) bytes.push_back(static_cast<uint8_t>(h.value() >> (8 * k)));
-    return today.substr(0, 5) + base64(bytes);
-}
-}  // namespace
 
 TEST(fire_option_and_spent_stores_are_kept_from_fight_to_fight_and_in_a_save) {
     Conquest c = elves();
@@ -619,7 +578,7 @@ TEST(fire_option_a_save_from_before_it_loads_its_riders_and_archers_with_the_opt
     const uint32_t horse = was.raise(0, was.cities()[static_cast<size_t>(home)].cx, was.cities()[static_cast<size_t>(home)].cy, {UnitType::LightCavalry});
     for (int t = 0; t < 60; ++t) was.step();
     ConquestOrders::man(was, horse, 0, 2).ammo = 0;
-    const std::string today = was.save(), old = asLayout9(today);
+    const std::string today = was.save(), old = was.save(9);  // (was made from today's bytes by hand, and broke when the layout moved on)
     CHECK(old.size() > 10000 && old != today);
     std::string why;
     std::unique_ptr<Conquest> c = Conquest::load(continent(), old, &why);
