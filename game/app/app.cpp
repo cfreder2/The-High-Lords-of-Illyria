@@ -113,6 +113,10 @@ struct App {
     double slowSince = -1, fastSince = -1;
     double ceiling = 99, ceilingUntil = -1;  // the finest ratio worth trying again, until then (adaptResolution)
     double fps = 60;
+    // Where a frame's time goes (smoothed over about half a second of wall time, however few frames that is): the time
+    // from one frame to the next, the simulation's share (every tick of the frame, its computer players included) and
+    // how many ticks it ran. A frame far longer than its sim and draw is the browser or the GPU, not the game's code.
+    double frameMs = 1000.0 / 60, simMs = 0, ticksPerFrame = 0;
     float rain = 0;              // weather hook (illyria_set_rain)
     uint32_t ambienceSeen = ~0u;  // the ambience last sent to the page
     bool hushed = false;          // ambience silenced on the conquest map
@@ -283,6 +287,13 @@ void settleMarch() {
     gMarch->settle(app->battle->outcome(), app->battle->carried());
     gMarchSettled = true;
 }
+
+// The most of a frame the simulation may take (a battle's ticks and a Conquest's alike): past it the frame draws and the
+// game runs slower than its clock, rather than every frame waiting on more ticks (and fewer frames owing still more).
+constexpr double kSimBudgetMs = 14.0;
+// The share of a smoothed reading a frame `dtMs` long replaces: about half a second of wall time to settle, however
+// many frames that is (63% of the way in 0.4 s).
+double smoothing(double dtMs) { return 1.0 - std::exp(-std::max(dtMs, 0.0) / 400.0); }
 
 // Aims at 60: under 56 frames a second for a second (under 28 for half of one): a quarter step coarser, and that
 // ratio is not tried again for half a minute; at 58 or more for four seconds: a quarter step finer (the display
@@ -999,7 +1010,12 @@ bool frame() {
         for (int t = 0; t < illyria::sim::kUnitTypeCount; ++t) app->battle->sfx().setBlowSeconds(t, app->renderer.blowSeconds(t));
     const double dtMs = app->lastMs > 0 ? now - app->lastMs : 16.7;
     app->lastMs = now;
-    app->fps = app->fps * 0.95 + (1000.0 / std::max(dtMs, 1.0)) * 0.05;
+    // Smoothed by time, not by frames: at two frames a second a per-frame average takes a minute to say so.
+    const double blend = smoothing(dtMs);
+    app->frameMs += (std::min(dtMs, 5000.0) - app->frameMs) * blend;
+    app->fps = 1000.0 / std::max(app->frameMs, 1.0);
+    double simMs = 0;
+    int ticks = 0;
     adaptResolution(now);
     ++app->frameCount;
     if (app->title) {
@@ -1022,8 +1038,9 @@ bool frame() {
             // As many ticks as the clock owes, within a share of the frame: a big fight on may not keep up, and
             // then the game runs slower than the clock (docs/ONE_WORLD.md, the fast-forward limit, step 4).
             const double began = platform::nowMs();
-            for (int k = 0; k < 40 && cv.acc >= 1 && platform::nowMs() - began < 14.0; ++k, cv.acc -= 1) cv.c->step();
+            for (int k = 0; k < 40 && cv.acc >= 1 && platform::nowMs() - began < kSimBudgetMs; ++k, cv.acc -= 1, ++ticks) cv.c->step();
             cv.acc = std::min(cv.acc, 1.0);
+            simMs = platform::nowMs() - began;
         }
         placeBoats();
         presentConquest(static_cast<float>(dtMs / 1000.0));
@@ -1063,12 +1080,18 @@ bool frame() {
     } else if (!app->title) {
         listenFromCamera();
         app->battle->sfx().setRain(app->rain);
-        app->battle->advance(dtMs / 1000.0);
+        const uint32_t tick0 = app->battle->world().tick();
+        const double began = platform::nowMs();
+        app->battle->advance(dtMs / 1000.0, kSimBudgetMs);
+        simMs = platform::nowMs() - began;
+        ticks = static_cast<int>(app->battle->world().tick() - tick0);
         settleMarch();
         playCues();
         playSounds(app->battle->sfx(), app->ambienceSeen);
         pauseSounds(app->battle->paused() && !app->battle->over());
     }
+    app->simMs += (simMs - app->simMs) * blend;
+    app->ticksPerFrame += (ticks - app->ticksPerFrame) * blend;
     placeFlags(static_cast<float>(dtMs / 1000.0));
     updateUnderwater(static_cast<float>(dtMs / 1000.0));
     const double drawStart = platform::nowMs();
@@ -1078,7 +1101,7 @@ bool frame() {
 #else
     app->renderer.draw(*app->battle, app->camera, now / 1000.0);
 #endif
-    app->drawMs = app->drawMs * 0.9 + (platform::nowMs() - drawStart) * 0.1;
+    app->drawMs += (platform::nowMs() - drawStart - app->drawMs) * blend;
     return true;
 }
 
@@ -1087,16 +1110,29 @@ bool frame() {
 extern "C" {
 
 ILLYRIA_API const char* illyria_version() { return ILLYRIA_VERSION; }
+// The version as a player sees it: "v0.1.42", or "dev build" for a build not given one (CMake's default ends "-dev";
+// the deploy workflow passes VERSION and its run number).
+ILLYRIA_API const char* illyria_version_label() {
+    static const std::string label = [] {
+        const std::string v = ILLYRIA_VERSION;
+        return v.empty() || (v.size() >= 4 && v.compare(v.size() - 4, 4, "-dev") == 0) ? std::string("dev build") : "v" + v;
+    }();
+    return label.c_str();
+}
+// The simulation's milliseconds a tick, over the last half second (0 while nothing steps).
+ILLYRIA_API double illyria_sim_ms_per_tick() { return app && app->ticksPerFrame > 0.05 ? app->simMs / app->ticksPerFrame : 0.0; }
 
 // The frame rate and where a frame's time goes, for the title panel (battle and conquest alike).
 // How many particles the battle has alive (fire, smoke, sparks...): --play's `stats`.
 ILLYRIA_API int illyria_particles() { return app && app->battle ? static_cast<int>(app->battle->particles().size()) : 0; }
 
 ILLYRIA_API const char* illyria_perf() {
-    static char buf[96];
+    static char buf[128];
     if (!app) return "";
-    std::snprintf(buf, sizeof buf, "%.0f fps \u00b7 sim %.1f \u00b7 draw %.1f ms \u00b7 %.2gx", app->fps, app->battle ? app->battle->stepMs() : 0.0,
-                  app->drawMs, app->ratio);
+    // fps, then a frame's milliseconds: from one frame to the next, the simulation's (and its ticks) and the drawing's
+    // own (the CPU's: a GPU, or a browser drawing in software, waits after it), and the pixels drawn a CSS pixel.
+    std::snprintf(buf, sizeof buf, "%.0f fps \u00b7 frame %.0f \u00b7 sim %.1f/%.1ft \u00b7 draw %.1f ms \u00b7 %.2gx", app->fps, app->frameMs,
+                  app->simMs, app->ticksPerFrame, app->drawMs, static_cast<double>(app->pixelRatio));
     return buf;
 }
 
@@ -3554,9 +3590,9 @@ ILLYRIA_API const char* illyria_hud() {
     char buf[1024];
     std::snprintf(buf, sizeof buf,
                   "{\"version\":\"%s\",\"tick\":%u,\"paused\":%s,\"speed\":%d,\"slow\":%.3g,\"outcome\":%d,\"fps\":%.0f,"
-                  "\"stepMs\":%.3f,\"zoom\":%.0f,\"selected\":%d,\"scenario\":%d,\"defend\":%s,\"foe\":\"%s\",\"side\":%d,\"colour\":\"%s\",",
+                  "\"stepMs\":%.3f,\"frameMs\":%.1f,\"simMs\":%.2f,\"ticksPerFrame\":%.2f,\"drawMs\":%.2f,\"pixelRatio\":%.2f,\"zoom\":%.0f,\"selected\":%d,\"scenario\":%d,\"defend\":%s,\"foe\":\"%s\",\"side\":%d,\"colour\":\"%s\",",
                   ILLYRIA_VERSION, b.world().tick(), b.paused() ? "true" : "false", b.speed(), b.slowMotion(), b.outcome(), app->fps,
-                  b.stepMs(), app->camera.distance(), b.selectedSquad(), static_cast<int>(b.scenario()), b.defending() ? "true" : "false", b.foeName().c_str(),
+                  b.stepMs(), app->frameMs, app->simMs, app->ticksPerFrame, app->drawMs, static_cast<double>(app->pixelRatio), app->camera.distance(), b.selectedSquad(), static_cast<int>(b.scenario()), b.defending() ? "true" : "false", b.foeName().c_str(),
                   b.localSide(), illyria::game::palette::hex(illyria::game::factionColor(static_cast<uint8_t>(b.localSide()))).c_str());
     s = buf;
     // The town's capture point, and the selection's small edges.

@@ -22,6 +22,8 @@ const char* illyria_mode_hud();    // a match's own state ("{}" with none); the 
 const char* illyria_lab_drills();  // the Tactics Lab's list
 const char* illyria_koth_sites();  // King of the Hill's sites (mode_koth.h)
 const char* illyria_perf();
+double illyria_sim_ms_per_tick();  // the last half second's simulation time a tick (its computer players included)
+const char* illyria_version_label();  // "v0.1.42", or "dev build" for a build not given a version
 const char* illyria_draw_counts();
 void illyria_hide_parts(unsigned mask);
 void illyria_set_graphics(int features, double maxPixelRatio);

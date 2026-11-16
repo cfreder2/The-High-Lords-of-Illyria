@@ -378,13 +378,11 @@ void Runner::stats() {
     const Json hud = hudState(), cam = parsed(illyria_camera_state());
     const Json camp = conquestState();
     const Men m = men(hud);
-    const char* perf = illyria_perf();
-    const char* sim = std::strstr(perf, "sim ");
     char line[640];
     int n = std::snprintf(line, sizeof line,
                           "stats t=%.1f tick=%u fps=%.0f frame_ms=%.1f cpu_ms=%.1f gpu_ms=%.1f sim_ms=%.2f mine=%d/%d foe=%d/%d outcome=%d selected=%d paused=%d speed=%g "
                           "cam_x=%.1f cam_y=%.1f cam_height=%.0f cam_yaw=%.3f particles=%d",
-                          now() - wallStart_, static_cast<unsigned>(hud.num("tick")), fps_, loopMs_, cpuMs_, gpuMs_, sim ? std::atof(sim + 4) : 0.0, m.mineAlive, m.mineTotal,
+                          now() - wallStart_, static_cast<unsigned>(hud.num("tick")), fps_, loopMs_, cpuMs_, gpuMs_, illyria_sim_ms_per_tick(), m.mineAlive, m.mineTotal,
                           m.foeAlive, m.foeTotal, static_cast<int>(hud.num("outcome")), static_cast<int>(hud.num("selCount")), hud.flag("paused") ? 1 : 0,
                           hud.num("slow", 1) < 0.999 ? hud.num("slow", 1) : (camp.find("day") ? camp.num("speed", 1) : hud.num("speed", 1)), cam.num("x"), cam.num("y"),
                           cam.num("distance"), cam.num("yaw"), illyria_particles());

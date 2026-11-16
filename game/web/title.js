@@ -8,7 +8,8 @@
   const $ = (id) => document.getElementById(id);
   const game = () => window.IllyriaGame;
   const api = () => (window.IllyriaGame ? window.IllyriaGame.api() : null);
-  const version = (document.querySelector(".title-foot span") || { textContent: "" }).textContent.replace(/^v/, "");
+  // "0.1.42", or "dev build" for a build not given a version (index.html's ILLYRIA_VERSION_LABEL).
+  const version = (document.querySelector(".title-foot span") || { textContent: "" }).textContent.replace(/^v(?=\d)/, "");
   const store = {
     get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
     set(key, value) { try { localStorage.setItem(key, value); return true; } catch (e) { return false; } },
@@ -700,7 +701,7 @@
   render.controls = (el) => renderControls(el.querySelector(".body"));
   render.credits = (el) => {
     el.querySelector(".body").innerHTML =
-      `<p class="lead">The High Lords of Illyria, version ${esc(version)}.</p>` +
+      `<p class="lead">The High Lords of Illyria, ${/^\d/.test(version) ? "version " : ""}${esc(version)}.</p>` +
       `<p>Real-time battles in the spirit of <i>Myth: The Fallen Lords</i> (Bungie, 1997), on a Conquest continent after <i>Warlords</i> (SSG, 1990): ` +
       `every soldier simulated, every army named, every dead man left where he fell.</p>` +
       `<p>A custom C++ engine compiled to WebAssembly, drawn with WebGL 2. The simulation is deterministic: the same orders always give the same war, ` +
