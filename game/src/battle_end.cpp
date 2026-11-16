@@ -199,7 +199,12 @@ Battle::Result Battle::result() const {
             continue;
         }
         r.lost += total - alive;
-        const int kills = standing(q).kills;
+        // This battle's kills (a march's men bring their past ones: Battle::startKills_; a Conquest's army says its own).
+        int kills = standing(q).kills;
+        if (!q.told)
+            for (sim::EntityId id : q.members)
+                if (id >= 1 && id <= startKills_.size()) kills -= startKills_[id - 1];
+        kills = std::max(0, kills);
         int promoted = 0;
         for (sim::EntityId id : q.members) {
             const sim::Unit* u = world_->findUnit(id);

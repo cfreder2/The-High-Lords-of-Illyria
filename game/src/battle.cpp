@@ -193,6 +193,8 @@ void Battle::finish() {
     for (size_t i = 0; i < n; ++i) prevUnitPos_[i] = toV3(world_->units()[i].pos), seenGen_[i] = world_->generation(world_->units()[i].id);
     startRank_.resize(n);
     for (size_t i = 0; i < n; ++i) startRank_[i] = world_->units()[i].rank;
+    startKills_.resize(n);
+    for (size_t i = 0; i < n; ++i) startKills_[i] = world_->units()[i].kills;
 }
 
 void Battle::seatCarried(const CarriedSquad& c) {
@@ -204,6 +206,10 @@ void Battle::seatCarried(const CarriedSquad& c) {
         const sim::Unit* u = world_->findUnit(s.members[i]);
         world_->restoreUnit(s.members[i], static_cast<int32_t>(static_cast<int64_t>(u->stats.maxHp) * std::clamp(m.hp, 1, 1000) / 1000), m.kills, sim::kMoraleFull);
         world_->restoreLoad(s.members[i], m.satchels, m.ammo, m.arrows);
+        // (The kills he brings are his past: the result's Killed column counts this battle's.)
+        const size_t at = s.members[i] - 1;
+        if (startKills_.size() <= at) startKills_.resize(at + 1, 0);
+        startKills_[at] = m.kills;
     }
 }
 

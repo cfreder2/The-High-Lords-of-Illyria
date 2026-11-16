@@ -154,6 +154,8 @@
   #deploy { position: fixed; left: 50%; top: calc(74px + var(--safe-t, 0px)); transform: translateX(-50%); padding: 10px 16px; text-align: center; max-width: 90vw; }
   #deploy b { display: block; color: var(--gold); font-size: 18px; font-weight: 600; }
   #deploy button { margin-top: 8px; }
+  /* (Under the flag's or the siege's bar while that is up: the two never lie over each other.) */
+  #capture:not(.hidden) ~ #deploy { top: calc(122px + var(--safe-t, 0px)); }
   #tip { margin: 0 0 6px; padding: 4px 10px; width: max-content; max-width: 92vw; border: 1px solid var(--gold); }
   /* Map labels over the 3D view, Warlords style. */
   #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
@@ -258,6 +260,10 @@
   #hirePrompt button { margin: 0 4px; padding: 8px 14px; }
   #hirePrompt button:disabled { opacity: 0.5; }
   #floats { position: fixed; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+  /* By the mouse, with men selected: what a click on a work will do to it, or why it will do nothing (Battle::intentWords). */
+  #hoverWords { position: fixed; z-index: 4; pointer-events: none; padding: 2px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.72);
+                color: var(--gold); font-size: 13px; white-space: nowrap; }
+  #hoverWords.cannot { color: #ff8a7a; }
   #floats span { position: absolute; transform: translateX(-50%); padding: 1px 6px; font-size: 15px; font-weight: 600; white-space: nowrap; background: rgba(0, 0, 0, 0.55); border-radius: 4px; color: #ff6a5a; }
   #floats span.good { color: #ffd36e; }
   #toast { position: fixed; left: 50%; bottom: calc(150px + var(--safe-b)); transform: translateX(-50%); width: max-content; max-width: min(90vw, 420px);
@@ -418,6 +424,7 @@
 <div id="toast" class="panel hidden"></div>
 <div id="deploy" class="panel hidden"><b id="deployTitle"></b><span id="deployBrief"></span><div><button id="deployBegin" class="hidden">Begin</button></div></div>
 <div id="floats"></div>
+<div id="hoverWords" class="hidden"></div>
 <div id="selBox"></div>
 
 <div id="bottom">
@@ -584,6 +591,7 @@
       setKeys: Module.cwrap("illyria_set_keys", null, ["number", "number"]),
       setMode: Module.cwrap("illyria_set_order_mode", null, ["number"]),
       hover: Module.cwrap("illyria_hover", "number", ["number", "number"]),
+      hoverWords: Module.cwrap("illyria_hover_words", "string", ["number", "number"]),
       dragBox: Module.cwrap("illyria_drag_box", "string", []),
       miniKind: Module.cwrap("illyria_minimap_kind", "number", []),
       miniLand: Module.cwrap("illyria_minimap_land", null, []),
@@ -806,8 +814,18 @@
       if (!api) return;
       const intent = api.hover(hoverX, hoverY);
       if (intent !== lastIntent) { lastIntent = intent; canvas.style.cursor = kCursors[intent] || ""; }
+      const said = api.hoverWords(hoverX, hoverY), box = $("hoverWords");
+      box.classList.toggle("hidden", said.length < 2);
+      if (said.length >= 2) {
+        if (box.textContent !== said.slice(1)) box.textContent = said.slice(1);
+        box.classList.toggle("cannot", said[0] === "-");
+        const r = canvas.getBoundingClientRect();
+        box.style.left = `${Math.min(r.left + hoverX + 16, innerWidth - box.offsetWidth - 8)}px`;
+        box.style.top = `${r.top + hoverY + 14}px`;
+      }
     });
   }
+  canvas.addEventListener("pointerleave", () => $("hoverWords").classList.add("hidden"));
   canvas.addEventListener("pointerup", (e) => send(2, e));
   canvas.addEventListener("pointercancel", (e) => send(3, e));
   // Fingers on the canvas (touch pointers), and where the mouse last was.
@@ -1473,7 +1491,7 @@
       $("voyageButton").style.display = ab.canLand ? "" : "none";
       $("voyageButton").onclick = () => api.conqLand();
     } else if (em) {
-      $("voyageText").textContent = `⛵ The ${em.name} lies in port (${em.cap} armies)`;
+      $("voyageText").textContent = `⛵ The ${em.name} lies in port (${countOf(em.cap, "army", "armies")})`;
       $("voyageButton").textContent = "Embark";
       $("voyageButton").style.display = "";
       $("voyageButton").onclick = () => api.conqEmbark();
@@ -1875,7 +1893,8 @@
         const m = s.march && s.march.settled ? s.march : null;
         let carry = "";
         if (m) {
-          carry = `<p class="note">Battle ${m.battle} of ${m.of}. ${m.men} men in ${m.squads} squads ${m.over && !m.won ? "were left." : `${m.won ? "came through" : "go on"}. ${m.last.promoted} promoted.`}</p>` +
+          const who = `${countOf(m.men, "man", "men")} in ${countOf(m.squads, "squad", "squads")}`;
+          carry = `<p class="note">Battle ${m.battle} of ${m.of}. ${who} ${m.over && !m.won ? (m.men === 1 ? "was left." : "were left.") : `${m.won ? "came through" : m.men === 1 ? "goes on" : "go on"}. ${m.last.promoted} promoted.`}</p>` +
             (m.last.gone.length ? `<p class="note broke">Gone for good: ${m.last.gone.map(esc).join(", ")}</p>` : "") +
             `<p class="note">${m.won ? "The march is won." : m.over ? "The march ends here." : `Next: ${esc(m.next)}. ${m.last.gold} gold for the purse.`}</p>`;
         } else if (r.promoted > 0) {

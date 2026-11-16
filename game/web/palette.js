@@ -124,4 +124,7 @@
       return { redraw: draw, set faction(f) { faction = f; draw(); } };
     },
   });
+  // A count and its noun, singular or plural by the count: countOf(1, "man", "men") is "1 man". Every line of the page
+  // that prints a count goes through it (the desktop's twin: count in game/include/illyria/game/words.h).
+  window.countOf = (n, one, many) => `${n} ${n === 1 || n === -1 ? one : many}`;
 })();

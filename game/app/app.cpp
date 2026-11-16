@@ -19,6 +19,7 @@
 #include "illyria/game/factions.h"
 #include "illyria/game/flag_poles.h"
 #include "illyria/game/minimap.h"
+#include "illyria/game/words.h"
 #include "illyria/game/gestures.h"
 #include "illyria/game/march.h"
 #include "illyria/game/mode.h"
@@ -915,9 +916,40 @@ bool startLab(const std::string& opts) {
     app->camera.setHeightFn([](float x, float y) { return app->battle->heightAt(x, y); });
     app->renderer.reset(*app->battle);
     app->renderer.setShowUnits(true);
-    app->camera.rotate(-app->camera.yaw() + (lab.view() == 1 ? 3.14159265f : 0.0f));
-    // (A little toward the other side: the set-up card lies over the top of the view, and the far line must show under it.)
-    app->camera.lookAt(mid.x + (lab.view() == 1 ? -0.12f : 0.12f) * lab.span(), mid.y, std::clamp(lab.span() * 1.2f + 22.0f, 40.0f, 180.0f));
+    // From behind the side he commands, turned up to half a right angle if that brings the view nearer, and as near as
+    // both set-ups allow: every man of them inside the band of the screen the set-up card (over the top) and the cards
+    // (along the foot) leave clear, the view's centre slid along the line between them to put them in its middle.
+    const float behind = -app->camera.yaw() + (lab.view() == 1 ? 3.14159265f : 0.0f);
+    std::vector<V3> men;
+    for (const illyria::sim::Unit& u : app->battle->world().units())
+        if (u.alive()) men.push_back(toV3(u.pos));
+    const float fwd = lab.view() == 1 ? -1.0f : 1.0f, span = lab.span();
+    float bestD = std::clamp(span * 1.2f + 22.0f, 40.0f, 180.0f), bestK = 0.12f, bestTurn = 0;
+    const float vw = app->camera.width(), vh = app->camera.height();
+    const auto holds = [&](float k, float d) {
+        app->camera.lookAt(mid.x + fwd * k * span, mid.y, d);
+        for (const V3& p : men) {
+            float px, py;
+            if (!app->camera.project(p, px, py) || px < vw * 0.06f || px > vw * 0.94f || py < vh * 0.27f || py > vh * 0.83f) return false;
+        }
+        return true;
+    };
+    if (!men.empty() && vw > 1 && vh > 1) {
+        const float yaw0 = app->camera.yaw();
+        for (const float turn : {0.0f, 0.4f, -0.4f, 0.785f, -0.785f}) {
+            app->camera.rotate(yaw0 + behind + turn - app->camera.yaw());
+            float k = 0, d = 0;
+            for (float dd = 20.0f; dd <= 180.0f && d == 0; dd *= 1.04f)
+                for (float kk = -0.3f; kk <= 0.31f && d == 0; kk += 0.05f)
+                    if (holds(kk, dd)) d = dd, k = kk;
+            // (Straight behind him unless a turn brings the view a good deal nearer.)
+            if (d > 0 && d < bestD * (turn == 0.0f ? 1.0f : 0.85f)) bestD = d, bestK = k, bestTurn = turn;
+        }
+        app->camera.rotate(yaw0 + behind + bestTurn - app->camera.yaw());
+    } else {
+        app->camera.rotate(behind);
+    }
+    app->camera.lookAt(mid.x + fwd * bestK * span, mid.y, bestD);
     platform::modeStarted("lab");
     return true;
 }
@@ -2035,6 +2067,18 @@ ILLYRIA_API const char* illyria_ground_at(float x, float y) {
     const float s = app->pixelRatio;
     return app->camera.pickGround(x * s, y * s, hit) ? app->battle->groundAt(hit) : "";
 }
+// What a click at (x, y) CSS pixels would do to a work, a wall or a house, in words for beside the cursor (Battle::
+// intentWords): "+" and what will happen ("+Fire arrows at the palisade"), "-" and why nothing will; "" for none.
+ILLYRIA_API const char* illyria_hover_words(float x, float y) {
+    static std::string out;
+    out.clear();
+    if (!app || app->title) return "";
+    const float s = app->pixelRatio;
+    bool cannot = false;
+    const std::string words = app->battle->intentWords(app->camera, x * s, y * s, s, cannot);
+    if (!words.empty()) out = (cannot ? "-" : "+") + words;
+    return out.c_str();
+}
 // The next squad standing idle (J), and the camera to it if it is off screen. 1 when there was one.
 ILLYRIA_API int illyria_next_idle() {
     if (!app || app->battle->selectNextIdle() < 0) return 0;
@@ -2946,8 +2990,9 @@ ILLYRIA_API const char* illyria_conquest_state() {
                 const bool walled = at >= 0 && c.continent().cities()[static_cast<size_t>(at)].walled;
                 const int64_t ratio = static_cast<int64_t>(ownMen) * 100 / std::max<int64_t>(1, static_cast<int64_t>(foeMen) * (walled ? 2 : 1));
                 const char* verdict = ratio >= 250 ? "good" : ratio >= 140 ? "fair" : ratio >= 80 ? "even" : "poor";
-                std::snprintf(text, sizeof text, "%s: %d defenders in %d %s%s against your %d men. Forecast: %s", place, foeMen, foeArmies, foeArmies == 1 ? "army" : "armies",
-                              walled ? " behind walls" : "", ownMen, verdict);
+                namespace ig = illyria::game;
+                std::snprintf(text, sizeof text, "%s: %s in %s%s against your %s. Forecast: %s", place, ig::count(foeMen, "defender", "defenders").c_str(), ig::count(foeArmies, "army", "armies").c_str(),
+                              walled ? " behind walls" : "", ig::count(ownMen, "man", "men").c_str(), verdict);
             }
             std::snprintf(buf, sizeof buf, ",\"forecast\":\"%s\"", text);
             s += buf;

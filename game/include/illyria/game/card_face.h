@@ -25,14 +25,16 @@
 //                                       ("bought": the fire option's arrows, sixty to a squad, always shown)
 //                  "holdFire"           two gold bars before them (a pause mark): it is holding its fire
 //   PIPS row     "rank" 1-3 (regulars, veterans, elite): that many gold pips; recruits none
-//   ground tag   "ground" ("high ground", "in the ford", "in woods"): its one word after the count (cardGroundTag);
-//                it is the first thing to give way on a narrow card, and it never takes the status slot's room
+//   ground tag   "ground" ("high ground", "in the ford", "in woods"): after the count, in words a new player reads
+//                at once (cardGroundWords: "on high ground", else "uphill"); the first thing to give way on a narrow
+//                card, and it never takes the status slot's room. A squad on plain ground shows nothing there.
 //
 // A field that is absent draws nothing and takes no room. The name is fitted (card_name.h) to the width the counter
 // slot leaves it (CardFace::nameW), so no mark is ever over the name.
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 namespace illyria::game {
 
@@ -87,6 +89,19 @@ inline std::string cardGroundTag(std::string ground) {
         if (ground.rfind(lead, 0) == 0) ground.erase(0, std::string(lead).size());
     if (const size_t sp = ground.find(' '); sp != std::string::npos) ground.erase(sp);
     return ground;
+}
+
+// What the card says of a squad's ground (Battle::groundTag), the longest first: the first that fits is drawn, none
+// if none fits. Every one is plain words ("uphill", not "high"; "on road", not "road").
+inline std::vector<std::string> cardGroundWords(const std::string& ground) {
+    if (ground.empty()) return {};
+    if (ground == "high ground") return {"on high ground", "high ground", "uphill"};
+    if (ground == "low ground") return {"on low ground", "low ground", "downhill"};
+    if (ground == "in the ford") return {"in the ford", "in ford"};
+    if (ground == "in the mud") return {"in the mud", "in mud"};
+    if (ground == "hidden in woods") return {"hidden in woods", "hidden"};
+    if (ground == "on the road") return {"on the road", "on road"};
+    return {ground};
 }
 
 // Where each slot is in a card `cw` by `ch`, from the card's top left. `counterW` and `pipsW` are the widths the

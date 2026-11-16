@@ -220,6 +220,9 @@ TEST(march_roster_is_seated_in_a_battle_by_the_skirmish_setup_and_read_back) {
             }
         const Battle::Result r = b.result();
         CHECK(r.lost == 0 && r.promoted == 0);
+        // The result's Killed column is this battle's: the eight they brought are not counted again.
+        for (const Battle::Result::Row& row : r.rows)
+            if (row.name == "Heavy Infantry 1") CHECK(row.kills == 0);
         // The other side raised what the stage says, not the player's purse.
         int foes = 0;
         for (const illyria::sim::Unit& u : b.world().units()) foes += u.owner == Battle::kEnemy;
