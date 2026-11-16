@@ -585,10 +585,14 @@ void World::pursue(Unit& u) {
             else walk(u, u.pos - dir * Fixed::fromInt(4));  // too near for the engine: back off
         } else {
             u.facing = dir;
-            if (readyToLoose(u)) {
+            if (u.stepTicks > 0 && stepToClear(u)) {
+                // Held for friends in the way a while: aside or up, to a clear shot at him (world_friends.cpp).
+            } else if (readyToLoose(u) && !stillHolding(u)) {
                 Fixed spread;
                 const Vec3 aim = chestOf(u, *t, leadMark(u, *t, spread));
-                if (!fireAt(u, aim, false, spread)) approach();  // no clear shot from here (a wall, a house): closer
+                // The player's mark, and still held for a friend where it would come down, shot by shot.
+                if (holdsForFriends(u) && friendsInShot(u, u.pos, aim, false, spread, t->id) && holdsShot(u)) heldFire(u, t, true);
+                else if (!fireAt(u, aim, false, spread)) approach();  // no clear shot from here (a wall, a house): closer
             }
         }
         return;

@@ -163,12 +163,18 @@ int32_t World::sidePct(HitSide side, bool missile) {
 
 Vec3 World::leadMark(const Unit& u, const Unit& t, Fixed& spread) {
     spread = Fixed::zero();
+    if ((t.stride * Fixed::fromInt(kTicksPerSecond)).length() == Fixed::zero() || u.stats.ranged.muzzleSpeed <= Fixed::zero()) return t.pos;
+    const int32_t judged = kLeadLowPct + static_cast<int32_t>(rng_.nextBelow(static_cast<uint32_t>(kLeadHighPct - kLeadLowPct + 1)));
+    return leadMark(u, t, spread, judged);
+}
+
+Vec3 World::leadMark(const Unit& u, const Unit& t, Fixed& spread, int32_t judged) const {
+    spread = Fixed::zero();
     const Vec3 vel = t.stride * Fixed::fromInt(kTicksPerSecond);
     const Fixed speed = vel.length(), muzzle = u.stats.ranged.muzzleSpeed;
     if (speed == Fixed::zero() || muzzle <= Fixed::zero()) return t.pos;
     const Fixed dist = (t.pos - u.pos).flat().length();
     const Fixed flight = dist / muzzle * (u.stats.ranged.kind == ProjectileKind::Stone ? Fixed::fromRatio(5, 3) : Fixed::fromRatio(11, 10));
-    const int32_t judged = kLeadLowPct + static_cast<int32_t>(rng_.nextBelow(static_cast<uint32_t>(kLeadHighPct - kLeadLowPct + 1)));
     Vec3 lead = vel * (flight * judged / 100);
     if (lead.length() > kMaxLead) lead = lead / lead.length() * kMaxLead;
     // (A man at a walk: only what he moves across the line of the shot widens the circle. Coming straight on, or going

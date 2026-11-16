@@ -521,6 +521,17 @@ struct Unit {
     // tick he last held a mark in range; it starts over whenever he leaves it.
     int32_t drawn = 0;
     uint32_t drawTick = 0;
+    // Friends in the way (World::friendsInShot, world_friends.cpp; docs/GAME_DESIGN.md, "Friendly fire"). `heldShot`:
+    // ticks left of a shot he has held because it would strike one of his own (no fresh throw of the dice for it until
+    // they run out, or he looses at something). `heldFor`: ticks he has held on end (`heldTick`: the last of them).
+    // `stepTicks`: ticks left of a step aside or up to `clearSpot`, from which a foe is clear of friends. `lastMark`: the
+    // man he last loosed at (his squad-mates, held, prefer him at a tie).
+    int32_t heldShot = 0;
+    int32_t heldFor = 0;
+    uint32_t heldTick = 0;
+    int32_t stepTicks = 0;
+    Vec3 clearSpot;
+    EntityId lastMark = kNoEntity;
     int32_t meleeCooldown = 0;
     int32_t healCooldown = 0;
     int32_t healCharges = 0;
@@ -827,7 +838,8 @@ struct TacticEvent {
     // lost. Square: a blow at his flank or back met a square's front. Charge: a rider's charge struck him (`detail`:
     // 0 front, 1 flank, 2 rear), told of every charge whatever else it did. Downhill: that charge had the slope behind it.
     // Wall: locked shields caught an arrow meant for him (his own wall's, or the wall before him).
-    enum class Kind : uint8_t { Flanked, Rear, Broken, Braced, Ford, HighGround, Volley, Mire, Uphill, Cover, Ambush, Disordered, Square, Charge, Downhill, Wall };
+    // HeldFire: a bowman held a shot that would have struck one of his own (`detail` 1: he was ordered at the mark).
+    enum class Kind : uint8_t { Flanked, Rear, Broken, Braced, Ford, HighGround, Volley, Mire, Uphill, Cover, Ambush, Disordered, Square, Charge, Downhill, Wall, HeldFire };
     Kind kind = Kind::Flanked;
     EntityId unit = kNoEntity;  // the man it happened to (Braced: the pikeman who stood)
     PlayerId owner = 0;         // his side
@@ -1221,6 +1233,19 @@ public:
     // With `friendsOf` a side, its men standing in the way too (an arrow goes over the heads of the shooter's own rank and
     // line), but not those near the mark: friends in the melee there take their chance.
     Fixed clearingTan(const Vec3& origin, const Vec3& mark, Fixed shortOf, PlayerId friendsOf = 0xFF) const;
+    // Friends in the way (docs/GAME_DESIGN.md, "Friendly fire"; world_friends.cpp). The radius of the circle a shot from
+    // `range` falls within about its mark, as fire draws it: the bow's spread (dispersionAt100m a hundred metres off,
+    // tighter by rank, half again wider shaken) and `widen` (a moving mark's, leadMark).
+    Fixed shotSpread(const Unit& u, Fixed range, Fixed widen) const;
+    // Whether an arrow of his loosed from `from` at `aim` could strike one of his own: a living friend (not `mark`, the man
+    // shot at) within the shot's spread of any part of its flight that passes at his height, the flight flown tick by tick
+    // as updateProjectiles flies it, lofted over the men in the way as fire lofts it (clearingTan), on to where it comes
+    // down. The spread fans out from the bow: nothing at the bow, the whole circle at the mark and more beyond it. So a
+    // friend in the melee at the mark, or a few metres behind or before it on the line, is in it; a rank he shoots over is not.
+    bool friendsInShot(const Unit& u, const Vec3& from, const Vec3& aim, bool atWalk, Fixed widen, EntityId mark = kNoEntity) const;
+    // Whose the rule is: a shooter of arrows (bows; any missile man), not an engine, a bottle, a satchel or a fireball,
+    // which weigh their own (world_aoe.cpp).
+    static bool holdsForFriends(const Unit& u);
     const Region* region() const { return config_.region.get(); }
     // Whose land each part of the field is (the conquest's territory, which changes as the war goes; a set battle
     // or a match is fought on nobody's): a side for each square of `cell` metres, `nx` to a row from `origin` (a place of the
@@ -1624,9 +1649,27 @@ private:
     // Molotovs) chooses where it falls so as to spare his own side, or holds his fire a while (true, loosing nothing,
     // when held); a bowman's flat shot is as ever: whoever stands in the line takes it. False: no clear shot.
     bool fireAt(Unit& unit, const Vec3& target, bool atWalk = false, Fixed spread = {});
+    // The rule, for a shot judged to strike a friend: held 95 times in 100 (true), loosed anyway 5 (false), by the world's
+    // dice; held, it is held for a reload (Unit::heldShot), with no fresh throw for it meanwhile.
+    bool holdsShot(Unit& u);
+    // A shot held: another mark in his reach whose shot is clear of friends, loosed at at once (not when `ordered`: the
+    // player's mark is the mark); else he waits, and after kLookAside held he looks for a spot aside or up from which one is
+    // clear (lookAside). `mark`: the man he held for (nobody: a place he was ordered at).
+    void heldFire(Unit& u, Unit* mark, bool ordered);
+    // Holding a shot last tick, and this not a tick he looks again on (kLookAgainTicks): he holds on, nothing judged.
+    bool stillHolding(Unit& u);
+    // The nearest foe in his reach from `from` whose shot is clear of friends (a squad-mate's mark at a tie of kTie), not
+    // `skip`; only `only` when given. Its aim, judged without the dice.
+    Unit* clearMark(const Unit& u, const Vec3& from, const Unit* skip, const Unit* only, Vec3& aim, bool& atWalk, Fixed& spread);
+    // Held a while with no clear mark: a spot a few metres to his side or up, never within kStepFromFoe of a foe, within
+    // his post's leash, from which a foe (`only`, when given) is clear; he walks there (stepToClear). Not a man told to hold.
+    void lookAside(Unit& u, const Unit* toward, const Unit* only);
+    bool stepToClear(Unit& u);
     // Where to aim at a man (world_combat.cpp): ahead of him by his pace and the missile's flight, misjudged (a lead of
     // kLeadLowPct..kLeadHighPct of the true one), and the metres to widen the aim by (a share of the way he goes while it flies).
     Vec3 leadMark(const Unit& shooter, const Unit& target, Fixed& spread);
+    // The same with the lead judged at `judgedPct` of the true one (no throw of the dice: for weighing a mark).
+    Vec3 leadMark(const Unit& shooter, const Unit& target, Fixed& spread, int32_t judgedPct) const;
     // A bowman aims at the body, not at the feet: `at` raised to the man's chest (an arrow; anything else is thrown at the ground).
     static Vec3 chestOf(const Unit& shooter, const Unit& target, const Vec3& at);
     // Where a missile aimed at `aim` from `origin` bursts: a flat shot (fireball, Molotov) on the first man in its way.

@@ -1,6 +1,7 @@
-// Friendly fire (docs/GAME_DESIGN.md, "Friendly fire"): a bowman's flat shot takes whoever stands in the line; the
-// ones who throw a blast (stone, fireball, Molotov, satchel) aim so as to spare their own side, hold a volley for a
+// Friendly fire (docs/GAME_DESIGN.md, "Friendly fire"): a bowman holds a shot that would strike a friend 95 times in 100
+// (world_friends.cpp) and lofts over his own men in the way; the ones who throw a blast (stone, fireball, Molotov, satchel) aim so as to spare their own side, hold a volley for a
 // friend in the way up to a cap, and then let it go (engine/sim/src/world_aoe.cpp).
+#include <algorithm>
 #include <cstdio>
 #include <vector>
 
@@ -117,10 +118,12 @@ TEST(a_catapult_aims_to_spare_the_friends_beside_its_foes) {
     CHECK(one.foesLost * 10 >= alone.foesLost * 8);
 }
 
-TEST(an_archer_shoots_over_his_own_line_and_into_the_melee_at_the_mark) {
+TEST(an_archer_shoots_over_his_own_line_and_holds_for_the_melee_at_the_mark) {
     // A friend six metres in front of the bowman, on the line to his foe: the arrow is lofted over his head (the shooter's
-    // own rank and line, docs/GAME_DESIGN.md §3.1). A friend at the foe's side, in the melee at the mark: he takes his chance.
-    int nearFriend = 0, markFriend = 0, hitFoe = 0;
+    // own rank and line, docs/GAME_DESIGN.md §3.1), and he looses every reload. A friend at the foe's side, in the melee at
+    // the mark: the shot would strike him, and is held 95 times in 100 (world_friends.cpp; tests/test_friends_in_the_way.cpp).
+    // (Before that rule he took his chance: the friend at the mark was struck, and the bowman loosed as often at both.)
+    int nearFriend = 0, markFriend = 0, nearLoosed = 0, markLoosed = 0;
     for (uint64_t seed = 1; seed <= 6; ++seed)
         for (const bool atMark : {false, true}) {
             Scene s(seed);
@@ -129,19 +132,21 @@ TEST(an_archer_shoots_over_his_own_line_and_into_the_melee_at_the_mark) {
             s.foes.push_back(s.w.spawnUnit(1, {m(0), m(0), m(0)}, kWest, stander(UnitType::HeavyInfantry, 5000)));
             const Command shoot{0, bow, Command::Type::AttackGround, {m(0), m(0), m(0)}};
             s.w.step(std::span(&shoot, 1));
+            std::vector<EntityId> seen;
             for (int i = 0; i < 20 * kTicksPerSecond; ++i) {
                 s.w.step({});
+                for (const Projectile& p : s.w.projectiles())
+                    if (p.shooter == bow && std::find(seen.begin(), seen.end(), p.id) == seen.end()) seen.push_back(p.id), ++(atMark ? markLoosed : nearLoosed);
                 for (const ImpactEvent& e : s.w.impacts()) {
                     if (e.kind != ImpactEvent::Kind::Hit) continue;
                     (atMark ? markFriend : nearFriend) += e.hitUnit == s.friends[0];
-                    hitFoe += e.hitUnit == s.foes[0];
                 }
             }
         }
-    std::printf("  arrows into the friend in front %d, the friend at the mark %d, the foe %d\n", nearFriend, markFriend, hitFoe);
+    std::printf("  over the friend in front: %d loosed, %d struck him | the friend at the mark: %d loosed, %d struck him\n", nearLoosed, nearFriend, markLoosed, markFriend);
     CHECK(nearFriend == 0);
-    CHECK(markFriend > 0);
-    CHECK(hitFoe > 0);
+    CHECK(nearLoosed >= 6 * 4);
+    CHECK(markLoosed * 100 <= nearLoosed * 20);
 }
 
 // First tick (from the order) a stone smashes, in a pile ringed by friends if `ring`, whom a Move order sends off at tick `leave` if > 0.

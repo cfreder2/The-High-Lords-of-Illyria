@@ -119,6 +119,7 @@ add_executable(illyria_tests
     test_fire.cpp
     test_fire_option.cpp
     test_friendly_fire.cpp
+    test_friends_in_the_way.cpp
     test_boulder.cpp
     test_scavenge.cpp
     test_match_seats.cpp

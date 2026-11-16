@@ -48,6 +48,9 @@ struct Diag {
     int deaths[2][kBins][kKillers] = {};
     int states[2][kKillers][kStates] = {};
     int arrows[2][kBins] = {}, arrowHits[2][kBins] = {}, arrowOwn[2] = {};
+    // Arrows that wounded a man of the shooter's own side (Hit, not caught on a shield), and bowman-seconds spent holding
+    // a shot for a friend in the way (Unit::heldFor; docs/BALANCE.md, "Bowmen hold for friends").
+    int arrowOwnHit[2] = {}, holdSeconds[2] = {};
     int flankWords[2] = {};
     int bowSeconds[2][kBins][4] = {};  // a side's bowmen, each second: marching, standing with a foe in reach, standing with none, broken
     std::vector<int> squadLost[kKillers];
@@ -72,7 +75,7 @@ struct Diag {
             const auto it = arrowOwner.find(e.projectile);
             if (it == arrowOwner.end()) continue;
             const int side = it->second == Battle::kPlayer ? 0 : 1;
-            if (w.units()[e.hitUnit - 1].owner == it->second) ++arrowOwn[side];
+            if (w.units()[e.hitUnit - 1].owner == it->second) ++arrowOwn[side], arrowOwnHit[side] += e.kind == sim::ImpactEvent::Kind::Hit;
             else if (e.kind == sim::ImpactEvent::Kind::Hit) ++arrowHits[side][bin];
         }
         for (const sim::TacticEvent& e : w.tactics())
@@ -118,6 +121,7 @@ struct Diag {
                         break;
                     }
                 ++bowSeconds[u.owner == Battle::kPlayer ? 0 : 1][bin][u.routed ? 3 : u.hasMoveTarget ? 0 : inReach ? 1 : 2];
+                holdSeconds[u.owner == Battle::kPlayer ? 0 : 1] += u.heldFor > 0;
             }
         if (w.tick() % sim::kTicksPerSecond == 0)
             for (size_t i = 0; i < n; ++i) {
@@ -128,6 +132,16 @@ struct Diag {
     }
 
     void print(const Battle& b) const {
+        // One line to grep: arrows loosed, that wounded a foe, that wounded a friend (and caught on a friend's shield), and
+        // bowman-seconds held for friends; mine, then the foe's.
+        std::printf("  arrows");
+        for (int side = 0; side < 2; ++side) {
+            int loosed = 0, hit = 0, inReach = 0;
+            for (int bin = 0; bin < kBins; ++bin) loosed += arrows[side][bin], hit += arrowHits[side][bin], inReach += bowSeconds[side][bin][1];
+            std::printf(" %s loosed %d foe %d own %d blocked %d held %d reach %d;", side == 0 ? "mine" : "foe", loosed, hit, arrowOwnHit[side], arrowOwn[side] - arrowOwnHit[side],
+                        holdSeconds[side], inReach);
+        }
+        std::printf("\n");
         static const char* kBy[] = {"arrows", "foot", "horse", "engines", "nobody"};
         static const char* kSt[] = {"fighting", "marching", "posted", "standing", "broken"};
         for (int side = 0; side < 2; ++side) {
