@@ -151,11 +151,13 @@
   #result tr.gone td { color: var(--pg-ink-dim); }
   #result .broke { color: var(--pg-seal); }
   /* A battle's deployment and briefing, and a host chased off the field; a kind's tip over the cards. */
-  #deploy { position: fixed; left: 50%; top: calc(74px + var(--safe-t, 0px)); transform: translateX(-50%); padding: 10px 16px; text-align: center; max-width: 90vw; }
+  #deploy { position: fixed; left: 50%; top: calc(74px + var(--safe-t, 0px)); transform: translateX(-50%); padding: 10px 16px; text-align: center; width: max-content; max-width: 90vw; box-sizing: border-box; }
   #deploy b { display: block; color: var(--gold); font-size: 18px; font-weight: 600; }
   #deploy button { margin-top: 8px; }
   /* (Under the flag's or the siege's bar while that is up: the two never lie over each other.) */
   #capture:not(.hidden) ~ #deploy { top: calc(122px + var(--safe-t, 0px)); }
+  /* A phone: the map stands at the right under the bar, as wide as a third of the screen; the card goes under it. */
+  @media (max-width: 600px) { #deploy, #capture:not(.hidden) ~ #deploy { top: calc(var(--mini-bottom) + 12px + var(--safe-t, 0px)); } }
   #tip { margin: 0 0 6px; padding: 4px 10px; width: max-content; max-width: 92vw; border: 1px solid var(--gold); }
   /* Map labels over the 3D view, Warlords style. */
   #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }

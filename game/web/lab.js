@@ -19,7 +19,7 @@
   #lbList button { min-height: 34px; }
   #lbList .side { text-align: left; width: 100%; }
   #lbList .foot { display: flex; gap: 8px; margin-top: 10px; }
-  #lbCard { top: calc(56px + env(safe-area-inset-top,0px)); left: 50%; transform: translateX(-50%); padding: 10px 14px; max-width: min(96vw, 720px);
+  #lbCard { top: calc(56px + env(safe-area-inset-top,0px)); left: 50%; transform: translateX(-50%); padding: 10px 14px; width: max-content; max-width: min(96vw, 720px); box-sizing: border-box;
     text-align: center; font-size: 14px; z-index: 5; }
   #lbCard h3 { margin: 0 0 4px; color: #d6b46e; font-size: 20px; font-weight: 600; }
   #lbCard p { margin: 2px 0; }
