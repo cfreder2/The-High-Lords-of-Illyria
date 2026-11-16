@@ -64,6 +64,7 @@ constexpr int kTownFire = 7200, kTownPlain = 7300, kTownRefit = 7400, kTownFireE
 constexpr int kLabRow = 9600, kLabSide = 9700, kLabWatch = 9800, kLabAct = 9900;  // presses on the Tactics Lab's list, and its result card's buttons (+ Hud::LabAfter)
 constexpr int kMarchSquad = 9000, kMarchFill = 9499, kMarchOn = 9500, kMarchGiveUp = 9501, kMarchBack = 9502;  // presses on the March's camp
 constexpr int kMarchFire = 10000, kMarchFireEnd = 10300;  // ... and a squad's fire option (its own row under the squad's)
+constexpr int kMarchStones = 10300, kMarchStonesEnd = 10600;  // ... and a train's stones (a row of their own)
 // The camp's buttons under the roll: between battles the purse, the road, giving up; else the one way on.
 std::vector<int> marchButtons(bool plain) { return plain ? std::vector<int>{kMarchFill, kMarchOn, kMarchGiveUp, kMarchBack} : std::vector<int>{kMarchOn, kMarchBack}; }
 // The camp's rows, top to bottom, as what a press on each is: every squad, under it its fire option when there is one to
@@ -74,6 +75,7 @@ std::vector<int> marchRows(const Json& st) {
     const std::vector<Json>& squads = st.list("squads");
     for (size_t i = 0; i < squads.size(); ++i) {
         rows.push_back(kMarchSquad + static_cast<int>(i));
+        if (plain && squads[i].flag("stones")) rows.push_back(kMarchStones + static_cast<int>(i));
         if (plain && squads[i].num("fireCost") > 0) rows.push_back(kMarchFire + static_cast<int>(i));
     }
     for (const int b : marchButtons(plain)) rows.push_back(b);
@@ -84,6 +86,11 @@ std::string marchFireLine(const Json& q) {
     if (!q.flag("fire")) return q.str("fireLine");
     return q.str("fireName") + ": " + std::to_string(static_cast<int>(q.num("load"))) + " of " + std::to_string(static_cast<int>(q.num("loadFull"))) + " left. Refill: +" +
            std::to_string(static_cast<int>(q.num("fireCost"))) + " gold";
+}
+// A train's stones in camp, in one line: "Stones: 1 of 8, +18 gold" (full: "Stones: 8 of 8").
+std::string marchStonesLine(const Json& q) {
+    const int cost = static_cast<int>(q.num("resupply"));
+    return "Stones: " + std::to_string(static_cast<int>(q.num("load"))) + " of " + std::to_string(static_cast<int>(q.num("loadFull"))) + (cost > 0 ? ", +" + std::to_string(cost) + " gold" : "");
 }
 const char* const kRankNames[4] = {"recruits", "regulars", "veterans", "elite"};
 
@@ -357,6 +364,10 @@ void Hud::marchAct(int what) {
         if (over || fighting) return;
         if (illyria_march_fire(what - kMarchFire)) saveMarch();
         else error_ = "Not enough gold in the purse.";
+    } else if (what >= kMarchStones && what < kMarchStonesEnd) {
+        if (over || fighting) return;
+        if (illyria_march_resupply(what - kMarchStones)) saveMarch();
+        else error_ = st.list("squads")[static_cast<size_t>(what - kMarchStones)].num("resupply") <= 0 ? "The stones are full." : "Not enough gold in the purse.";
     } else if (what == kMarchOn) {
         if (fighting) {  // (back to the battle being fought)
             marchPage_ = false;
@@ -393,7 +404,7 @@ void Hud::marchKey(Key k) {
         case Key::Enter:
             if (mRow_ >= 0 && mRow_ < rows) {
                 const int what = acts[static_cast<size_t>(mRow_)];
-                const bool squad = what >= kMarchSquad && what < kMarchFill, fire = what >= kMarchFire && what < kMarchFireEnd;
+                const bool squad = what >= kMarchSquad && what < kMarchFill, fire = (what >= kMarchFire && what < kMarchFireEnd) || (what >= kMarchStones && what < kMarchStonesEnd);
                 if (k == Key::Enter || ((squad || fire) && plain)) marchAct(what);
             }
             break;
@@ -561,7 +572,7 @@ bool Hud::click(float x, float y, bool left) {
                 else if (r.what >= kLabWatch && r.what < kLabWatch + n) labRow_ = r.what - kLabWatch, labWatchRow();
                 else if (r.what >= kLabRow && r.what <= kLabRow + n) labRow_ = r.what - kLabRow, labKey(Key::Enter);
             } else if (marchPage_) {
-                if ((r.what >= kMarchSquad && r.what <= kMarchBack) || (r.what >= kMarchFire && r.what < kMarchFireEnd)) marchAct(r.what);
+                if ((r.what >= kMarchSquad && r.what <= kMarchBack) || (r.what >= kMarchFire && r.what < kMarchStonesEnd)) marchAct(r.what);
             } else if (skirmishPage_ && r.what >= 600 && r.what < 800) {  // a row of the Skirmish screen (the last two are Start and Back)
                 skRow_ = r.what - 600;
                 const int units = static_cast<int>(offers_.size());
@@ -916,7 +927,8 @@ void Hud::drawMarch(Overlay& o, float w, float h) {
         const Colour ink = on ? kSeal : kPaperInk;
         std::string name = q.str("name");
         // (What it carries of its satchels and missiles, of a full load: made up with the same key, for gold.)
-        if (q.num("loadFull") > 0) name += "  (" + std::to_string(static_cast<int>(q.num("load"))) + " of " + std::to_string(static_cast<int>(q.num("loadFull"))) + " left)";
+        const bool stonesRow = rowOf(kMarchStones + static_cast<int>(i)) < mRows_;  // (a train's stones: a line of their own, below)
+        if (q.num("loadFull") > 0 && !stonesRow) name += "  (" + std::to_string(static_cast<int>(q.num("load"))) + " of " + std::to_string(static_cast<int>(q.num("loadFull"))) + " left)";
         o.text(px + kPad, y, name, ink, fit(o, name, 13, cMen - px - kPad - 8));
         std::snprintf(buf, sizeof buf, "%d / %d", static_cast<int>(q.num("men")), static_cast<int>(q.num("full")));
         o.text(cMen, y, buf, q.num("men") < q.num("full") ? kSeal : ink, 13);
@@ -932,6 +944,18 @@ void Hud::drawMarch(Overlay& o, float w, float h) {
             o.text(cFill, y, fill, cost > purse || q.flag("fixed") ? kPaperOff : kPaperInk, 13);
         }
         hits_.push_back({px + 12, y - 3, pw - 24, kRow, kMarchSquad + static_cast<int>(i)});
+        // A train's stones, a row of their own: what is left and what making it up costs (Enter, or a click).
+        if (const int stones = kMarchStones + static_cast<int>(i); stonesRow) {
+            y += kRow;
+            const bool stonesOn = rowOf(stones) == mRow_;
+            if (stonesOn) {
+                o.rect(px + 12, y - 3, pw - 24, kRow, rgba(0xB89A5A, 120));
+                o.frame(px + 12, y - 3, pw - 24, kRow, 1.5f, kSeal);
+            }
+            const std::string line = "   " + marchStonesLine(q);
+            o.text(px + kPad, y, line, q.num("resupply") > purse ? kPaperOff : stonesOn ? kSeal : q.num("load") < q.num("loadFull") ? kSeal : kPaperDim, fit(o, line, 12, inner));
+            hits_.push_back({px + 12, y - 3, pw - 24, kRow, stones});
+        }
         // Its fire option, a row of its own: given to a plain squad, or its spent stores made up (Enter, or a click).
         if (const int fire = kMarchFire + static_cast<int>(i); rowOf(fire) < mRows_) {
             y += kRow;
@@ -1275,7 +1299,7 @@ void Hud::drawResult(Overlay& o, const Json& hud, float w, float h) {
     const float ph = 232 + static_cast<float>(shown) * kRow + (rows.size() > shown ? kRow : 0) + (fallen.empty() ? 0 : 20) + static_cast<float>(carry.size()) * 18;
     const float x0 = (w - pw) / 2, y0 = std::max(40.0f, (h - ph) / 2 - 20);
     o.paper(x0, y0, pw, ph, 41);
-    const std::string title = won ? "VICTORY" : "DEFEAT";
+    const std::string title = won ? "VICTORY" : r->flag("withdrew") ? "WITHDRAWN" : "DEFEAT";  // (a siege called off with light losses)
     o.text(x0 + (pw - o.width(title, 30)) / 2, y0 + kPad, title, won ? kLeaf : kSeal, 30);
     o.text(x0 + (pw - o.width(line, 14)) / 2, y0 + kPad + 40, line, kPaperInk, 14);
     char buf[160];

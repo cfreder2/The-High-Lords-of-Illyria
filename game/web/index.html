@@ -633,6 +633,7 @@
       marchSave: Module.cwrap("illyria_march_save", "string", []),
       marchReinforce: Module.cwrap("illyria_march_reinforce", "number", ["number"]),
       marchFire: Module.cwrap("illyria_march_fire", "number", ["number"]),
+      marchResupply: Module.cwrap("illyria_march_resupply", "number", ["number"]),
       marchEnd: Module.cwrap("illyria_march_end", null, []),
       marchLoad: (text) => callWithStrings("illyria_march_load", text),
       resultDismiss: Module.cwrap("illyria_result_dismiss", null, []),
@@ -1865,7 +1866,7 @@
       const r = s.result;
       if ($("result").dataset.at !== String(s.tick)) {
         $("result").dataset.at = String(s.tick);
-        $("overlayTitle").textContent = r.outcome === 1 ? "Victory" : "Defeat";
+        $("overlayTitle").textContent = r.outcome === 1 ? "Victory" : r.withdrew ? "Withdrawn" : "Defeat";
         $("overlayText").textContent = r.line;
         const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
         const best = r.rows.find((q) => q.name === r.best);

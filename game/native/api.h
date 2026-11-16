@@ -15,6 +15,7 @@ const char* illyria_march_state();  // the March's book (march.h): {} with none
 int illyria_march_load(const char* save);
 const char* illyria_march_save();
 int illyria_march_reinforce(int squad);
+int illyria_march_resupply(int squad);  // a squad's satchels and missiles made up, nothing else (a train's stones; 1: done)
 int illyria_march_fire(int squad);  // the fire option in camp: given to the squad, or its spent stores made up (1: done)
 void illyria_march_end();
 const char* illyria_mode_hud();    // a match's own state ("{}" with none); the Tactics Lab's: mode_lab.h

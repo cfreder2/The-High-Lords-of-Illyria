@@ -231,8 +231,19 @@ int March::reinforce(size_t squad) {
     return joined;
 }
 
+bool March::siegeTrain(size_t squad) const {
+    return squad < squads.size() && sim::unitStats(squads[squad].type, squads[squad].fire).ranged.kind == sim::ProjectileKind::Stone;
+}
+
 int March::reinforceAll() {
     int joined = 0;
+    // Before walls: the stones first (a train with none breaks no door, and the purse went to the foot before).
+    if (!over()) {
+        const Scenario next = stageInfo(stage).scenario;
+        if (next == Scenario::Siege || next == Scenario::Capital)
+            for (size_t i = 0; i < squads.size(); ++i)
+                if (siegeTrain(i)) joined += resupply(i) ? 1 : 0;
+    }
     for (;;) {
         size_t pick = squads.size();
         for (size_t i = 0; i < squads.size(); ++i) {

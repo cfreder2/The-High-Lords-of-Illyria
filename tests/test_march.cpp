@@ -306,3 +306,44 @@ TEST(march_stores_stay_spent_between_battles_and_the_camp_makes_them_up_for_gold
     const size_t wizard = static_cast<size_t>(find(m, "Magus of the Tower") - m.squads.data());
     CHECK(m.resupplyCost(wizard) > 0 && m.reinforce(wizard) == 0 && m.squads[wizard].men[0].ammo == 1);
 }
+
+TEST(march_before_walls_the_purse_restocks_the_siege_trains_stones_first) {
+    // Review 7 (R7-3): the train threw seven of its eight stones at the open field, and "Fill what the purse can" spent the
+    // purse on the foot first (the most worn squad first), so it came to the village with one. Before a battle at walls the
+    // stones come first; before the open field and the Ford the order is as it was.
+    March m = March::begin({{UnitType::HeavyInfantry, 2}, {UnitType::Archers, 1}, {UnitType::Catapult, 1}}, false);
+    std::vector<CarriedSquad> after = untouched(m);
+    const int full = Conquest::squadSize(UnitType::HeavyInfantry);
+    after[0].men.resize(static_cast<size_t>(full - 6));  // Heavy Infantry 1: six gone
+    for (CarriedSquad& c : after)
+        if (c.type == UnitType::Catapult) {
+            c.men[0].ammo = 1;  // one stone of the train's eight left
+            c.men[1].ammo = 0;
+        }
+    m.settle(1, after);
+    CHECK(m.stage == 1 && March::stageInfo(m.stage).scenario == Scenario::Siege);
+    const size_t train = static_cast<size_t>(find(m, "Catapults") - m.squads.data());
+    CHECK(m.siegeTrain(train) && !m.siegeTrain(0));
+    int carried = 0, loadFull = 0;
+    m.load(train, carried, loadFull);
+    const int stones = m.resupplyCost(train);
+    std::printf("  stones %d of %d, %d gold to make up; the foot %d gold\n", carried, loadFull, stones, m.reinforceCost(0));
+    CHECK(carried == 1 && loadFull == 8 && stones > 0);
+    // A purse that pays for the stones and a little more: the stones are made up, the rest goes to the foot.
+    m.purse = stones + 5;
+    CHECK(m.reinforceAll() >= 1);
+    m.load(train, carried, loadFull);
+    CHECK(carried == 8 && m.purse < 5);
+    // Before the Ford, a field: the most worn squad first, as before (the train waits its turn).
+    March f = March::begin({{UnitType::HeavyInfantry, 2}, {UnitType::Archers, 1}, {UnitType::Catapult, 1}}, false);
+    after = untouched(f);
+    after[0].men.resize(static_cast<size_t>(full - 6));
+    for (CarriedSquad& c : after)
+        if (c.type == UnitType::Catapult) c.men[0].ammo = 1, c.men[1].ammo = 0;
+    f.settle(1, after);
+    f.stage = 2;
+    f.purse = stones + 5;
+    f.reinforceAll();
+    f.load(train, carried, loadFull);
+    CHECK(carried == 1);
+}

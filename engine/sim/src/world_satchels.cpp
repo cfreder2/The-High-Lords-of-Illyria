@@ -47,6 +47,7 @@ constexpr int32_t kStoneLane = 4;
 constexpr Fixed kStoneShort = Fixed::fromInt(2);
 constexpr Fixed kStoneRoll = Fixed::fromInt(14);
 constexpr Fixed kStoneHalf = Fixed::fromRatio(3, 2);
+constexpr int32_t kStoneKeepShare = 2;  // an engine keeps one stone in this many of its cart from men in the open
 constexpr int32_t kThriftGreatHp = 200;
 constexpr Fixed kThriftNear = Fixed::fromInt(6);
 constexpr int32_t kSparkFoes = 2;
@@ -273,6 +274,10 @@ bool World::worthAShot(const Unit& u, const Unit& target) const {
     // wall-walk: no roll up there, so the blast's count below.)
     if (w.kind == ProjectileKind::Stone) {
         if (WalkSpot spot; !walkSpot(target.pos, spot)) {
+            // And of its own accord only the first half of its cart (kStoneKeepShare) goes at men in the open: the rest
+            // waits for a gate, the walls or an order (a train that threw them all at the first field came to the next
+            // town with one stone in eight).
+            if (u.ammo * kStoneKeepShare <= w.ammo) return false;
             const Vec3 dir = flatDir(u.pos, target.pos, u.facing);
             int32_t lane = 0;
             nearbyNotOf(u.owner, target.pos.x, target.pos.y, kStoneRoll, [&](uint32_t i) {
