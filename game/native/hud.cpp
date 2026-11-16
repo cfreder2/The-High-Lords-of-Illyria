@@ -903,7 +903,7 @@ void Hud::drawMarch(Overlay& o, float w, float h) {
     for (const std::string& l : head) o.text(px + kPad, y, l, kPaperInk, fit(o, l, 14, inner)), y += 18;
     y += 8;
     // The roll: squad, men, rank, kills, battles, and what filling it costs.
-    const float cMen = px + kPad + inner * 0.41f, cRank = px + kPad + inner * 0.54f, cKills = px + kPad + inner * 0.72f, cBattles = px + kPad + inner * 0.80f, cFill = px + kPad + inner * 0.91f;
+    const float cMen = px + kPad + inner * 0.41f, cRank = px + kPad + inner * 0.55f, cKills = px + kPad + inner * 0.725f, cBattles = px + kPad + inner * 0.80f, cFill = px + kPad + inner * 0.925f;
     o.text(px + kPad, y, "Squad", kSeal, 12);
     o.text(cMen, y, "Men", kSeal, 12);
     o.text(cRank, y, "Rank", kSeal, 12);
@@ -1320,7 +1320,7 @@ void Hud::drawResult(Overlay& o, const Json& hud, float w, float h) {
         if (!other) o.text(cLeft, y, buf, gone ? kSeal : kPaperInk, 12);
         std::snprintf(buf, sizeof buf, "%d", static_cast<int>(q.num("kills")));
         o.text(cKilled, y, buf, kPaperInk, 12);
-        if (!gone) {  // the survivors' rank, and how many of them rose in this battle
+        if (!gone && !other) {  // the survivors' rank, and how many of them rose in this battle
             const int rank = static_cast<int>(q.num("rank")), up = static_cast<int>(q.num("promoted"));
             std::string rk = q.flag("hero") ? "level " + std::to_string(rank) : std::string(kRankNames[std::clamp(rank, 0, 3)]);
             // (A skirmish's men each have a rank: how many rose. A Conquest's squad has one: it rose.)
