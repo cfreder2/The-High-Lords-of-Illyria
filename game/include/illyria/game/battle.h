@@ -321,8 +321,9 @@ public:
     static constexpr float kBatteryM = 78.0f, kFlankM = 66.0f;
     // The besiegers break off when this share (percent) of their fighting men, or fewer, still stand unbroken.
     static constexpr int kSpentPct = 30;
-    // A siege's besiegers buy with this share (percent) of the keepers' purse.
-    static constexpr int kSiegeOddsPct = 150;
+    // A siege's besiegers buy with this share (percent) of the keepers' purse; before a place with outworks (a capital's
+    // palisade, abatis, watchtowers, barricades and tower engines, and iron-bound doors: Continent::planOutworks) this.
+    static constexpr int kSiegeOddsPct = 150, kFortifiedOddsPct = 175;
     static constexpr float kWallReachM = 112.0f;  // an engine left to itself comes up to the walks' men from this far (World::creepToWall: the 72 m it throws of itself, and 40 more; 160 when it threw 150 m)
     static constexpr float kStormWeakM = 150.0f;   // ... and a door counts this much nearer for the share of its strength it has lost
     static constexpr float kStormStageM = 110.0f;  // a computer's squad going in by a door it did not camp before forms up this far out from it first (aiStorm)
@@ -1105,8 +1106,12 @@ public:
     std::string endingLine() const;
     std::string endingResult() const;
     const sim::LullRule& lull() const { return lull_; }
-    // The player's siege was called off (the lull or the limit): the walls are held.
+    // The player's siege was called off (the lull or the limit): the walls are held. Called off with under a
+    // kWithdrawShare of his host lost, it is a withdrawal (the results sheet's word), not a defeat; the walls are held all
+    // the same. A host within kStrikeM of a door it has broken is forming up to go in (the lull holds: sim::LullRule).
+    static constexpr int kWithdrawShare = 4, kStrikeM = 160;
     bool siegeCalledOff() const { return calledOff_; }
+    bool siegeWithdrew() const { return withdrew_; }
     // Test hook: the gates battered in and every squad of ours sent to the capture point.
     void testStorm();
     // Test hook: the computer gives its squads no orders (its men still fight what comes, and a garrison keeps its gate).
@@ -1620,7 +1625,7 @@ private:
     sim::LullRule lull_;
     Ending ending_ = Ending::None;
     bool endingByLimit_ = false;
-    bool calledOff_ = false;
+    bool calledOff_ = false, withdrew_ = false;
     int32_t lastFlag_ = 0, bestFlag_ = 0;
     // Who loses if the battle is called now (the side whose work it was to come on), and how.
     Ending lullVerdict(sim::PlayerId& loser) const;

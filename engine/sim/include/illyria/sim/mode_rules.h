@@ -185,7 +185,10 @@ int32_t stormOdds(int64_t mine, int64_t theirs, int32_t wallPct);
 // nothing). With none of these for
 // kQuietTicks the count begins and is shown; after kCountTicks of it, or at the limit (its count shown from
 // kLimitCountTicks before), the battle is called, and whoever keeps the battle says who has lost it: the side whose
-// work it was to come on. The count stops the moment the fighting is taken up again. Integers only; hashed.
+// work it was to come on. The count stops the moment the fighting is taken up again. A besieger who has a door down
+// and stands within reach of it (`poised`: the battle's to tell) is forming up to go in: the quiet does not run while
+// he is, for kBreachTicks in all in one battle (shot at as he stands, he would have it again after every volley).
+// Integers only; hashed.
 class LullRule {
 public:
     static constexpr uint32_t kWindowTicks = 60 * kTicksPerSecond;
@@ -198,9 +201,10 @@ public:
     static constexpr uint32_t kLimitCountTicks = 2 * 60 * kTicksPerSecond;
     static constexpr int32_t kStepM = 10;
     static constexpr int32_t kNoGap = INT32_MAX;
+    static constexpr uint32_t kBreachTicks = 2 * 60 * kTicksPerSecond;
     // After each step of the world: the men who fell in it and what its gates and works have left are read from it;
-    // `flagMoved` and `gapM` (kNoGap: none to tell) are the battle's.
-    void step(const World& world, bool flagMoved, int32_t gapM);
+    // `flagMoved`, `gapM` (kNoGap: none to tell) and `poised` are the battle's.
+    void step(const World& world, bool flagMoved, int32_t gapM, bool poised = false);
     // The count is running (a lull's, or the limit's), and what is left of it in ticks (0 when none runs).
     bool counting(uint32_t now) const { return ticksLeft(now) != 0 || called(now); }
     uint32_t ticksLeft(uint32_t now) const;
@@ -223,7 +227,10 @@ private:
     int64_t structure_ = -1;                 // what they have left now (-1: not yet read)
     uint32_t workTick_ = kNever;             // the last tick a flag moved or the hosts closed
     uint32_t quietSince_ = kNever;           // the tick the fighting stopped (kNever: it has not)
+    uint32_t held_ = 0;                      // the ticks of this lull a besieger stood poised at a breach
+    uint32_t heldAll_ = 0;                   // ... and of the whole battle (to kBreachTicks)
     int32_t leastGap_ = kNoGap;
+    uint32_t quietFor(uint32_t now) const;   // how long the quiet has run, less what was held
 };
 
 // Horde's waves: what comes at the hill in round `wave` (1, 2, ...). Each

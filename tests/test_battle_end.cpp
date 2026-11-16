@@ -391,10 +391,10 @@ struct Quiet {
         squads = {squad(w, 0, 0, 0, 12), squad(w, 1, 400, 0, 12)};
         w.step({});
     }
-    void run(int ticks, bool flag = false, int32_t gap = LullRule::kNoGap) {
+    void run(int ticks, bool flag = false, int32_t gap = LullRule::kNoGap, bool poised = false) {
         for (int t = 0; t < ticks; ++t) {
             w.step({});
-            rule.step(w, flag, gap);
+            rule.step(w, flag, gap, poised);
         }
     }
     // A man of side 1 killed by a blow, as a weapon deals it.
@@ -477,6 +477,30 @@ TEST(battle_end_deaths_struck_timber_a_moving_flag_and_an_advance_stop_the_count
     }
 }
 
+TEST(battle_end_a_besieger_poised_at_a_breach_holds_the_count_two_minutes_in_a_battle) {
+    // Review 7 (R7-1): the gate down at 0:30, the host forming up to go in, and the siege called off at 2:04 as a defeat.
+    // Poised at a breach the quiet does not run, for kBreachTicks in all; then the count runs as ever.
+    Quiet q;
+    q.run(static_cast<int>(LullRule::kQuietTicks + LullRule::kBreachTicks) - 1, false, LullRule::kNoGap, true);
+    CHECK(q.rule.ticksLeft(q.w.tick()) == 0 && !q.rule.called(q.w.tick()));  // (held: no count yet)
+    q.run(static_cast<int>(LullRule::kQuietTicks) + 2, false, LullRule::kNoGap, true);
+    const uint32_t left = q.rule.ticksLeft(q.w.tick());
+    CHECK(left > 0 && left <= LullRule::kCountTicks);  // the two minutes are spent: the count runs, poised or not
+    q.run(static_cast<int>(left) + 1, false, LullRule::kNoGap, true);
+    CHECK(q.rule.called(q.w.tick()));
+    // The hold pauses a count already running, and is not had twice: fighting again, then a lull, counts as ever.
+    Quiet r;
+    r.run(static_cast<int>(LullRule::kQuietTicks) + 10 * kTicksPerSecond);
+    const uint32_t before = r.rule.ticksLeft(r.w.tick());
+    r.run(60 * kTicksPerSecond, false, LullRule::kNoGap, true);
+    CHECK(before > 0 && r.rule.ticksLeft(r.w.tick()) == before);  // a minute poised: the count stands still
+    r.run(1, true);  // (the flag moves: fighting)
+    r.run(static_cast<int>(LullRule::kWorkTicks + LullRule::kQuietTicks) + kTicksPerSecond, false, LullRule::kNoGap, true);
+    CHECK(r.rule.ticksLeft(r.w.tick()) == 0);  // a minute of the two left
+    r.run(60 * kTicksPerSecond, false, LullRule::kNoGap, true);
+    CHECK(r.rule.ticksLeft(r.w.tick()) > 0);  // spent: the count runs though he stands at the breach
+}
+
 TEST(battle_end_no_battle_runs_past_its_limit) {
     // A fight that never stops (the flag moves every tick): two minutes before the limit its count is shown, and at the
     // limit the battle is called all the same.
@@ -537,7 +561,8 @@ TEST(battle_end_a_besieger_who_does_nothing_has_his_siege_called_off) {
     // (Seed 3; 42 before bowmen held a shot that would strike a friend (world_friends.cpp): on 42 the garrison's bowmen,
     // holding for their own men in the fight that the host's free men make of it about the gate, no longer cut them down,
     // and the besieger's men took the village at 6:26. Of seeds 1 to 8 under the rule, seven are called off by the lull
-    // (2:33 to 11:24; seed 3 at 7:16) and one, seed 1, is won.)
+    // (2:33 to 11:24; seed 3 at 7:16) and one, seed 1, is won. Since a host within reach of a door it has broken holds the
+    // count two minutes (LullRule::kBreachTicks: its engines break the gate, and it stands 110 m out), seed 3 at 10:08.)
     illyria::game::SkirmishSetup setup;
     setup.budget = 200;
     Battle b(3, illyria::game::Scenario::Siege, setup);
@@ -552,6 +577,68 @@ TEST(battle_end_a_besieger_who_does_nothing_has_his_siege_called_off) {
     CHECK(b.world().tick() < kBeforeTheLimit);
     CHECK(b.outcome() == 2 && b.siegeCalledOff() && !b.capturePoint().taken());
     CHECK(b.siegeResult() == "The fighting stopped. Your siege is called off.");
+}
+
+namespace {
+// The village (the classic muster, the menu's seed), its train sent at the gate; the rest of the host told to stand
+// `back` metres out from it (0: where it was mustered). The gate's index.
+int patientSiege(Battle& b, float back) {
+    const auto& gates = b.worldRegion().gates();
+    const int ring = b.capturePoint().stages().front().ring;
+    int gate = -1;
+    for (size_t i = 0; i < gates.size(); ++i)
+        if (gates[i].ring == ring) gate = static_cast<int>(i);
+    std::vector<EntityId> train, rest;
+    for (const illyria::game::Squad& q : b.squads()) {
+        if (q.owner != Battle::kPlayer) continue;
+        std::vector<EntityId>& to = illyria::game::roleOf(q.type) == illyria::game::Role::Siege ? train : rest;
+        to.insert(to.end(), q.members.begin(), q.members.end());
+    }
+    b.select(train);
+    b.orderAtGate(gate);
+    if (back > 0) {
+        b.select(rest);
+        const illyria::game::V3 mid = illyria::game::toV3(gates[static_cast<size_t>(gate)].a + gates[static_cast<size_t>(gate)].b) * 0.5f;
+        b.orderMove(mid + illyria::game::toV3(gates[static_cast<size_t>(gate)].out) * back);
+    }
+    b.select({});
+    return gate;
+}
+}  // namespace
+
+TEST(battle_end_a_patient_besieger_at_his_breach_is_not_called_off_and_one_who_stands_off_withdraws) {
+    // Review 7's s1: the train alone at the gate, the host waiting where it was mustered (110 to 150 m out), everyone
+    // in at 150 s. The gate was down at about 0:30, and the lull called the siege off at 2:04 as a defeat with nobody lost.
+    // (Before the hold: called off at 2:04, 0 lost; review 6 won the same plan at 5:51.)
+    {
+        Battle b(20261027, illyria::game::Scenario::Siege, illyria::game::SkirmishSetup{});
+        const int gate = patientSiege(b, 0);
+        std::string shown;
+        for (int k = 0; k < 150 * kTicksPerSecond && b.outcome() == 0; ++k) {
+            b.advance(1.0 / kTicksPerSecond + 1e-6);
+            if (shown.empty()) shown = b.endingLine();
+        }
+        std::printf("  at 150 s: gate %s, outcome %d, count shown \"%s\"\n", b.world().gates()[static_cast<size_t>(gate)].broken() ? "down" : "standing", b.outcome(), shown.c_str());
+        CHECK(b.world().gates()[static_cast<size_t>(gate)].broken() && b.outcome() == 0);
+        std::vector<EntityId> all;
+        for (const illyria::game::Squad& q : b.squads())
+            if (q.owner == Battle::kPlayer) all.insert(all.end(), q.members.begin(), q.members.end());
+        b.select(all);
+        b.orderAtGate(gate);
+        for (int k = 0; k < 900 * kTicksPerSecond && b.outcome() == 0; ++k) b.advance(1.0 / kTicksPerSecond + 1e-6);
+        std::printf("  stormed at 150 s: outcome %d at %u s, \"%s\"\n", b.outcome(), b.world().tick() / kTicksPerSecond, b.siegeResult().c_str());
+        CHECK(b.outcome() == 1);
+    }
+    // The same train, the host told to stand 250 m out (beyond any striking distance of the breach): the siege is called off,
+    // and with nobody lost it reads as a withdrawal (the results sheet's WITHDRAWN), the walls held all the same.
+    {
+        Battle b(20261027, illyria::game::Scenario::Siege, illyria::game::SkirmishSetup{});
+        patientSiege(b, 250);
+        for (int k = 0; k < 900 * kTicksPerSecond && b.outcome() == 0; ++k) b.advance(1.0 / kTicksPerSecond + 1e-6);
+        std::printf("  stood off: outcome %d at %u s, \"%s\"\n", b.outcome(), b.world().tick() / kTicksPerSecond, b.siegeResult().c_str());
+        CHECK(b.outcome() == 2 && b.siegeCalledOff() && b.siegeWithdrew());
+        CHECK(b.siegeResult() == "The fighting stopped. You withdraw. The walls are held.");
+    }
 }
 
 TEST(battle_end_a_computer_that_does_not_come_on_withdraws_and_the_keeper_has_won) {
