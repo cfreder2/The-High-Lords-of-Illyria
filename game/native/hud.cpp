@@ -664,7 +664,7 @@ void Hud::drawMenu(Overlay& o, float w, float h) {
 
     const std::string title = "THE HIGH LORDS OF ILLYRIA";
     const float titleSize = fit(o, title, 28, inner);
-    const std::string sub = std::string("v") + illyria_version() + " - desktop";
+    const std::string sub = std::string(illyria_version_label()) + " - desktop";
     const std::string leadLabel = "You lead (left / right, or click a square):";
     const float leadSize = fit(o, leadLabel, 13, inner);
     const std::string difficulty = std::string("Computer lords: keys 1-8 toggle them (red are in the war): ") + (hard_ ? "Hard" : "Easy") + " (D).";

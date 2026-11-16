@@ -375,8 +375,11 @@ public:
     // Who the player is fighting, for the HUD.
     const std::string& foeName() const { return foeName_; }
 
-    // Runs as many fixed ticks as `seconds` of wall time covers (times the game speed).
-    void advance(double seconds);
+    // Runs as many fixed ticks as `seconds` of wall time covers (times the game speed), at most kMaxTicksPerFrame, and
+    // with `budgetMs` (0: none) no more once the ticks have taken that long: a slow machine plays the battle slower
+    // rather than drawing ever fewer frames. Time not caught up on is dropped. Tools and tests pass no budget, so that
+    // the ticks they get do not depend on the machine.
+    void advance(double seconds, double budgetMs = 0);
     // Fraction of the way from the previous tick to the current one, for interpolation.
     float alpha() const { return alphaSet_ ? alphaOver_ : static_cast<float>(accumulator_ * sim::kTicksPerSecond); }
 

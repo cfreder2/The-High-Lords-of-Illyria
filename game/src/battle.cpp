@@ -917,7 +917,7 @@ float Battle::heightAt(float x, float y) const {
     return a + (c - a) * ty + (d - c) * tx;
 }
 
-void Battle::advance(double seconds) {
+void Battle::advance(double seconds, double budgetMs) {
     sfx_.setSpeed(decided() ? 1.0f : static_cast<float>(speed_));
     const bool siege = scenario_ == Scenario::Siege || scenario_ == Scenario::Capital;
     if (over() && !resultsCued_) {  // the results sheet: its own sound, and the field goes quiet under it
@@ -934,7 +934,9 @@ void Battle::advance(double seconds) {
     const double scaled = std::min(seconds, 0.25) * (decided() ? kLastBlowPace : speed_ * slow_);
     accumulator_ += scaled;
     int ticks = 0;
-    while (accumulator_ >= kTickSeconds && ticks < kMaxTicksPerFrame && !over()) {
+    const auto began = std::chrono::steady_clock::now();
+    const auto spent = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count(); };
+    while (accumulator_ >= kTickSeconds && ticks < kMaxTicksPerFrame && !over() && (budgetMs <= 0 || ticks == 0 || spent() < budgetMs)) {
         step();
         accumulator_ -= kTickSeconds;
         ++ticks;

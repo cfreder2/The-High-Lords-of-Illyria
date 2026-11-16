@@ -83,6 +83,12 @@ target_compile_options(illyria_figures PRIVATE -Wno-conversion)
 # The game loop, renderer and asset loaders every platform runs. app/platform.h is the one seam to the
 # machine: the browser's side is web/, the desktop's native/.
 set(ILLYRIA_VERSION "0.0.0-dev" CACHE STRING "Version shown in the game")
+# What a player reads: "v0.1.42", or "dev build" for a build not given a version (the deploy workflow gives one).
+if(ILLYRIA_VERSION STREQUAL "" OR ILLYRIA_VERSION MATCHES "-dev$")
+    set(ILLYRIA_VERSION_LABEL "dev build")
+else()
+    set(ILLYRIA_VERSION_LABEL "v${ILLYRIA_VERSION}")
+endif()
 if(EMSCRIPTEN OR ILLYRIA_BUILD_APP)
     add_library(illyria_runtime OBJECT
         app/app.cpp

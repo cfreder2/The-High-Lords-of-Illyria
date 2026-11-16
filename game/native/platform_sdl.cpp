@@ -620,11 +620,9 @@ int runApp(int argc, char** argv) {
             const double t = platform::nowMs();
             loopMs = loopMs * 0.95 + (t - lastLoop) * 0.05;
             lastLoop = t;
-            const char* perf = illyria_perf();  // "N fps . sim S . draw D ms . Rx"
-            const char* sim = std::strstr(perf, "sim ");
             char line[160];
             std::snprintf(line, sizeof line, "%.0f fps  frame %.1f ms  cpu %.1f  gpu %.1f  sim %.2f/tick  tick %u", 1000.0 / std::max(loopMs, 0.1), loopMs, cpuMs,
-                          gpuMs, sim ? std::atof(sim + 4) : 0.0, hudTick());
+                          gpuMs, illyria_sim_ms_per_tick(), hudTick());
             hudPerf = line;
             hud.setPerf(line);
 #ifdef ILLYRIA_DEV_HOOKS

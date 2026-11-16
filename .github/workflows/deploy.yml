@@ -39,6 +39,12 @@ jobs:
             "${{ steps.version.outputs.version }}" "${{ github.sha }}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             > build/site/version.json
           ls -la build/site
+      # The page must show this version, not a local build's "dev build": the itch.io upload is this run's `site`
+      # artifact, as it is.
+      - name: Check the version stamp
+        run: |
+          grep -q 'id="version">v${{ steps.version.outputs.version }}<' build/site/index.html
+          ! grep -q 'dev build' build/site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/site

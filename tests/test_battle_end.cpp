@@ -311,6 +311,23 @@ TEST(battle_end_a_deployment_holds_the_clock_and_takes_orders) {
     CHECK(b.world().findUnit(b.squads()[0].members.front())->hasMoveTarget);  // the order given while it waited
 }
 
+// A slow frame (a slow machine, a browser drawing in software) plays the battle slower rather than owing ever more
+// ticks: eight at most whatever the time, fewer within a budget of milliseconds, and what was not caught up is dropped.
+TEST(battle_end_a_slow_frame_steps_eight_ticks_at_most_and_fewer_within_a_budget) {
+    illyria::game::SkirmishSetup setup;
+    setup.budget = 100;
+    Battle b(42, illyria::game::Scenario::Field, setup);
+    b.setSpeed(4);
+    b.advance(2.0);  // a two-second frame at 4x (taken as a quarter second: 30 ticks owed)
+    CHECK(b.world().tick() == 8);
+    b.advance(0.0);
+    CHECK(b.world().tick() == 8);  // the rest was dropped, not carried
+    b.advance(2.0, 1e-6);  // a budget no tick fits in: one tick, never none
+    CHECK(b.world().tick() == 9);
+    b.advance(0.0, 1e-6);
+    CHECK(b.world().tick() == 9);
+}
+
 TEST(battle_end_a_beaten_stack_in_the_conquest_marches_for_its_nearest_town) {
     Conquest c(continent(), 3);
     for (uint8_t s = 0; s < 8; ++s) c.setHuman(s, true);  // (nobody moves but by our orders)
