@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "illyria/game/battle.h"
+#include "illyria/game/camera.h"
 #include "illyria/game/card_face.h"
 #include "illyria/game/march.h"
 #include "illyria/sim/ballistics.h"
@@ -151,6 +152,42 @@ TEST(fire_option_a_plain_rider_ordered_at_the_ground_or_at_timber_throws_nothing
 
 // The set pieces the price is reckoned from. Each prints its figures (docs/BALANCE.md, "Fire is bought", has them); the
 // CHECKs hold the reasons for the price: a squad's store burns more than the squad costs, and without it burns nothing.
+// The cursor's words over a foe's timber (Battle::intentWords): fire arrows say they will be loosed at it, foot that they
+// will hack it, plain bowmen that their arrows do nothing (the order a click would give, before it is given).
+TEST(fire_option_the_cursor_says_what_a_click_on_timber_will_do_and_why_plain_arrows_will_not) {
+    illyria::game::Battle b(1, illyria::game::Scenario::Siege);
+    using illyria::game::V3;
+    int k = -1;
+    for (size_t i = 0; i < b.world().works().size() && k < 0; ++i) {
+        const WorkState& w = b.world().works()[i];
+        if (w.standing() && w.def.kind != Work::Kind::Engine && w.def.kind != Work::Kind::Watchtower && b.workIsFoes(static_cast<int>(i))) k = static_cast<int>(i);
+    }
+    CHECK(k >= 0);
+    if (k < 0) return;
+    const Work& def = b.world().works()[static_cast<size_t>(k)].def;
+    V3 mid = (illyria::game::toV3(def.a) + illyria::game::toV3(def.b)) * 0.5f;
+    mid.z = b.heightAt(mid.x, mid.y);
+    const V3 back = mid + illyria::game::toV3(def.out) * 30.0f;
+    illyria::game::Camera cam;
+    cam.setBounds(illyria::game::Battle::kWorldSize);
+    cam.setViewport(800, 600);
+    cam.setHeightFn([&b](float x, float y) { return b.heightAt(x, y); });
+    cam.lookAt(mid.x, mid.y, 30);
+    float px, py;
+    CHECK(cam.project(mid, px, py));
+    const auto said = [&](UnitType type, bool fire, bool& cannot) {
+        b.demoSquad(b.localSide(), type, 6, back, illyria::game::toV3(def.out) * -1.0f, false, fire);
+        b.selectSquad(static_cast<int>(b.squads().size()) - 1);
+        const std::string s = b.intentWords(cam, px, py, 1.0f, cannot);
+        std::printf("  %s%s over the work: \"%s\"%s\n", unitTypeName(type), fire ? " with fire" : "", s.c_str(), cannot ? " (cannot)" : "");
+        return s;
+    };
+    bool cannot = false;
+    CHECK(said(UnitType::Archers, false, cannot) == "Plain arrows do nothing to timber" && cannot);
+    CHECK(said(UnitType::Archers, true, cannot).rfind("Fire arrows at the ", 0) == 0 && !cannot);
+    CHECK(said(UnitType::HeavyInfantry, false, cannot).rfind("Hack the ", 0) == 0 && !cannot);
+}
+
 TEST(fire_option_measured_eight_riders_at_an_unescorted_train_with_bottles_and_with_swords) {
     for (const bool fire : {true, false}) {
         World w = field(5);

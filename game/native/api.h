@@ -82,6 +82,7 @@ void illyria_rally_aim(int on);
 int illyria_next_idle();
 int illyria_answer_call();
 const char* illyria_ground_at(float x, float y);
+const char* illyria_hover_words(float x, float y);
 void illyria_gate(int release);
 void illyria_special();
 void illyria_detonate();

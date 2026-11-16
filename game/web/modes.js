@@ -204,7 +204,7 @@
     const grid = el("div", { class: "md-offers" });
     offers.forEach((o) => {
       const n = state.army.filter((i) => i === o.i).length;
-      const b = el("button", { class: "md-offer" + (n ? " on" : "") }, `<b>${o.type}</b><span>${o.count} men · <i>${o.cost} pts</i></span>${n ? `<span class="n">×${n}</span>` : ""}`);
+      const b = el("button", { class: "md-offer" + (n ? " on" : "") }, `<b>${o.type}</b><span>${countOf(o.count, "man", "men")} · <i>${o.cost} pts</i></span>${n ? `<span class="n">×${n}</span>` : ""}`);
       b.disabled = o.cost > left;
       b.onclick = () => { state.army.push(o.i); render(); };
       grid.appendChild(b);
@@ -348,7 +348,7 @@
       grid.appendChild(b);
     }
     for (const o of s.offers) {
-      const b = el("button", { class: "md-offer" }, `<b>${o.type}</b><span>${o.count} men · <i>${o.cost} pts</i></span>`);
+      const b = el("button", { class: "md-offer" }, `<b>${o.type}</b><span>${countOf(o.count, "man", "men")} · <i>${o.cost} pts</i></span>`);
       b.disabled = o.cost > s.points;
       b.onclick = () => { call("illyria_mode_act", null, ["number", "number"], [0, o.i]); lastKey = ""; setTimeout(update, 80); };
       grid.appendChild(b);

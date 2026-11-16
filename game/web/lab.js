@@ -19,12 +19,21 @@
   #lbList button { min-height: 34px; }
   #lbList .side { text-align: left; width: 100%; }
   #lbList .foot { display: flex; gap: 8px; margin-top: 10px; }
-  #lbCard { top: calc(56px + env(safe-area-inset-top,0px)); left: 50%; transform: translateX(-50%); padding: 10px 14px; max-width: min(96vw, 720px);
+  #lbCard { top: calc(56px + env(safe-area-inset-top,0px)); left: 50%; transform: translateX(-50%); padding: 10px 14px; width: max-content; max-width: min(96vw, 720px); box-sizing: border-box;
     text-align: center; font-size: 14px; z-index: 5; }
   #lbCard h3 { margin: 0 0 4px; color: #d6b46e; font-size: 20px; font-weight: 600; }
   #lbCard p { margin: 2px 0; }
   #lbCard .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
   #lbCard.count { padding: 4px 12px; pointer-events: none; }
+  #lbCard .strip { position: relative; height: 34px; margin: 18px 22px 2px; }
+  #lbCard .strip .axis { position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: rgba(214,180,110,0.45); }
+  #lbCard .strip .band { position: absolute; top: 2px; height: 12px; background: rgba(214,180,110,0.55); border-radius: 2px; }
+  #lbCard .strip .mid { position: absolute; top: 0; width: 2px; height: 16px; background: #f3ead8; margin-left: -1px; }
+  #lbCard .strip .zero { position: absolute; top: -2px; width: 1px; height: 20px; background: #c9bc9f; }
+  #lbCard .strip .you { position: absolute; top: -1px; width: 6px; height: 18px; background: #e2563f; margin-left: -3px; border-radius: 1px; }
+  #lbCard .strip .you i { position: absolute; bottom: 19px; left: 50%; transform: translateX(-50%); font: 600 11px system-ui, sans-serif; color: #ff8a7a; font-style: normal; }
+  #lbCard .strip .end { position: absolute; top: 2px; font-size: 11px; color: #c9bc9f; }
+  #lbCard .strip .under { position: absolute; left: 0; right: 0; top: 20px; font-size: 10px; color: #c9bc9f; }
   body.lab-on #deploy { display: none !important; }
   `;
   const style = document.createElement("style");
@@ -121,25 +130,32 @@
         `<div class="row"><button data-begin>Begin</button></div>`;
       card.querySelector("[data-begin]").onclick = () => call("illyria_begin_battle", null);
     } else if (state === "count") {
-      card.innerHTML = lab.watch ? `${esc(lab.name)}: ${esc(mine)}: ${myLeft} of ${myStart} · ${esc(theirs)}: ${foeLeft} of ${foeStart} · ${lab.seconds} s of ${lab.limit}`
-                                 : `${esc(lab.name)}: you ${myLeft} of ${myStart} · them ${foeLeft} of ${foeStart} · ${lab.seconds} s of ${lab.limit}`;
+      // (What the lab counts: men standing unbroken. The cards count the broken too.)
+      card.innerHTML = lab.watch ? `${esc(lab.name)}: unbroken: ${esc(mine)} ${myLeft} of ${myStart}, ${esc(theirs)} ${foeLeft} of ${foeStart} · ${lab.seconds} s of ${lab.limit}`
+                                 : `${esc(lab.name)}: unbroken: you ${myLeft} of ${myStart}, them ${foeLeft} of ${foeStart} · ${lab.seconds} s of ${lab.limit}`;
     } else {
       const won = lab.winner === (b ? "b" : "a"), drawn = lab.winner === "d", margin = myLeft - foeLeft;
       const title = lab.watch ? (drawn ? "Drawn." : `Won by: ${won ? mine : theirs}.`) : drawn ? "Drawn." : won ? "You won." : "You lost.";
+      // The men left unbroken and the time; one line and a strip: the spread of the fights the runner measured (the
+      // middle half a band, their middle a tick, nought a line), his own margin marked on it. As the desktop's (hud.cpp).
       let html = `<h3>${esc(upper(title))}</h3>` +
-        (lab.watch ? `<p>Men left: ${esc(mine)}: ${myLeft} of ${myStart}; ${esc(theirs)}: ${foeLeft} of ${foeStart}. Time ${lab.seconds} s.</p>`
-                   : `<p>Men left: you ${myLeft} of ${myStart}, them ${foeLeft} of ${foeStart}. Time ${lab.seconds} s.</p>`);
+        (lab.watch ? `<p>Unbroken men: ${esc(mine)} ${myLeft} of ${myStart}, ${esc(theirs)} ${foeLeft} of ${foeStart}. ${lab.seconds} s.</p>`
+                   : `<p>Unbroken men: you ${myLeft} of ${myStart}, them ${foeLeft} of ${foeStart}. ${lab.seconds} s.</p>`);
       const sp = lab.spread;
-      if (sp) {
-        const q = sp.q;
-        const where = margin < q[0] ? "in the lowest quarter" : margin < q[1] ? "below the middle" : margin === q[1] ? "at the middle" : margin <= q[2] ? "above the middle" : "in the top quarter";
-        html += `<p>Measured, ${sp.fights} fights by script as ${esc(sp.as)}: won ${sp.won}, lost ${sp.lost}${sp.drawn > 0 ? ", drawn " + sp.drawn : ""}.</p>` +
-          `<p>Margin in men over those fights, by quarters: ${signed(q[0])} / ${signed(q[1])} / ${signed(q[2])}.</p>` +
-          `<p>${lab.watch ? "This fight" : "Yours"}: ${signed(margin)}, ${where}.</p>`;
+      if (sp && sp.q && sp.q.length === 3) {
+        const q = sp.q, n = Math.max(1, myStart, foeStart);
+        const at = (m) => `${((Math.max(-n, Math.min(n, m)) + n) / (2 * n) * 100).toFixed(1)}%`;
+        html += `<p>${lab.watch ? "This" : "Your"} margin ${signed(margin)}. Typical ${signed(q[1])}; won ${sp.won} of ${sp.fights} by script${sp.drawn > 0 ? ", drawn " + sp.drawn : ""}.</p>` +
+          `<div class="strip" role="img" aria-label="Margin ${signed(margin)} against the middle half of the fights, ${signed(q[0])} to ${signed(q[2])}">` +
+          `<span class="axis"></span><span class="band" style="left:calc(${at(q[0])} - 2px);width:calc(${at(q[2])} - ${at(q[0])} + 4px)"></span>` +
+          `<span class="zero" style="left:${at(0)}"></span><span class="mid" style="left:${at(q[1])}"></span>` +
+          `<span class="you" style="left:${at(margin)}"><i>${lab.watch ? "this" : "you"}</i></span>` +
+          `<span class="end" style="right:calc(100% + 4px)">-${n}</span><span class="end" style="left:calc(100% + 4px)">+${n}</span>` +
+          `<span class="under">lost by ${n} &lt; margin in men &gt; won by ${n}</span></div>`;
       } else {
         html += `<p>Not measured for this side.</p>`;
       }
-      html += `<p>It shows: ${esc(lab.shows)}</p><div class="row"><button data-after="again">Again</button><button data-after="swap">Swap sides</button>` +
+      html += `<div class="row"><button data-after="again">Again</button><button data-after="swap">Swap sides</button>` +
         `<button data-after="next">Next</button><button data-after="watch">Watch</button><button data-after="back">Back</button></div>`;
       card.innerHTML = html;
       card.querySelectorAll("[data-after]").forEach((x) => { x.onclick = () => after(x.dataset.after); });

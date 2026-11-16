@@ -731,6 +731,10 @@ public:
     // GateSwing: one of our own gates, which a tap opens or shuts.
     enum class Intent : uint8_t { None, Select, Attack, AttackObject, AttackGround, Cannot, Move, ForceMarch, GateSwing };
     Intent intentAt(const Camera& camera, float x, float y, float pixelScale) const;
+    // What a tap there would do to a work, a wall or a house, in words by the cursor ("Fire arrows at the palisade",
+    // "Hack the barricade"), or why it would do nothing ("Plain arrows do nothing to timber"); `cannot` says which.
+    // Empty where the cursor alone says it (the ground, a man, a gate).
+    std::string intentWords(const Camera& camera, float x, float y, float pixelScale, bool& cannot) const;
     // The last order refused or explained ("Only engines ... can harm walls"), and when (tick).
     const std::string& notice() const { return notice_; }
     uint32_t noticeTick() const { return noticeTick_; }
@@ -1629,6 +1633,7 @@ private:
     uint32_t decidedTick_ = UINT32_MAX;
     std::vector<uint8_t> everBroke_;
     std::vector<int32_t> startRank_;  // by EntityId - 1: each man's rank when the battle began (finish)
+    std::vector<int32_t> startKills_;  // by EntityId - 1: the kills he brought to it (a march's men carry theirs: seatCarried)
     bool deploy_ = false;
     void judge();
     void pursue();

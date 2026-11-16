@@ -217,6 +217,14 @@ TEST(card_status_is_one_mark_the_most_urgent) {
     g.rank = 7;
     CHECK(cardRankPips(g) == 3);
     CHECK(cardGroundTag("in the ford") == "ford" && cardGroundTag("high ground") == "high" && cardGroundTag("in woods") == "woods" && cardGroundTag("").empty());
+    // What the card prints of the ground: plain words, longest first, never a bare "high", "low", "ford" or "road".
+    CHECK(cardGroundWords("").empty());
+    for (const char* g : {"high ground", "low ground", "in the ford", "in the mud", "hidden in woods", "in woods", "on the road"}) {
+        const std::vector<std::string> words = cardGroundWords(g);
+        CHECK(!words.empty() && words.front().size() >= words.back().size());
+        for (const std::string& w : words) CHECK(w != "high" && w != "low" && w != "ford" && w != "road" && w != "mud");
+    }
+    CHECK(cardGroundWords("high ground").back() == "uphill" && cardGroundWords("in the ford").back() == "in ford");
 }
 
 #ifdef ILLYRIA_WEB_DIR

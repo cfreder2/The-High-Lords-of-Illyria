@@ -4,6 +4,7 @@
 // there would do (the desktop's cursor); and where everyone is going.
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <map>
 
@@ -633,6 +634,64 @@ Battle::Intent Battle::intentAt(const Camera& camera, float x, float y, float pi
         case K::None: break;
     }
     return Intent::None;
+}
+
+std::string Battle::intentWords(const Camera& camera, float x, float y, float pixelScale, bool& cannot) const {
+    cannot = false;
+    const std::vector<sim::EntityId> mine = selectedAlive();
+    const OrderMode mode = forceKey_ ? OrderMode::Attack : marchKey_ ? OrderMode::ForceMarch : orderMode_;
+    if (mine.empty() || (mode != OrderMode::Normal && mode != OrderMode::Attack)) return "";
+    const Pick p = pickAt(camera, x, y, pixelScale);
+    using K = Pick::Kind;
+    if (p.kind == K::Wall || p.kind == K::Obstacle) {  // (as an order only in attack mode: else a march to it)
+        if (mode != OrderMode::Attack) return "";
+        for (sim::EntityId id : mine)
+            if (sim::World::canBatter(world_->units()[id - 1].stats)) return p.kind == K::Wall ? "Strike at the wall" : "Strike at it";
+        cannot = true;
+        return p.kind == K::Wall ? "Only engines, grenadiers and wizards can strike at a wall" : "Only engines, grenadiers and wizards can strike at that";
+    }
+    if (p.kind != K::Work || p.index < 0 || static_cast<size_t>(p.index) >= world_->works().size()) return "";
+    if (mode == OrderMode::Normal && !workIsFoes(p.index)) return "";  // (one's own: a march there)
+    const sim::WorkState& w = world_->works()[static_cast<size_t>(p.index)];
+    if (!w.standing()) return "";
+    static const char* const kNames[] = {"palisade", "felled trees", "watchtower", "barricade", "ballista"};
+    const std::string name = kNames[std::min<size_t>(static_cast<size_t>(w.def.kind), 4)];
+    // Who does what to timber (orderAttackObject, World::orderAtWork): engines and bombers throw at it, bowmen with
+    // fire arrows loose them, plain bowmen do nothing, the rest hack it (not a ballista up on its tower).
+    int fire = 0, plain = 0, hack = 0, stones = 0, bottles = 0, bombs = 0, fireballs = 0, spent = 0, unreached = 0;
+    for (sim::EntityId id : mine) {
+        const sim::Unit& u = world_->units()[id - 1];
+        if (sim::World::canBatter(u.stats)) {
+            if (u.stats.ranged.ammo > 0 && u.ammo <= 0) ++spent;
+            else
+                switch (u.stats.ranged.kind) {
+                    case sim::ProjectileKind::Stone: ++stones; break;
+                    case sim::ProjectileKind::Molotov: ++bottles; break;
+                    case sim::ProjectileKind::Fireball: ++fireballs; break;
+                    default: ++bombs; break;
+                }
+        } else if (u.stats.ranged.kind == sim::ProjectileKind::Arrow && u.stats.ranged.muzzleSpeed > sim::Fixed::zero()) {
+            ++(u.fireArrows > 0 ? fire : plain);
+        } else if (u.stats.melee.damage > 0) {
+            ++(w.def.kind == sim::Work::Kind::Engine ? unreached : hack);
+        }
+    }
+    std::vector<std::string> verbs;  // "<verb> the <name>" for the first, "<verb> it" for the rest
+    if (fire) verbs.push_back("fire arrows at");
+    if (bottles) verbs.push_back("throw bottles at");
+    if (stones) verbs.push_back("throw stones at");
+    if (bombs) verbs.push_back("bomb");
+    if (fireballs) verbs.push_back("cast fireballs at");
+    if (hack) verbs.push_back("hack");
+    if (verbs.empty()) {
+        cannot = true;
+        return plain ? "Plain arrows do nothing to timber" : spent ? "Nothing left to throw" : unreached ? "Out of reach of their blades" : "They cannot harm timber";
+    }
+    std::string s = verbs[0] + " the " + name;
+    s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
+    for (size_t i = 1; i < verbs.size(); ++i) s += ", " + verbs[i] + " it";
+    if (plain) s += "; plain arrows do nothing";
+    return s;
 }
 
 void Battle::orderTap(const Camera& camera, float x, float y, float pixelScale, bool append) {
