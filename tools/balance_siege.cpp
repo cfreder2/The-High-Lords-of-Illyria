@@ -5,7 +5,8 @@
 //                        and when, the works standing at the end. END_DIAG=1 prints what each squad of the computer's is at.
 //   sieges [seeds]       the attacker's win rate and price at an even purse and at the game's own (half as much again),
 //                        against a fortified capital, the same capital with its outworks taken away, and a village.
-//                        SIEGE_ONLY="place purse side" runs one row; SIEGE_PLAN=1 has the player storm with a plan.
+//                        SIEGE_ONLY="place purse side" runs one row; SIEGE_PLAN=1 has the player storm with a plan,
+//                        SIEGE_PLAN=2 with review 7's (plan2Orders); SIEGE_PURSE the purse (450; the menu's is 300).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "illyria/game/battle.h"
+#include "illyria/game/march.h"
 #include "illyria/sim/region.h"
 #include "illyria/sim/units.h"
 
@@ -281,7 +283,118 @@ void planOrders(Battle& b, int second) {
     }
 }
 
+// A storm with a plan of review 7's terms (SIEGE_PLAN=2): both trains on one door (the side's, else the road's); the
+// shield-bearers (foot with shields of three in ten or better) sent to stand before the engines (at the door they stand
+// as its mantlet: World::escortSpot); the bowmen at the bowmen in the door's watchtowers, one man at a time, until both
+// are down; the rest formed 120 m out; everyone in when the door is down or the stones are spent (or at 360 s), and at
+// the keep's gate when the courtyard is taken (or at 600 s). (Sent at the keep two minutes after going in, it did worse:
+// 0 of 6 at both purses, against 5 of 6 and 2 of 6.)
+bool shieldBearer(const Squad& s) {
+    const sim::UnitStats st = sim::unitStats(s.type, s.fire);
+    return st.melee.damage > 0 && !st.mounted && st.ranged.muzzleSpeed == sim::Fixed::zero() && st.shield.blockChance >= sim::Fixed::fromRatio(3, 10) && s.type != sim::UnitType::Hero;
+}
+void selectWhere(Battle& b, bool (*pick)(const Squad&)) {
+    std::vector<sim::EntityId> all;
+    for (const Squad& s : b.squads()) {
+        if (s.owner != Battle::kPlayer || s.garrison || !pick(s)) continue;
+        for (sim::EntityId id : s.members)
+            if (b.world().units()[id - 1].alive()) all.push_back(id);
+    }
+    b.select(all);
+}
+bool isEngine(const Squad& s) { return roleOf(s.type) == Role::Siege; }
+bool isBow(const Squad& s) { return roleOf(s.type) == Role::Ranged; }
+bool isRest(const Squad& s) { return !isEngine(s) && !shieldBearer(s) && !isBow(s); }
+bool notEngine(const Squad& s) { return !isEngine(s); }
+void planOnDoor(Battle& b, int second, bool road) {
+    const Doors d = doorsOf(b);
+    const int door = d.side >= 0 && !road ? d.side : d.road;
+    if (door < 0) return;
+    static int phase = 0;  // 0 the door, 1 in, 2 the keep
+    static sim::EntityId mark = sim::kNoEntity;
+    const V3 mid = gateMid(b, static_cast<size_t>(door));
+    const V3 out = toV3(b.worldRegion().gates()[static_cast<size_t>(door)].out);
+    // The trains: the one camped before the door at it; another marched round to that camp first, then at it.
+    V3 camp{0, 0, 0};
+    float nearest = 1e9f;
+    for (const Squad& s : b.squads())
+        if (s.owner == Battle::kPlayer && isEngine(s) && b.aliveCount(s) > 0)
+            if (const V3 c = b.squadCentre(s, false); V3{c.x - mid.x, c.y - mid.y, 0}.length() < nearest) nearest = V3{c.x - mid.x, c.y - mid.y, 0}.length(), camp = c;
+    static std::vector<int> sentTrain;
+    if (second == 0) sentTrain.assign(b.squads().size(), 0);
+    for (size_t i = 0; i < b.squads().size(); ++i) {
+        const Squad& s = b.squads()[i];
+        if (s.owner != Battle::kPlayer || !isEngine(s) || b.aliveCount(s) == 0 || sentTrain[i] == 2) continue;
+        const V3 c = b.squadCentre(s, false);
+        b.selectSquad(static_cast<int>(i));
+        if (V3{c.x - camp.x, c.y - camp.y, 0}.length() < 20.0f) b.orderAtGate(door), sentTrain[i] = 2;
+        else if (sentTrain[i] == 0) b.orderMove(camp + toV3(b.worldRegion().gates()[static_cast<size_t>(door)].out) * 6.0f), sentTrain[i] = 1;
+        b.select({});
+    }
+    if (second == 0) {
+        phase = 0, mark = sim::kNoEntity;
+        selectWhere(b, shieldBearer);
+        b.orderMove(mid + out * 70.0f);
+        selectWhere(b, isRest);
+        b.orderMove(mid + out * 120.0f);
+        b.select({});
+    }
+    // The bowmen in the door's watchtowers, the nearest first; when both are down, the bowmen go back to the host.
+    if (phase == 0 && (mark == sim::kNoEntity || !b.world().units()[mark - 1].alive())) {
+        sim::EntityId next = sim::kNoEntity;
+        float best = 1e9f;
+        for (const sim::Unit& u : b.world().units()) {
+            if (!u.alive() || u.owner == Battle::kPlayer || u.perch == -1) continue;
+            const float dist = V3{toV3(u.pos).x - mid.x, toV3(u.pos).y - mid.y, 0}.length();
+            if (dist < 30.0f && dist < best) best = dist, next = u.id;
+        }
+        if (next != mark) {
+            selectWhere(b, isBow);
+            if (next != sim::kNoEntity) b.orderAttackUnit(next);
+            else b.orderMove(mid + out * 120.0f);
+            b.select({});
+            mark = next;
+        }
+    }
+    int stones = 0;
+    for (const sim::Unit& u : b.world().units()) stones += u.owner == Battle::kPlayer && u.alive() && u.stats.ranged.kind == sim::ProjectileKind::Stone ? u.ammo : 0;
+    if (phase == 0 && (b.world().gates()[static_cast<size_t>(door)].broken() || stones == 0 || second == 360)) {
+        phase = 1;
+        selectWhere(b, notEngine);
+        b.orderAtGate(door);
+        b.select({});
+    }
+    if (phase == 1 && d.keep >= 0 && (b.capturePoint().stage() >= 1 || second == 600)) {
+        phase = 2;
+        selectAll(b, true);
+        b.orderAtGate(d.keep);
+        b.select({});
+    }
+}
+
+void plan2Orders(Battle& b, int second) { planOnDoor(b, second, false); }
+// The same on the road's door (SIEGE_PLAN=3): the nearer the courtyard's pole, and the second train's march the longer.
+void plan3Orders(Battle& b, int second) { planOnDoor(b, second, true); }
+
 void noOrders(Battle&, int) {}
+
+// The defence: everyone told to hold (review 7's s4-siege-defend-hold).
+void holdOrders(Battle& b, int second) {
+    if (second != 0) return;
+    selectAll(b, true);
+    b.holdSelected();
+    b.select({});
+}
+
+// A March's battle after the first, with a sensible plan for its stage: a siege laid, review 7's plan on the road's door
+// (plan3Orders: the village has no other); the
+// Ford, by the bridges (bridgeOrders); the defence, everyone held.
+void marchOrders(Battle& b, int second) {
+    if (b.defending()) return holdOrders(b, second);
+    const CapturePoint& cp = b.capturePoint();
+    if (cp.active() && !cp.neutral()) return plan3Orders(b, second);
+    if (cp.active()) return bridgeOrders(b, second);
+}
 
 struct Script {
     const char* name;
@@ -299,6 +412,8 @@ const Script kScripts[] = {
     {"s3b", "the village kept, no orders (s3b-siege-defend-long)", Scenario::Siege, true, 0, 900, noOrders},
     {"c1", "the capital stormed, review 5's orders (c1-capital-keep)", Scenario::Capital, false, 0, 900, stormOrders},
     {"c1p", "the capital stormed with a plan: both trains on the side door, everyone in by it when it falls", Scenario::Capital, false, 0, 900, planOrders},
+    {"c1q", "the capital stormed with review 7's plan: both trains on the side door, its towers first, shields before them", Scenario::Capital, false, 0, 900, plan2Orders},
+    {"c1r", "the capital stormed with review 7's plan on the road's door", Scenario::Capital, false, 0, 900, plan3Orders},
     {"c0", "the capital besieged, no orders (the besieger who does nothing)", Scenario::Capital, false, 0, 1300, noOrders},
     {"s0", "the village besieged at 300 gold, no orders", Scenario::Siege, false, 300, 1300, noOrders},
     {"s2", "the village stormed at 300 gold, everyone at the gate at 90 s", Scenario::Siege, false, 300, 900, stormOrders},
@@ -370,9 +485,10 @@ void endings(int argc, char** argv) {
         if (!wanted) continue;
         std::printf("\n%s: %s\n", s.name, s.what);
         SkirmishSetup setup;
-        setup.budget = s.budget;
+        setup.budget = std::getenv("END_PURSE") ? std::atoi(std::getenv("END_PURSE")) : s.budget;  // (END_PURSE=N: another purse)
         setup.defend = s.defend;
-        Battle b(kMenuSeed, s.scenario, setup);
+        // (END_SEED=N: the menu's seed and N more, as `sieges` numbers its seeds.)
+        Battle b(kMenuSeed + (std::getenv("END_SEED") ? std::strtoull(std::getenv("END_SEED"), nullptr, 10) : 0), s.scenario, setup);
         b.setAiSkill(Battle::AiSkill::Normal);
         play(b, s.limit, s.orders, true);
         std::fflush(stdout);
@@ -389,7 +505,7 @@ void sieges(int seeds) {
         bool bare;  // the outworks taken away (SIEGE_BARE: World::Config::noOutworks)
     };
     const Place places[] = {{"capital, fortified", Scenario::Capital, false}, {"capital, outworks removed", Scenario::Capital, true}, {"village (Eastwatch)", Scenario::Siege, false}};
-    constexpr int kPurse = 450;
+    const int kPurse = std::getenv("SIEGE_PURSE") ? std::atoi(std::getenv("SIEGE_PURSE")) : 450;  // (300: the menu's muster)
     // (SIEGE_ONLY="place purse side", each 0 or 1 (place 0 to 2), runs that one row: the rows are run side by side.)
     int only[3] = {-1, -1, -1};
     if (const char* e = std::getenv("SIEGE_ONLY")) std::sscanf(e, "%d %d %d", &only[0], &only[1], &only[2]);
@@ -405,12 +521,14 @@ void sieges(int seeds) {
                     setup.defend = !playerAttacks;
                     setup.bareWalls = p.bare;
                     // Even: the computer's purse is set so that after the game's own odds both sides have kPurse.
-                    if (even) setup.foePurse = playerAttacks ? kPurse * Battle::kSiegeOddsPct / 100 : kPurse * 100 / Battle::kSiegeOddsPct;
+                    const int odds = p.scenario == Scenario::Capital && !p.bare ? Battle::kFortifiedOddsPct : Battle::kSiegeOddsPct;  // (the game's: Battle::setUpSiege)
+                    if (even) setup.foePurse = playerAttacks ? kPurse * odds / 100 : kPurse * 100 / odds;
                     Battle b(kMenuSeed + static_cast<uint64_t>(s), p.scenario, setup);
                     b.setAiSkill(Battle::AiSkill::Normal);
                     const Count start = living(b);
                     // (SIEGE_PLAN=1: the player storms by planOrders, both trains on the side door.)
-                    const Run r = play(b, 720, !playerAttacks ? noOrders : std::getenv("SIEGE_PLAN") ? planOrders : stormOrders, false);
+                    const char* plan = std::getenv("SIEGE_PLAN");
+                    const Run r = play(b, 720, !playerAttacks ? noOrders : !plan ? stormOrders : !std::strcmp(plan, "2") ? plan2Orders : !std::strcmp(plan, "3") ? plan3Orders : planOrders, false);
                     const bool attackerWon = playerAttacks ? r.outcome == 1 : r.outcome == 2;
                     won += attackerWon, lost += r.outcome != 0 && !attackerWon, undecided += r.outcome == 0;
                     aLost += playerAttacks ? r.lost : r.killed, kLost += playerAttacks ? r.killed : r.lost;
@@ -420,8 +538,44 @@ void sieges(int seeds) {
                     if (r.firstGate >= 0) ++doors, doorSecs += r.firstGate;
                 }
                 std::printf("  %-26s %-11s %-18s attacker won %d of %d (undecided %d)  attackers lost %3d of %3d  keepers lost %3d of %3d  %3d s;  engines lost before a door fell %d of %d;  a door fell in %d of %d, at %d s\n",
-                            p.name, even ? "even purse" : "150% purse", playerAttacks ? (std::getenv("SIEGE_PLAN") ? "player, a plan" : "player storms") : "computer besieges", won, seeds, undecided,
+                            p.name, even ? "even purse" : "game's purse", playerAttacks ? (!std::getenv("SIEGE_PLAN") ? "player storms" : !std::strcmp(std::getenv("SIEGE_PLAN"), "2") ? "player, plan 2" : !std::strcmp(std::getenv("SIEGE_PLAN"), "3") ? "player, plan 3" : "player, a plan") : "computer besieges", won, seeds, undecided,
                             aLost / seeds, aMen / seeds, kLost / seeds, kMen / seeds, secs / seeds, engLost, eng, doors, seeds, doors ? doorSecs / doors : 0);
                 std::fflush(stdout);
             }
+}
+
+// PLAY_MARCH=1 (balance_play.cpp): the March carried on headless from the battle a script fought, each next battle with
+// marchOrders, the camp's "Fill what the purse can" between them; a line a battle and a line a camp.
+void marchCarryOn(March& m, std::unique_ptr<Battle>& b, uint64_t seed) {
+    const auto stonesLine = [&](const March& mm) {
+        std::string out;
+        for (size_t i = 0; i < mm.squads.size(); ++i) {
+            if (!mm.siegeTrain(i)) continue;
+            int carried = 0, full = 0;
+            mm.load(i, carried, full);
+            out += (out.empty() ? "" : ", ") + std::string("stones ") + std::to_string(carried) + " of " + std::to_string(full);
+        }
+        return out.empty() ? std::string("no train") : out;
+    };
+    for (;;) {
+        const Count left = living(*b);
+        int lost = 0, all = 0;
+        for (const sim::Unit& u : b->world().units())
+            if (u.owner == Battle::kPlayer && u.present()) ++all, lost += !u.alive();
+        const int outcome = b->outcome() == 0 ? 2 : b->outcome();
+        std::printf("  march battle %d (%s): %s at %d:%02d, lost %d of %d (%d left). %s %s\n", m.stage + 1, March::stageInfo(m.stage).name, b->outcome() == 1 ? "WON" : b->outcome() == 2 ? "LOST" : "UNDECIDED",
+                    b->result().seconds / 60, b->result().seconds % 60, lost, all, left.mine, b->siegeResult().empty() ? b->endingResult().c_str() : b->siegeResult().c_str(), b->siegeWithdrew() ? "(withdrew)" : "");
+        m.settle(outcome, b->carried());
+        if (m.over()) {
+            std::printf("  march %s at battle %d of %d\n", m.won() ? "WON" : "ENDS", std::min(m.stage + 1, March::kBattles), March::kBattles);
+            break;
+        }
+        const int before = m.purse;
+        const std::string was = stonesLine(m);
+        m.reinforceAll();
+        std::printf("  camp: %d men, purse %d, filled %d gold; %s -> %s\n", m.men(), before, before - m.purse, was.c_str(), stonesLine(m).c_str());
+        b = std::make_unique<Battle>(seed + static_cast<uint64_t>(m.stage), m.scenario(), m.setup());
+        b->setAiSkill(m.easy ? Battle::AiSkill::Easy : Battle::AiSkill::Normal);
+        play(*b, 1500, marchOrders, std::getenv("MARCH_BINS") != nullptr);
+    }
 }

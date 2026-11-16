@@ -2,10 +2,11 @@
 // through the game's own Battle, its camera and its taps, with no window and no frames (docs/BALANCE.md, "The field
 // plan"). The desktop harness lands a key or a click on whichever frame follows its wait, so two runs of one script
 // differ by a few ticks; here every wait is exact, and `shift` delays every input given after Enter by that many ticks
-// (the same script, its timing moved). Only what a field battle's scripts use is read: size, start skirmish, camera,
+// (the same script, its timing moved). Only what a battle's scripts use is read: size, start skirmish (budget, deploy, defend), camera,
 // select, click right/left, mouse, key return/period/y/z/b/k, wait_ticks, stats, quit; shots, speeds and real-time
 // waits are skipped.
 //   PLAY_SKILL=0|1|2  Easy, Normal (default), Hard        PLAY_LOG=1  every notice and event, with its tick
+//   PLAY_MARCH=1      after a script that began `start march`, the March carried on headless (balance_siege.cpp, marchCarryOn)
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -19,11 +20,16 @@
 
 #include "illyria/game/battle.h"
 #include "illyria/game/camera.h"
+#include "illyria/game/march.h"
 #include "illyria/sim/continent.h"
 #include "illyria/sim/units.h"
 
 using namespace illyria;
 using namespace illyria::game;
+
+// PLAY_MARCH=1, after a script that began `start march`: the March carried on from its first battle, headless, with
+// the plan of each stage (balance_siege.cpp).
+void marchCarryOn(March& m, std::unique_ptr<Battle>& b, uint64_t seed);
 
 namespace {
 
@@ -38,6 +44,7 @@ struct Played {
     std::vector<std::pair<int, int>> every15;        // the living of each side every 15 s
     int brokenDead[2] = {}, brokenToHorse[2] = {};   // men cut down while broken (mine, the foe's), and of those by riders
     int engineKills[2] = {};                         // kills credited to engines (mine, the foe's)
+    int stones = 0, stonesFull = 0;                  // the stones my engines have left, of their carts
 };
 
 // PLAY_DIAG=1: what the battle was made of. Every death by who dealt it and what the dead man was doing, in 15 s bins
@@ -213,6 +220,7 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
     const int mapEvery = std::getenv("PLAY_MAP") ? std::atoi(std::getenv("PLAY_MAP")) : 0;
     Diag diag;
     std::unique_ptr<Battle> b;
+    std::unique_ptr<March> march;  // `start march`
     Camera camera;
     float w = 1600, h = 900;
     int startMine = 0, startFoe = 0;
@@ -296,17 +304,25 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
             ss >> w >> h;
         } else if (verb == "start") {
             std::string mode, map, word;
-            ss >> mode >> map;
+            ss >> mode;
+            if (mode != "march") ss >> map;  // (`start march budget N deploy`: no map)
             SkirmishSetup setup;
             bool deploy = false;
             while (ss >> word) {
                 if (word == "budget") ss >> setup.budget;
                 else if (word == "deploy") deploy = true;
+                else if (word == "defend") setup.defend = true;
             }
             setup.easy = skill == 0, setup.hard = skill == 2;
+            if (mode == "march") {
+                // The app's: the army a lord buys for the purse (450 unless said), each battle seeded by its stage.
+                march = std::make_unique<March>(March::begin(buyArmy(setup.budget > 0 ? setup.budget : 450, true), skill == 0));
+                b = std::make_unique<Battle>(seed + static_cast<uint64_t>(march->stage), march->scenario(), march->setup());
+            } else {
             const Scenario scenario = map == "ford" ? Scenario::Ford : map == "siege" ? Scenario::Siege : map == "capital" ? Scenario::Capital : Scenario::Field;
             if (scenario == Scenario::Ford && setup.budget == 0) setup.budget = kFordPurse;
             b = std::make_unique<Battle>(seed, scenario, setup);
+            }
             b->setAiSkill(static_cast<Battle::AiSkill>(skill));
             b->setDeploying(deploy);
             b->setMouseScheme(true);
@@ -417,6 +433,7 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
         }
     }
     if (!b) return out;
+    if (march && std::getenv("PLAY_MARCH")) marchCarryOn(*march, b, seed);
     int mine, foe;
     count(mine, foe);
     out.outcome = b->outcome();
@@ -424,6 +441,8 @@ Played playScript(const std::string& path, uint64_t seed, int shift, bool quiet)
     out.killed = startFoe - foe, out.lost = startMine - mine;
     for (const Squad& q : b->squads())
         if (roleOf(q.type) == Role::Siege && (q.owner == Battle::kPlayer || q.owner == Battle::kEnemy)) out.engineKills[q.owner == Battle::kPlayer ? 0 : 1] += b->standing(q).kills;
+    for (const sim::Unit& u : b->world().units())
+        if (u.owner == Battle::kPlayer && u.present() && u.stats.ranged.kind == sim::ProjectileKind::Stone) out.stones += u.alive() ? u.ammo : 0, out.stonesFull += u.stats.ranged.ammo;
     out.foeIn = static_cast<int>(b->aiPlan().assaultTick / sim::kTicksPerSecond), out.foeWing = b->aiPlan().wing;
     if (diagOn) diag.print(*b);
     return out;
@@ -447,6 +466,7 @@ void playScripts(const char* path, const std::vector<uint64_t>& seeds, int shift
                             p.rallies + p.rallyRefused, p.rallies, p.rallied, p.rallyRefused, p.rallyOver, p.rallyNone, p.rallyFar, p.rallyWait, p.rallyNoLord);
             if (p.answers + p.answerNone > 0) std::printf("; full stop %d: %d sent", p.answers + p.answerNone, p.answers);
             std::printf("; engines killed: mine %d, the foe's %d", p.engineKills[0], p.engineKills[1]);
+            if (p.stonesFull > 0) std::printf("; my stones left %d of %d", p.stones, p.stonesFull);
             std::printf("; cut down broken: mine %d (%d by horse), the foe's %d (%d by horse)", p.brokenDead[0], p.brokenToHorse[0], p.brokenDead[1], p.brokenToHorse[1]);
             std::printf("; the foe went in at %d s, wing %d\n", p.foeIn, p.foeWing);
             if (std::getenv("PLAY_TRACK")) {
