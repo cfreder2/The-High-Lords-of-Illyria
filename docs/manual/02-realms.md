@@ -35,20 +35,22 @@ Every capital trains light infantry and its realm's own kinds, at twice the pace
 
 | Realm | Capital | Gold | The capital trains (besides light infantry) | Rare troops with the lord |
 |---|---|---|---|---|
-| The Aurelian Throne | Kingshold | 300 | heavy cavalry, heavy infantry, catapults | pegasi |
+| The Aurelian Throne | Kingshold | 300 | heavy cavalry, heavy infantry, catapults | unicorns |
 | The Highcrag Giants | Highcrag | 200 | heavy infantry, pikemen | giants, twice |
-| The Ironhold Dwarves | Deepforge | 450 | dwarf grenadiers, heavy infantry, catapults | griffins, twice |
+| The Ironhold Dwarves | Deepforge | 450 | dwarf grenadiers, heavy infantry, catapults | minotaurs, twice |
 | The Orcs of Grath | Grathmaw | 250 | wolf riders, warriors | minotaurs, berserkers |
-| The Sylvaran Elves | Sylvaris | 250 | archers, light cavalry | unicorns, pegasi |
+| The Sylvaran Elves | Sylvaris | 250 | archers, light cavalry | unicorns, twice |
 | The Sunreach Riders | Sunreach | 300 | light cavalry, heavy cavalry | elephants |
 | The Moonward Order | Moonhaven | 300 | archers, pikemen | wizards, journeymen |
 | Lord Malvoren | Dreadspire | 350 | heavy infantry, wolf riders, catapults | spiders, minotaurs |
 
 Besides these every lord starts with a company of light infantry and a guard of archers and heavy infantry for his capital's walls and gate, all in one stack with him in the courtyard.
 
+**Fliers are out of the game for now**, until they can be balanced better: no griffins, pegasi, dragons or archons, on either side, in any game you start. Three realms had wings, and each has ground troops of the same strength in their place: the Throne's knights ride **unicorns** where they flew pegasi, the Dwarves keep the **minotaurs** of their deep halls where they flew griffins, and the Elves call a second band of **unicorns** where the pegasi came. Their levies are the same troops. A Conquest saved before this keeps the fliers it has, and they fight as they always did.
+
 ### The Aurelian Throne <span class="swatch" style="background:#f4f1e8"></span> {#aurelian-throne}
 
-The knights of the central realm, who held the old king's household and believe the throne is theirs by right of having stood nearest it. Their capital, **Kingshold**, stands west of Kingsbridge in the heart of the land, by the Elderwood and on the great road from the western sea to the Ironveil, with an enemy on every side. The open fields and the roads are their country. They raise heavy cavalry and heavy infantry, and they are one of the three realms that still keep the craft of the siege engine. A flight of pegasi rides with their lord: the king's own messengers, taken into the war. White is their colour. The game offers the Aurelian Throne first when you choose a lord, and it is a fair realm to learn on.
+The knights of the central realm, who held the old king's household and believe the throne is theirs by right of having stood nearest it. Their capital, **Kingshold**, stands west of Kingsbridge in the heart of the land, by the Elderwood and on the great road from the western sea to the Ironveil, with an enemy on every side. The open fields and the roads are their country. They raise heavy cavalry and heavy infantry, and they are one of the three realms that still keep the craft of the siege engine. A band of unicorns rides with their lord, the white beasts of the king's household (pegasi, the king's own messengers, while there were fliers in the war). White is their colour. The game offers the Aurelian Throne first when you choose a lord, and it is a fair realm to learn on.
 
 ### The Highcrag Giants <span class="swatch" style="background:#d9b13b"></span> {#highcrag-giants}
 
@@ -56,7 +58,7 @@ Giants of the north-west heights, twice and three times the height of a man, who
 
 ### The Ironhold Dwarves <span class="swatch" style="background:#c8382a"></span> {#ironhold-dwarves}
 
-The dwarves of the south-west, under the Dragonback, where the south road climbs to its pass. **Deepforge** is the richest treasury in Illyria, and the dwarves intend to make it richer: every mine and quarry of the land, they hold, was dwarf work once. The hills are their country. They train grenadiers and heavy infantry, and their engineers build siege engines. Two flights of griffin riders go with their lord. Their grenadiers throw fire and lay satchel charges, the only thing in the land that likes a wall. Red is their colour.
+The dwarves of the south-west, under the Dragonback, where the south road climbs to its pass. **Deepforge** is the richest treasury in Illyria, and the dwarves intend to make it richer: every mine and quarry of the land, they hold, was dwarf work once. The hills are their country. They train grenadiers and heavy infantry, and their engineers build siege engines. Two bands of minotaurs go with their lord, the beasts of the deep halls (two flights of griffin riders, while there were fliers in the war). Their grenadiers throw fire and lay satchel charges, the only thing in the land that likes a wall. Red is their colour.
 
 ### The Orcs of Grath <span class="swatch" style="background:#e07a22"></span> {#orcs-of-grath}
 
@@ -64,7 +66,7 @@ Orc clans of the north-east, in the broken country between the Frostfang Spur an
 
 ### The Sylvaran Elves <span class="swatch" style="background:#3c9a45"></span> {#sylvaran-elves}
 
-The elves of the Longwood, the long forest of the south, between Longmere and the Sorrow. **Sylvaris** is a city of halls among the trees at the wood's eastern edge. The woods are their country, any woods. The elves are archers before they are anything else, and they keep light horse besides. They believe the land would be better for fewer people on it, and say so. Unicorns and pegasi come to their lord's call. Green is their colour.
+The elves of the Longwood, the long forest of the south, between Longmere and the Sorrow. **Sylvaris** is a city of halls among the trees at the wood's eastern edge. The woods are their country, any woods. The elves are archers before they are anything else, and they keep light horse besides. They believe the land would be better for fewer people on it, and say so. Two bands of unicorns come to their lord's call (unicorns and pegasi, while there were fliers in the war). Green is their colour.
 
 ### The Sunreach Riders <span class="swatch" style="background:#b88d5a"></span> {#sunreach-riders}
 

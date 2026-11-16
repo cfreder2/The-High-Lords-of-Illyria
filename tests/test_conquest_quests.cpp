@@ -119,10 +119,14 @@ TEST(a_ruin_is_searched_once_and_its_hero_may_fall) {
     // Some conquests: march side 0's hero to the nearest ruin and search it. (The road is fought for, and a hero often does
     // not arrive, and with roads to every town the computer lords' heroes reach the nearest ruin first more often: over 60 seeds 6 won before the roads (the hero dead on the road in 54, the walk 12 days), 3 after (46 beaten to it, 10 dead, 9 days), so conquests are taken, up to 120, until three have.)
     int won = 0, fell = 0, artifacts = 0, allies = 0, gold = 0;
+    // (Each seed a realm's hero in turn: side 0's alone before fliers were left out of the game. The Throne's lord now rides
+    // with unicorns where his pegasi were, and on the way to his nearest ruin, past the village at 25,43, its levy cuts him
+    // down on every seed while his stack stands by; the other realms' heroes are sent as well.)
     for (uint64_t seed = 1; seed <= 120 && won < 3; ++seed) {
+        const uint8_t side = static_cast<uint8_t>((seed - 1) % 8);
         Conquest c(continent(), seed);
-        c.setHuman(0, true);
-        const Conquest::Stack* s = heroStack(c);
+        c.setHuman(side, true);
+        const Conquest::Stack* s = heroStack(c, side);
         CHECK(s != nullptr);
         if (!s) return;
         const uint32_t id = s->id;
@@ -137,7 +141,7 @@ TEST(a_ruin_is_searched_once_and_its_hero_may_fall) {
         if (!alive) continue;
         CHECK(c.canSearch(id));
         const Conquest::Stack before = *c.findStack(id);
-        const int32_t goldBefore = c.sides()[0].gold;
+        const int32_t goldBefore = c.sides()[side].gold;
         CHECK(ConquestOrders::search(c, id));
         const Conquest::Stack* after = c.findStack(id);
         const Army* hero = nullptr;
@@ -153,7 +157,7 @@ TEST(a_ruin_is_searched_once_and_its_hero_may_fall) {
         ++won;
         CHECK(c.sites()[static_cast<size_t>(ruin)].searched);
         CHECK(hero->kills > 0);
-        const bool gotGold = c.sides()[0].gold > goldBefore, gotArtifact = !hero->artifacts.empty(),
+        const bool gotGold = c.sides()[side].gold > goldBefore, gotArtifact = !hero->artifacts.empty(),
                    gotAllies = after->armies.size() > before.armies.size();
         CHECK(gotGold + gotArtifact + gotAllies == 1);  // one reward
         gold += gotGold;
@@ -167,10 +171,10 @@ TEST(a_ruin_is_searched_once_and_its_hero_may_fall) {
                                            a.type == UnitType::Archons || a.type == UnitType::Dragons ||
                                            a.type == UnitType::Demons);
         // Once: the ruin is empty now.
-        const int32_t g = c.sides()[0].gold;
+        const int32_t g = c.sides()[side].gold;
         CHECK(!c.canSearch(id));
         CHECK(!ConquestOrders::search(c, id));
-        CHECK(c.sides()[0].gold == g);
+        CHECK(c.sides()[side].gold == g);
         CHECK(!c.deeds().empty());
     }
     std::printf("  ruins: %d won (%d gold, %d artifacts, %d allies), %d heroes fell\n", won, gold, artifacts, allies, fell);

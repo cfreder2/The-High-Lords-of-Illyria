@@ -97,7 +97,16 @@ std::string sideWords(const Scenario& sc, int side) {
 }
 
 const std::vector<Drill>& drills() {
-    static const std::vector<Drill> l = listed();
+    // (Of what is in the game: a drill of a scenario that fields a flier is not offered while fliers are out, offered.)
+    static const std::vector<Drill> l = [] {
+        std::vector<Drill> all = listed(), kept;
+        for (Drill& d : all) {
+            const Scenario* sc = table().find(d.group, d.scenario);
+            const Scenario* ref = table().find(d.refGroup, d.refScenario);
+            if ((!sc || offered(*sc)) && (!ref || offered(*ref))) kept.push_back(std::move(d));
+        }
+        return kept;
+    }();
     return l;
 }
 

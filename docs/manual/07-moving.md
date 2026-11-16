@@ -37,7 +37,6 @@ Metres a day on level ground are the speed times 120: heavy infantry 228, light 
 | Dwarven Grenadiers | 1.8 m/s |
 | Undead | 1.6 m/s |
 | Catapults | 0.8 m/s |
-| Pegasi, Griffins, Archons, Dragons, walking | 4.5, 3.0, 2.8, 2.5 m/s |
 
 ## The ground {#terrain-costs}
 
@@ -46,7 +45,7 @@ Each kind of army has its **gait**, the battlefield's, and each gait its pace on
 ::: keep
 | Gait | Road | Plain | Forest | Marsh | Climb | Armies |
 |---|---|---|---|---|---|---|
-| Foot | 2 | 1 | 0.70 | 0.50 | 100% | light and heavy infantry, pikemen, warriors, berserkers, wizards, journeymen, heroes; fliers on foot |
+| Foot | 2 | 1 | 0.70 | 0.50 | 100% | light and heavy infantry, pikemen, warriors, berserkers, wizards, journeymen, heroes |
 | Horse | 2 | 1 | 0.50 | 0.30 | 0% | light and heavy cavalry, unicorns |
 | Wolf | 2 | 1 | 0.85 | 0.35 | 0% | wolf riders |
 | Dwarf | 2 | 1 | 0.70 | 0.50 | 50% | dwarven grenadiers |
@@ -79,9 +78,9 @@ Every realm's armies march **15% quicker** over the kind of country their realm 
 
 A stack moves together, at the pace of its **slowest** army on each step. One company of heavy infantry holds a stack of light horse to 1.9 m/s on the plain; one catapult holds the whole stack to 0.8 m/s, and to a fifth of a metre a second in a marsh.
 
-A **hero** walks like any man, at 2.8 m/s. A hero with a stack of griffins keeps them on the ground, out of the mountains and the sea.
+A **hero** walks like any man, at 2.8 m/s.
 
-A stack made **only of fliers** flies, over mountains, water and rivers alike, at the long-run pace of their flight: a run to take off, a flight as long as their wings will carry them, then twice as long resting on the ground. Griffins make 4.0 m/s so, pegasi 4.7, dragons 4.9 and archons 3.7, whatever lies below; a mixed flight goes at the pace of its slowest.
+**Fliers are out of the game for now**, and no game you start has any. In a Conquest saved while there were fliers they move as they did: a hero among them keeps them on the ground, out of the mountains and the sea, and a stack made **only of fliers** flies, over mountains, water and rivers alike, at the long-run pace of their flight: a run to take off, a flight as long as their wings will carry them, then twice as long resting on the ground. Griffins make 4.0 m/s so, pegasi 4.7, dragons 4.9 and archons 3.7, whatever lies below; a mixed flight goes at the pace of its slowest.
 
 The **Winged Sandals**, if a hero in the stack carries them, make the whole stack a third quicker.
 

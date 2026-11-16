@@ -26,6 +26,13 @@ Group& Lab::group(const std::string& name, const std::string& title, const std::
     return groups.back();
 }
 
+bool offered(const Scenario& sc) {
+    for (const SideSpec* s : {&sc.a, &sc.b})
+        for (const SquadSpec& q : s->squads)
+            if (!sim::unitAvailable(q.type)) return false;
+    return true;
+}
+
 const Scenario* Lab::find(const std::string& group, const std::string& scenario) const {
     for (const Group& g : groups)
         if (g.name == group)

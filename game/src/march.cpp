@@ -36,7 +36,10 @@ bool March::irreplaceable(UnitType type) {
     return type == UnitType::Hero || type == UnitType::Wizards || type == UnitType::DwarfGrenadier || !sim::Conquest::trainable(type);
 }
 
-March March::begin(const std::vector<Buy>& army, bool easy) {
+March March::begin(const std::vector<Buy>& bought, bool easy) {
+    // (What the screen sent as fielded: no flier while fliers are out, units.h; its ground stand-in, at its strength.)
+    std::vector<Buy> army = bought;
+    for (Buy& b : army) b.type = sim::fielded(b.type);
     March m;
     m.budget = std::max(1, armyCost(army));
     m.easy = easy;

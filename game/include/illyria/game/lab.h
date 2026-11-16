@@ -117,6 +117,10 @@ struct Lab {
 
 // The one table: every group of every game/src/lab/*.cpp.
 const Lab& table();
+// Whether every type a scenario fields is in the game (units.h unitAvailable): no flier while fliers are out. The menu's
+// drills are only of these (drills()), and the runner fights only these unless a group or scenario is named to it; the
+// table keeps the rest (the slopes' wings) for when they are back, or to be measured by name.
+bool offered(const Scenario& sc);
 
 // Shorthands.
 SquadSpec squad(sim::UnitType type, int n, Formation form, double x = 0, double y = 0, std::vector<Step> steps = {}, double turn = 0);

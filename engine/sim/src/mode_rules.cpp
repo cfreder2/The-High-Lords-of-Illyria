@@ -445,9 +445,11 @@ WavePlan hordeWave(int32_t wave, int32_t difficulty, int32_t holders, uint64_t s
     const auto edgeOf = [&](size_t g) { return static_cast<uint8_t>((firstEdge + (g % static_cast<size_t>(edges)) * 8 / edges) % 8); };
 
     if (plan.boss) {
-        // The champion leads from the first edge, a level up for every five waves.
+        // The champion leads from the first edge, a level up for every five waves. Every tenth it was a dragon; while
+        // fliers are out (units.h fielded) it is a demon like the rest, and what the dragon's threat would have taken of
+        // the wave goes to its other groups.
         WaveGroup b;
-        b.type = wave % 10 == 0 ? UnitType::Dragons : UnitType::Demons;
+        b.type = fielded(wave % 10 == 0 ? UnitType::Dragons : UnitType::Demons);
         b.count = 1 + wave / 20;
         b.rank = std::min(3, wave / 5);
         b.edge = firstEdge;
@@ -520,7 +522,7 @@ const std::vector<Offer>& squadOffers() {
         {UnitType::Warrior, 6, 4},       {UnitType::HeavyInfantry, 6, 4}, {UnitType::Pikemen, 6, 3},
         {UnitType::Archers, 6, 4},       {UnitType::Berserker, 5, 4},
         {UnitType::DwarfGrenadier, 2, 4}, {UnitType::Journeyman, 2, 3},   {UnitType::LightCavalry, 4, 4},
-        {UnitType::HeavyCavalry, 4, 6},  {UnitType::Wizards, 1, 6},       {UnitType::Griffins, 2, 6},
+        {UnitType::HeavyCavalry, 4, 6},  {UnitType::Wizards, 1, 6},       {fielded(UnitType::Griffins), 2, 6},  // (two minotaurs while fliers are out)
     };
     return kOffers;
 }

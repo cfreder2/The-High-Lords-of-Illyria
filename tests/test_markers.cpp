@@ -241,7 +241,17 @@ TEST(a_tapped_gate_is_shown_with_its_health) {
 
 TEST(a_flier_sent_onto_the_wall_walk_has_his_marker_on_the_walk) {
     Battle b(1, illyria::game::Scenario::Siege);
-    const int griffins = squadNamed(b, "Eyrie Griffins");
+    // (Fliers are out of the game for now, units.h kFliersInPlay: the siege's muster has minotaurs where its griffins
+    // stood. The flier's rule is tested on griffins raised there directly, as they will be when fliers return.)
+    int griffins = squadNamed(b, "Eyrie Griffins");
+    if (griffins < 0) {
+        const int stand = squadNamed(b, "Eyrie Minotaurs");
+        CHECK(stand >= 0);
+        if (stand < 0) return;
+        const illyria::game::Squad& m = b.squads()[static_cast<size_t>(stand)];
+        const V3 at = b.squadCentre(m, false), face = illyria::game::toV3(b.world().units()[m.members.front() - 1].facing);
+        griffins = b.addSquad("Eyrie Griffins", Battle::kPlayer, UnitType::Griffins, 3, b.clearSpot(UnitType::Griffins, 3, at + V3{0, 14, 0}, face), face);
+    }
     CHECK(griffins >= 0);
     b.select({b.squads()[static_cast<size_t>(griffins)].members.front()});  // one: his slot is the spot itself
     // A spot on the walk (behind an embrasure), from far enough off to fly there.

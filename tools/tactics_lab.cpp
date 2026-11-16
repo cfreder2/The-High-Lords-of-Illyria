@@ -226,7 +226,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     const auto asked = [&](const lab::Group& g, const lab::Scenario& s) {
-        if (wanted.empty()) return true;
+        if (wanted.empty()) return lab::offered(s);  // (a flier's fight only by name while fliers are out: units.h kFliersInPlay)
         for (const std::string& w : wanted)
             if (w == g.name || w == g.name + "/" + s.name) return true;
         return false;

@@ -628,7 +628,11 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
         cs.income = r.i32();
         cs.options.resize(r.count());
         for (Option& o : cs.options) {
-            o.type = r.type();
+            // What a town offers is what this build offers: a levy of fliers not yet raised is of their ground stand-ins
+            // while fliers are out (units.h fielded; same strength, so the same price). The fliers a save's armies
+            // already have keep their wings and fight with them (readArmy): they are the player's men, and a stack of
+            // wings alone may stand over water or a peak where no walker could be put.
+            o.type = fielded(r.type());
             o.days = r.i32();
             o.cost = r.i32();
             o.left = r.i32();
@@ -717,6 +721,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
         o.name = r.str();
         o.companion = r.type(true);
         if (static_cast<uint64_t>(o.companion) == kNoCompanionCode) o.companion = UnitType::Count;  // none (Conquest::kNoCompanionCode)
+        else o.companion = fielded(o.companion);  // (a hero for hire's companion is on offer, as a town's levy)
         o.companions = r.i32();
     }
     if (r.count() != c->artifactFound_.size()) return fail("damaged (artifacts)");

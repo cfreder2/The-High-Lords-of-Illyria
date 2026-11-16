@@ -71,9 +71,7 @@ int32_t typeTerrain(UnitType t, Lay lay) {
 
 }  // namespace
 
-bool Conquest::flies(UnitType t) {
-    return t == T::Pegasi || t == T::Griffins || t == T::Dragons || t == T::Archons;
-}
+bool Conquest::flies(UnitType t) { return winged(t); }
 bool Conquest::special(UnitType t) {
     return t == T::Wizards || t == T::Undead || t == T::Demons || t == T::Devils || t == T::Dragons;
 }

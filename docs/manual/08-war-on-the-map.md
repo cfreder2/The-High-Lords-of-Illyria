@@ -37,11 +37,11 @@ There is no prompt, and no waking: every man on the land is a soldier of the bat
 
 What tells in a fight on the map is therefore what tells in any battle:
 
-- **How many men there are, and of what kind.** An army of twelve light infantry is twelve men of 60 hit points; a dragon is one beast of 650. Wounds are kept: an army that won yesterday fights today with the men it has left, as hurt as they were.
+- **How many men there are, and of what kind.** An army of twelve light infantry is twelve men of 60 hit points; a band of demons is two fiends of 320. Wounds are kept: an army that won yesterday fights today with the men it has left, as hurt as they were.
 - **Rank.** Regulars, veterans and elite strike harder (the *veterans* edge below), and a hero grows stronger with every level.
 - **Blessings.** A temple's blessing, a hero's battle artifacts (for himself) and his command artifacts (for every man of his stack) all count in the fight as blessings: each is 10% more damage dealt, blows 7% quicker and 6% less hurt taken.
 - **Morale.** Men who are losing break and run, and a man who has run is not fighting, however many of his squad are still alive (chapter [](#morale)).
-- **The ground and the walls.** Walls, towers and gates are real: archers on a wall-walk shoot down from cover, a gate must be hacked or battered down, fliers go over. Woods, marsh and slopes slow men as they do in a skirmish.
+- **The ground and the walls.** Walls, towers and gates are real: archers on a wall-walk shoot down from cover, a gate must be hacked or battered down. Woods, marsh and slopes slow men as they do in a skirmish.
 - **The small edges** that a man has where he stands (see [](#edges)).
 - **Your orders,** if you give any: a formation, a charge, a flank. A fight you watch and command is the same fight as one you leave alone; only the orders differ.
 
@@ -70,7 +70,7 @@ So the lord thinks an army is hit more often the stronger its foe is, and hits m
 
 > (its strength + the force modifier) × (1 + its edges), never above 9 nor below 1.
 
-Its strength is the single figure on its card (light infantry 3, heavy cavalry 6, a dragon 9; a hero 3 + his level; a blessing or a battle artifact a point each).
+Its strength is the single figure on its card (light infantry 3, heavy cavalry 6, demons 8; a hero 3 + his level; a blessing or a battle artifact a point each).
 
 **What the estimate leaves out.** It counts armies, not men: a squad of twelve and a squad with one man left are the same army of the same strength. It knows nothing of wounds, morale, gates, arrows from a wall-walk, or your generalship. One rule makes up for the worst of that: a lord will **not send a force with fewer than a third as many men** as the defenders it would meet, whatever the dice say.
 
@@ -80,8 +80,8 @@ As in *Warlords*, the lord adds whole points to the strength of every army in a 
 
 | Modifier | Worth in the reckoning | In the fight itself |
 |---|---|---|
-| A flier in the stack (pegasi, griffins, dragons, archons) | +1 | nothing: a flier flies over the wall |
-| A special army in the stack (wizards, undead, devils, demons, dragons) | +1 (a dragon counts for both) | nothing: it fights as what it is |
+| A flier in the stack (only in a game saved while there were fliers: they are out of the game for now) | +1 | nothing: a flier flies over the wall |
+| A special army in the stack (wizards, undead, devils, demons) | +1 | nothing: it fights as what it is |
 | A hero's command artifacts | +1 to +3 each (chapter [](#artifacts)) | so many blessings on every man of his stack |
 | Defending a town with walls of 2 or more (every walled town and capital) | +1 | the walls, towers and gate themselves |
 | Defending a village (walls 1) | nothing | nothing: it has no wall |
@@ -98,7 +98,7 @@ Like the fittings on a good sword, each worth a few percent, the edges add up, a
 |---|---|---|---|
 | **The realm's own country** | +8% | the fight would be on the realm's kind of land (a town's own cell is nobody's) | each man while he stands on his realm's kind of ground (not while he flies) |
 | **Home land** | +3% | the fight would be in a hex of the side's land (chapter [](#territory)) | +3% to each man standing on land his side holds |
-| **Familiar ground** | +4% in the reckoning; to +6% in the fight | the army's kind likes the ground: archers and pegasi in forest, dwarven grenadiers and griffins in hills, the dead in marsh | the ground under his feet suits his gait or his kind (see [](#battle-edges)) |
+| **Familiar ground** | +4% in the reckoning; to +6% in the fight | the army's kind likes the ground: archers in forest, dwarven grenadiers in hills, the dead in marsh | the ground under his feet suits his gait or his kind (see [](#battle-edges)) |
 | **Veterans** | regular +3%, veteran +6%, elite +9% | by the army's rank (soldiers; a hero's levels are his strength) | by the man's rank |
 | **A hero leads** | strength 4-6 +2%, 7-8 +4%, 9 +6% | the best hero in the stack | the best living hero of his side within 30 m of him |
 | **High ground** | to +4% | not reckoned | striking down at a foe below: +1% for every 1 in 20 of slope between them |
@@ -122,28 +122,28 @@ What they are worth to a lord doing his sums: four strength-4 armies against fou
 
 ## A lord's reckoning, round by round {#dice-example}
 
-Suppose a computer lord sat where you sit on day one, as the Aurelian Throne: the **Lord of Kingshold**, a hero of level 1 (strength 4), with his light infantry (3), the pegasi of the Throne (6) and the capital's guard of archers (4) and heavy infantry (4). Near by is a neutral walled town with walls 4, and so a garrison of four armies: archers (4), light infantry (3), archers (4) and heavy infantry (4).
+Suppose a computer lord sat where you sit on day one, as the Aurelian Throne: the **Lord of Kingshold**, a hero of level 1 (strength 4), with his light infantry (3), the unicorns of the Throne (6) and the capital's guard of archers (4) and heavy infantry (4). Near by is a neutral walled town with walls 4, and so a garrison of four armies: archers (4), light infantry (3), archers (4) and heavy infantry (4).
 
-*The force modifiers.* The pegasi fly: +1 to all five of his. The town's walls give its defenders +1. *The edges.* His hero (strength 4) leads: +2%. A town's cell is nobody's country, and the land is not his.
+*The force modifiers.* Nothing of his flies or is a special army: no point for him. The town's walls give its defenders +1. *The edges.* His hero (strength 4) leads: +2%. A town's cell is nobody's country, and the land is not his.
 
-*The lines.* His: light infantry (3 + 1) × 1.02 = 4.08; archers and heavy infantry (4 + 1) × 1.02 = 5.10 each; pegasi (6 + 1) × 1.02 = 7.14; and the hero last, (4 + 1) × 1.02 = 5.10. Theirs: light infantry 4, then archers, archers and heavy infantry at 5.
+*The lines.* His: light infantry 3 × 1.02 = 3.06; archers and heavy infantry 4 × 1.02 = 4.08 each; unicorns 6 × 1.02 = 6.12; and the hero last, 4 × 1.02 = 4.08. Theirs: light infantry 4, then archers, archers and heavy infantry at 5.
 
-His light infantry and theirs are evenly matched: each round, either may take the hit. Say his fall after wounding theirs once. His archers step up at 5.10 against a wounded 4, and so down the line. The pegasi, at 7.14, take a hit less than one round in three that anything happens against a 5. The hero, last in line, may never draw his sword.
+His light infantry are outmatched by theirs, 3.06 to 4: each round they are the likelier to take the hit. Say his fall after wounding theirs once. His archers step up at 4.08 against a wounded 4, and so down the line, each a little weaker than the 5 it meets. The unicorns, at 6.12, take a hit only two rounds in five that anything happens against a 5. The hero, last in line, may have to draw his sword.
 
-Worked out exactly, this attack is reckoned to succeed **86 times in a hundred**, and a Hard lord (who wants 45 in 100 with a hero, and 6 more for the pegasi he would risk) goes. The same sum for other hosts:
+Worked out exactly, this attack is reckoned to succeed **58 times in a hundred**, and a Hard lord (who wants 45 in 100 with a hero, and 6 more for the unicorns he would risk) goes. The same sum for other hosts:
 
 | He marches with | Reckoned chance |
 |---|---|
-| the whole stack: hero, light infantry, archers, heavy infantry, pegasi | 86 in 100 |
-| the same without the pegasi (no flier's point) | 23 in 100 |
-| hero, light infantry and pegasi, the guard left at home | 57 in 100 |
-| the whole stack and a catapult (the walls' point gone) | 99 in 100 |
+| the whole stack: hero, light infantry, archers, heavy infantry, unicorns | 58 in 100 |
+| the same without the unicorns | 23 in 100 |
+| hero, light infantry and unicorns, the guard left at home | 28 in 100 |
+| the whole stack and a catapult (the walls' point gone) | 94 in 100 |
 | hero and light infantry alone | he does not go: 13 men against 48 is fewer than a third |
 
-That is the lord's sum, and only his sum. What happens when the host arrives is a siege (chapter [](#sieges)): the pegasi fly over the wall and land among the archers, the foot must get through a real gate under real arrows, and forty-one men fight forty-eight. It may go far better than 86 in 100 or far worse; the dice were never thrown.
+That is the lord's sum, and only his sum. What happens when the host arrives is a siege (chapter [](#sieges)): the foot must get through a real gate under real arrows, the unicorns with them, and forty-one men fight forty-eight. It may go far better than 58 in 100 or far worse; the dice were never thrown.
 
 ::: tip
-The estimate is worth knowing because the lords act on it. A griffin or a band of wizards in a garrison adds a point to every army beside it in a lord's sums, and a cautious lord may leave that town alone. It will not help the garrison at all against one who comes anyway.
+The estimate is worth knowing because the lords act on it. A band of wizards or of demons in a garrison adds a point to every army beside it in a lord's sums, and a cautious lord may leave that town alone. It will not help the garrison at all against one who comes anyway.
 :::
 
 ## Sieges and walls {#siege-map}

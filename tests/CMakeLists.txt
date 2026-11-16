@@ -107,6 +107,7 @@ add_executable(illyria_tests
     ${CMAKE_CURRENT_BINARY_DIR}/voice_manifest.cpp
     test_sfx.cpp
     test_horde.cpp
+    test_no_fliers.cpp
     test_ctf.cpp
     test_battle_ai.cpp
     test_flag_poles.cpp

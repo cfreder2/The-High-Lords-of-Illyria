@@ -214,8 +214,11 @@ bool Conquest::search(uint32_t stackId) {
         // Allies: special armies that join the hero's stack and want no pay.
         static const UnitType kWeak[] = {T::Undead, T::Wizards}, kStrong[] = {T::Devils, T::Archons}, kMighty[] = {T::Dragons, T::Demons};
         const uint32_t pick = rng_.nextBelow(2);
-        const UnitType type = gs <= 3 ? T::Undead : gs <= 5 ? kWeak[pick] : gs <= 6 ? kStrong[pick] : kMighty[pick];
-        const int32_t n = std::min<int32_t>(gs >= 5 && pick == 0 && type != T::Dragons ? 2 : 1, kMaxStack - static_cast<int32_t>(s.armies.size()));
+        const UnitType named = gs <= 3 ? T::Undead : gs <= 5 ? kWeak[pick] : gs <= 6 ? kStrong[pick] : kMighty[pick];
+        // (While fliers are out, an archon is a devil and a dragon demons: units.h fielded. As many armies as the named
+        // would have been: one army of demons where the dragon was one.)
+        const UnitType type = fielded(named);
+        const int32_t n = std::min<int32_t>(gs >= 5 && pick == 0 && named != T::Dragons ? 2 : 1, kMaxStack - static_cast<int32_t>(s.armies.size()));
         for (int32_t k = 0; k < n; ++k) {
             Army ally = makeArmy(type, std::string(unitTypeName(type)) + " of " + where);
             ally.ally = true;

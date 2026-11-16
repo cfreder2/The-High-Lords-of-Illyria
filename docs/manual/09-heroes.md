@@ -46,7 +46,7 @@ Guardians are fiercer the further the ruin lies from the nearest capital of a lo
 
 - **Gold** (four times in ten): 50 + 25 for each point of the guardian's strength + up to 50 more; wolves leave 100 to 150, a demon 225 to 275.
 - **An artifact** (a little over a third of the time): one that has not yet been found. Weak guardians (strength 3 or less) guard only moderate treasures (+1, the Sandals and the Purse among them), middling ones (4 or 5) up to considerable ones (+2), the fiercest anything up to the supreme (+3); when none of the fitting kind is left, any that is. When all fifteen have been found, there is gold instead.
-- **Allies** (a quarter of the time; gold instead if the stack already has eight armies): undead behind the weakest guardians (strength 3 or less); undead or wizards behind those of 4 or 5; devils or archons behind the minotaur; a dragon or demons behind the demon. Allies join the hero's stack and want no pay. Two bands come at once of the undead behind a guardian of strength 5 and of the devils, if there is room for both.
+- **Allies** (a quarter of the time; gold instead if the stack already has eight armies): undead behind the weakest guardians (strength 3 or less); undead or wizards behind those of 4 or 5; devils behind the minotaur; demons behind the demon (archons and dragons were found there too, while there were fliers: they are out of the game for now). Allies join the hero's stack and want no pay. Two bands come at once of the undead behind a guardian of strength 5, and half the time of the devils, if there is room for both.
 
 Each ruin is searched once; after that it lies empty for good (the button says so).
 
@@ -88,10 +88,10 @@ Each temple also has its **guard**, holy troops who follow the **first hero** to
 
 | Temple | Its guard |
 |---|---|
-| The Temple of the Dawn | archons |
+| The Temple of the Dawn | white elephants (archons, while there were fliers) |
 | The Temple of the Tides | two bands of journeymen |
 | The Temple of the Stars | unicorns |
-| The Temple of the Oak | pegasi |
+| The Temple of the Oak | unicorns (pegasi, while there were fliers) |
 
 The guard comes blessed by its own temple. It needs room in the stack: a stack of eight armies gets none, and the guard waits for the next hero; a stack of seven at the Temple of the Tides gets one band of journeymen and the other is lost. The computer lords reckon a stack defending a temple or a ruin's stones (+4%, the *holding* edge) a little stronger; the fight itself gives it nothing (chapter [](#edges)).
 
@@ -101,7 +101,7 @@ Two sages live in Illyria, each in a strange place: the **Seer's Tower** on the 
 
 ## Heroes for hire {#hire}
 
-Now and then, at dawn, a hero offers his sword to a lord who holds **more than two places for each hero** it already has (one chance in twelve each day). He waits in one of your places, chosen at random, and asks **150 to 200 gold, and 100 more for every hero already in your service**, paid now. One time in three he brings a band of rare troops with him (griffins, pegasi, unicorns, wizards, berserkers or journeymen), who serve for nothing, and asks 50 gold more.
+Now and then, at dawn, a hero offers his sword to a lord who holds **more than two places for each hero** it already has (one chance in twelve each day). He waits in one of your places, chosen at random, and asks **150 to 200 gold, and 100 more for every hero already in your service**, paid now. One time in three he brings a band of rare troops with him (minotaurs, unicorns, wizards, berserkers or journeymen; unicorns twice as often as the rest, where pegasi were), who serve for nothing, and asks 50 gold more.
 
 The offer appears as a prompt: **Hire for 270 gold** or **Decline**. It stands until the next dawn. You cannot hire while an enemy is raising a banner over the town where he waits, nor if you have lost it. He joins a stack of yours standing there, or makes his own. A lord whose heroes have all fallen is offered another in time (with no hero, one place is enough). The computer lords hire when they can pay the price and keep 100 gold over. The heroes of Illyria are sixteen, Sir Aldric, Dame Isolde, Brannoc the Bold, Lady Mirelle, Torvald Ironhand, Elowen Swiftbow, Kaelan the Grey and Ulfric Bearsbane among them; when all sixteen have offered, the next are their namesakes, *the Younger*.
 

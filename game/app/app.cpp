@@ -3018,7 +3018,7 @@ ILLYRIA_API const char* illyria_conquest_state() {
         bool any = false;
         for (int k = 0; k < illyria::sim::kUnitTypeCount; ++k) {
             const auto t = static_cast<illyria::sim::UnitType>(k);
-            if (!C::rare(t) || t == illyria::sim::UnitType::Hero) continue;
+            if (!C::rare(t) || t == illyria::sim::UnitType::Hero || !illyria::sim::unitAvailable(t)) continue;  // (no fliers while they are out)
             static const char* kFrom[] = {"start", "levy", "ruins", "temples", "heroes"};
             std::string from;
             for (int b = 0; b < 5; ++b)
@@ -3269,7 +3269,7 @@ ILLYRIA_API const char* illyria_sandbox_types() {
     s = "[";
     for (int i = 0; i < illyria::sim::kUnitTypeCount; ++i) {
         const auto t = static_cast<illyria::sim::UnitType>(i);
-        s += (i ? ",\"" : "\"") + std::string(illyria::sim::retired(t) ? "" : illyria::sim::unitTypeName(t)) + "\"";
+        s += (i ? ",\"" : "\"") + std::string(illyria::sim::unitAvailable(t) ? illyria::sim::unitTypeName(t) : "") + "\"";  // ("": not offered, units.h)
     }
     s += "]";
     return s.c_str();
@@ -3283,7 +3283,9 @@ ILLYRIA_API int illyria_sandbox_spawn(int type, int side, int count, float x, fl
     if (!app->camera.pickGround(x * app->pixelRatio, y * app->pixelRatio, at)) return 0;
     const V3 c = app->battle->zoneCentre();
     if (V3{at.x - c.x, at.y - c.y, 0}.length() > app->battle->zoneRadius() || !app->battle->inBattlefield(at.x, at.y)) return 0;
-    m->spawn(*app->battle, static_cast<illyria::sim::UnitType>(type), static_cast<illyria::sim::PlayerId>(side & 3),
+    // (What the picker offers, whatever the page sent: no flier while they are out, units.h fielded. The script's hook
+    // below sets down any type, as the tests build them.)
+    m->spawn(*app->battle, illyria::sim::fielded(static_cast<illyria::sim::UnitType>(type)), static_cast<illyria::sim::PlayerId>(side & 3),
              std::clamp(count, 1, 60), at);
     return 1;
 }

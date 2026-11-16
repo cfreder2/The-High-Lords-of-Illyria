@@ -67,7 +67,7 @@ When the battle is decided the last blow is shown slowly and the fight stops. A 
 
 The neutral walled town nearest the ford, and its garrison: archers of the **Town Watch** at the embrasures (two to each wall of the ring), 8 pikemen (the **Gate Wardens**) behind the gate, 12 light infantry (the **Town Militia**) in the courtyard and 6 heavy infantry (the **Castellan's Guard**) before the keep. They keep their gate as any garrison does (chapter [](#gates)).
 
-You besiege it with the foot of the same host, formed up on the road about 110 m before the gate: the Oakhaven Warriors and the Grey Watch (12 each), both squads of bowmen (12 each), the two dwarves (Durgan and Brakk, a grenadier each), 4 journeymen, Lord Aldric, 3 griffins, and the **Oakhaven Siege Train** of 2 catapults.
+You besiege it with the foot of the same host, formed up on the road about 110 m before the gate: the Oakhaven Warriors and the Grey Watch (12 each), both squads of bowmen (12 each), the two dwarves (Durgan and Brakk, a grenadier each), 4 journeymen, Lord Aldric, 3 minotaurs (the **Eyrie Minotaurs**, where its griffins were while there were fliers), and the **Oakhaven Siege Train** of 2 catapults.
 
 You **win** when your flag reaches the top of the pole in the courtyard (chapter [](#capture-point)), when the garrison quits the field ([](#rout)), or when no defender is left alive; you **lose** when your host quits it or none of yours is left.
 
@@ -115,7 +115,7 @@ The horde forms up **150 m** out from the hill, on ground that leads up to it, a
 - **Each wave is heavier than the last ordinary one:** a weight of 24 for the first and 12 more each wave, times 0.7 on *Easy* and 1.4 on *Hard*, and 60% more for each seat beyond the first. The dead, the raiders and the bowmen count 2 each; berserks, wolf riders, steppe riders and bombers 3; a spider 4; a witch-king 5; a minotaur 8; a giant 10; a devil 12; a demon 15; the Wyrm 40.
 - **New kinds join as it goes:** the dead alone in wave 1; raiders and bowmen from wave 2; wolf riders and spiders from 3; berserks and minotaurs from 4; steppe riders from 5; giants from 6; devils and bombers from 7; witch-kings from 8; demons from 9. Each wave has a theme (half its weight in one kind) and a few others beside it, more kinds as the waves go by.
 - **Every third wave is elite** (unless it is a boss wave): its soldiers come a rank up. All of them gain a rank every four waves besides (regulars from wave 5, veterans from 9, elite from 13), to elite at the most.
-- **Every fifth wave is a boss wave**, three tenths heavier and led by a champion: *Vashgar of the Rift*, a demon, and every tenth wave *the Ashen Wyrm*, a dragon. The champion is a rank higher for every five waves (to elite), and from wave 20 he does not come alone. The bar says **BOSS**.
+- **Every fifth wave is a boss wave**, three tenths heavier and led by a champion: *Vashgar of the Rift*, a demon (every tenth wave was led by *the Ashen Wyrm*, a dragon, while there were fliers: fliers are out of the game for now). The champion is a rank higher for every five waves (to elite), and from wave 20 he does not come alone. The bar says **BOSS**.
 
 A wave is **beaten** when none of it is left standing: every one of them dead or broken and running. (A broken man who runs out past the stakes dies there.)
 
@@ -137,7 +137,7 @@ Six of these eleven are offered at each break, a different six as the waves go b
 | Pikemen | 6 | 3 | Light Cavalry | 4 | 4 |
 | Archers | 6 | 4 | Heavy Cavalry | 4 | 6 |
 | Berserkers | 5 | 4 | Wizards | 1 | 6 |
-| | | | Griffins | 2 | 6 |
+| | | | Minotaurs | 2 | 6 |
 
 Press **Ready: bring them on** when you are done: the next wave comes at once when every person on the hill is ready, or when the break runs out. (Before the first wave there is no panel and nothing to buy: the half minute simply runs.)
 

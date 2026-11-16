@@ -39,7 +39,6 @@ Every gate is two leaves of oak banded with iron, shut. While it stands it block
 | A blow of sword, axe, club or claw | a quarter of the blow | 2 to 4 from a foot soldier, 11 from a giant |
 | A Molotov's burning ground | 25 a second while it burns (8 s) | 200 a bottle, slowly |
 | A wizard's fireball | one and a half times its blast | 135 |
-| A dragon's fireball | one and a half times its blast | 105 |
 | A satchel charge, laid at the doors and set off with fire | twice its blast | 300 |
 | A catapult's stone | five times its blast | 500 |
 
@@ -99,7 +98,7 @@ On the Conquest map a siege is fought at the town's own walls and gate, and ther
 So in the Conquest it is not enough to hold the courtyard: the walls must be cleared, or the defenders drawn out or broken to the last army, before your banner will rise.
 
 ::: tip "Taking a town"
-Batter the gate with stones, and with satchels laid at it and set off with fire, while your archers keep heads down on the walk near it; send fliers over the wall at the courtyard; then, in the set battle, put more men round the flagpole than they have: six men to their two take the courtyard in under six seconds. In the Conquest, clear the town: your banner rises only when no army but yours has a man inside the wall.
+Batter the gate with stones, and with satchels laid at it and set off with fire, while your archers keep heads down on the walk near it; then, in the set battle, put more men round the flagpole than they have: six men to their two take the courtyard in under six seconds. In the Conquest, clear the town: your banner rises only when no army but yours has a man inside the wall.
 :::
 
 ![The courtyard's flagpole, the defenders' red flag flying, and the bar at the top of the screen: who is there, and which way the flag is going.](images/shots/siege_capture.jpg)

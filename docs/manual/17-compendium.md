@@ -92,7 +92,7 @@ Twelve-foot giants of the northern heights with clubs like tree trunks. A giant'
 ::: unit Minotaurs | minotaurs
 Bull-headed monsters with great axes, from the labyrinths of the east. Not as big as giants, quicker, and nearly as hard-hitting.
 
-**Conquest.** 4 minotaurs. 3 m/s on open ground. Rare: one marches with the Orcs' lord and one with Malvoren's; some hill towns have a levy of two. Upkeep 4 a day.
+**Conquest.** 4 minotaurs. 3 m/s on open ground. Rare: one marches with the Orcs' lord and one with Malvoren's, two with the Dwarves' lord (the minotaurs of their deep halls), Deepforge holds a levy of one more, some hill towns have a levy of two, and heroes for hire sometimes bring them. Upkeep 4 a day.
 
 **On the field.** Heavy enough to turn slowly, like riders, so strike them from the side. In their own hands they cleave through light infantry like wheat.
 :::
@@ -105,34 +105,22 @@ Spiders the size of ponies from the eastern woods, fast on eight legs and quick 
 **On the field.** Fast and many, low and wide; they come through woods at speed and their bites pierce. Fragile beside the other monsters; use them to run down archers and stragglers.
 :::
 
-::: unit Griffins | griffins
-Half eagle, half lion, ridden by the dwarves' wing of scouts. Griffins fly over walls, rivers and mountains and fall on whatever lies behind.
-
-**Conquest.** 4 griffins. On their own they fly at 4 m/s in the long run, over mountains and water alike; with walkers they walk at 3 m/s. Rare: two march with the Dwarves' lord from the start, Deepforge holds a levy of one more, some hill towns have a levy of two, and heroes for hire sometimes bring them. Upkeep 8 a day. A flier adds a point to every army in its stack in the dice, where they also count as at home in hills; on the field they walk as men do and have no ground of their own.
-
-**On the field.** They walk until sent more than about fifty metres, then run, take off and fly, tire and must land. They never strike from the air: fly them behind the enemy line, land, and tear into the archers or the engines.
-:::
-
-::: unit Pegasi | pegasi
-Winged horses with riders, the messengers of the old throne. Faster than griffins in the air, lighter in a fight.
-
-**Conquest.** 4 pegasi. On their own they fly at 4.7 m/s in the long run; with walkers they walk at 4.5 m/s. Rare: the Throne's lord and the Elves' lord have them from the start, Kingshold holds a levy of one more, some plain towns have a levy of two, the Temple of the Oak's guard is pegasi, and heroes for hire sometimes bring them. Upkeep 8 a day. A flier: +1 to every army in the stack in the dice, where they also count as at home in forest; on the field they have no ground of their own.
-
-**On the field.** Mounted: they can charge when they land at speed. Use them for the gate's far side, the courtyard, the archers on the hill.
+::: note "Fliers, out of the game for now"
+Griffins, pegasi, dragons and archons are left out of the game until they can be balanced better: no game you start raises them, on either side, and where a realm, a levy, a temple, a ruin or a hero's band had them, ground troops of the same strength stand in their place (chapter [](#realms)). A Conquest saved while there were fliers keeps the ones it has; their rules are in chapter [](#fliers) and their numbers in the unit sheet.
 :::
 
 ::: unit Elephants | elephants
 War elephants with a howdah and crew, brought over the sea long ago to the Valdor plains. The largest creatures on the field but one, they trample and toss whole files of men.
 
-**Conquest.** 2 elephants. 3.2 m/s on open ground. Rare: the Riders' lord has them from the start, Sunreach holds a levy of one more, and some plain towns have a levy of one. Upkeep 6 a day.
+**Conquest.** 2 elephants. 3.2 m/s on open ground. Rare: the Riders' lord has them from the start, Sunreach holds a levy of one more, some plain towns have a levy of one, and the Temple of the Dawn's guard is its white elephants. Upkeep 6 a day.
 
 **On the field.** 450 hit points, 38 a blow and a knockback that throws men aside; a charge of elephants (they are mounted, and charge as riders do) is a terrible thing. But they are skittish (120% of a man's shocks): when they break, they break hard. Keep them away from blasts and fire, and in front of your line, not behind it.
 :::
 
 ::: unit Unicorns | unicorns
-White horses with a single spiralled horn, swift as light cavalry and fiercer, who come to the call of the elves.
+White horses with a single spiralled horn, swift as light cavalry and fiercer, who come to the call of the elves and of the old throne.
 
-**Conquest.** 4 unicorns. 7 m/s on open ground. Rare: the Elves' lord has them from the start, Sylvaris holds a levy of one more, some woodland and plain towns have a levy of two, the Temple of the Stars' guard is unicorns, and heroes for hire sometimes bring them. Upkeep 7 a day.
+**Conquest.** 4 unicorns. 7 m/s on open ground. Rare: the Elves' lord has two bands from the start and the Throne's lord one, Sylvaris and Kingshold each hold a levy of one more, some woodland and plain towns have a levy of two, the guards of the Temples of the Stars and of the Oak are unicorns, and heroes for hire bring them more often than any other band. Upkeep 7 a day.
 
 **On the field.** Their horn pierces, their speed is a horse's, and they are steady (70%). They are not mounted, so they do not charge as riders do: use them like very fast, very hard-hitting foot.
 :::
@@ -145,18 +133,10 @@ A mage of the old learning, who gathers light in his hands and throws it as fire
 **On the field.** Frail (40 hit points). **Four fireballs** for the whole battle (the bars on his card), one every 7 s at most, each 4.5 m wide and 90 at the centre: into a close-packed squad it kills most of it. Left to himself he is thrifty: he throws at three or more men together (or a great beast), at a satchel with foes on it, or at a foe within 6 m, and never at men running. **Shift + K** holds his fire for your orders. **L**, then a click on a laid satchel, has him set it off at once. A fireball on water, or on a man standing in a ford, is steam: a third of itself. With none left he has a staff and should be behind the foot; a foe's bowmen and horse go for him first. He gives ground of his own accord before a foe within 10 m unless told to hold.
 :::
 
-::: unit Dragons | dragons
-The ancient wyrms of the deep places, which guard the fiercest ruins and sometimes follow the hero who beats one. A dragon flies, breathes fire and kills anything it reaches.
-
-**Conquest.** 1 dragon. On its own it flies at 4.9 m/s in the long run; with walkers it walks at 2.5 m/s. Rare: found only in ruins, behind the fiercest guardians. A flier and a special army: +2 to every army in its stack in the dice. Strength 9.
-
-**On the field.** 650 hit points and a cleaving bite of 40; **six breaths** of fire that burst five metres wide (70 at the centre), and then its claws. Steady (25%) and slow on the ground. A dragon wins battles alone, but it is one creature: everything on the field will shoot at it.
-:::
-
 ::: unit Devils | devils
 Hulking fiends from below the mountains, red-skinned and horned, who serve whoever freed them from their ruin.
 
-**Conquest.** 3 devils. 3.2 m/s on open ground. Rare: found only in ruins. A special army: +1 to every army in the stack in the dice.
+**Conquest.** 3 devils. 3.2 m/s on open ground. Rare: found only in ruins, behind the minotaur. A special army: +1 to every army in the stack in the dice.
 
 **On the field.** Almost fearless (20% of a man's shocks) with a cleaving blow of 36. They walk into a line and stay there.
 :::
@@ -175,14 +155,6 @@ The restless dead of the barrows, raised by old curses. They do not tire, do not
 **Conquest.** 12 dead. 1.6 m/s on open ground, and as fast in a marsh. Rare: found in ruins, behind the weaker guardians. A special army: +1 to every army in the stack in the dice. They have the familiar-ground edge (+4%) in marsh, mud and shallows.
 
 **On the field.** Slow and weak one by one, but they **never break**: they come on until destroyed. At home in the swamp. Their deaths leave bones, not blood.
-:::
-
-::: unit Archons | archons
-Winged warriors in white, the servants of the heavens, who guard the Temple of the Dawn.
-
-**Conquest.** 3 archons. On their own they fly at 3.7 m/s in the long run; with walkers they walk at 2.8 m/s. Rare: found in ruins, and the Temple of the Dawn's guard follows the first hero to kneel there. A flier: +1 to every army in the stack in the dice.
-
-**On the field.** Strong (26 a blow), steady (30%), and winged. The best fliers to land in a courtyard.
 :::
 
 ::: unit Hero | hero

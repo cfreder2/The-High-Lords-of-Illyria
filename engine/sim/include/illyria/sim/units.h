@@ -70,7 +70,36 @@ Gait gaitOf(UnitType type);
 // A type no longer raised anywhere: kept so its number (sprite sheets,
 // conquest saves) keeps its meaning. The Dwarven Legion is retired: the
 // grenadiers are the one dwarf, and old saves' legions load as grenadiers.
-bool retired(UnitType type);
+constexpr bool retired(UnitType type) { return type == UnitType::Dwarves; }
+// The winged: griffins, pegasi, dragons and archons, every type with a flight gait (UnitStats::flyAltitude).
+constexpr bool winged(UnitType type) {
+    return type == UnitType::Griffins || type == UnitType::Pegasi || type == UnitType::Dragons || type == UnitType::Archons;
+}
+// FLIERS ARE OUT OF THE GAME FOR NOW, until they can be balanced better (docs/UNITS.md, "Fliers"). This is the one switch:
+// nothing a player can start raises a flier, on either side, because every roster, muster, buying list, levy, reward,
+// wave and drill asks unitAvailable or fielded. Their rules, sprites and tests stay in the tree, and tests build them
+// directly. Set it true and they are back everywhere, in the places they had.
+inline constexpr bool kFliersInPlay = false;
+// Whether any game offers or fields this type: not retired, and not a flier while fliers are out.
+constexpr bool unitAvailable(UnitType type) { return !retired(type) && (kFliersInPlay || !winged(type)); }
+// Who stands on the ground in an unavailable type's place, at its price (the same Warlords strength, so the same levy, and
+// the same men to a squad where the ground has it): griffins -> minotaurs (a beast of the hills, four to a squad), pegasi
+// -> unicorns (a horse, four to a squad), archons -> devils (strength 8, three to a squad), a dragon -> demons (the other
+// mighty one of the ruins and the horde's other champion; there is no ground 9), the retired legion -> grenadiers.
+constexpr UnitType groundStandIn(UnitType type) {
+    switch (type) {
+        case UnitType::Griffins: return UnitType::Minotaurs;
+        case UnitType::Pegasi: return UnitType::Unicorns;
+        case UnitType::Archons: return UnitType::Devils;
+        case UnitType::Dragons: return UnitType::Demons;
+        case UnitType::Dwarves: return UnitType::DwarfGrenadier;
+        default: return type;
+    }
+}
+// What a roster that names `type` fields: `type` while it is available, else `ground` (a roster's own choice, where its
+// character asks for one), else its stand-in.
+constexpr UnitType fielded(UnitType type, UnitType ground) { return unitAvailable(type) ? type : ground; }
+constexpr UnitType fielded(UnitType type) { return fielded(type, groundStandIn(type)); }
 // What a squad of this type forms unless told otherwise (the computer's choice too): two ranks for foot, loose order for
 // missile troops, healers, fliers and the hyena-folk, a wedge for horse, a line for engines; a lone lord has none.
 FormationKind musterFormation(UnitType type);

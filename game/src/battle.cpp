@@ -80,6 +80,15 @@ constexpr int kDefaultBudget = 300;  // gold a side raises when the page says no
 constexpr float kFieldGapM = 64.0f;
 constexpr float kSiegeBowsM = 60.0f;  // a besieging computer's bowmen begin this far from the road's door
 
+// A squad of a fixed muster (the classic ones below) that was of fliers: while fliers are out of the game (units.h
+// kFliersInPlay) the ground squad named beside it stands in its place, with its own name and number.
+struct FixedSquad {
+    const char* name;
+    UnitType type;
+    int men;
+};
+FixedSquad wingsOr(FixedSquad wings, FixedSquad ground) { return sim::unitAvailable(wings.type) ? wings : ground; }
+
 }  // namespace
 
 Role roleOf(UnitType type) {
@@ -284,9 +293,12 @@ void Battle::setUpFord(const SkirmishSetup& setup) {
     spawnSquad("Ferry Riders", kPlayer, UnitType::LightCavalry, 8, {px - 6, cy + 64, 0}, east);
     spawnSquad("Moonwood Unicorns", kPlayer, UnitType::Unicorns, 4, {px - 14, cy + 84, 0}, east);
     spawnSquad("War Elephants of Tal", kPlayer, UnitType::Elephants, 2, {px - 30, cy - 50, 0}, east);
-    spawnSquad("Sky Lancers", kPlayer, UnitType::Pegasi, 4, {px - 34, cy + 50, 0}, east);
-    spawnSquad("Eyrie Griffins", kPlayer, UnitType::Griffins, 3, {px - 34, cy - 24, 0}, east);
-    spawnSquad("Host of Archons", kPlayer, UnitType::Archons, 3, {px - 40, cy + 6, 0}, east);
+    // (Its fliers, while fliers are out: unicorns for the pegasi, minotaurs for the griffins and the temple's white
+    // elephants for the archons, units.h fielded; the Red Hand's dragon is a demon champion.)
+    const auto field = [&](sim::PlayerId side, FixedSquad f, V3 at, V3 face) { spawnSquad(f.name, side, f.type, f.men, at, face); };
+    field(kPlayer, wingsOr({"Sky Lancers", UnitType::Pegasi, 4}, {"Silverhorn Unicorns", UnitType::Unicorns, 4}), {px - 34, cy + 50, 0}, east);
+    field(kPlayer, wingsOr({"Eyrie Griffins", UnitType::Griffins, 3}, {"Eyrie Minotaurs", UnitType::Minotaurs, 3}), {px - 34, cy - 24, 0}, east);
+    field(kPlayer, wingsOr({"Host of Archons", UnitType::Archons, 3}, {"White Elephants of the Temple", UnitType::Elephants, 2}), {px - 40, cy + 6, 0}, east);
 
     // The Red Hand comes over the eastern hills.
     spawnSquad("Red Hand Warband", kEnemy, UnitType::LightInfantry, 16, {ex, cy - 20, 0}, west);
@@ -303,7 +315,7 @@ void Battle::setUpFord(const SkirmishSetup& setup) {
     spawnSquad("Gnarl Bombers", kEnemy, UnitType::DwarfGrenadier, 2, {ex + 20, cy - 4, 0}, west);
     spawnSquad("Witch-King", kEnemy, UnitType::Wizards, 1, {ex + 36, cy + 26, 0}, west);
     spawnSquad("Red Hand Menders", kEnemy, UnitType::Journeyman, 3, {ex + 40, cy - 30, 0}, west);
-    spawnSquad("Ashen Wyrm", kEnemy, UnitType::Dragons, 1, {ex + 60, cy, 0}, west);
+    field(kEnemy, wingsOr({"Ashen Wyrm", UnitType::Dragons, 1}, {"Vashgar of the Rift", UnitType::Demons, 1}), {ex + 60, cy, 0}, west);
     spawnSquad("Red Hand Mangonel", kEnemy, UnitType::Catapult, 1, {ex + 48, cy - 12, 0}, west);
     spawnSquad("Laughing Pack of Gnarl", kEnemy, UnitType::Hyena, 6, {ex - 10, cy - 92, 0}, west);
 }
@@ -335,7 +347,7 @@ std::vector<sim::UnitType> skirmishTypes() {
     std::vector<UnitType> out;
     for (UnitType t : {UnitType::LightInfantry, UnitType::HeavyInfantry, UnitType::Pikemen, UnitType::Warrior, UnitType::Archers, UnitType::DwarfGrenadier,
                        UnitType::LightCavalry, UnitType::HeavyCavalry, UnitType::WolfRiders, UnitType::Catapult})
-        if (sim::Conquest::trainable(t)) out.push_back(t);
+        if (sim::Conquest::trainable(t) && sim::unitAvailable(t)) out.push_back(t);
     return out;
 }
 
@@ -397,8 +409,10 @@ std::vector<Buy> Battle::playerBuys(const SkirmishSetup& setup, bool engines, in
     if (setup.army.empty()) return buyArmy(setup.budget > 0 ? setup.budget : kDefaultBudget, engines, every);
     // What the screen sent, within the caps it shows (Conquest::keepCap), whatever sent it.
     std::vector<Buy> army = setup.army;
-    for (Buy& b : army)
+    for (Buy& b : army) {
+        b.type = sim::fielded(b.type);  // (no flier while they are out, units.h: its ground stand-in, at its strength)
         if (const int cap = sim::Conquest::keepCap(b.type); cap > 0) b.squads = std::min(b.squads, cap);
+    }
     return army;
 }
 
@@ -693,7 +707,10 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
     spawnSquad("Deepdelve Sappers", kPlayer, UnitType::DwarfGrenadier, 2, camp + out * 10.0f, in);
     spawnSquad("Brothers of the Root", kPlayer, UnitType::Journeyman, 4, camp + out * 30.0f, in);
     spawnSquad("Lord Aldric", kPlayer, UnitType::Hero, 1, camp + out * 6.0f, in);
-    spawnSquad("Eyrie Griffins", kPlayer, UnitType::Griffins, 3, camp + out * 36.0f + side * -30.0f, in);
+    {  // (minotaurs while fliers are out: units.h fielded)
+        const FixedSquad f = wingsOr({"Eyrie Griffins", UnitType::Griffins, 3}, {"Eyrie Minotaurs", UnitType::Minotaurs, 3});
+        spawnSquad(f.name, kPlayer, f.type, f.men, camp + out * 36.0f + side * -30.0f, in);
+    }
     // Two mangonels well back, within a long throw of the gate.
     // (Two mangonels in their throw of the gate: 79 m from it, where they begin on it unbidden. Well back at 140 m,
     // "within a long throw", when an engine threw 150 m.)
