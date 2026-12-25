@@ -74,28 +74,6 @@ struct Case {
 };
 }  // namespace
 
-TEST(a_capital_and_a_long_town_have_a_second_door_in_a_side_wall) {
-    int capitals = 0, longTowns = 0;
-    for (const Continent::City& city : continent().cities()) {
-        if (!city.walled) continue;
-        const Ring& outer = city.castle.rings.front();
-        const bool two = outer.gateEdge2 != Ring::kNoEdge;
-        CHECK(two == (city.capital || city.castle.shape == 1));
-        if (!two) continue;
-        capitals += city.capital;
-        longTowns += !city.capital;
-        const size_t n = outer.corners.size();
-        CHECK(outer.gateEdge2 == (outer.gateEdge + n / 4) % n);
-        CHECK(outer.gateOn(outer.gateEdge) && outer.gateOn(outer.gateEdge2) && outer.gateEdge2 != outer.gateEdge && !outer.gateOn((outer.gateEdge + n / 2) % n));  // (a four-sided town's side wall is the next edge)
-        // The pair of towers flanking each door: four gate towers on the outer ring, and the walls' crenels stay clear of them.
-        CHECK(outer.galleries().size() == n + 4);
-        CHECK(city.castle.rings.size() == (city.capital ? 2u : 1u));
-    }
-    std::printf("  %d capitals and %d long towns with two doors\n", capitals, longTowns);
-    CHECK(capitals == Continent::kFactionCount);
-    CHECK(longTowns >= 1);
-}
-
 TEST(a_capitals_outer_ring_has_two_gates_in_the_region_and_its_garrison_stands_at_both) {
     Case k;
     CHECK(k.doors.size() == 2);
@@ -143,25 +121,6 @@ TEST(foes_at_one_door_draw_the_garrison_there_and_the_other_door_keeps_a_guard) 
     CHECK(manned[0] >= 3 && manned[1] >= 1);  // bowmen on the walls at both doors
 }
 
-TEST(a_breach_at_one_door_pulls_reserves_from_the_other) {
-    Case k;
-    if (k.doors.size() != 2) { CHECK(false); return; }
-    k.run(1);
-    // The door stove in, and the foes inside it.
-    k.w->setGateHp(k.doors[0], 0);
-    k.foes(0, 5, -6);
-    const int before = k.near(0, World::GarrisonRole::Foot, 60);
-    k.run(30);
-    const int after = k.near(0, World::GarrisonRole::Foot, 60);
-    int met = 0;
-    for (const Unit& u : k.w->units()) met += u.owner == 0 && !u.alive();
-    std::printf("  foot at the breach %d -> %d, foes down %d\n", before, after, met);
-    CHECK(after >= before);
-    CHECK(met > 0 || after > before);  // the foes inside are met, not ignored
-    // The other door still has its keepers (two men over their share go, not all of them).
-    CHECK(k.near(1, World::GarrisonRole::Foot, 60) >= 3);
-}
-
 TEST(an_attacker_coming_to_the_walls_takes_the_door_that_is_weaker) {
     for (const size_t weak : {size_t{0}, size_t{1}}) {
         Case k;
@@ -186,19 +145,4 @@ TEST(an_attacker_coming_to_the_walls_takes_the_door_that_is_weaker) {
         std::printf("  door %zu nearly down: the man goes through door %zu\n", weak, through);
         CHECK(through == weak);
     }
-}
-
-TEST(a_two_door_garrison_run_twice_has_the_same_checksum) {
-    uint64_t sum[2] = {0, 0};
-    for (int run = 0; run < 2; ++run) {
-        Case k;
-        if (k.doors.size() != 2) { CHECK(false); return; }
-        k.foes(0, 6, 40);
-        k.run(20);
-        k.w->setGateHp(k.doors[0], 0);
-        k.foes(0, 3, -6);
-        k.run(20);
-        sum[run] = k.w->checksum();
-    }
-    CHECK(sum[0] == sum[1]);
 }

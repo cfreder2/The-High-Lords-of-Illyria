@@ -1,0 +1,367 @@
+#include "skinned.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "sprite_clips.h"
+
+namespace illyria::game::skinned {
+
+namespace {
+
+constexpr float kTau = 6.28318531f;
+
+struct Reader {
+    const uint8_t* p;
+    size_t left;
+    bool ok = true;
+    const uint8_t* take(size_t n) {
+        if (n > left) {
+            ok = false;
+            return nullptr;
+        }
+        const uint8_t* at = p;
+        p += n, left -= n;
+        return at;
+    }
+    template <class T>
+    T read() {
+        T v{};
+        if (const uint8_t* at = take(sizeof v)) std::memcpy(&v, at, sizeof v);
+        return v;
+    }
+};
+
+float fromHalf(uint16_t h) {
+    const int e = (h >> 10) & 31, m = h & 1023;
+    const float v = e == 0 ? std::ldexp(static_cast<float>(m), -24) : std::ldexp(static_cast<float>(m + 1024), e - 25);
+    return h & 0x8000 ? -v : v;
+}
+
+// What each part is made of, from the vertices: which there are, how thick at the cut, and where arrows may stand.
+void study(Model& m) {
+    if (m.cuts.empty()) return;
+    for (size_t b = 0; b < m.cuts.size(); ++b) {
+        m.parts |= bit(m.cuts[b].part);
+        m.rootOf[m.cuts[b].part] = m.cuts[b].root;
+    }
+    const Lod& l = m.lods.back();
+    const size_t n = l.vertices.size() / kVertexBytes, every = std::max<size_t>(1, n / 400);
+    float sum[kParts] = {};
+    int count[kParts] = {};
+    for (size_t i = 0; i < n; ++i) {
+        const uint8_t* v = &l.vertices[i * kVertexBytes];
+        float p[3];
+        std::memcpy(p, v, sizeof p);
+        int best = 0;
+        for (int k = 1; k < 4; ++k)
+            if (v[24 + k] > v[24 + best]) best = k;
+        const int part = m.cuts[v[20 + best]].part;
+        for (int k = 0; k < 4; ++k) {
+            const int other = m.cuts[v[20 + k]].part;
+            if (v[24 + k] < 50 || other == part) continue;
+            const int cut = hangsFrom(m, other) == part ? other : hangsFrom(m, part) == other ? part : -1;
+            if (cut < 0) continue;
+            const float* j = m.cuts[m.rootOf[cut]].joint;
+            sum[cut] += std::sqrt((p[0] - j[0]) * (p[0] - j[0]) + (p[1] - j[1]) * (p[1] - j[1]) + (p[2] - j[2]) * (p[2] - j[2]));
+            ++count[cut];
+        }
+        if (i % every == 0) {
+            Skin s;
+            for (int k = 0; k < 3; ++k) s.at[k] = p[k], s.normal[k] = static_cast<float>(static_cast<int8_t>(v[12 + k])) / 127.0f;
+            s.bone = v[20 + best], s.part = static_cast<uint8_t>(part);
+            m.skin.push_back(s);
+        }
+    }
+    for (int k = 0; k < kParts; ++k) m.girth[k] = std::min(count[k] ? sum[k] / static_cast<float>(count[k]) : 0.04f * m.height, 0.12f * m.height);
+}
+
+bool read(Reader& r, Model& out) {
+    const uint8_t* magic = r.take(4);
+    if (!magic || std::memcmp(magic, "ISKN", 4) != 0) return false;
+    const uint32_t version = r.read<uint32_t>();  // 2: with each clip's stride; 3: and after the poses, each bone's part
+    if (version < 1 || version > 3) return false;
+    const uint32_t bones = r.read<uint32_t>(), poses = r.read<uint32_t>(), clips = r.read<uint32_t>(), lods = r.read<uint32_t>();
+    out.height = r.read<float>();
+    if (!r.ok || bones < 1 || bones > kMaxBones || poses < 1 || poses > 20000 || clips < 1 || clips > 64 || lods < 1 || lods > 8 || !(out.height > 0)) return false;
+    out.bones = static_cast<int>(bones);
+    for (uint32_t i = 0; i < clips; ++i) {
+        const uint8_t* name = r.take(16);
+        const uint32_t first = r.read<uint32_t>(), n = r.read<uint32_t>();
+        Clip c;
+        c.seconds = r.read<float>();
+        c.loop = r.read<uint32_t>() != 0;
+        if (version >= 2) c.stride = r.read<float>();
+        if (!r.ok || n < 1 || n > poses || first > poses - n || !(c.seconds > 0) || !(c.stride >= 0)) return false;
+        c.name.assign(reinterpret_cast<const char*>(name), strnlen(reinterpret_cast<const char*>(name), 16));
+        c.first = static_cast<int>(first), c.poses = static_cast<int>(n);
+        out.clips.push_back(std::move(c));
+    }
+    std::vector<std::pair<uint32_t, uint32_t>> sizes;
+    for (uint32_t i = 0; i < lods; ++i) {
+        const uint32_t v = r.read<uint32_t>(), n = r.read<uint32_t>();
+        if (!r.ok || v < 3 || v > 65535 || n < 3 || n % 3 || n > 3000000) return false;
+        sizes.push_back({v, n});
+    }
+    for (const auto& [v, n] : sizes) {
+        Lod l;
+        const uint8_t* vd = r.take(static_cast<size_t>(v) * kVertexBytes);
+        const uint8_t* id = r.take(static_cast<size_t>(n) * 2);
+        if (n % 2) r.take(2);
+        if (!r.ok) return false;
+        l.vertices.assign(vd, vd + static_cast<size_t>(v) * kVertexBytes);
+        l.indices.resize(n);
+        std::memcpy(l.indices.data(), id, static_cast<size_t>(n) * 2);
+        for (uint16_t k : l.indices)
+            if (k >= v) return false;
+        for (uint32_t k = 0; k < v; ++k)
+            for (int b = 0; b < 4; ++b)
+                if (l.vertices[static_cast<size_t>(k) * kVertexBytes + 20 + b] >= bones) return false;
+        out.lods.push_back(std::move(l));
+    }
+    const size_t floats = static_cast<size_t>(poses) * bones * kPoseFloats;
+    const uint8_t* pd = r.take(floats * 2);
+    if (!r.ok) return false;
+    if (version >= 3) {
+        for (uint32_t i = 0; i < bones; ++i) {
+            Cut c;
+            c.part = r.read<uint8_t>(), c.root = r.read<uint8_t>();
+            r.read<uint16_t>();
+            for (float& f : c.joint) f = r.read<float>();
+            if (!r.ok || c.part >= kParts || c.root >= bones || !(std::fabs(c.joint[0]) + std::fabs(c.joint[1]) + std::fabs(c.joint[2]) < 1000.0f)) return false;
+            out.cuts.push_back(c);
+        }
+    }
+    if (r.left != 0) return false;
+    out.poses.resize(floats);
+    for (size_t i = 0; i < floats; ++i) {
+        uint16_t h;
+        std::memcpy(&h, pd + i * 2, 2);
+        out.poses[i] = fromHalf(h);
+    }
+    return true;
+}
+
+}  // namespace
+
+bool parse(const uint8_t* data, size_t bytes, Model& out) {
+    out = Model{};
+    Reader r{data, data ? bytes : 0};
+    if (read(r, out)) {
+        study(out);
+        return true;
+    }
+    out = Model{};
+    return false;
+}
+
+int Model::find(std::string_view name) const {
+    for (int k = 0; k < 8 && !name.empty(); ++k, name = sprites::fallbackOf(name))
+        for (size_t i = 0; i < clips.size(); ++i)
+            if (clips[i].name == name) return static_cast<int>(i);
+    return -1;
+}
+
+void Model::sample(int clip, float at, float* out) const {
+    const Clip& c = clips[static_cast<size_t>(clip)];
+    const float through = std::isfinite(at) ? at / c.seconds : 1.0f;
+    float f;
+    int a, b;
+    if (c.loop) {
+        f = (through - std::floor(through)) * static_cast<float>(c.poses);
+        a = std::min(static_cast<int>(f), c.poses - 1);
+        b = (a + 1) % c.poses;
+    } else {
+        f = std::clamp(through, 0.0f, 1.0f) * static_cast<float>(c.poses - 1);
+        a = std::min(static_cast<int>(f), c.poses - 1);
+        b = std::min(a + 1, c.poses - 1);
+    }
+    const float t = f - static_cast<float>(a);
+    const size_t n = static_cast<size_t>(bones) * kPoseFloats;
+    const float* pa = &poses[static_cast<size_t>(c.first + a) * n];
+    const float* pb = &poses[static_cast<size_t>(c.first + b) * n];
+    for (size_t i = 0; i < n; ++i) out[i] = pa[i] + (pb[i] - pa[i]) * t;
+}
+
+int hangsFrom(const Model& m, int part) {
+    const bool mounted = (m.parts & bit(kMount)) != 0;
+    switch (part) {
+        case kHead: case kUpperArmL: case kUpperArmR: case kThighL: case kThighR: case kTail: return kTrunk;
+        case kWingL: case kWingR: return mounted ? kMount : kTrunk;
+        case kForearmL: case kForearmR: case kShinL: case kShinR: return part - 1;
+        case kMountHead: return kMount;
+        case kTrunk: case kMount: case kWeapon: case kShield: return -1;
+        default: return (part - kMountLegs) % 2 ? part - 1 : mounted ? kMount : kTrunk;
+    }
+}
+
+uint32_t limb(const Model& m, int part) {
+    uint32_t out = bit(part);
+    for (int p = 0; p < kParts; ++p)
+        for (int up = p, k = 0; up >= 0 && k < 4; up = hangsFrom(m, up), ++k)
+            if (up == part) out |= bit(p);
+    return out & m.parts;
+}
+
+namespace {
+struct P3 {
+    float x[3];
+};
+P3 posed(const float* pose, int bone, const float* p) {
+    const float* b = pose + bone * kPoseFloats;
+    P3 out;
+    for (int k = 0; k < 3; ++k) out.x[k] = b[k * 4] * p[0] + b[k * 4 + 1] * p[1] + b[k * 4 + 2] * p[2] + b[k * 4 + 3];
+    return out;
+}
+// The outermost part, going up from `p`, that is not kept.
+int topGone(const Model& m, uint32_t keep, int p) {
+    for (int up = hangsFrom(m, p); up >= 0 && !(keep & bit(up)); up = hangsFrom(m, up)) p = up;
+    return p;
+}
+}  // namespace
+
+void carve(const Model& m, uint32_t keep, float* pose) {
+    if (m.cuts.empty() || (m.parts & ~keep) == 0) return;
+    P3 to[kParts] = {};
+    for (int p = 0; p < kParts; ++p) {
+        if (!(m.parts & bit(p)) || (keep & bit(p))) continue;
+        const int top = topGone(m, keep, p);
+        int at = top;
+        if (hangsFrom(m, top) < 0)  // it hangs from nothing kept: to the cut of whatever kept part hung from it
+            for (int k = 0; k < kParts; ++k)
+                if ((m.parts & keep & bit(k)) && hangsFrom(m, k) >= 0 && !(keep & bit(hangsFrom(m, k))) && topGone(m, keep, hangsFrom(m, k)) == top) at = k;
+        const int root = m.rootOf[at];
+        to[p] = posed(pose, root, m.cuts[root].joint);
+    }
+    for (int b = 0; b < m.bones; ++b) {
+        const int p = m.cuts[b].part;
+        if (keep & bit(p)) continue;
+        float* r = pose + b * kPoseFloats;
+        for (int k = 0; k < 3; ++k) r[k * 4] = r[k * 4 + 1] = r[k * 4 + 2] = 0, r[k * 4 + 3] = to[p].x[k];
+    }
+}
+
+Piece measure(const Model& m, uint32_t parts) {
+    Piece out;
+    if (m.cuts.empty() || m.lods.empty()) return out;
+    const Lod& l = m.lods[m.lods.size() > 1 ? 1 : 0];  // (the coarsest has next to nothing of a small head or a hand)
+    std::vector<P3> pts;
+    for (size_t i = 0; i + kVertexBytes <= l.vertices.size(); i += kVertexBytes) {
+        const uint8_t* v = &l.vertices[i];
+        int in = 0;
+        for (int k = 0; k < 4; ++k)
+            if (parts & bit(m.cuts[v[20 + k]].part)) in += v[24 + k];
+        if (in < 128) continue;
+        P3 p;
+        std::memcpy(p.x, v, sizeof p.x);
+        pts.push_back(p);
+    }
+    out.vertices = static_cast<int>(pts.size());
+    if (pts.size() < 3) return out;
+    double mean[3] = {}, c[3][3] = {};
+    for (const P3& p : pts)
+        for (int k = 0; k < 3; ++k) mean[k] += p.x[k] / static_cast<double>(pts.size());
+    for (const P3& p : pts)
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j) c[i][j] += (p.x[i] - mean[i]) * (p.x[j] - mean[j]);
+    // Its axes: Jacobi's turns, until nothing is left off the diagonal.
+    double v[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    for (int sweep = 0; sweep < 24; ++sweep)
+        for (int i = 0; i < 2; ++i)
+            for (int j = i + 1; j < 3; ++j) {
+                if (std::fabs(c[i][j]) < 1e-12) continue;
+                const double a = 0.5 * std::atan2(2 * c[i][j], c[i][i] - c[j][j]), co = std::cos(a), si = std::sin(a);
+                for (int k = 0; k < 3; ++k) {
+                    const double x = c[i][k], y = c[j][k];
+                    c[i][k] = co * x + si * y, c[j][k] = -si * x + co * y;
+                }
+                for (int k = 0; k < 3; ++k) {
+                    const double x = c[k][i], y = c[k][j];
+                    c[k][i] = co * x + si * y, c[k][j] = -si * x + co * y;
+                    const double p = v[k][i], q = v[k][j];
+                    v[k][i] = co * p + si * q, v[k][j] = -si * p + co * q;
+                }
+            }
+    int order[3] = {0, 1, 2};
+    std::sort(order, order + 3, [&](int a, int b) { return c[a][a] > c[b][b]; });
+    for (int a = 0; a < 2; ++a)
+        for (int k = 0; k < 3; ++k) out.axes[a][k] = static_cast<float>(v[k][order[a]]);
+    const auto& x = out.axes;  // the third is their cross, so that it is a turn and no mirror
+    out.axes[2][0] = x[0][1] * x[1][2] - x[0][2] * x[1][1];
+    out.axes[2][1] = x[0][2] * x[1][0] - x[0][0] * x[1][2];
+    out.axes[2][2] = x[0][0] * x[1][1] - x[0][1] * x[1][0];
+    float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+    for (const P3& p : pts)
+        for (int a = 0; a < 3; ++a) {
+            const float d = p.x[0] * x[a][0] + p.x[1] * x[a][1] + p.x[2] * x[a][2];
+            lo[a] = std::min(lo[a], d), hi[a] = std::max(hi[a], d);
+        }
+    for (int a = 0; a < 3; ++a) {
+        out.half[a] = (hi[a] - lo[a]) / 2;
+        for (int k = 0; k < 3; ++k) out.centre[k] += x[a][k] * (hi[a] + lo[a]) / 2;
+    }
+    return out;
+}
+
+void piecePose(const Model& m, const Piece& piece, uint32_t parts, const float r[3][3], float* pose) {
+    float one[kPoseFloats];
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) one[i * 4 + j] = r[i][j];
+        one[i * 4 + 3] = -(r[i][0] * piece.centre[0] + r[i][1] * piece.centre[1] + r[i][2] * piece.centre[2]);
+    }
+    for (int b = 0; b < m.bones; ++b) std::memcpy(pose + b * kPoseFloats, one, sizeof one);
+    carve(m, parts, pose);
+}
+
+uint32_t severed(const Model& m, int kind, uint32_t pick) {
+    if (m.cuts.empty()) return 0;
+    const int side = static_cast<int>(pick & 1), low = (pick >> 1) % 5 < 2 ? 1 : 0;  // at the elbow or the knee two times in five
+    if (kind == 2) {
+        if (m.parts & bit(kHead)) return limb(m, kHead);
+        kind = 1;  // (a spider's head is in its trunk: a leg goes)
+    }
+    int part = (kind == 0 ? kUpperArmL : kThighL) + side * 2 + low;
+    // Under a rider it is as often his horse's leg.
+    if (kind == 1 && (m.parts & bit(kMount)) && (pick >> 4) % 2) part = kMountLegs + static_cast<int>((pick >> 5) % 4) * 2 + low;
+    if (!(m.parts & bit(part)) && low) --part;
+    return m.parts & bit(part) ? limb(m, part) : 0;
+}
+
+void advance(Memory& m, const Model& model, int clip, float at, float yaw, float dt) {
+    if (!m.seen) {
+        m = Memory{};
+        m.seen = true;
+        m.clip = clip, m.at = at, m.yaw = yaw;
+        return;
+    }
+    dt = std::max(dt, 0.0f);
+    // Another clip, or the same stroke begun again: out of the pose he was in.
+    const bool again = clip == m.clip && !model.clips[static_cast<size_t>(clip)].loop && at < m.at - 0.05f;
+    if (clip != m.clip || again) {
+        m.from = m.clip, m.fromAt = m.at, m.since = 0;
+        m.clip = clip;
+    } else if (m.from >= 0) {
+        m.since += dt;
+    }
+    // A stroke or a fall already so far gone (it began unseen, or the battle is held) is not begun again.
+    if (m.from >= 0 && !model.clips[static_cast<size_t>(clip)].loop) m.since = std::max(m.since, at);
+    if (m.since >= kFade) m.from = -1;
+    m.at = at;
+    float d = std::remainder(yaw - m.yaw, kTau);
+    m.yaw = std::remainder(m.yaw + d * (1.0f - std::exp(-dt / kTurn)), kTau);
+}
+
+void pose(const Model& model, const Memory& m, float* out, std::vector<float>& scratch) {
+    model.sample(m.clip, m.at, out);
+    if (m.from < 0) return;
+    const size_t n = static_cast<size_t>(model.bones) * kPoseFloats;
+    scratch.resize(n);
+    model.sample(m.from, m.fromAt, scratch.data());
+    const float t = std::clamp(m.since / kFade, 0.0f, 1.0f), w = 1.0f - t * t * (3.0f - 2.0f * t);
+    for (size_t i = 0; i < n; ++i) out[i] += (scratch[i] - out[i]) * w;
+}
+
+int lodFor(float pixels) { return pixels >= 170 ? 0 : pixels >= 55 ? 1 : pixels >= 12 ? 2 : -1; }
+
+}  // namespace illyria::game::skinned

@@ -154,6 +154,7 @@ void observeScavenger(ClipMemory& m, bool holding, bool striking, bool retreatin
 struct Shown {
     const SheetClip* clip = nullptr;
     int frame = 0;  // within the view: clip->first + the frame in the clip
+    float at = 0;   // seconds into the clip (a model blends between its poses there: skinned.h)
 };
 // A living soldier's clip and frame on a sheet that lists its own. Moving,
 // it moves his stride on by d.stepMetres and chooses walk or run (in m).

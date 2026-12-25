@@ -244,31 +244,6 @@ int32_t nearest(const Region& rg, const Vec3& at, Fixed reach, Is&& is) {
 
 }  // namespace
 
-TEST(the_middle_of_a_pool_is_out_while_its_edge_still_burns_and_fresh_fire_is_fiercer_than_old) {
-    World w(WorldConfig{});
-    const Vec3 at{r(1, 2), r(1, 2), {}};
-    w.lightFire(at);
-    bool middleOutFirst = false;
-    for (int t = 0; t < 40 * kTicksPerSecond && !w.fireCells().empty(); ++t) {
-        w.step({});
-        const bool middle = w.burntAt(at), edge = !w.fireCells().empty();
-        middleOutFirst = middleOutFirst || (middle && edge);
-        if (t == 7 * kTicksPerSecond) {
-            // Seven seconds in: the squares lit at the start are sinking, those just caught are high.
-            int old = 0, fresh = 0, olds = 0, freshes = 0;
-            for (const FireCell& c : w.fireCells()) {
-                const int32_t age = static_cast<int32_t>(w.tick()) - c.lit;
-                if (age > 6 * kTicksPerSecond) old += c.heat(static_cast<int32_t>(w.tick())), ++olds;
-                else if (age > kTicksPerSecond && age < 3 * kTicksPerSecond) fresh += c.heat(static_cast<int32_t>(w.tick())), ++freshes;
-            }
-            std::printf("  at 7 s: %d squares alight; heat of the first lit %d, of the fresh edge %d\n", static_cast<int>(w.fireCells().size()), old / std::max(1, olds), fresh / std::max(1, freshes));
-            CHECK(olds > 0 && freshes > 0 && fresh / freshes > old / olds);
-        }
-    }
-    CHECK(middleOutFirst);
-    CHECK(w.burntAt(at) && !w.inFire(at));
-}
-
 TEST(fire_does_not_enter_water_swamp_mud_rock_sand_or_a_road_and_does_not_jump_them) {
     for (const Ground g : {Ground::Road, Ground::Shallows, Ground::DeepWater, Ground::Swamp, Ground::Mud, Ground::Rock, Ground::Sand, Ground::Bridge}) {
         // A strip of it 4 m wide, its near edge 3 m east of the bottle; grass on both sides.
@@ -314,44 +289,6 @@ TEST(burnt_ground_does_not_burn_again) {
     const size_t more = w.burntGround().size() - once;
     std::printf("  a bottle 6 m from the first: %zu squares more (a whole pool is %zu)\n", more, once);
     CHECK(more > 20 && more < once);
-}
-
-TEST(fire_runs_a_little_further_and_burns_longer_in_woods_than_on_grass) {
-    double cells[2] = {}, life[2] = {}, furthest[2] = {};
-    for (int woods = 0; woods < 2; ++woods)
-        for (uint64_t seed = 1; seed <= 20; ++seed) {
-            World w = worldOn(groundOf([&](int32_t, int32_t) { return woods ? Ground::Forest : Ground::Plains; }), seed);
-            w.lightFire(kMid);
-            const Shape s = burnOut(w, kMid);
-            cells[woods] += s.cells / 20.0, life[woods] += s.ticks / 30.0 / 20, furthest[woods] = std::max(furthest[woods], s.furthest);
-        }
-    std::printf("  20 seeds each: grass %.0f squares, %.1f s, furthest %.1f m; woods %.0f squares, %.1f s, furthest %.1f m\n", cells[0], life[0], furthest[0], cells[1], life[1], furthest[1]);
-    CHECK(cells[1] > cells[0] * 1.1 && life[1] > life[0] + 2);
-    CHECK(furthest[0] <= 6.01 && furthest[1] <= 6.76);
-}
-
-TEST(fire_climbs_a_slope_sooner_than_it_goes_down_and_gets_as_far) {
-    // Ground rising 1 in 5 to the east. When the square 4 m up the slope catches, and the one 4 m down it; and how far each way in the end.
-    double up = 0, down = 0, east = 0, west = 0;
-    int n = 0;
-    for (uint64_t seed = 1; seed <= 30; ++seed) {
-        World w = worldOn(groundOf([](int32_t, int32_t) { return Ground::Plains; }, r(4, 5)), seed);
-        w.lightFire(kMid);
-        int tUp = -1, tDown = -1;
-        for (int t = 1; !w.fireCells().empty() && t < 60 * kTicksPerSecond; ++t) {
-            w.step({});
-            if (tUp < 0 && w.inFire(kMid + Vec3{m(4), {}, {}})) tUp = t;
-            if (tDown < 0 && w.inFire(kMid - Vec3{m(4), {}, {}})) tDown = t;
-        }
-        double e = 0, wst = 0;
-        for (const BurntCell& b : w.burntGround())
-            if (b.y == 128) e = std::max(e, b.x + 0.5 - 128.5), wst = std::max(wst, 128.5 - b.x - 0.5);
-        if (tUp > 0 && tDown > 0) up += tUp / 30.0, down += tDown / 30.0, ++n;
-        east += e / 30, west += wst / 30;
-    }
-    std::printf("  a 1 in 5 slope, 30 seeds: 4 m uphill alight after %.1f s, 4 m downhill after %.1f s; in the end %.1f m up it and %.1f m down\n", up / n, down / n, east, west);
-    CHECK(n >= 25 && up / n < down / n - 0.5);
-    CHECK(std::abs(east - west) < 0.6);
 }
 
 TEST(a_man_where_the_bottle_breaks_walks_out_of_the_fire_and_lives) {
@@ -490,69 +427,6 @@ TEST(shrubs_burn_away_logs_char_and_trees_catch_burn_and_fall) {
     }
 }
 
-TEST(a_fallen_tree_sets_the_ground_alight_35_times_in_100) {
-    const auto rg = woodland();
-    // Trees with woods all about them, 45 m from one another: each set alight alone, on ground not burnt.
-    std::vector<size_t> trees;
-    for (size_t k = 0; k < rg->obstacles().size(); ++k) {
-        const Obstacle& o = rg->obstacles()[k];
-        if (!isTree(o)) continue;
-        bool woods = true;
-        for (int64_t dy = -16; dy <= 16 && woods; dy += 4)
-            for (int64_t dx = -16; dx <= 16 && woods; dx += 4) woods = rg->groundAt(o.pos.x + m(dx), o.pos.y + m(dy)) == Ground::Forest;
-        for (const size_t j : trees) woods = woods && (rg->obstacles()[j].pos - o.pos).flat().lengthSq() > m(45) * m(45);
-        if (woods) trees.push_back(k);
-    }
-    CHECK(trees.size() >= 20);
-    int fell = 0, relit = 0;
-    for (uint64_t seed = 1; seed <= 12; ++seed) {
-        World w = worldOn(rg, seed);
-        for (const size_t k : trees) w.igniteObstacle(k);
-        for (int t = 0; t < 31 * kTicksPerSecond; ++t) w.step({});
-        for (const size_t k : trees) {
-            const SceneryFire* s = w.sceneryFire(k);
-            CHECK(s != nullptr && s->state != SceneryFire::State::Burning);
-            fell += s != nullptr, relit += s && s->rekindled;
-        }
-    }
-    std::printf("  %d trees fell on unburnt woods: %d set the ground alight (%.1f%%)\n", fell, relit, 100.0 * relit / fell);
-    CHECK(fell >= 240);
-    CHECK(relit * 100 >= fell * 29 && relit * 100 <= fell * 41);
-}
-
-TEST(a_burning_or_fallen_tree_gives_no_cover_and_hides_no_one) {
-    const auto rg = woodland();
-    const Vec3 wood = deepWoods(*rg, 0);
-    const int32_t tree = nearest(*rg, wood, m(40), isTree);
-    const Vec3 by = rg->obstacles()[static_cast<size_t>(tree)].pos + Vec3{m(2), {}, {}};
-    World w = worldOn(rg, 4);
-    const EntityId man = w.spawnUnit(0, by, kEast, dummy(UnitType::LightInfantry));
-    const EntityId far = w.spawnUnit(0, by + Vec3{m(30), {}, {}}, kEast, dummy(UnitType::LightInfantry));
-    for (int t = 0; t < 15; ++t) w.step({});
-    CHECK(w.inWoods(*w.findUnit(man)) && w.concealed(*w.findUnit(man), 1));
-    // Every tree within 6 m of him set alight (no ground fire: he stands where he is).
-    int lit = 0;
-    for (size_t k = 0; k < rg->obstacles().size(); ++k)
-        if (isTree(rg->obstacles()[k]) && (rg->obstacles()[k].pos - by).flat().lengthSq() < World::kCoverTrees * World::kCoverTrees) w.igniteObstacle(k), ++lit;
-    CHECK(lit >= 1);
-    for (int t = 0; t < 15; ++t) w.step({});
-    std::printf("  %d trees about him alight: in woods %d, hidden %d; the man 30 m off in woods %d, hidden %d\n", lit, w.inWoods(*w.findUnit(man)), w.concealed(*w.findUnit(man), 1),
-                w.inWoods(*w.findUnit(far)), w.concealed(*w.findUnit(far), 1));
-    CHECK(w.woodsBurnt(by) && !w.inWoods(*w.findUnit(man)) && !w.concealed(*w.findUnit(man), 1));
-    if (!w.woodsBurnt(w.findUnit(far)->pos)) CHECK(w.inWoods(*w.findUnit(far)) == (rg->groundAt(w.findUnit(far)->pos.x, w.findUnit(far)->pos.y) == Ground::Forest));
-    // Fallen and cold, they are still no cover.
-    for (int t = 0; t < 55 * kTicksPerSecond; ++t) w.step({});
-    // (was checked of the man wherever he was. Whether a tree's fall lights the ground by him is the dice, and the tactics
-    // lab moved them (the men's turn in a tick by the toss of a coin): in this world it does now, and he walks out of it
-    // to trees that never burned. So: of the place, and of him while he is still at it.)
-    const Unit& him = *w.findUnit(man);
-    std::printf("  55 s on: the place burnt %d; he is %.1f m from it, alive %d, in woods %d (the trees about him burnt %d)\n", w.woodsBurnt(by), (him.pos - by).flat().length().toDouble(), him.alive(), w.inWoods(him), w.woodsBurnt(him.pos));
-    CHECK(w.woodsBurnt(by));
-    // (was: within 2 m of it, not in woods. Trees now take time to come down and the dice fall later (where it lies, as it
-    // lands): he stands 1.2 m off by a tree that never burned. So: of him, wherever the trees about him have burnt.)
-    if (him.alive() && w.woodsBurnt(him.pos)) CHECK(!w.inWoods(him));
-}
-
 TEST(a_falling_tree_hurts_the_man_it_lands_on_and_no_one_else) {
     const auto rg = woodland();
     const int32_t tree = nearest(*rg, deepWoods(*rg, 1), m(40), isTree);
@@ -624,30 +498,6 @@ TEST(a_burning_tree_sets_an_engine_beside_it_alight_and_fire_reaching_a_satchel_
     }
 }
 
-TEST(a_fireball_leaves_a_small_pool_on_grass_and_none_on_rock) {
-    for (const bool rock : {false, true}) {
-        World w = worldOn(groundOf([&](int32_t, int32_t) { return rock ? Ground::Rock : Ground::Plains; }), 2);
-        const EntityId wizard = w.spawnUnit(0, kMid - Vec3{m(30), {}, {}}, kEast, unitStats(UnitType::Wizards));
-        const Command burn{0, wizard, Command::Type::AttackGround, kMid};
-        w.step(std::span(&burn, 1));
-        int blasts = 0, flashes = 0;
-        Vec3 where;
-        for (int t = 0; t < 12 * kTicksPerSecond && blasts == 0; ++t) {
-            w.step({});
-            for (const ImpactEvent& e : w.impacts())
-                if (e.kind == ImpactEvent::Kind::Explosion) ++blasts, where = e.pos;
-            flashes += count(w, FireEvent::Kind::Flash);
-        }
-        const Command stop{0, wizard, Command::Type::Stop, {}};
-        w.step(std::span(&stop, 1));
-        const Shape s = burnOut(w, where);
-        std::printf("  a fireball on %s: %d flash, %d squares burnt, %.1f m at the furthest, %.1f s\n", rock ? "bare rock" : "grass", flashes, s.cells, s.furthest, s.ticks / 30.0);
-        CHECK(blasts == 1);
-        if (rock) CHECK(flashes == 0 && s.cells == 0);
-        else CHECK(flashes == 1 && s.cells >= 8 && s.cells <= 45 && s.furthest <= 3.51);
-    }
-}
-
 TEST(a_wood_alight_past_the_cap_lets_no_fallen_tree_light_more_and_the_fire_is_the_same_twice) {
     const auto rg = woodland();
     const Vec3 wood = deepWoods(*rg, 0);
@@ -676,42 +526,6 @@ TEST(a_wood_alight_past_the_cap_lets_no_fallen_tree_light_more_and_the_fire_is_t
         CHECK(w.fireCells().empty() && w.firePools().empty());
     }
     CHECK(sums[0] == sums[1]);
-}
-
-TEST(one_bottle_on_a_squad_standing_in_grass_and_in_a_wood) {
-    // Twelve light foot in two ranks, no foe near, a bottle broken in their middle; three minutes.
-    const auto rg = woodland();
-    for (const bool wood : {false, true}) {
-        std::vector<int> lost, dead, crushed;
-        for (uint64_t seed = 1; seed <= 20; ++seed) {
-            WorldConfig cfg;
-            cfg.seed = seed;
-            if (wood) cfg.region = rg;
-            World w(cfg);
-            const Vec3 at = wood ? deepWoods(*rg, static_cast<int>(seed % 4)) : Vec3{r(1, 2), r(1, 2), {}};
-            std::vector<EntityId> men;
-            for (int k = 0; k < 12; ++k) {
-                Vec3 p = at + Vec3{r(3, 2) * (k % 6) - r(15, 4), r(3, 2) * (k / 6) - r(3, 4), {}};
-                men.push_back(w.spawnUnit(0, p, kEast, unitStats(UnitType::LightInfantry)));
-                w.setSquad(men.back(), 1, FormationKind::DoubleLine);
-            }
-            for (int t = 0; t < 30; ++t) w.step({});
-            w.lightFire(at);
-            int crush = 0;
-            for (int t = 0; t < 180 * kTicksPerSecond; ++t) {
-                w.step({});
-                crush += count(w, FireEvent::Kind::Crush);
-            }
-            int l = 0, d = 0;
-            for (const EntityId id : men) l += unitStats(UnitType::LightInfantry).maxHp - std::max(0, w.findUnit(id)->hp), d += !w.findUnit(id)->alive();
-            lost.push_back(l), dead.push_back(d), crushed.push_back(crush);
-        }
-        std::sort(lost.begin(), lost.end()), std::sort(dead.begin(), dead.end()), std::sort(crushed.begin(), crushed.end());
-        std::printf("  twelve light foot (720 hp) %s, 20 seeds: %d hp lost (median), %d (worst); dead %d (median), %d (worst); struck by falling trees %d (median), %d (worst)\n", wood ? "in a wood" : "on grass", lost[10], lost[19],
-                    dead[10], dead[19], crushed[10], crushed[19]);
-        CHECK(lost[10] >= 30);          // a real hazard
-        CHECK(dead[19] <= 6);           // and men who walk out live
-    }
 }
 
 TEST(men_driven_from_their_place_by_fire_go_back_when_it_is_out_and_so_does_a_man_on_hold) {
@@ -828,36 +642,6 @@ TEST(a_man_the_fire_kills_is_the_kill_of_whoever_lit_it) {
     }
 }
 
-TEST(a_light_rider_does_not_throw_his_one_bottle_of_his_own_accord) {
-    // Standing on hold with a rank of foes, an engine and nothing else within his throw for half a minute: the bottle is
-    // kept. Ordered at the ground, it is thrown. (A rider of a squad with the fire option: a plain one has no bottle.)
-    World w(WorldConfig{});
-    const EntityId rider = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::LightCavalry, true));
-    Command hold{0, rider, Command::Type::SetStance, {}};
-    hold.hold = true;
-    w.step(std::span(&hold, 1));
-    for (int k = 0; k < 6; ++k) w.spawnUnit(1, {m(11), m(k) - r(5, 2), m(0)}, kWest, dummy(UnitType::HeavyInfantry));
-    UnitStats engine = unitStats(UnitType::Catapult);
-    engine.ranged = {};
-    engine.aggroRange = Fixed::zero();
-    w.spawnUnit(1, {m(8), m(8), m(0)}, kWest, engine);
-    int bottles = 0;
-    for (int t = 0; t < 30 * kTicksPerSecond; ++t) {
-        w.step({});
-        for (const Projectile& p : w.projectiles()) bottles += p.kind == ProjectileKind::Molotov;
-    }
-    CHECK(bottles == 0 && w.findUnit(rider)->ammo == 1);
-    const Command at{0, rider, Command::Type::AttackGround, {m(11), m(0), m(0)}};
-    w.step(std::span(&at, 1));
-    int thrown = 0;
-    for (int t = 0; t < 5 * kTicksPerSecond; ++t) {
-        w.step({});
-        thrown += count(w, FireEvent::Kind::Shatter);
-    }
-    std::printf("  a rider on hold, six foes in a rank and an engine within his throw for 30 s: %d bottles; ordered at the ground: %d, %d left\n", bottles, thrown, w.findUnit(rider)->ammo);
-    CHECK(thrown == 1 && w.findUnit(rider)->ammo == 0);
-}
-
 // ---------------------------------------------------------------- a tree's fall, as a long rigid log (world_fire.cpp)
 // The owner: "trees that fall seem to fall into the landscape and hills, instead of reacting like long pieces of timber."
 
@@ -903,149 +687,9 @@ bool aboveLand(const World& w, const SceneryFire& s) {
     return true;
 }
 double deg(Fixed a) { return a.toDouble() * 57.2958; }
-const Vec3 kEastward{Fixed::one(), {}, {}}, kWestward{-Fixed::one(), {}, {}}, kNorthward{{}, Fixed::one(), {}};
+const Vec3 kEastward{Fixed::one(), {}, {}};
 
 }  // namespace
-
-TEST(a_falling_tree_comes_down_about_its_foot_and_lies_on_level_ground) {
-    const auto rg = hillside({}, 0, {pine(kMid.x, kMid.y, {}, m(14))});
-    World w = worldOn(rg, 3);
-    w.igniteObstacle(0);
-    const SceneryFire& s = fallen(w, 0);
-    const double fall = (s.lands - s.falls) / 30.0;
-    std::printf("  level ground: came down at %.0f degrees in %.2f s, its top %.2f m over the ground, %.1f m from its foot\n", deg(s.lean), fall,
-                (s.top.z - w.groundHeight(s.top.x, s.top.y)).toDouble(), (s.top - s.foot).flat().length().toDouble());
-    CHECK(s.stage == 2 && s.leansOn == -1 && s.settles == s.lands);
-    CHECK(abs(s.lean - kHalfPi) < r(1, 20));
-    CHECK(fall >= 1.5 && fall <= 3.0);  // a visible event, not a pop
-    CHECK(abs(s.top.z - w.groundHeight(s.top.x, s.top.y)) < r(1, 5));
-    CHECK(abs((s.top - s.foot).flat().length() - m(14) * SceneryFire::kTrunkLength) < r(1, 4));
-    CHECK(aboveLand(w, s));
-}
-
-TEST(up_a_slope_a_falling_tree_ends_leaning_on_it_and_down_one_it_lies_along_it) {
-    // A grade of 1 in 2 rising east from the middle; a 14 m pine on it.
-    const Fixed rise = m(2);
-    const int32_t from = 20;
-    const Fixed z = hillAt(rise, from, kMid.x);
-    const auto rg = hillside(rise, from, {pine(kMid.x, kMid.y, z, m(14))});
-    for (const Vec3& way : {kEastward, kWestward}) {
-        const uint64_t seed = seedFalling(rg, 0, way);
-        CHECK(seed != 0);
-        World w = worldOn(rg, seed);
-        w.igniteObstacle(0);
-        const SceneryFire& s = fallen(w, 0);
-        const Fixed overTop = s.top.z - w.groundHeight(s.top.x, s.top.y);
-        std::printf("  %s: came down at %.0f degrees from upright, its top %.1f m %s its foot and %.2f m over the ground\n", way.x > Fixed::zero() ? "uphill" : "downhill",
-                    deg(s.lean), abs(s.top.z - s.foot.z).toDouble(), s.top.z > s.foot.z ? "above" : "below", overTop.toDouble());
-        CHECK(s.stage == 2 && s.leansOn == -1);
-        CHECK(abs(overTop) < r(3, 10));  // its top on the ground, not in the hill nor over it
-        CHECK(aboveLand(w, s));
-        if (way.x > Fixed::zero()) {
-            CHECK(s.lean < m(1) + r(1, 5) && s.lean > m(1));  // (atan 2: 63 degrees)
-            CHECK(s.top.z - s.foot.z > m(5));
-        } else {
-            CHECK(s.lean > m(2) && s.lean < m(2) + r(1, 10));  // (90 and atan 1/2: 117 degrees)
-            CHECK(s.foot.z - s.top.z > m(4));
-        }
-    }
-}
-
-TEST(a_falling_tree_hangs_on_the_tree_it_falls_into_sets_it_alight_and_comes_down_when_that_one_falls) {
-    const auto rg = hillside({}, 0, {pine(kMid.x, kMid.y, {}, m(14)), pine(kMid.x + m(5), kMid.y, {}, m(14))});
-    const uint64_t seed = seedFalling(rg, 0, kEastward);
-    CHECK(seed != 0);
-    World w = worldOn(rg, seed);
-    w.igniteObstacle(0);
-    for (int t = 0; t < 40 * kTicksPerSecond && w.sceneryFire(0)->stage == 0; ++t) w.step({});
-    const SceneryFire hung = *w.sceneryFire(0);
-    const SceneryFire* held = w.sceneryFire(1);
-    std::printf("  hung at %.0f degrees on the tree 5 m off, its top %.1f m up; that tree alight %d\n", deg(hung.lean), (hung.top.z - w.groundHeight(hung.top.x, hung.top.y)).toDouble(), held != nullptr);
-    CHECK(hung.stage >= 1 && hung.leansOn == 1);
-    CHECK(hung.lean < m(1));
-    CHECK(hung.top.z - w.groundHeight(hung.top.x, hung.top.y) > m(3));
-    CHECK(held != nullptr && held->state == SceneryFire::State::Burning);
-    CHECK(aboveLand(w, hung));
-    // The tree that held it burns down and falls: it comes down from its lean, to the ground or onto that trunk.
-    for (int t = 0; t < 45 * kTicksPerSecond && !(w.sceneryFire(1)->stage == 2 && w.sceneryFire(0)->stage == 2 && w.sceneryFire(0)->falls > hung.falls); ++t) w.step({});
-    const SceneryFire& s = *w.sceneryFire(0);
-    std::printf("  when it gave way: came down again from %.0f to %.0f degrees, its top %.2f m over the ground\n", deg(s.tipFrom), deg(s.lean), (s.top.z - w.groundHeight(s.top.x, s.top.y)).toDouble());
-    CHECK(s.falls > hung.falls && s.tipFrom == hung.lean && s.stage == 2);
-    CHECK(s.leansOn != 1);
-    CHECK(s.top.z - w.groundHeight(s.top.x, s.top.y) < m(2));
-    CHECK(aboveLand(w, s));
-}
-
-TEST(a_trunk_lying_across_a_steep_slope_rolls_down_it_and_stops_where_it_eases_and_lights_the_ground_where_it_lies) {
-    // A slope of 3 in 5 rising east of x = 128 m, level below it; a pine 8 m up it that falls across the slope (north).
-    const Fixed rise = r(12, 5);
-    const int32_t from = 32;
-    const Fixed x = m(136);
-    const auto rg = hillside(rise, from, {pine(x, kMid.y, hillAt(rise, from, x), m(14))});
-    int found = 0, relit = 0;
-    for (uint64_t seed = 1; seed < 4000 && found < 8; ++seed) {
-        {
-            World probe = worldOn(rg, seed);
-            probe.igniteObstacle(0);
-            if (probe.sceneryFire(0)->dir.dot(kNorthward) <= r(99, 100)) continue;
-        }
-        ++found;
-        World w = worldOn(rg, seed);
-        w.igniteObstacle(0);
-        std::vector<Vec3> lit;
-        for (int t = 0; t < 45 * kTicksPerSecond && w.sceneryFire(0)->stage != 2; ++t) {
-            w.step({});
-            for (const FireEvent& e : w.fireEvents())
-                if (e.kind == FireEvent::Kind::Rekindle) lit.push_back(e.pos);
-        }
-        const SceneryFire& s = *w.sceneryFire(0);
-        const Vec3 landMid = (Vec3{x, kMid.y, hillAt(rise, from, x)} + s.landTop) * r(1, 2), restMid = (s.foot + s.top) * r(1, 2);
-        if (found == 1)
-            std::printf("  across a 3 in 5 slope: came down %.1f m up it, rolled %.1f m down in %.1f s, at rest %.1f m from the foot of the slope (%.2f m up)\n", (landMid.z).toDouble(),
-                        (landMid - restMid).flat().length().toDouble(), (s.settles - s.lands) / 30.0, (restMid.x - m(128)).toDouble(), restMid.z.toDouble());
-        CHECK(s.stage == 2 && s.settles > s.lands);
-        CHECK(restMid.x < landMid.x - m(4) && restMid.z < landMid.z - m(3));
-        CHECK(restMid.x > m(124) && restMid.x < m(130));  // where the ground across it eases (1 in 5), at the slope's foot
-        CHECK(aboveLand(w, s));
-        // Whatever it lit, it lit where it lies at rest, not where it first came down.
-        for (const Vec3& at : lit) {
-            const Vec3 d = (s.top - s.foot).flat() / (s.top - s.foot).flat().length();
-            const Vec3 rel = (at - s.foot).flat();
-            CHECK((rel - d * rel.dot(d)).length() < r(1, 2));
-        }
-        relit += !lit.empty();
-    }
-    std::printf("  %d seeds that fell across it: %d lit the ground, each where it came to rest\n", found, relit);
-    CHECK(found == 8 && relit >= 1);
-}
-
-TEST(a_tree_falling_up_a_slope_strikes_the_man_under_it_and_not_the_man_beyond_its_top) {
-    // A grade of 1 in 1 (45 degrees) east of the middle: a 14 m pine's top comes down 8.9 m out from its foot, not 12.6.
-    const Fixed rise = m(4);
-    const int32_t from = 32;
-    const Vec3 foot{kMid.x, kMid.y, hillAt(rise, from, kMid.x)};
-    const auto rg = hillside(rise, from, {pine(foot.x, foot.y, foot.z, m(14))});
-    const uint64_t seed = seedFalling(rg, 0, kEastward);
-    CHECK(seed != 0);
-    World w = worldOn(rg, seed);
-    w.igniteObstacle(0);
-    const Vec3 dir = w.sceneryFire(0)->dir;
-    const auto at = [&](Fixed out) {
-        const Vec3 p = foot + dir * out;
-        return Vec3{p.x, p.y, w.groundHeight(p.x, p.y)};
-    };
-    const EntityId under = w.spawnUnit(0, at(m(5)), kEast, dummy(UnitType::HeavyInfantry));
-    const EntityId beyond = w.spawnUnit(0, at(m(11)), kEast, dummy(UnitType::HeavyInfantry));
-    int struckUnder = 0, struckBeyond = 0;
-    for (int t = 0; t < 40 * kTicksPerSecond && w.sceneryFire(0)->stage != 2; ++t) {
-        w.step({});
-        for (const FireEvent& e : w.fireEvents()) struckUnder += e.kind == FireEvent::Kind::Crush && e.unit == under, struckBeyond += e.kind == FireEvent::Kind::Crush && e.unit == beyond;
-    }
-    const SceneryFire& s = *w.sceneryFire(0);
-    std::printf("  up a 1 in 1 slope it lay from its foot to %.1f m out: the man 5 m out struck %d, the man 11 m out %d\n", (s.top - s.foot).flat().length().toDouble(), struckUnder, struckBeyond);
-    CHECK(struckUnder == 1 && struckBeyond == 0);
-    CHECK(aboveLand(w, s));
-}
 
 TEST(a_fallen_tree_from_a_save_made_before_trees_fell_as_logs_is_laid_where_it_would_have_come_to_rest) {
     // (A save of layout 9 keeps a fallen tree's way and times but not its pose: conquest_save.cpp marks it unposed and

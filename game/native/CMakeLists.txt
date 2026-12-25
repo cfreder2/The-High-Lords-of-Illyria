@@ -57,6 +57,9 @@ set(ILLYRIA_APP_SOURCES
     overlay.cpp
     hud.cpp
     hud_koth.cpp
+    hud_sandbox.cpp
+    hud_controls.cpp
+    keymap.cpp
     audio.cpp
     assets.cpp
 )

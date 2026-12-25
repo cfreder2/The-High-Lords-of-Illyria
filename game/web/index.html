@@ -212,6 +212,9 @@
   #compass svg { width: 32px; height: 32px; }
   body.sandbox-on #compass { right: calc(268px + var(--safe-r)); }
   body.at-title #compass, body.mode-setup #compass { display: none; }
+  /* A clean picture (backslash): the panels away, but not what must be answered (the deployment, a result) or is being said. */
+  body.hud-off #top, body.hud-off #bottom, body.hud-off #labels, body.hud-off #banners, body.hud-off #hint, body.hud-off #inspect, body.hud-off #minimap,
+  body.hud-off #capture, body.hud-off #news, body.hud-off #conqStrip, body.hud-off #cityPanel, body.hud-off #voyage, body.hud-off #compass { display: none !important; }
   #conqBar { padding: 6px 12px; font-size: 13px; }
   #conqBar b { color: var(--gold); }
   /* The town's panel stands under the minimap and above the command bar, never over either (a phone's bar is wider than the
@@ -360,6 +363,7 @@
       <label class="set"><span>Detailed distant land</span><input type="checkbox" data-bit="16"></label>
       <label class="set"><span>Sky, haze and clouds</span><input type="checkbox" data-bit="32"></label>
       <label class="set"><span>Film look (bloom, grade, grain)</span><input type="checkbox" data-bit="128"></label>
+      <label class="set"><span>3D soldiers<small>Every kind of soldier as a moving 3D model that arrows, blades and blasts take apart; off, he is a sprite (the \ key does the same)</small></span><input type="checkbox" data-bit="256"></label>
       <label class="set"><span>Full resolution<small>Every pixel the screen has: sharpest, slowest</small></span><input type="checkbox" data-res="1"></label>
       <label class="set"><span>Dynamic resolution<small>Drawn coarser when the frame rate drops, finer when it recovers</small></span><input type="checkbox" id="dynamicRes"></label>
       <label class="set"><span>Show frame rate<small>fps and where a frame's time goes, by the game's name (the I key does the same)</small></span><input type="checkbox" id="showPerf"></label>
@@ -626,7 +630,8 @@
       conqBuildBoat: Module.cwrap("illyria_conquest_build_boat", null, ["number"]),
       conqEmbark: Module.cwrap("illyria_conquest_embark", null, []),
       conqLand: Module.cwrap("illyria_conquest_land", null, []),
-      hotSpot: Module.cwrap("illyria_hot_spot", null, []),
+      hotSpot: Module.cwrap("illyria_hot_spot", "number", []),
+      selectAll: Module.cwrap("illyria_select_all", null, []),
       hud: Module.cwrap("illyria_hud", "string", []),
       labels: Module.cwrap("illyria_labels", "string", []),
       setGraphics: Module.cwrap("illyria_set_graphics", null, ["number", "number"]),
@@ -689,6 +694,8 @@
     }
     // A saved preset means what the preset means now (a build may add to it: the film look joined Medium and High).
     if (gfx.preset >= 0) gfx.features = api.preset(gfx.preset);
+    // Soldiers became 3D for everyone: settings of one's own from before that get them once, and may turn them off again.
+    if (!gfx.soldiers3d) { gfx.features |= 256; gfx.soldiers3d = true; }
     if (typeof gfx.dynamicRes !== "boolean") gfx.dynamicRes = true;
     // The developer line (frame rate) is off unless asked for: the I key, the Settings box, or ?stats in the address.
     if (!gfx.perfAsked) { gfx.showPerf = false; gfx.perfAsked = true; }
@@ -891,12 +898,14 @@
     if (!api) return;
     e.preventDefault();
     const mode = e.deltaMode;  // first (Firefox: above)
+    // Rolled away from you is nearer, even where the system scrolls its pages the other way (Chrome and Safari on a Mac say so).
+    const roll = e.webkitDirectionInvertedFromDevice ? -1 : 1;
     if (!wheelKind || e.timeStamp - wheelLast > 300) wheelKind = wheelIsTrackpad(e, mode) ? "trackpad" : "mouse";
     wheelLast = e.timeStamp;
     const r = canvas.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     const scale = mode === 1 ? 16 : mode === 2 ? 400 : 1;
-    if (wheelKind === "mouse") api.wheel(e.deltaY * scale, x, y);
+    if (wheelKind === "mouse") api.wheel(e.deltaY * scale * roll, x, y);
     else if (e.ctrlKey) { if (!safariPinch) api.pinchWheel(e.deltaY * scale, x, y); }
     else api.scroll(e.deltaX * scale, e.deltaY * scale, x, y);
     hideHint();
@@ -962,7 +971,7 @@
   // The page's side of a mode starting: the HUD cleared and set for it.
   function resetHud() {
     conquest = false;
-    document.body.classList.remove("conquest", "at-title", "menu-open");
+    document.body.classList.remove("conquest", "at-title", "menu-open", "hud-off");
     $("hot").style.display = "";  // (the Conquest hides it while nothing is being fought)
     for (const id of ["overlay", "cityPanel", "hirePrompt", "voyage", "news", "picker", "toast"]) $(id).classList.add("hidden");
     $("overlayMenu").classList.add("hidden");
@@ -1119,7 +1128,7 @@
 
   // Desktop, the left hand resting on W A S D and the right on the mouse:
   // W A S D pan while held, Q and E turn the view, R and F zoom in and out,
-  // Z turns it north up, C brings it to the selection (the camera, in a battle
+  // N turns it north up, C brings it to the selection (the camera, in a battle
   // and on the Conquest map alike; the arrows pan too, shift + left and right
   // turning the view, and N is north as well).
   // Z attack mode, V force march, T the selection's special action (the
@@ -1142,7 +1151,7 @@
   const kTurnKeys = { KeyQ: 1, KeyE: -1 };  // as shift + left and right
   const kZoomKeys = { KeyR: 1, KeyF: -1 };  // in, out
   const cameraKey = (e) => e.code.startsWith("Arrow") ? !e.metaKey
-    : (kPanKeys[e.code] || kTurnKeys[e.code] || kZoomKeys[e.code]) && !e.metaKey && !e.ctrlKey && !e.altKey;
+    : (kPanKeys[e.code] || kTurnKeys[e.code] || kZoomKeys[e.code]) && !e.metaKey && !e.ctrlKey;  // (with Alt too: a force march is given on the move)
   function sendCameraKeys(shift) {
     if (!api) return;
     let across = 0, ahead = 0, turn = 0, zoom = 0;
@@ -1163,6 +1172,19 @@
     kPaces.forEach((p, i) => { if (Math.abs(p - pace) < Math.abs(kPaces[at] - pace)) at = i; });
     setPace(kPaces[Math.max(0, Math.min(kPaces.length - 1, at + by))]);
   }
+  // Alt + Enter. In full screen Chrome and Edge let the game have the keys a browser keeps (Ctrl + W, beside the hand's).
+  function toggleFullScreen() {
+    if (document.fullscreenElement) { document.exitFullscreen(); return; }
+    const ask = document.documentElement.requestFullscreen;
+    if (!ask) return;
+    ask.call(document.documentElement).then(() => navigator.keyboard && navigator.keyboard.lock && navigator.keyboard.lock(["KeyW", "KeyQ", "KeyA", "KeyS", "KeyD", "KeyR", "KeyF", "KeyN", "KeyT", "Tab"])).catch(() => {});
+  }
+  // Ctrl is the attack and W the camera: together they close a browser's tab. It asks first while a game is being played.
+  window.addEventListener("beforeunload", (e) => {
+    if (!api || document.body.classList.contains("at-title") || !$("result").classList.contains("hidden")) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
   document.addEventListener("keydown", (e) => {
     if (document.body.classList.contains("screen-open") || document.body.classList.contains("at-title")) return;
     if (e.key === "Shift" && api) { api.setShift(1); sendCameraKeys(true); }
@@ -1174,6 +1196,11 @@
       e.preventDefault();
       return;
     }
+    if ((e.code === "Enter" || e.code === "NumpadEnter") && e.altKey && !e.repeat) {
+      toggleFullScreen();
+      e.preventDefault();
+      return;
+    }
     if (api && e.code === "KeyN" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e)) {
       api.northUp();
       e.preventDefault();
@@ -1182,6 +1209,11 @@
     if (!api || e.repeat) return;
     if ((e.code === "Enter" || e.code === "NumpadEnter") && deploying && !typing(e)) {  // the line is set: the battle begins
       api.begin();
+      e.preventDefault();
+      return;
+    }
+    if ((e.code === "Enter" || e.code === "NumpadEnter") && !typing(e) && !e.ctrlKey && !e.metaKey && !(e.target && e.target.tagName === "BUTTON")) {
+      if (!api.hotSpot()) toast("No fighting to see yet");  // the camera to where it is fiercest
       e.preventDefault();
       return;
     }
@@ -1200,7 +1232,7 @@
       return;
     }
     if (e.code === "KeyA" && (e.ctrlKey || e.metaKey) && !e.altKey && !typing(e)) {
-      api.selectOnScreen();
+      if (e.shiftKey) api.selectAll(); else api.selectOnScreen();  // (with Shift: the whole army)
       hideHint();
       e.preventDefault();
       updateHud();
@@ -1221,6 +1253,13 @@
       }
       case "KeyV": setMode(orderMode === 2 ? 0 : 2); break;
       case "KeyM": toggleMinimap(); break;  // the map in the corner, kept on this device
+      case "Backslash":
+        if (!e.shiftKey) {  // a clean picture: the panels and cards away, and back
+          const off = document.body.classList.toggle("hud-off");
+          if (!off) toast("The screen is back");
+          break;
+        }
+        gfx.features ^= 256; gfx.preset = -1; applyGraphics(); break;  // with Shift: soldiers as 3D models or as sprites
       case "KeyI": gfx.showPerf = !gfx.showPerf; applyGraphics(); break;  // the developer line: frame rate and where the frame went
       case "KeyT": api.special(); break;    // a grenadier's next click lays a satchel (Shift+click: a line); the hyena-folk raid
       case "KeyL": api.detonate(); break;   // the next click is the satchel to set off
@@ -1251,10 +1290,10 @@
         break;
       case "Escape":
         if (orderMode) setMode(0);
+        else if (document.body.classList.contains("hud-off")) document.body.classList.remove("hud-off");
         else { api.clearSelection(); $("picker").classList.add("hidden"); }
         break;
-      case "Space": api.stop(); break;  // the march stops
-      case "KeyP": $("pause").onclick(); break;
+      case "Space": case "KeyP": $("pause").onclick(); break;
       case "Minus": case "NumpadSubtract": stepPace(-1); break;
       case "Equal": case "NumpadAdd": stepPace(1); break;
       default: return;
@@ -1275,6 +1314,7 @@
     rallyHeld = false;
     api.rallyAim(0);
     api.setShift(0);
+    api.setKeys && api.setKeys(0, 0);
     heldArrows.clear();
     sendCameraKeys(false);
   });

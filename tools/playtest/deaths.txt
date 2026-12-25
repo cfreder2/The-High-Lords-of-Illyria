@@ -8,7 +8,7 @@
 # unicorns .. archons; row 4: the hero .. the hyena-folk). Then one of:
 #   deaths blast   a satchel beside each: torn apart, the pieces thrown
 #   deaths fell    a club's blow: the body whole
-#   deaths cut     a cleaving blow well past death: a limb or the head off (bodies a cut can sever)
+#   deaths cut     a cleaving blow well past death: a limb or the head off (any body but the catapult's)
 #   deaths burn    fire: burned black
 #   deaths shot    an arrow: the shaft left in him
 # Change the word below for the other deaths. The camera looks north; each close shot holds about three columns.

@@ -475,8 +475,20 @@ Mesh capsule() {
 }
 
 Mesh sphere() {
+    // Not quite round: what it is used for is flesh (renderer_gore.cpp) and, when a picture is wanting, a head.
     Builder b;
-    b.blob({0, 0, 0}, {0.5f, 0.5f, 0.5f}, {1, 1, 1});
+    constexpr int kAround = 14, kUp = 9;
+    const auto at = [](int i, int j) {
+        const float a = 6.2831853f * static_cast<float>(i % kAround) / kAround, e = 3.1415927f * static_cast<float>(j) / kUp;
+        const V3 n{std::cos(a) * std::sin(e), std::sin(a) * std::sin(e), -std::cos(e)};
+        return n * (0.48f + 0.035f * std::sin(n.x * 7.0f + n.y * 4.0f) * std::cos(n.z * 6.0f + n.y * 3.0f));
+    };
+    for (int j = 0; j < kUp; ++j)
+        for (int i = 0; i < kAround; ++i) {
+            const V3 p = at(i, j), q = at(i + 1, j), r = at(i + 1, j + 1), s = at(i, j + 1);
+            if (j > 0) b.tri(p, q, r, {1, 1, 1});
+            if (j + 1 < kUp) b.tri(p, r, s, {1, 1, 1});
+        }
     return b.mesh;
 }
 
@@ -1165,6 +1177,48 @@ Mesh pier() {
         for (int side = -1; side <= 1; side += 2) {
             const float y = 0.8f * static_cast<float>(side);
             b.box({x - 0.012f, y - 0.12f, -1}, {x + 0.012f, y + 0.12f, 0.15f}, pile);
+        }
+    }
+    return b.mesh;
+}
+
+Mesh keg() {
+    Builder b;
+    const V3 oak{0.46f, 0.29f, 0.15f}, iron{0.2f, 0.2f, 0.22f}, red{0.62f, 0.13f, 0.08f};
+    const float z[7] = {-0.5f, -0.4f, -0.28f, 0.0f, 0.28f, 0.4f, 0.5f}, r[7] = {0.3f, 0.335f, 0.37f, 0.4f, 0.37f, 0.335f, 0.3f};
+    const int n = 14;
+    for (int i = 0; i < n; ++i) {
+        const float a0 = 2 * kPi * i / n, a1 = 2 * kPi * (i + 1) / n;
+        for (int k = 0; k < 6; ++k) {
+            const bool hoop = k == 1 || k == 4;
+            const float out = hoop ? 1.05f : 1.0f;
+            const V3 tone = hoop ? iron : (k == 2 || k == 3) && i % 7 < 3 ? red : oak * (0.82f + 0.09f * static_cast<float>((i * 5) % 4));
+            const auto p = [&](float a, int j) { return V3{std::cos(a) * r[j] * out, std::sin(a) * r[j] * out, z[j]}; };
+            b.quad(p(a0, k), p(a1, k), p(a1, k + 1), p(a0, k + 1), tone);
+        }
+        const V3 t0{std::cos(a0) * 0.29f, std::sin(a0) * 0.29f, 0.47f}, t1{std::cos(a1) * 0.29f, std::sin(a1) * 0.29f, 0.47f};
+        b.tri({0, 0, 0.47f}, t0, t1, oak * 1.15f);
+        b.tri({0, 0, -0.47f}, {t1.x, t1.y, -0.47f}, {t0.x, t0.y, -0.47f}, oak);
+    }
+    return b.mesh;
+}
+
+Mesh trunk() {
+    Builder b;
+    const V3 bark{0.36f, 0.26f, 0.17f}, wood{0.72f, 0.57f, 0.37f}, ring{0.55f, 0.4f, 0.24f};
+    const int n = 12;
+    for (int i = 0; i < n; ++i) {
+        const float a0 = 2 * kPi * i / n, a1 = 2 * kPi * (i + 1) / n;
+        const auto p = [&](float x, float a, float r) { return V3{x, std::cos(a) * r, std::sin(a) * r}; };
+        const float rough0 = 0.95f + 0.07f * static_cast<float>((i * 7) % 5) / 4, rough1 = 0.95f + 0.07f * static_cast<float>(((i + 1) % n * 7) % 5) / 4;
+        for (int k = 0; k < 3; ++k) {
+            const float x0 = -1 + 2.0f * static_cast<float>(k) / 3, x1 = -1 + 2.0f * static_cast<float>(k + 1) / 3;
+            b.quad(p(x0, a0, rough0), p(x1, a0, rough0), p(x1, a1, rough1), p(x0, a1, rough1), bark * (0.78f + 0.12f * static_cast<float>((i * 3 + k * 5) % 4)));
+        }
+        for (float s : {-1.0f, 1.0f}) {
+            const V3 c{s, 0, 0}, i0 = p(s, a0, 0.55f), i1 = p(s, a1, 0.55f), o0 = p(s, a0, rough0), o1 = p(s, a1, rough1);
+            if (s > 0) b.tri(c, i0, i1, wood), b.quad(i0, o0, o1, i1, ring);
+            else b.tri(c, i1, i0, wood), b.quad(i1, o1, o0, i0, ring);
         }
     }
     return b.mesh;

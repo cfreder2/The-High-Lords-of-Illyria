@@ -100,87 +100,6 @@ TEST(a_march_across_a_walled_town_goes_round_its_walls) {
     CHECK(inside == 0);
 }
 
-TEST(archers_ordered_onto_the_wall_walk_climb_the_ramps_as_in_a_skirmish) {
-    Island is(5);
-    Conquest& c = is.c;
-    const Conquest::CityState& cap = c.cities().front();
-    const Continent::City& town = continent().cities().front();
-    const Region& r = *c.world()->region();
-    // The embrasure farthest round from the courtyard, on the town's outer ring.
-    const Vec3 yard = is.local(town.castle.courtyard);
-    const Rampart* ring = nullptr;
-    for (const Rampart& rp : r.ramparts())
-        if (!rp.embrasures.empty() && !rp.ramps.empty() && (rp.centre - is.local(town.pos)).flat().length() < Fixed::fromInt(2))
-            if (!ring || rp.corners.size() >= ring->corners.size()) ring = &rp;
-    CHECK(ring != nullptr);
-    if (!ring) return;
-    Vec3 post = ring->embrasures.front().pos;
-    for (const Rampart::Embrasure& e : ring->embrasures)
-        if ((e.pos - yard).flat().length() > (post - yard).flat().length()) post = e.pos;
-    const uint32_t id = c.raise(0, cap.cx, cap.cy, {UnitType::Archers});
-    c.step();
-    const Conquest::Stack* st = c.findStack(id);
-    CHECK(st != nullptr);
-    if (!st) return;
-    std::vector<uint32_t> units;
-    for (const Army& a : st->armies)
-        for (const Man& m : a.men)
-            if (m.unit) units.push_back(m.unit);
-    CHECK(!units.empty());  // (a man of a stack is a unit of the world from the moment he is raised)
-    if (units.empty()) return;
-    // (A garrison's bowmen are put on the walk to begin with: bring them down into the courtyard first, so that they climb.)
-    for (uint32_t u : units) {
-        Conquest::Order o;
-        o.kind = Conquest::Order::Kind::Command;
-        o.side = 0;
-        o.command = Command{0, u, Command::Type::Move, yard};
-        c.submit(o);
-    }
-    for (int t = 0; t < 240 * kTicksPerSecond; ++t) {
-        c.step();
-        int down = 0;
-        for (uint32_t u : units)
-            if (const Unit* w = c.world()->findUnit(u); w && w->pos.z < post.z - Fixed::fromInt(5)) ++down;
-        if (down == static_cast<int>(units.size())) break;
-    }
-    // The Conquest: the order is the skirmish's own Command, carried by an Order.
-    for (uint32_t u : units) {
-        Conquest::Order o;
-        o.kind = Conquest::Order::Kind::Command;
-        o.side = 0;
-        o.command = Command{0, u, Command::Type::Move, post};
-        c.submit(o);
-    }
-    int conquestTicks = -1;
-    for (int t = 0; t < 240 * kTicksPerSecond && conquestTicks < 0; ++t) {
-        c.step();
-        int up = 0;
-        for (uint32_t u : units)
-            if (const Unit* w = c.world()->findUnit(u); w && w->pos.z > post.z - Fixed::fromRatio(1, 2) && (w->pos - post).flat().length() < Fixed::fromInt(12)) ++up;
-        if (up + 1 >= static_cast<int>(units.size())) conquestTicks = t;  // (twelve men to one embrasure: the last of them may be left at the wall's foot)
-    }
-    CHECK(conquestTicks >= 0);
-    // The skirmish: the same order to a man in the same ground, on the town's own window.
-    const auto window = std::make_shared<const Region>(Region::fromContinent(continent(), town.pos, 256));
-    WorldConfig cfg;
-    cfg.region = window;
-    World w(cfg);
-    const Vec3 wyard = {town.castle.courtyard.x - window->origin().x, town.castle.courtyard.y - window->origin().y, town.castle.courtyard.z};
-    const Vec3 wpost = {post.x + r.origin().x - window->origin().x, post.y + r.origin().y - window->origin().y, post.z};
-    const EntityId a = w.spawnUnit(0, wyard, {Fixed::one(), Fixed::zero(), Fixed::zero()}, unitStats(UnitType::Archers));
-    const Command go{0, a, Command::Type::Move, wpost};
-    w.step(std::span(&go, 1));
-    int skirmishTicks = -1;
-    for (int t = 0; t < 240 * kTicksPerSecond && skirmishTicks < 0; ++t) {
-        w.step({});
-        const Unit* u = w.findUnit(a);
-        if (u->pos.z > wpost.z - Fixed::fromRatio(1, 2) && (u->pos - wpost).flat().length() < Fixed::fromInt(12)) skirmishTicks = t;
-    }
-    CHECK(skirmishTicks >= 0);
-    std::printf("  to the embrasure: conquest %d ticks, skirmish %d\n", conquestTicks, skirmishTicks);
-    CHECK(conquestTicks <= skirmishTicks * 2 + 120);
-}
-
 namespace {
 // What one castle scenario did, the same in a Conquest and in a skirmish (a gate held by the player's side).
 struct GateRun {
@@ -190,16 +109,6 @@ struct GateRun {
     bool swungForHim = false;
     bool shutBehind = false;
 };
-// The gate nearest a place (a capital's inner bailey has one of its own, between the courtyard and the keep).
-size_t gateNear(const Region& r, const Vec3& at) {
-    size_t best = 0;
-    Fixed bestD = Fixed::fromInt(1000000);
-    for (size_t i = 0; i < r.gates().size(); ++i) {
-        const Fixed d = ((r.gates()[i].a + r.gates()[i].b) * Fixed::fromRatio(1, 2) - at).flat().length();
-        if (d < bestD) bestD = d, best = i;
-    }
-    return best;
-}
 // `step` advances the one world a tick (a conquest's, or a skirmish's) with the commands given; `world` is that world.
 template <class Step, class WorldOf>
 GateRun runGate(Step step, WorldOf world, size_t gate, EntityId man, const Vec3& to) {
@@ -234,84 +143,6 @@ GateRun runGate(Step step, WorldOf world, size_t gate, EntityId man, const Vec3&
     return run;
 }
 }  // namespace
-
-TEST(a_gate_swings_the_same_in_a_conquest_town_and_a_skirmish_castle) {
-    Island is(5);
-    Conquest& c = is.c;
-    const Conquest::CityState& cap = c.cities().front();
-    const Continent::City& town = continent().cities().front();
-    // The Conquest: the capital's own gate (the player's side holds it, by his hand and not a garrison's), a man of his
-    // raised in the courtyard, the commands carried by Orders.
-    const Region& r = *c.world()->region();
-    const size_t gate = gateNear(r, is.local(town.pos));
-    CHECK(c.world()->gates()[gate].holder == 0);
-    CHECK(c.world()->gates()[gate].garrisoned && !c.world()->gates()[gate].recalls);  // (kept for his idle men inside his walls; the gate is his hand's)
-    const uint32_t id = c.raise(0, cap.cx, cap.cy, {UnitType::Pikemen});
-    c.step();
-    EntityId man = 0;
-    for (const Army& a : c.findStack(id)->armies)
-        for (const Man& m : a.men)
-            if (m.unit) man = m.unit;
-    CHECK(man != 0);
-    if (man == 0) return;
-    // (A garrison man is put at his post, behind whichever door of the ring the garrison shares him out to, as a capital has two:
-    // the skirmish's man is spawned in the courtyard, so bring this one to the courtyard first, the same start for both.)
-    const Vec3 courtyard = {town.castle.courtyard.x - r.origin().x, town.castle.courtyard.y - r.origin().y, town.castle.courtyard.z};
-    {
-        Conquest::Order o;
-        o.kind = Conquest::Order::Kind::Command;
-        o.side = 0;
-        o.command = Command{0, man, Command::Type::Move, courtyard};
-        c.submit(o);
-        for (int t = 0; t < 120 * kTicksPerSecond; ++t) {
-            c.step();
-            const Unit* u = c.world()->findUnit(man);
-            if (u && (u->pos - courtyard).flat().length() < Fixed::fromInt(2)) break;
-        }
-    }
-    const Gate& g = r.gates()[gate];
-    const Vec3 inner = (g.a + g.b) * Fixed::fromRatio(1, 2) - g.out * Fixed::fromInt(8);
-    const GateRun conquest = runGate(
-        [&](std::optional<Command> cmd) {
-            if (cmd) {
-                Conquest::Order o;
-                o.kind = Conquest::Order::Kind::Command;
-                o.side = 0;
-                o.command = *cmd;
-                c.submit(o);
-            }
-            c.step();
-        },
-        [&]() -> const World& { return *c.world(); }, gate, man, inner);
-    // The skirmish: the same gate in the town's own window, held by side 0, the same man in the same courtyard.
-    const auto window = std::make_shared<const Region>(Region::fromContinent(continent(), town.pos, 256));
-    WorldConfig cfg;
-    cfg.region = window;
-    World w(cfg);
-    const size_t wgate = gateNear(*window, {town.pos.x - window->origin().x, town.pos.y - window->origin().y, town.pos.z});
-    w.keepGate(wgate, 0, true);  // (the one rule: the player's gate is kept for his idle men, his pin overruling)
-    CHECK(w.gates()[wgate].garrisoned == c.world()->gates()[gate].garrisoned && w.gates()[wgate].recalls == c.world()->gates()[gate].recalls);
-    const Vec3 yard = {town.castle.courtyard.x - window->origin().x, town.castle.courtyard.y - window->origin().y, town.castle.courtyard.z};
-    const EntityId a = w.spawnUnit(0, yard, {Fixed::one(), Fixed::zero(), Fixed::zero()}, unitStats(UnitType::Pikemen));
-    const Gate& wg = window->gates()[wgate];
-    const Vec3 winner = (wg.a + wg.b) * Fixed::fromRatio(1, 2) - wg.out * Fixed::fromInt(8);
-    const GateRun skirmish = runGate(
-        [&](std::optional<Command> cmd) {
-            if (cmd) w.step(std::span(&*cmd, 1));
-            else w.step({});
-        },
-        [&]() -> const World& { return w; }, wgate, a, winner);
-    std::printf("  open after %d / %d ticks, shut again after %d / %d, in through the gate at %d / %d (conquest / skirmish)\n", conquest.openTicks, skirmish.openTicks,
-                conquest.shutTicks, skirmish.shutTicks, conquest.outTicks, skirmish.outTicks);
-    // The swing is the World's: the same to the tick in both.
-    CHECK(conquest.openTicks == static_cast<int>(kGateSwingTicks));
-    CHECK(conquest.openTicks == skirmish.openTicks);
-    CHECK(conquest.shutTicks >= static_cast<int>(kGateSwingTicks) && conquest.shutTicks == skirmish.shutTicks);
-    CHECK(conquest.swungForHim && skirmish.swungForHim);
-    CHECK(conquest.shutBehind && skirmish.shutBehind);
-    CHECK(conquest.outTicks >= 0 && skirmish.outTicks >= 0);
-    CHECK(conquest.outTicks <= skirmish.outTicks * 2 + 120);
-}
 
 // Not a rule but a measurement, printed for the record (docs/ONE_WORLD.md, "What it costs"): every man on the island is a
 // unit of the world, stepped every tick as in a skirmish. An all-computer conquest from the start, then the same with

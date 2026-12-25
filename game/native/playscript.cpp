@@ -23,7 +23,7 @@ int scancodeOf(const std::string& raw) {
         const char* name;
         int code;
     } kNames[] = {{"return", 40}, {"enter", 40}, {"escape", 41}, {"esc", 41}, {"backspace", 42}, {"tab", 43},  {"space", 44},
-                  {"minus", 45},  {"equals", 46}, {"backtick", 53}, {"grave", 53}, {"slash", 56}, {"comma", 54}, {"period", 55}, {"semicolon", 51}, {"quote", 52}, {"right", 79}, {"left", 80},
+                  {"minus", 45},  {"equals", 46}, {"backtick", 53}, {"grave", 53}, {"slash", 56}, {"backslash", 49}, {"comma", 54}, {"period", 55}, {"semicolon", 51}, {"quote", 52}, {"right", 79}, {"left", 80},
                   {"down", 81},   {"up", 82},     {"ctrl", 224},   {"shift", 225}, {"alt", 226},  {"cmd", 227}};
     for (const auto& k : kNames)
         if (n == k.name) return k.code;
@@ -68,12 +68,12 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
         c.a = v[0], c.b = v[1];
     } else if (verb == "start") {
         c.op = Op::Start;
-        static const char* kUsage = "start conquest | skirmish ford|siege|capital|field | march | horde | ctf | koth [site N] [teams 2-4] [watch] [seed N] [lord 0-7] [easy] [budget GOLD] [defend] [deploy]";
+        static const char* kUsage = "start conquest | skirmish ford|siege|capital|field|ARENA | sandbox [arena ARENA] (ARENA: pass, loggers, mill, stones, bridge, bowl) | march | horde | ctf | koth [site N] [teams 2-4] [watch] [seed N] [lord 0-7] [easy] [budget GOLD] [defend] [deploy]";
         if (n < 1) return usage(kUsage);
         size_t i = 1;
         std::string mode = w[i++];
         if (mode == "skirmish") {
-            if (i > n || (w[i] != "ford" && w[i] != "siege" && w[i] != "capital" && w[i] != "field")) return usage(kUsage);
+            if (i > n || (w[i] != "ford" && w[i] != "siege" && w[i] != "capital" && w[i] != "field" && !arenaNumber(w[i]))) return usage(kUsage);
             mode += " " + w[i++];
         } else if (mode == "ford" || mode == "siege" || mode == "capital" || mode == "field") {
             mode = "skirmish " + mode;
@@ -92,6 +92,7 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
             else if (w[i] == "place" && i < n && number(w[i + 1], v[0]) && v[0] >= 0 && v[0] <= 999) c.place = static_cast<int>(v[0]), ++i;
             else if (w[i] == "site" && i < n && number(w[i + 1], v[0]) && v[0] >= 0 && v[0] <= 99) c.site = static_cast<int>(v[0]), ++i;
             else if (w[i] == "teams" && i < n && number(w[i + 1], v[0]) && v[0] >= 2 && v[0] <= 4) c.teams = static_cast<int>(v[0]), ++i;
+            else if (w[i] == "arena" && i < n && arenaNumber(w[i + 1])) c.arena = arenaNumber(w[i + 1]), ++i;
             else if (w[i] == "watch") c.watch = true;
             else if (w[i] == "seed" && i < n && number(w[i + 1], v[0]) && v[0] >= 1 && v[0] <= 1e9) c.seed = static_cast<int>(v[0]), ++i;
             else return why = "start: what is '" + w[i] + "'? (lord 0-7, easy, budget 50-2000, defend, deploy, site N, teams 2-4, watch, seed N)", false;
@@ -167,12 +168,14 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
         if (n) return usage("stats");
     } else if (verb == "deaths") {
         c.op = Op::Deaths;
-        static const char* kUsage = "deaths spawn X Y | foes X Y | melee X Y | satchel X Y | charge X Y | bottle X Y | fire X Y | tree X Y [DEG] | trees X Y | blast | fell | burn | cut | shot";
+        static const char* kUsage = "deaths spawn X Y | foes X Y | one TYPE X Y | melee X Y | satchel X Y | charge X Y | bottle X Y | fire X Y | tree X Y [DEG] | trees X Y | blast | fell | burn | cut | shot";
         if (n < 1) return usage(kUsage);
         c.text = w[1];
         if (c.text == "tree" || c.text == "trees") {
             c.c = -1000;  // (no way given: the dice's)
             if ((n != 3 && !(n == 4 && c.text == "tree")) || !number(w[2], c.a) || !number(w[3], c.b) || (n == 4 && !number(w[4], c.c))) return usage(kUsage);
+        } else if (c.text == "one") {
+            if (n != 4 || !number(w[2], c.c) || c.c < 0 || c.c > 27 || !number(w[3], c.a) || !number(w[4], c.b)) return usage(kUsage);
         } else if (c.text == "spawn" || c.text == "foes" || c.text == "melee" || c.text == "satchel" || c.text == "charge" || c.text == "bottle" || c.text == "fire") {
             if (n != 3 || !number(w[2], c.a) || !number(w[3], c.b)) return usage(kUsage);
         } else if (n != 1 || (c.text != "blast" && c.text != "fell" && c.text != "burn" && c.text != "cut" && c.text != "shot")) {
@@ -180,7 +183,7 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
         }
     } else if (verb == "sandbox") {
         c.op = Op::Sandbox;
-        static const char* kUsage = "sandbox squad SIDE TYPE N DX DY | fight SIDE 0|1  (TYPE: the type's number, `cards` names them)";
+        static const char* kUsage = "sandbox squad SIDE TYPE N DX DY | fight SIDE 0|1 | cast WHAT DX DY [DIRX DIRY]  (WHAT: boulder logs meteor lightning whirlwind shove keg kegs rockslide logpile kegrack stone giant spring; TYPE: the type's number, `cards` names them)";
         if (n < 1) return usage(kUsage);
         c.text = w[1];
         if (c.text == "squad") {
@@ -189,6 +192,10 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
         } else if (c.text == "fight") {
             if (n != 3 || !nums(2, 2)) return usage(kUsage);
             c.a = v[0], c.b = v[1];
+        } else if (c.text == "cast") {
+            if ((n != 4 && n != 6) || !nums(3, n - 2)) return usage(kUsage);
+            c.word = w[2];
+            c.a = v[0], c.b = v[1], c.c = n == 6 ? v[2] : 1, c.d = n == 6 ? v[3] : 0;
         } else {
             return usage(kUsage);
         }
@@ -256,6 +263,19 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
         if (n != 4) return usage("camera X Y DISTANCE YAW");
         if (!nums(1, 4)) return false;
         c.a = v[0], c.b = v[1], c.c = v[2], c.d = v[3];
+    } else if (verb == "focus") {
+        c.op = Op::Focus;
+        if (n != 1 || (w[1] != "away" && w[1] != "back")) return usage("focus away | back");
+        c.a = w[1] == "back" ? 1 : 0;
+    } else if (verb == "mood") {
+        c.op = Op::Mood;
+        if (n != 1) return usage("mood N | place");
+        if (w[1] == "place") {
+            c.a = -1;
+        } else {
+            if (!nums(1, 1)) return false;
+            c.a = v[0];
+        }
     } else if (verb == "print") {
         c.op = Op::Print;
         for (size_t i = 1; i <= n; ++i) c.text += (i > 1 ? " " : "") + w[i];
@@ -288,6 +308,13 @@ Script parse(const std::string& text) {
         else script.errors.push_back("line " + std::to_string(line) + ": " + why);
     }
     return script;
+}
+
+int arenaNumber(const std::string& key) {
+    static const char* const kKeys[] = {"pass", "loggers", "mill", "stones", "bridge", "bowl"};
+    for (int i = 0; i < 6; ++i)
+        if (key == kKeys[i]) return i + 1;
+    return 0;
 }
 
 }  // namespace illyria::native::play

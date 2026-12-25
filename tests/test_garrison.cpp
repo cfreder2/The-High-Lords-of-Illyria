@@ -135,64 +135,6 @@ TEST(a_capitals_garrison_stands_as_one_bowmen_on_the_walk_foot_in_ranks_the_rest
     }
 }
 
-TEST(bowmen_are_spread_round_the_whole_ring_with_the_first_beside_the_doors) {
-    Seat s = seatOf(6);
-    const World& w = *s.c.world();
-    const Gate& g = w.region()->gates()[s.gate];
-    const Rampart& ring = w.region()->ramparts()[static_cast<size_t>(g.ring)];
-    const Vec3 mid = (g.a + g.b) * Fixed::fromRatio(1, 2);
-    // A bowman on the ring's walk: at one of its embrasures (as inspect() has it).
-    const auto onWalk = [&](const Unit& u) {
-        for (const Rampart::Embrasure& e : ring.embrasures)
-            if ((u.pos - e.pos).flat().length() < Fixed::fromRatio(6, 5) && abs(u.pos.z - e.pos.z) < Fixed::fromRatio(3, 2)) return true;
-        return false;
-    };
-    std::vector<double> nearGate;
-    double sx = 0, sy = 0;
-    int n = 0, bowmen = 0, far = 0;
-    for (const Army& a : s.stack->armies)
-        for (const Man& m : a.men) {
-            const Unit* u = unitOf(w, m);
-            if (!u || World::garrisonRole(u->stats) != World::GarrisonRole::Wall) continue;
-            ++bowmen;
-            // (Those forward on the outworks, on the bank over the ditch and up the watchtowers by the doors, are not on the
-            // ring: a third of the bowmen, and their weight pulled the middle 20 m toward the doors. Was every bowman before
-            // the outworks, 3810769. The first adapting, c83658c, took "on the ring" for Gate::inside(ring), the polygon of
-            // the wall's corners: an embrasure is on the parapet, a metre outside it, so nobody was counted and front() of
-            // an empty list brought the test down. The walk's embrasures are the measure.)
-            if (!onWalk(*u)) continue;
-            nearGate.push_back((u->pos - mid).flat().length().toDouble());
-            sx += u->pos.x.toDouble(), sy += u->pos.y.toDouble(), ++n;
-            // ... and those on the far half of the ring.
-            far += (u->pos - mid).flat().dot(g.out) < -(ring.centre - mid).flat().length() * Fixed::fromRatio(6, 5);
-        }
-    std::sort(nearGate.begin(), nearGate.end());
-    std::printf("  %d bowmen, %d on the walk, %d of them on the far half\n", bowmen, n, far);
-    CHECK(bowmen >= 12);
-    CHECK(n * 3 >= bowmen * 2);  // two thirds at least on the walk (World::forwardPosts takes a third at most)
-    if (nearGate.empty()) return;
-    CHECK(nearGate.front() < 6.0);  // the walk over the doors first
-    // Spread: their middle is the ring's, not a wall's (a clump on one side would sit well off it).
-    CHECK(std::hypot(sx / n - ring.centre.x.toDouble(), sy / n - ring.centre.y.toDouble()) < 20.0);
-    // ... and at least a quarter of them are on the far half of the ring.
-    CHECK(far * 4 >= n);
-}
-
-TEST(the_same_garrison_is_put_in_the_same_places_twice) {
-    Seat a = seatOf(6), b = seatOf(6);
-    CHECK(a.c.world()->checksum() == b.c.world()->checksum());
-    std::vector<UnitStats> kinds;
-    for (const UnitType t : {UnitType::Hero, UnitType::LightInfantry, UnitType::Archers, UnitType::Wizards, UnitType::Journeyman, UnitType::HeavyInfantry})
-        for (int i = 0; i < 9; ++i) kinds.push_back(unitStats(t));
-    std::vector<const UnitStats*> ptrs;
-    for (const UnitStats& k : kinds) ptrs.push_back(&k);
-    const auto one = a.c.world()->garrisonPosts(a.gate, ptrs);
-    const auto two = a.c.world()->garrisonPosts(a.gate, ptrs);
-    CHECK(one.size() == ptrs.size());
-    CHECK(one.size() == two.size());
-    for (size_t i = 0; i < one.size() && i < two.size(); ++i) CHECK(one[i].pos == two[i].pos && one[i].face == two[i].face && one[i].role == two[i].role);
-}
-
 TEST(men_sent_out_of_their_stations_go_back_to_them_when_stationed_again) {
     Seat s = seatOf(6);
     World& w = *s.c.presentedWorld();

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "illyria/game/arena.h"
 #include "illyria/game/battle.h"
 #include "illyria/game/mode_ctf.h"
 #include "illyria/game/mode_horde.h"
@@ -144,6 +145,17 @@ std::unique_ptr<Battle> makeMatch(const std::string& id, const std::string& opti
         }
         o.place = sites[static_cast<size_t>(site)].name;
         return KothMode::make(sites[static_cast<size_t>(site)], o, std::move(continent));
+    }
+    if (const int arena = id == "sandbox" ? intOf(options, "arena", 0) : 0; arena >= 1 && arena <= kArenaCount) {
+        const sim::SiteGround ground = arenaGround(arena);
+        SandboxOptions o;
+        o.centre = arenaCentre(*continent, arena);
+        o.place = arenaInfo(arena).name;
+        o.seed = seed;
+        o.arena = arena;
+        auto b = std::make_unique<Battle>(seed, o.centre, std::move(continent), kMatchFarReachM, ground);
+        SandboxMode::start(*b, o);
+        return b;
     }
     const int place = intOf(options, "place", -1);
     if (places.empty() || place < 0 || place >= static_cast<int>(places.size())) return nullptr;

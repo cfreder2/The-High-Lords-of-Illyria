@@ -182,8 +182,9 @@ the living; rain, and the splash of a body thrown into water by a blast after it
   Cavalry, Wolf Riders, Giants, Minotaurs, Giant Spiders, Griffins, Pegasi, Elephants, Unicorns, Wizards, Dragons,
   Devils, Demons, Undead, Archons, Hero, Dwarven Grenadiers, Journeymen, Warriors, Berserkers, Catapults (and the
   retired Dwarven Legion).
-- **A body that lost its head or a limb still lies whole** (all 28): the part flies off and the corpse's picture has
-  it too. Wanted: a last frame without the head, and one without a limb, for each type a cut can sever (mass under 4).
+- **A body that lost its head or a limb still lies whole, as a sprite** (all 28): the part flies off and the corpse's
+  picture has it too. As a 3D model (now the default) he does not: the limb is gone from him, a stump of flesh and bone
+  is left, and the limb that flies is his own (see "In 3D" below).
 - **Drawn parts for the beasts and riders.** The cut ones are true to the picture but rough: a rider's head is a
   helmet's crown, his body carries his lance, a griffin's and a pegasus's folded wings stay on the barrel (so their
   "arms" are legs), an archon's wings seen from behind are slivers, a spider's head is a pair of forelegs, a giant's
@@ -199,3 +200,23 @@ the living; rain, and the splash of a body thrown into water by a blast after it
 - A hyena carrying and throwing one of the new parts in play (the draw path is the one the flying parts use).
 - No golden or integration test was run (by the testing rule). The sim's only change is `World::testBlow`, which no
   game calls; the unit tests of the death matrix, the scavengers and the sprite layout pass.
+
+## In 3D
+
+Soldiers near the camera are 3D models in every graphics preset (Settings, "3D soldiers"; the `\` key). Every type has
+three deaths of its own there, beside the plain fall and the fire (game/render/renderer_gore.cpp):
+
+- **By arrows:** two to five shafts, up to eight in a big beast, stand in the skin that faced the flight and go down with the body.
+- **By a blade:** the arm, the leg or the head comes off, at the shoulder or the elbow, the hip or the knee; the stump
+  spurts for three seconds. A limb can come off any body but a catapult, whatever its size, from 8 overkill for a slash
+  and 5 for a cleave (it was 12 and 7, and only bodies of mass under 4).
+- **By a blast:** torn into his own head, trunk, arms, legs, wings, tail, weapon and shield, and a rider's mount into its
+  own, with gobbets of flesh among them. They lie two and a half minutes. A catapult goes to pieces of its own.
+- **Falling** (`game/render/ragdoll.h`): the dead fall by themselves, not by a clip. Each part is a stiff piece jointed to
+  the next where a blade would cut; he is let go in the pose he died in, with the way he was going and the blow on top, and
+  comes to rest on the ground as it is, so a body lies stiff across a bank. Riders come off, weapons and shields drop, a
+  catapult's wheels and arm come away. A burning man runs his clip first. Sixty fall at once at most; past them, in water,
+  or when nobody saw him die, the clip is played and the body tilted whole to the slope. Only drawn: the sim is not told.
+
+The living are bloodied as they are hurt; the undead and other bloodless kinds are not. Each bone's part of the body is
+in the model's file (`tools/sprites/tripo/carve.py`). `tools/playtest/deaths-close.txt` looks at all 28 close.

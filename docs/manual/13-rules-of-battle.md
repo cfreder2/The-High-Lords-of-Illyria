@@ -127,7 +127,7 @@ From farther off they must be called. A squad **calls for help** when it is stru
 
 A melee call is answered by foot or horse, bowmen only when none is free (and they go to a bowshot, never into the press); arrows are answered by horse or bowmen. A bowman with a foe near but not on him keeps shooting, steps back from slower foot while he reloads, and, posted, walks up to a bowshot within 20 m of his post. A squad calls no more than once in 25 s, and your army once in 4 s. Press the **full stop** to send help yourself: the view goes to the latest call and the nearest squad with nothing in hand is sent, and if it is horse it rides round to the **flank** of the foe, which horse left to itself does not do.
 
-**Ground you chose is kept.** A squad you march to a place is posted there. It fights what comes within 20 m of its post, helps a neighbour whose foe is that near, and goes back to its place after; it does not run off to a call. So a line you set on a height stays on the height. [[Space]] (halt) lets a squad go again: then it helps and answers as an unordered squad does.
+**Ground you chose is kept.** A squad you march to a place is posted there. It fights what comes within 20 m of its post, helps a neighbour whose foe is that near, and goes back to its place after; it does not run off to a call. So a line you set on a height stays on the height. [[B]] (halt) lets a squad go again: then it helps and answers as an unordered squad does.
 
 ## Charges {#charges}
 

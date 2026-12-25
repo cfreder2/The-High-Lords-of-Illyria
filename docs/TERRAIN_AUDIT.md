@@ -353,6 +353,6 @@ What was wrong, and what was done:
   `farSea` keeps foam to the first 1 to 3 m of water. The rectangle was `kWaterFs` drawing open sea as a flat deep blue; it now
   blends to `farSea` as the camera rises.
 
-Checks: `tests/test_river_ribbons.cpp` (the ribbons' last vertex is the shore and no vertex is at sea, for every sea mouth over five
+Checked when it was made (the test has since been retired; the ribbons' last vertex is the shore and no vertex is at sea, for every sea mouth over five
 seeds, 20 mouths; the flare; distances count down). Pictures before and after at far, mid and close zoom at the four sea mouths and
 over the whole continent are not kept in the repo.

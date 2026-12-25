@@ -6,7 +6,9 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "illyria/game/battle.h"
@@ -18,6 +20,8 @@
 
 #include "figures.h"
 #include "meshes.h"
+#include "ragdoll.h"
+#include "skinned.h"
 #include "sprite_clips.h"
 #include "sprite_layout.h"
 
@@ -28,12 +32,23 @@ namespace illyria::game {
 constexpr int kMapKeyBase = 1 << 20, kMapSides = 9;
 float manPulse(uint32_t id, float seconds);  // how hard a man in a fight flashes as a dot (renderer_map.cpp)
 int manSide(uint8_t owner);
+const float* sideColor(int owner);     // a side's colour, by manSide (renderer.cpp)
+bool hasExtension(const char* name);  // whether the GL context lists it (renderer_models.cpp)
 
 // OpenGL ES 3.0 / WebGL 2 renderer for a battle. Everything is drawn with a
 // handful of instanced draw calls so tens of thousands of soldiers, arrows,
 // remains and stains stay cheap on phones.
+enum class Sky : int;  // sky_moods.h
+struct SkyMood;
+
 class Renderer {
 public:
+    // The sky a battle is fought under (sky_moods.h; renderer_sky.cpp): 0 to moodCount() - 1, or -1 for the one its place on
+    // the continent gives it, the same each time a battle is fought there. Cosmetic: no order and no shot is changed by it.
+    void setMood(int mood);
+    int mood() const;  // the one shown, never -1
+    static int moodCount();
+    static const char* moodName(int mood);
     // Graphics settings. Everything here is cosmetic: none of it changes the
     // simulation, so players on different settings stay in lockstep.
     enum Feature : int {
@@ -45,10 +60,11 @@ public:
         kAtmosphere = 32,    // sky, haze and drifting cloud shadows
         kCoverDense = 64,    // denser, wider ground cover
         kFilm = 128,         // the film look: bloom, a grim grade, darkened corners, grain (renderer_post.cpp)
+        kSoldiers3d = 256,   // soldiers near the camera as 3D models where their type has one (renderer_soldiers.cpp), else their sprites; in every preset
     };
-    static constexpr int kHigh = kGroundDetail | kGroundCover | kShadows | kShadowsHigh | kFarDetail | kAtmosphere | kCoverDense | kFilm;
-    static constexpr int kMedium = kGroundDetail | kGroundCover | kShadows | kFarDetail | kAtmosphere | kFilm;
-    static constexpr int kLow = 0;
+    static constexpr int kHigh = kGroundDetail | kGroundCover | kShadows | kShadowsHigh | kFarDetail | kAtmosphere | kCoverDense | kFilm | kSoldiers3d;
+    static constexpr int kMedium = kGroundDetail | kGroundCover | kShadows | kFarDetail | kAtmosphere | kFilm | kSoldiers3d;
+    static constexpr int kLow = kSoldiers3d;
     void setFeatures(int features);
     // Where the frame is drawn: the window's own framebuffer (0), or one the platform shows scaled (a lower resolution).
     void setScreenFramebuffer(GLuint fbo) {
@@ -158,6 +174,7 @@ private:
         GLint ripples = -1, dye = -1, waterFx = -1, ringBox = -1, dyeBox = -1;  // the water's rings and blood (renderer_water.cpp)
         GLint albedo = -1, viewport = -1, dotPx = -1, rim = -1;
         GLint burn = -1, burnOn = -1, fireLights = -1, fireLightCount = -1;  // where fire has passed (the cover), the fires' light (the men)
+        GLint mood = -1, climate = -1, climateRect = -1, oaks = -1;  // renderer_sky.cpp
         GLint board = -1, cell = -1, boardNormal = -1, bakeBox = -1, forestMap = -1, forestRect = -1, farField = -1, farFieldRect = -1;
     };
     // An instanced mesh: shared vertices plus a per-instance buffer of
@@ -301,6 +318,10 @@ private:
         uint8_t owner = 0;
         bool alive = true, selected = false, inspected = false, aloft = false, moving = false;
     };
+    // What stumps and gobbets are made of, for the frame's plain meshes (pushInstance's layout).
+    struct GoreLists {
+        std::vector<float>&capsules, &spheres;
+    };
     struct ManPass {
         const Battle& battle;
         std::map<int, std::vector<float>>& groups;
@@ -308,11 +329,15 @@ private:
         std::vector<float>& arrows;
         std::vector<float>& bars;
         std::vector<float>& boxes;
+        GoreLists& gore;
         V3 camRight;
         float toViewer = 0, gameSeconds = 0, sinceLastDraw = 0;
         std::function<uint32_t()> won;
     };
     void drawMan(const ManView& v, ManPass& pass);
+    bool pushSoldier(const ManView& v, float yaw, float mark, float down, ManPass& pass);  // false: he is a sprite
+    void uploadSoldiers();
+    void drawSoldiers(const Camera& camera, double timeSeconds, float gameSeconds, bool shadow);
     std::vector<float> bigDecalData_;  // this frame's decals big enough to need a fine grid (the selection's ring)
     void endMen(const Battle& battle, const Camera& camera, std::vector<float>& decals);
     void drawDots(const Camera& camera, double timeSeconds, float gameSeconds);
@@ -344,7 +369,13 @@ public:
     // 3D models made by tools/models (renderer_models.cpp), fetched by the page
     // (game/web/models.cpp): the ruin. Until one arrives, or if it fails, its
     // sites are drawn with the box model built in code (meshes::ruin).
-    enum class ModelKind : int { Ruin = 0 };
+    // From 1 on, soldiers (renderer_soldiers.cpp), fetched when first wanted.
+    // (Their files: native/assets.cpp kNames, web/platform_web.cpp js_request_model, in this order.)
+    enum class ModelKind : int { Ruin = 0, LightInfantry, Archers, LightCavalry, HeavyCavalry, Giants, Minotaurs, Hero, DwarfGrenadier, Journeyman, Berserker, HeavyInfantry,
+                                 Pikemen, WolfRiders, Spiders, Elephants, Unicorns, Wizards, Devils, Demons, Undead, Warrior, Catapult, Hyena, Dwarves, Griffins, Pegasi, Dragons, Archons, Count };
+    void setModelRequest(std::function<void(int)> request) { modelRequest_ = std::move(request); }
+    bool soldierLoaded(ModelKind kind) const { return soldiers_.count(static_cast<int>(kind)) != 0; }
+    int soldiersDrawn() const { return soldierRows_; }  // as models, in the last frame
     // A fetched model: its mesh file (tools/models/ruin.py describes it) and
     // its texture, RGBA rows top first. False if malformed.
     bool loadModel(ModelKind kind, const uint8_t* mesh, size_t meshBytes, const uint8_t* rgba, int width, int height);
@@ -356,6 +387,53 @@ public:
     }
 private:
     bool modelsOn_ = true;
+    // Soldiers as models that move (renderer_soldiers.cpp).
+    struct SoldierLod {
+        GLuint vao = 0, vbo = 0, ibo = 0;
+        GLsizei indices = 0;
+    };
+    struct Soldier {
+        skinned::Model model;
+        std::vector<SoldierLod> lods;
+        GLuint tex = 0;
+        sprites::SheetClips clips;  // the model's own, as a sheet would list them
+        std::map<uint32_t, skinned::Piece> pieces;  // by the parts it is (skinned::bit)
+        ragdoll::Rig rig;
+    };
+    using SoldierKey = std::tuple<int, int, int>;  // ModelKind, side, level of detail
+    struct SoldierDraw {
+        SoldierKey key;
+        size_t first = 0, count = 0;
+    };
+    Program soldier_, soldierDepth_;
+    std::map<int, Soldier> soldiers_;  // by ModelKind
+    std::function<void(int)> modelRequest_;
+    std::set<int> modelsRequested_;
+    std::map<SoldierKey, std::vector<float>> soldierGroups_;
+    std::vector<SoldierDraw> soldierDraws_;
+    // The dead that fell by themselves (ragdoll.h), by their place in the world; how the living were going, for when they
+    // die; and how many are still falling this frame.
+    struct Going {
+        V3 at, speed;
+    };
+    std::unordered_map<size_t, ragdoll::Doll> dolls_;
+    std::vector<Going> going_;
+    int falling_ = 0;
+    const Battle* ground_ = nullptr;  // this frame's, for what lies on it
+    bool pushDoll(const Soldier& s, const ManView& v, ManPass& pass, float* pose, V3& middle);
+    std::vector<skinned::Memory> soldierMemory_;  // by the man's place in the world, as clipMemory_
+    std::vector<float> palette_, poseScratch_;    // a row of bones a man
+    GLuint paletteTex_ = 0, soldierInstances_ = 0;
+    int soldierRows_ = 0, soldierBones_ = 0;  // men this frame, and the bones of the largest
+    V3 soldierEye_;
+    float soldierPx_ = 1;  // pixels a metre is tall a metre from the eye
+    sprites::Shown shown_;  // the clip and moment the sheet last chose
+    static ModelKind soldierModel(int type);  // Ruin: none
+    bool loadSoldier(ModelKind kind, const uint8_t* mesh, size_t meshBytes, const uint8_t* rgba, int width, int height);
+    const Soldier* soldierFor(int type);  // null: off, none, or not come yet (it is asked for)
+    void beginSoldiers(const Camera& camera, size_t men);
+    static constexpr int kMaxRows = 2048;  // men and pieces of men a frame
+    float* newRow(int bones);              // the next row of the palette
     // An instanced textured mesh: indexed vertices (position, normal, uv)
     // and a per-instance buffer laid out as a MeshBatch's (kModelVs), filled
     // each pass with the instances in view (the model is heavy, and drawn
@@ -436,6 +514,10 @@ private:
     int clipFrame(int type, sprites::Clip c, int i);
     // The clips of the sheet a type is drawn with now, if it lists its own; else null.
     const sprites::SheetClips* clipsFor(int type) const;
+    // A soldier whose sheet lists no clips (the fixed layout) but who has a model: the model's, else null. While
+    // modelClips_ is set clipsFor gives those, so that what is shown is chosen among them.
+    const sprites::SheetClips* modelClipsFor(int type);
+    const sprites::SheetClips* modelClips_ = nullptr;
     // The frame of a clip a soldier is made to play (playClip), or -1 when none is (or it ended).
     // `down`, if given: how far he has fallen, 0 standing .. 1 lying (a death clip).
     int playedFrame(int type, sim::EntityId id, float gameSeconds, float* down = nullptr);
@@ -461,6 +543,13 @@ private:
         int type = -1, cell = -1;
         bool mirror = false, seen = false;
         float angle = 0, spin = 0;
+        // As a piece of his model (renderer_gore.cpp): the way it lies, its turning end over end; which of its kind of that
+        // body it is; and whether it was cut off (the same `pick` as the body's) or torn.
+        float heading = 0, tumble = 0;
+        int nth = 0;
+        uint32_t pick = 0;
+        bool cut = false;
+        sim::RemainKind sliced = sim::RemainKind::None;  // what was cut off (a skeleton's is flung as a bone)
         sim::RemainKind kind = sim::RemainKind::None;
         sim::PlayerId owner = 0;
         V3 pos;
@@ -469,6 +558,39 @@ private:
     std::vector<GibLook> remainLooks_;
     std::vector<GibLook> landed_;              // parts that stopped flying this frame, for the remains they became
     std::map<sim::EntityId, int> gibChunks_;  // gobbets given out per blown-apart soldier: the first are his weapon, shield, mount's head, a wing
+    std::map<sim::EntityId, std::map<int, int>> gibCounts_;  // the same by kind, for the pieces of a model
+    // The dead of the 3D soldiers (renderer_gore.cpp).
+    static uint32_t cutPick(sim::EntityId id);                            // which arm, which leg: the body and the part agree
+    static uint32_t missing(const Soldier& s, const sim::Unit& u);        // the parts cut off him
+    static uint32_t partsOf(const Soldier& s, const GibLook& look);       // those a flying or lying part is; 0: a gobbet
+    void pushStumps(const Soldier& s, uint32_t keep, const float* pose, const V3& pos, float yaw, bool dry, GoreLists& out) const;
+    bool pushPiece(int type, uint8_t owner, uint32_t parts, const V3& pos, float heading, float tumble, float down, bool dry, GoreLists& out);
+    static void pushFlesh(uint32_t seed, float size, const V3& pos, float turn, GoreLists& out);
+    bool pushGore(const GibLook& look, const V3& pos, float down, GoreLists& out);  // false: its type has no model here
+    // The scraps of the blown apart the sim keeps no count of: seen to fly, fall and lie a while.
+    struct Scrap {
+        int type = 0;
+        uint8_t owner = 0;
+        uint32_t parts = 0, seed = 0;  // 0: a gobbet
+        V3 pos, vel;
+        float heading = 0, tumble = 0, spin = 0, size = 0.1f, born = 0;
+        bool still = false, dry = false;
+    };
+    std::vector<Scrap> scraps_;
+    std::set<std::pair<sim::EntityId, uint32_t>> torn_;  // whose have been thrown, and the tick they died
+    float scrapClock_ = 0;
+    void tearApart(const sim::Unit& u, const V3& pos, float now);
+    void moveScraps(const Battle& battle, float now, float dt);
+    void pushScraps(float now, GoreLists& out);
+    // The arrows in a body: where on him, in his rest pose.
+    struct Shaft {
+        uint32_t tick = 0;
+        int bone = 0;
+        V3 at, way;
+        float after = 0;  // seconds after the first
+    };
+    std::map<sim::EntityId, std::vector<Shaft>> shafts_;
+    void pushBodyArrows(const Soldier& s, const ManView& v, float yaw, const float* pose, std::vector<float>& arrows);
     bool hasGibCell(int type, int cell) const;
     // The slot a part of a type is drawn with: its own, or what stands in for it in his sheet (sprite_layout.h gibSlotFor); -1 if none.
     int gibCellFor(int type, sprites::Gib g, int variant) const;
@@ -567,8 +689,8 @@ private:
     int postW_ = 0, postH_ = 0;
     bool postOk_ = false;
     Program bloom_, grade_;
-    // The brightness the bloom begins at, how strong it is, how far the corners fall, the grain, the colour kept.
-    static constexpr float kBloomFrom = 0.74f, kBloomStrength = 0.55f, kVignette = 0.55f, kGrain = 0.035f, kSaturation = 0.84f;
+    // The brightness the bloom begins at, how strong it is, how far the corners fall, the grain.
+    static constexpr float kBloomFrom = 0.80f, kBloomStrength = 0.42f, kVignette = 0.34f, kGrain = 0.022f;
     // The target for a frame of this size (the film look's, or the screen), and its end: bloomed, graded, on the screen.
     GLuint beginPost(int w, int h);
     void endPost(double timeSeconds);
@@ -599,6 +721,11 @@ private:
     Batch ribbons_, waterfalls_, rockRings_, detailRockRings_, marks_, remainArrows_, dynamicDecals_, bigDecals_, flyingArrows_, sprites_, particles_, sceneryShadows_;
     Batch footShade_;  // the shade on the ground at the foot of every town structure (uploadSettlements; kDecalFs type 12)
     MeshBatch houses_, pillars_, capsules_, spheres_, boulders_;
+    MeshBatch kegs_, trunks_, columns_;  // the set pieces' (renderer_traps.cpp)
+    void uploadTraps(const Battle& battle, float gameSeconds, std::vector<float>& boulders, std::vector<float>& decals);
+    std::vector<float> kegData_, trunkData_, columnData_;
+    std::map<uint32_t, float> trunkYaws_;
+    float trunkYaw(uint32_t id, float yaw, bool moving);
     // Several shapes per kind of scenery (meshes::pineVariants() and so on).
     std::vector<MeshBatch> pines_, oaks_, bushes_, rocks_;
     MeshBatch stumps_;
@@ -676,6 +803,19 @@ private:
     M4 lightViewProj_;
     float shadowInfo_[4] = {0, 0, 0, 0};
     float shadowMore_[4] = {1, 0, 0, 0};  // metres a texel spans, map depth per metre (uShadowMore)
+    // The sky's mood, the climate and the weather (renderer_sky.cpp).
+    int moodAsked_ = -1, moodOfPlace_ = 0;
+    bool wholeLand_ = false;  // the battle shows a Conquest's world
+    float moodUniform_[11 * 4] = {};      // uMood (shaders.h kCommon), laid out for the frame
+    float climateRect_[4] = {0, 0, 0, 0};
+    GLuint climateTex_ = 0;
+    Program weather_;
+    const SkyMood& skyMood() const;
+    V3 sunDir() const;  // toward the sun, a unit
+    Sky moodAt(const Battle& battle) const;
+    void layOutMood(double timeSeconds);
+    void uploadClimate(const Battle& battle);
+    void drawWeather(const Camera& camera, double timeSeconds, float gameSeconds);
     const M4* viewProjOverride_ = nullptr;  // the shadow pass renders from the sun
 };
 

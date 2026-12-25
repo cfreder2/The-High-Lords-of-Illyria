@@ -1,0 +1,196 @@
+# The other kinds of soldier as 3D models: pikes, warriors, wizards, hyena-folk, monsters, beasts and engines, a few of each on
+# open grass from behind and before; then a fight between them.
+#
+#   Illyria --play tools/playtest/soldiers-3d-kinds.txt --play-out out/soldiers-3d-kinds
+
+size 1600 900
+start sandbox place 4
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 3 3 -16 -18
+wait_ticks 30
+key p
+camera 496 494 8 1.2
+wait 1
+shot pikemen-behind
+camera 496 494 8 -1.5
+wait 1
+shot pikemen-before
+start sandbox place 4
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 24 3 -16 -18
+wait_ticks 30
+key p
+camera 496 494 8 1.2
+wait 1
+shot warrior-behind
+camera 496 494 8 -1.5
+wait 1
+shot warrior-before
+start sandbox place 4
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 15 3 -16 -18
+wait_ticks 30
+key p
+camera 496 494 8 1.2
+wait 1
+shot wizards-behind
+camera 496 494 8 -1.5
+wait 1
+shot wizards-before
+start sandbox place 4
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 27 3 -16 -18
+wait_ticks 30
+key p
+camera 496 494 8 1.2
+wait 1
+shot hyena-behind
+camera 496 494 8 -1.5
+wait 1
+shot hyena-before
+start sandbox place 4
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 19 3 -16 -18
+wait_ticks 30
+key p
+camera 496 494 8 1.2
+wait 1
+shot undead-behind
+camera 496 494 8 -1.5
+wait 1
+shot undead-before
+start sandbox place 4
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 17 3 -16 -18
+wait_ticks 30
+key p
+camera 496 494 12 1.2
+wait 1
+shot devils-behind
+camera 496 494 12 -1.5
+wait 1
+shot devils-before
+start sandbox place 4
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 18 3 -16 -18
+wait_ticks 30
+key p
+camera 496 494 13 1.2
+wait 1
+shot demons-behind
+camera 496 494 13 -1.5
+wait 1
+shot demons-before
+start sandbox place 4
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 7 3 -16 -18
+wait_ticks 30
+key p
+camera 496 494 9 1.2
+wait 1
+shot wolf-riders-behind
+camera 496 494 9 -1.5
+wait 1
+shot wolf-riders-before
+start sandbox place 4
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 10 3 -16 -18
+wait_ticks 30
+key p
+camera 496 494 9 1.2
+wait 1
+shot spiders-behind
+camera 496 494 9 -1.5
+wait 1
+shot spiders-before
+start sandbox place 4
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 13 3 -16 -18
+wait_ticks 30
+key p
+camera 496 494 14 1.2
+wait 1
+shot elephants-behind
+camera 496 494 14 -1.5
+wait 1
+shot elephants-before
+start sandbox place 4
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 14 3 -16 -18
+wait_ticks 30
+key p
+camera 496 494 9 1.2
+wait 1
+shot unicorns-behind
+camera 496 494 9 -1.5
+wait 1
+shot unicorns-before
+start sandbox place 4
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 26 3 -16 -18
+wait_ticks 30
+key p
+camera 496 494 10 1.2
+wait 1
+shot catapult-behind
+camera 496 494 10 -1.5
+wait 1
+shot catapult-before
+start sandbox place 4
+wait 1
+sandbox squad 0 3 10 -20 -22
+sandbox squad 0 24 10 -32 -22
+sandbox squad 0 27 6 -44 -22
+sandbox squad 0 26 2 -30 -34
+sandbox squad 0 15 2 -20 -30
+sandbox squad 1 19 14 -20 6
+sandbox squad 1 17 3 -32 6
+sandbox squad 1 18 2 -42 6
+sandbox squad 1 10 4 -50 4
+sandbox squad 1 7 6 -30 14
+sandbox fight 0 1
+sandbox fight 1 1
+wait_ticks 60
+camera 480 484 17 0.9
+shot fight-1
+wait_ticks 25
+camera 480 492 17 0.9
+shot fight-2
+wait_ticks 25
+camera 480 492 17 0.9
+shot fight-3
+wait_ticks 25
+camera 480 492 17 0.9
+shot fight-4
+wait_ticks 25
+camera 480 492 17 0.9
+shot fight-5
+wait_ticks 25
+camera 480 492 17 0.9
+shot fight-6
+stats
+quit

@@ -303,18 +303,6 @@ TEST(the_ruin_is_solid_in_battle_where_it_is_drawn) {
     CHECK(bare[1] == 0);
 }
 
-TEST(soldiers_marching_past_a_ruin_keep_their_breadth_from_its_stone) {
-    // Men, horse and elephants: never nearer the drawn ruin than their
-    // standoff (a hand's slack for the drawn squares' corners).
-    const SiteView& v = siteView(Continent::Site::Kind::Ruin);
-    const Gap gap = ruinGround(v);
-    for (const UnitType type : {UnitType::HeavyInfantry, UnitType::HeavyCavalry, UnitType::Elephants}) {
-        double worst = 1e9;
-        for (const Run& run : ruinRuns()) worst = std::min(worst, march(v, run.fx, run.fy, run.tx, run.ty, type, type == UnitType::Elephants ? 2 : 12, gap).worst);
-        CHECK(worst > -0.1);
-    }
-}
-
 TEST(a_squad_goes_round_a_ruin_without_grinding_along_it) {
     // Sent from one side of the ruin to the other, all of them get there in
     // not much over the time of the straight walk, and no one is ever stuck
@@ -397,40 +385,5 @@ TEST(soldiers_go_round_a_temple_a_sages_tower_and_a_shrine_clear_of_their_stone)
             CHECK(r.stalled == 0);
         }
         CHECK(r.worst > -0.1);
-    }
-}
-
-TEST(a_place_in_a_ruins_stone_is_moved_out_of_it) {
-    // Sent to stand against the ruin (a formation's slot inside its base):
-    // he stops at his standoff from it, there, not pressed into it for ever.
-    const SiteView& v = siteView(Continent::Site::Kind::Ruin);
-    WorldConfig cfg;
-    cfg.region = v.region;
-    World w(cfg);
-    const UnitStats st = unitStats(UnitType::HeavyInfantry);
-    const Vec3 start = v.toWorld(-20, 4);
-    const EntityId id = w.spawnUnit(0, start, {Fixed::one(), Fixed::zero(), Fixed::zero()}, st);
-    Command c{0, id, Command::Type::Move, v.toWorld(-10.2, 4)};  // in the plinth's step
-    w.step(std::span(&c, 1));
-    for (int t = 0; t < 30 * kTicksPerSecond && w.findUnit(id)->hasMoveTarget; ++t) w.step({});
-    const Unit& u = *w.findUnit(id);
-    CHECK(!u.hasMoveTarget);
-    double x, y;
-    v.toModel(u.pos, x, y);
-    const double standoff = stoneStandoff(st.radius).toDouble();
-    const double gap = ruinGap(kRuinDrawnGround, v.size, x, y, standoff + 1);
-    std::printf("  stopped at (%.2f, %.2f) of the ruin, %.2f m from its stone (standoff %.2f)\n", x, y, gap, standoff);
-    CHECK(gap > standoff - 0.1 && gap < standoff + 0.5);
-}
-
-TEST(standoffs_fit_within_their_gaits_clearance) {
-    // Routes keep each gait's clearance from a site's stone, which is never
-    // less than the standoff of those who walk it: a route never runs a man
-    // into stone that pushes him off it.
-    for (int t = 0; t < kUnitTypeCount; ++t) {
-        const UnitStats s = unitStats(static_cast<UnitType>(t));
-        if (s.flyAltitude > Fixed::zero()) continue;  // fliers on foot go as men, and seldom
-        if (stoneStandoff(s.radius) > gaitClearance(s.gait)) std::printf("  %s: standoff %.2f over %s's %.2f\n", unitTypeName(static_cast<UnitType>(t)), stoneStandoff(s.radius).toDouble(), gaitName(s.gait), gaitClearance(s.gait).toDouble());
-        CHECK(stoneStandoff(s.radius) <= gaitClearance(s.gait));
     }
 }

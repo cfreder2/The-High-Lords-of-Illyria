@@ -1,0 +1,31 @@
+{
+ "unit": "warrior",
+ "body": "medieval_knight_armor_a83472ab",
+ "height_m": 2.05,
+ "style": "hero",
+ "clear": false,
+ "items": [
+  {
+   "name": "sword",
+   "model": "fantasy_sword_b7aa65ea",
+   "hand": "Right",
+   "hold": "grip",
+   "tip": "down",
+   "size_m": 1.0,
+   "grip": [
+    0.5,
+    0.5,
+    0.12
+   ]
+  },
+  {
+   "name": "shield",
+   "model": "blue_cross_shield_5b0a00bc",
+   "hold": "strap",
+   "size_m": 0.9,
+   "team": true
+  }
+ ],
+ "exposure": 1.0,
+ "team_hue": 0.62
+}

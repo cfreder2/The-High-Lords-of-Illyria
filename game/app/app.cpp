@@ -14,6 +14,7 @@
 
 #include "../render/renderer.h"
 #include "platform.h"
+#include "illyria/game/arena.h"
 #include "illyria/game/battle.h"
 #include "illyria/game/camera.h"
 #include "illyria/game/factions.h"
@@ -302,10 +303,11 @@ void adaptResolution(double now) {
     if (app->fps < 56) {
         app->fastSince = -1;
         if (app->slowSince < 0) app->slowSince = now;
-        if (now - app->slowSince > (app->fps < 28 ? 500 : 1000) && app->ratio > app->minPixelRatio) {
-            app->ceiling = app->ratio - 0.25;  // (this one was too much for now)
+        if (now - app->slowSince > (app->fps < 48 ? 400 : 1000) && app->ratio > app->minPixelRatio) {
+            const double step = app->fps < 48 ? 0.5 : 0.25;  // (a blast among hundreds: at once, not a step a second)
+            app->ceiling = std::max(app->minPixelRatio, app->ratio - step);  // (this one was too much for now)
             app->ceilingUntil = now + 30000;
-            app->ratio = std::max(app->minPixelRatio, app->ratio - 0.25);
+            app->ratio = std::max(app->minPixelRatio, app->ratio - step);
             app->slowSince = now;
         }
     } else if (app->fps > 58) {
@@ -1235,7 +1237,11 @@ ILLYRIA_API void illyria_camera_keys(int right, int forward, int turn, int zoom)
     if (right || forward || turn || zoom) app->introStartMs = -1;
     app->gestures->setKeys(right, forward, turn, zoom);
 }
-// Z (or N), or the compass: the view turns north up.
+// How fast those keys move it, against the usual pace (1).
+ILLYRIA_API void illyria_camera_speed(float speed) {
+    if (app) app->gestures->setKeySpeed(std::clamp(speed, 0.25f, 4.0f));
+}
+// N, or the compass: the view turns north up.
 ILLYRIA_API void illyria_north_up() {
     if (!app) return;
     app->introStartMs = -1;
@@ -1310,6 +1316,14 @@ ILLYRIA_API void illyria_select_heroes() {
 // Everyone of ours in view (Ctrl/⌘ + A).
 ILLYRIA_API void illyria_select_on_screen() {
     if (app) app->battle->selectInRect(app->camera, 0, 0, app->camera.width(), app->camera.height());
+}
+// The whole army, on screen or off it (Ctrl/⌘ + Shift + A).
+ILLYRIA_API void illyria_select_all() {
+    if (!app) return;
+    std::vector<illyria::sim::EntityId> all;
+    for (const Squad& q : app->battle->squads())
+        if (app->battle->controllable(q)) all.insert(all.end(), q.members.begin(), q.members.end());
+    app->battle->select(all);
 }
 // A formation for the selection, by Formation value; kKeepShapeId: as they stand.
 ILLYRIA_API void illyria_set_formation(int f) {
@@ -1626,6 +1640,16 @@ ILLYRIA_API const char* illyria_death_demo(int stage, float x, float y) {
         std::snprintf(line, sizeof line, "deaths: a melee of 17 a side at %.0f,%.0f", x, y);
         return line;
     }
+    if (stage >= 100) {
+        // `deaths one TYPE X Y`: one soldier alone, for the later stages to kill by himself (tools/playtest/deaths-show.txt).
+        const int type = stage - 100;
+        if (type >= kUnitTypeCount) return "deaths: no such type";
+        Vec3 p{Fixed::fromInt(static_cast<int64_t>(x)), Fixed::fromInt(static_cast<int64_t>(y)), Fixed::zero()};
+        p.z = w.groundHeight(p.x, p.y);
+        men.assign(1, w.spawnUnit(0, p, Vec3{Fixed::zero(), -Fixed::one(), Fixed::zero()}, unitStats(static_cast<UnitType>(type))));
+        std::snprintf(line, sizeof line, "deaths: one of type %d at %.0f,%.0f", type, x, y);
+        return line;
+    }
     if (stage >= 8) {
         // For looking at a blast and a fire where the script wants them (tools/playtest/fire-look.txt): a satchel with its
         // fuse lit (8), one laid and waiting for a blast or fire (9: a line of them goes up as a chain), and a dwarf of the
@@ -1881,13 +1905,6 @@ ILLYRIA_API const char* illyria_army_spread() {
     return line;
 }
 
-ILLYRIA_API void illyria_select_all() {
-    if (!app) return;
-    std::vector<illyria::sim::EntityId> all;
-    for (const Squad& q : app->battle->squads())
-        if (app->battle->controllable(q)) all.insert(all.end(), q.members.begin(), q.members.end());
-    app->battle->select(all);
-}
 #endif
 
 ILLYRIA_API void illyria_focus_squad(int index) {
@@ -2050,10 +2067,13 @@ ILLYRIA_API const char* illyria_test_battle_sheets() {
     return out.c_str();
 }
 
-ILLYRIA_API void illyria_hot_spot() {
-    if (!app) return;
+// The camera to the fiercest fighting the player can see (the Fight! button, Enter). 1 when there is any.
+ILLYRIA_API int illyria_hot_spot() {
     V3 at;
-    if (app->battle->hotSpot(at)) app->camera.lookAt(at.x, at.y, std::clamp(app->camera.distance(), 30.0f, 70.0f));
+    if (!app || !app->battle->hotSpot(at)) return 0;
+    app->introStartMs = -1;
+    app->camera.lookAt(at.x, at.y, std::clamp(app->camera.distance(), 30.0f, 70.0f));
+    return 1;
 }
 
 // The O key: open or shut the gate looked at (else our nearest) and hold it so; with `release`, let it go.
@@ -2441,6 +2461,16 @@ ILLYRIA_API void illyria_set_camera(float x, float y, float distance, float yaw)
     app->camera.rotate(yaw - app->camera.yaw());
 }
 
+// The sky the battle is seen under (Renderer::setMood: 0 clear noon, 1 golden evening, 2 misty dawn, 3 storm, 4 snowfall,
+// 5 moonlit night; -1: the one its place has). Returns "mood N name", the one now shown.
+ILLYRIA_API const char* illyria_mood(int mood) {
+    static char line[64];
+    if (!app) return "mood -1 none";
+    app->renderer.setMood(mood);
+    std::snprintf(line, sizeof line, "mood %d %s", app->renderer.mood(), Renderer::moodName(app->renderer.mood()));
+    return line;
+}
+
 // Test hook (screenshots): the camera at continent metres, not the battle window's.
 ILLYRIA_API void illyria_set_camera_world(float x, float y, float distance, float yaw) {
     if (!app || !app->battle) return;
@@ -2479,6 +2509,12 @@ ILLYRIA_API void illyria_set_graphics(int features, double maxPixelRatio) {
     // "Full resolution" pins the device's own; otherwise the frame rate decides, up to 2.
     app->maxPixelRatio = std::clamp(maxPixelRatio, 0.5, kMaxPixelRatio);
     app->minPixelRatio = maxPixelRatio >= kMaxPixelRatio || !app->dynamicResolution ? app->maxPixelRatio : 1.0;
+}
+// Soldiers as 3D models or as sprites, in the battle as it stands (Renderer::kSoldiers3d); whether they are models now.
+ILLYRIA_API int illyria_toggle_soldiers3d() {
+    if (!app) return 0;
+    app->renderer.setFeatures(app->renderer.features() ^ Renderer::kSoldiers3d);
+    return app->renderer.features() & Renderer::kSoldiers3d ? 1 : 0;
 }
 // Dynamic resolution on or off (Settings, Graphics); takes effect with the next illyria_set_graphics.
 ILLYRIA_API void illyria_set_dynamic_resolution(int on) {
@@ -3382,6 +3418,31 @@ ILLYRIA_API const char* illyria_sandbox_place(int type, int side, int count, flo
     std::snprintf(line, sizeof line, "sandbox: squad %d, %d %s of side %d at %.1f,%.1f", q, count, illyria::sim::unitTypeName(static_cast<illyria::sim::UnitType>(type)), side, at.x, at.y);
     return line;
 }
+// The sandbox's hand (SandboxMode::cast): a power, or a thing set down, where the page was clicked, going the way the camera
+// looks; 1 when it was done.
+ILLYRIA_API int illyria_sandbox_cast(const char* what, float x, float y) {
+    V3 at;
+    if (!sandbox() || !what || !app->camera.pickGround(x * app->pixelRatio, y * app->pixelRatio, at)) return 0;
+    if (!app->battle->inBattlefield(at.x, at.y)) return 0;
+    const V3 look = app->camera.target() - app->camera.eye();
+    return SandboxMode::cast(*app->battle, what, at, look) ? 1 : 0;
+}
+// Test hook (the --play script's `sandbox cast`): the same, `dx`, `dy` metres from the field's middle.
+ILLYRIA_API int illyria_sandbox_cast_at(const char* what, float dx, float dy, float dirX, float dirY) {
+    if (!sandbox() || !what) return 0;
+    return SandboxMode::cast(*app->battle, what, app->battle->zoneCentre() + V3{dx, dy, 0}, {dirX, dirY, 0}) ? 1 : 0;
+}
+// The battlefields with set pieces (arena.h), for the menus: [{"i":1,"key":..,"name":..,"note":..}, ..].
+ILLYRIA_API const char* illyria_arenas() {
+    static std::string s;
+    s = "[";
+    for (int i = 1; i <= illyria::game::kArenaCount; ++i) {
+        const illyria::game::ArenaInfo& a = illyria::game::arenaInfo(i);
+        s += std::string(i > 1 ? "," : "") + "{\"i\":" + std::to_string(i) + ",\"key\":\"" + a.key + "\",\"name\":\"" + a.name + "\",\"note\":\"" + a.note + "\"}";
+    }
+    s += "]";
+    return s.c_str();
+}
 // The side commanded from this screen.
 ILLYRIA_API void illyria_sandbox_side(int side) {
     if (sandbox()) app->battle->setLocalSide(static_cast<illyria::sim::PlayerId>(side & 3));
@@ -3590,9 +3651,9 @@ ILLYRIA_API const char* illyria_hud() {
     char buf[1024];
     std::snprintf(buf, sizeof buf,
                   "{\"version\":\"%s\",\"tick\":%u,\"paused\":%s,\"speed\":%d,\"slow\":%.3g,\"outcome\":%d,\"fps\":%.0f,"
-                  "\"stepMs\":%.3f,\"frameMs\":%.1f,\"simMs\":%.2f,\"ticksPerFrame\":%.2f,\"drawMs\":%.2f,\"pixelRatio\":%.2f,\"zoom\":%.0f,\"selected\":%d,\"scenario\":%d,\"defend\":%s,\"foe\":\"%s\",\"side\":%d,\"colour\":\"%s\",",
+                  "\"stepMs\":%.3f,\"frameMs\":%.1f,\"simMs\":%.2f,\"ticksPerFrame\":%.2f,\"drawMs\":%.2f,\"pixelRatio\":%.2f,\"zoom\":%.0f,\"selected\":%d,\"scenario\":%d,\"arena\":\"%s\",\"defend\":%s,\"foe\":\"%s\",\"side\":%d,\"colour\":\"%s\",",
                   ILLYRIA_VERSION, b.world().tick(), b.paused() ? "true" : "false", b.speed(), b.slowMotion(), b.outcome(), app->fps,
-                  b.stepMs(), app->frameMs, app->simMs, app->ticksPerFrame, app->drawMs, static_cast<double>(app->pixelRatio), app->camera.distance(), b.selectedSquad(), static_cast<int>(b.scenario()), b.defending() ? "true" : "false", b.foeName().c_str(),
+                  b.stepMs(), app->frameMs, app->simMs, app->ticksPerFrame, app->drawMs, static_cast<double>(app->pixelRatio), app->camera.distance(), b.selectedSquad(), static_cast<int>(b.scenario()), b.arena() > 0 ? illyria::game::arenaInfo(b.arena()).name : "", b.defending() ? "true" : "false", b.foeName().c_str(),
                   b.localSide(), illyria::game::palette::hex(illyria::game::factionColor(static_cast<uint8_t>(b.localSide()))).c_str());
     s = buf;
     // The town's capture point, and the selection's small edges.
@@ -3756,6 +3817,7 @@ ILLYRIA_API const char* illyria_hud() {
 // built in or could not start (illyria_mode_error says why).
 static int startMode(const char* id, const char* options);
 ILLYRIA_API int illyria_start_mode(const char* id, const char* options) {
+    if (app) app->renderer.setMood(-1);  // (a sky chosen in the sandbox is that game's)
     const int ok = startMode(id, options);
     // The player's colour follows the side they lead in what began (palette.h); nothing the simulation reads.
     if (ok && app) illyria::game::palette::bind(illyria::game::sideFactions()[app->battle->localSide() & 7]);
@@ -3877,6 +3939,8 @@ static int startMode(const char* id, const char* options) {
         static const Scenario maps[] = {Scenario::Ford, Scenario::Siege, Scenario::Capital, Scenario::Field};
         gScenario = maps[std::clamp(static_cast<int>(optionNumber(opts, "scenario", 0)), 0, 3)];
         gSetup = {};
+        // (4 and up: the battlefields with set pieces, arena.h, fought as open ground.)
+        gSetup.arena = std::clamp(static_cast<int>(optionNumber(opts, "scenario", 0)) - 3, 0, illyria::game::kArenaCount);
         gSetup.budget = std::clamp(static_cast<int>(optionNumber(opts, "budget", 0)), 0, 2000);
         gSetup.defend = optionNumber(opts, "defend", 0) != 0 && (gScenario == Scenario::Siege || gScenario == Scenario::Capital);
         gSetup.army = armyOption(opts);

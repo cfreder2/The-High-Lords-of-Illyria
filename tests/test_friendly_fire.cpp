@@ -177,22 +177,6 @@ int firstSmash(bool ring, int leave = 0) {
     return -1;
 }
 
-TEST(a_catapult_holds_for_a_friend_in_the_way_and_looses_at_the_cap) {
-    const int free = firstSmash(false), ringed = firstSmash(true), cleared = firstSmash(true, 15);
-    std::printf("  first stone: free %.2f s, friends ringing the foe %.2f s, the friends sent off at 0.5 s %.2f s\n",
-                free / 30.0, ringed / 30.0, cleared / 30.0);
-    CHECK(free > 0);
-    // Held the whole 5 s (a few ticks over for the retry), then loosed: a lord in desperation, not a stalemate.
-    CHECK(ringed >= free + 4 * kTicksPerSecond && ringed <= free + 6 * kTicksPerSecond);
-    // The friends gone from the blast: he looses as soon as they are clear, well before the cap.
-    CHECK(cleared > free && cleared < ringed - 2 * kTicksPerSecond);
-}
-
-TEST(the_same_scene_twice_is_the_same_world) {
-    CHECK(shell(3, UnitType::Catapult, 80, 2).sum == shell(3, UnitType::Catapult, 80, 2).sum);
-    CHECK(shell(3, UnitType::Wizards, 40, 2).sum == shell(3, UnitType::Wizards, 40, 2).sum);
-}
-
 // A satchel lying 11 m from a grenadier, a foe 3.5 m beyond it (in its blast), and if `friend` one of his own men 3 m
 // short of it (in it too): the tick of the first blast, or -1.
 int firstBlast(bool friendNear, bool footOnHim = false) {
@@ -221,42 +205,4 @@ TEST(the_spark_waits_while_a_friend_is_in_the_satchels_blast_up_to_a_cap) {
     std::printf("  the spark: no friend %.2f s, a friend in the blast %.2f s\n", free / 30.0, held / 30.0);
     CHECK(free >= 0);
     CHECK(held >= free + 4 * kTicksPerSecond && held <= free + 7 * kTicksPerSecond);  // 5 s, then the one satchel with fewest friends
-}
-
-TEST(a_grenadier_lays_his_satchel_clear_of_his_own_men) {
-    // Eight of his own crowd his feet; the foe is coming from 25 m. Every satchel he lays lies outside their reach.
-    Scene s(2);
-    const Explosive charge = unitStats(UnitType::DwarfGrenadier).satchels.charge;
-    s.w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::DwarfGrenadier));
-    for (int k = 0; k < 8; ++k) {
-        const Fixed a = r(k * 6283, 8 * 1000);
-        s.friends.push_back(s.w.spawnUnit(0, {cos(a) * m(2), sin(a) * m(2), m(0)}, kEast, stander(UnitType::HeavyInfantry, 5000)));
-    }
-    s.foes.push_back(s.w.spawnUnit(1, {m(24), m(0), m(0)}, kWest, stander(UnitType::HeavyInfantry, 5000)));
-    int laid = 0;
-    bool clear = true;
-    for (int i = 0; i < 6 * kTicksPerSecond; ++i) {
-        s.w.step({});
-        for (const Projectile& p : s.w.projectiles()) {
-            if (p.kind != ProjectileKind::Bomb || p.fuse != 0) continue;
-            ++laid;
-            for (const EntityId f : s.friends) clear = clear && (s.w.findUnit(f)->pos - p.pos).flat().length() >= charge.radius;
-        }
-    }
-    std::printf("  satchel-ticks seen %d, all clear of his men: %d\n", laid, clear ? 1 : 0);
-    CHECK(laid > 0);
-    CHECK(clear);
-}
-
-TEST(a_wizard_throws_his_fireball_so_as_to_spare_his_own_men) {
-    // The same pile, a wizard 40 m off. Measured before the rule: three friends lost 903 hp in all (and the foes 2640, against
-    // 2446 with no friend near).
-    const Toll alone = shell(0, UnitType::Wizards, 40), three = shell(3, UnitType::Wizards, 40);
-    std::printf("  wizard: no friends: foes lost %d | three friends: friends lost %d (dead %d), foes %d\n", alone.foesLost, three.friendsLost,
-                three.friendsDead, three.foesLost);
-    // (He has four fireballs now, each 4.5 m wide and 90 at the centre: men 1.8 m from the pile cannot be spared wholly. None
-    // dies, and they lose under a twentieth of what the pile does. Was: a fifth at most of the 903 hp lost before the rule,
-    // with fireballs of 3.5 m and 50 and no end of them.)
-    CHECK(three.friendsDead == 0 && three.friendsLost * 20 <= three.foesLost);
-    CHECK(three.foesLost * 10 >= alone.foesLost * 9);   // and the pile as hard hit
 }

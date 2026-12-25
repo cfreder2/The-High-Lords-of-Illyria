@@ -154,6 +154,7 @@ void World::applyOrder(Unit& u, const Command& cmd) {
         case Command::Type::Detonate:    // into reach, then the one shot (world_satchels.cpp)
         case Command::Type::TakeSatchel:  // a walk there, then he takes it up (World::startOrder)
         case Command::Type::LightFuse:    // he lights it and runs (World::lightAndRun)
+        case Command::Type::Spring:       // a walk to a set piece, then he works it (world_traps.cpp)
             u.routeFrom = u.pos;
             if (inMelee) u.graceTicks = kGraceTicks;
             break;
@@ -264,6 +265,7 @@ World::Stance World::stanceOfOrder(const Command& c) {
         case Command::Type::Move: return c.force ? Stance::Move : Stance::Patrol;
         case Command::Type::LaySatchel:
         case Command::Type::TakeSatchel: return Stance::Patrol;
+        case Command::Type::Spring:
         case Command::Type::LightFuse: return Stance::Move;
         case Command::Type::AttackUnit:
         case Command::Type::AttackGround:

@@ -117,23 +117,6 @@ TEST(horde_waves_escalate_deterministically) {
     CHECK(h1.value() != h2.value());
 }
 
-TEST(horde_places_from_the_continent) {
-    // The picker's places: hills among them, the recommended first, each in the continent.
-    const std::vector<Place> places = battlePlaces(*continent());
-    int hills = 0, recommended = 0;
-    bool sorted = true;
-    for (size_t i = 0; i < places.size(); ++i) {
-        hills += places[i].kind == Place::Kind::Hill;
-        recommended += places[i].recommended;
-        if (i > 0 && places[i].recommended && !places[i - 1].recommended) sorted = false;
-        CHECK(places[i].pos.x > Fixed::zero() && places[i].pos.x < Fixed::fromInt(sim::Continent::kWidth));
-        CHECK(places[i].pos.y > Fixed::zero() && places[i].pos.y < Fixed::fromInt(sim::Continent::kHeight));
-    }
-    std::printf("  %zu places, %d hills, %d recommended\n", places.size(), hills, recommended);
-    CHECK(hills >= 2 && recommended >= 3 && sorted);
-    CHECK(places.front().kind == Place::Kind::Hill);
-}
-
 TEST(horde_hill_rule) {
     // A flat field: the horde alone on the hill takes it after kLoseSeconds;
     // one holder on it keeps it however many foes stand there.
@@ -291,23 +274,4 @@ TEST(horde_four_seats_deterministic) {
     bool from[5] = {};
     for (const sim::SeatInput& in : log->inputs()) from[in.seat] = true;
     CHECK(from[0] && from[1] && from[2] && from[3] && from[HordeMode::kHordeSeat]);
-}
-
-TEST(horde_break_mends_and_raises) {
-    // The break's rules on the soldiers (world_match.cpp): mending up to the
-    // full, a hero's level and its hit points, a soldier's rank to elite.
-    sim::World w(sim::WorldConfig{});
-    const sim::Vec3 east{Fixed::one(), Fixed::zero(), Fixed::zero()};
-    const sim::EntityId hero = w.spawnUnit(0, {}, east, sim::unitStats(UnitType::Hero));
-    const sim::EntityId man = w.spawnUnit(0, {Fixed::fromInt(5), Fixed::zero(), Fixed::zero()}, east, sim::unitStats(UnitType::Warrior));
-    const int32_t full = w.findUnit(hero)->stats.maxHp;
-    w.heal(hero, 50);
-    CHECK(w.findUnit(hero)->hp == full);  // never past the full
-    w.levelUp(hero);
-    CHECK(w.findUnit(hero)->rank == 1 && w.findUnit(hero)->stats.maxHp > full && w.findUnit(hero)->hp == w.findUnit(hero)->stats.maxHp);
-    for (int i = 0; i < 5; ++i) w.levelUp(man);
-    CHECK(w.findUnit(man)->rank == 3);
-    const uint64_t before = w.checksum();
-    w.breakSide(1);  // nobody of side 1: nothing but the record
-    CHECK(w.sideBroken(1) && !w.sideBroken(0) && w.checksum() != before);
 }

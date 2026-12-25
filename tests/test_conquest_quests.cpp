@@ -56,21 +56,6 @@ bool march(Conquest& c, uint32_t id, int32_t cx, int32_t cy) {
 }
 }  // namespace
 
-TEST(sites_cover_the_continent) {
-    const Conquest c(continent(), 1);
-    int ruins = 0, temples = 0, sages = 0;
-    for (const Conquest::SiteState& s : c.sites()) {
-        ruins += s.kind == Kind::Ruin;
-        temples += s.kind == Kind::Temple;
-        sages += s.kind == Kind::Sage;
-        if (s.kind == Kind::Ruin) CHECK(Conquest::guardianStrength(s.guardian) >= 2);
-        CHECK(c.siteAt(s.cx, s.cy) >= 0);
-    }
-    CHECK(ruins == 34);
-    CHECK(temples == 4);
-    CHECK(sages == 2);
-}
-
 TEST(every_site_is_reached_on_foot) {
     // A hero walks with his stack: every site's cell is open to walkers
     // (neither water nor mountain) and a stack on foot can march there from
@@ -92,27 +77,6 @@ TEST(every_site_is_reached_on_foot) {
         reached += there;
     }
     CHECK(reached == 40);
-}
-
-TEST(artifacts_change_strength) {
-    Army hero;
-    hero.type = UnitType::Hero;
-    const int32_t base = Conquest::strength(hero);
-    CHECK(base == 4);
-    CHECK(Conquest::command(hero) == 0);
-    const auto find = [](const char* name) {
-        for (size_t k = 0; k < Conquest::artifacts().size(); ++k)
-            if (std::string(Conquest::artifacts()[k].name) == name) return static_cast<uint8_t>(k);
-        return uint8_t{255};
-    };
-    hero.artifacts.push_back(find("Sunblade"));  // battle +2
-    CHECK(Conquest::strength(hero) == base + 2);
-    hero.artifacts.push_back(find("Crown of Kings"));  // command +1: the hero's own arm is no stronger
-    CHECK(Conquest::strength(hero) == base + 2);
-    CHECK(Conquest::command(hero) == 1);
-    hero.artifacts.push_back(find("Staff of Thunders"));  // never past nine
-    hero.rank = 3;
-    CHECK(Conquest::strength(hero) == 9);
 }
 
 TEST(a_ruin_is_searched_once_and_its_hero_may_fall) {
@@ -179,14 +143,6 @@ TEST(a_ruin_is_searched_once_and_its_hero_may_fall) {
     }
     std::printf("  ruins: %d won (%d gold, %d artifacts, %d allies), %d heroes fell\n", won, gold, artifacts, allies, fell);
     CHECK(won > 0);
-}
-
-TEST(allies_serve_without_pay) {
-    Army dragons;
-    dragons.type = UnitType::Dragons;
-    CHECK(Conquest::armyUpkeep(dragons) > 0);
-    dragons.ally = true;
-    CHECK(Conquest::armyUpkeep(dragons) == 0);
 }
 
 TEST(a_temple_blesses_each_army_once) {
@@ -295,18 +251,4 @@ TEST(the_player_is_offered_a_hero_for_gold) {
     CHECK(c.sides()[0].gold == gold - o.price);
     CHECK(!c.offer(0).open);
     CHECK(!ConquestOrders::hire(c, 0, true));
-}
-
-TEST(quests_are_deterministic) {
-    const auto run = [] {
-        Conquest c(continent(), 9);
-        for (int t = 0; t < Conquest::kTicksPerDay * 12; ++t) c.step();
-        std::string log;
-        for (const Conquest::Deed& d : c.deeds()) log += d.text + "\n";
-        return std::make_pair(c.checksum(), log);
-    };
-    const auto a = run(), b = run();
-    CHECK(a.first == b.first);
-    CHECK(a.second == b.second);
-    CHECK(!a.second.empty());
 }

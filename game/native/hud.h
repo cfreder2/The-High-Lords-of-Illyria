@@ -70,6 +70,23 @@ public:
     void labAfter(LabAfter what);
     // King of the Hill (game/include/illyria/game/mode_koth.h; hud_koth.cpp): its setup on the menu, and its hold beside the minimap.
     void kothOpen();
+    // The sandbox (game/include/illyria/game/mode_sandbox.h; hud_sandbox.cpp): its panel over the field, and a press on the
+    // field while a power, a thing or a squad is in hand (true: taken). Esc or a right click puts it away.
+    bool sandboxPress(float x, float y, bool left);
+    bool sandboxPutAway();
+    // The Controls page (hud_controls.cpp): the mouse, the camera, and which key does what.
+    void controlsOpen();
+    bool bindingKey() const { return menu_ && controlsPage_ && binding_ >= 0; }  // the page waits for a key
+    void bindKey(int key);
+    void toggleFullScreen();
+    void toggleHud();  // the screen's text and cards away, for a clean picture; again: back
+    bool hudHidden() const { return hidden_; }
+    void say(std::string line);  // a short line over the field, gone in two seconds: what a key just did
+    // Whether a fight is under way that leaving would lose, and the question put before it is: true when it may close.
+    bool mayQuit();
+    bool playing() const { return playing_; }
+    bool paused() const;
+    void setPaused(bool on);
     void saveConquest();  // the conquest being played, to the file
     void tick();           // once a frame, before drawing: a start asked for, now begun
 
@@ -135,6 +152,27 @@ private:
     bool kothPage_ = false, kothAlly_ = false;
     int kothRow_ = 0, kothSite_ = -1, kothTeams_ = 2, kothColour_ = 0, kothStart_ = 0, kothPoints_ = 1, kothTime_ = 0, kothHold_ = 0;
     unsigned kothSeed_ = 1;
+
+    static constexpr int kControlsHit = 8000;  // (+ the row: hud_controls.cpp)
+    void drawControls(Overlay& o, float w, float h);
+    void drawSaid(Overlay& o, float w, float h);
+    void controlsKey(Key k);
+    void controlsStep(int row, int by);
+    void controlsAct(int row);
+    void applyControls();
+    bool fightLive() const;  // a battle or a war in play, not yet over
+    bool controlsPage_ = false, hidden_ = false;
+    int ctRow_ = 0, binding_ = -1;
+    int sure_ = -1;  // the menu's row that asked "sure?": chosen again, it goes ahead
+    std::string said_;
+    uint64_t saidMs_ = 0;
+    void drawSandbox(Overlay& o, const Json& mode, float w, float h);
+    void sandboxClick(int what);
+    bool sbOn_ = false, sbFights_[4] = {};
+    int sbHand_ = -1;  // what is in hand: a row of the panel's list, kSbSquad, or nothing (-1)
+    int sbType_ = 1, sbSide_ = 1, sbCount_ = 2, sbArena_ = 1, sbAt_ = 0, sbSky_ = -1, sbPace_ = 2;
+    float sbX_ = 0, sbY_ = 0, sbW_ = 0, sbH_ = 0;
+    std::vector<std::pair<int, std::string>> sbTypes_;
 
     std::string savePath_, marchPath_, perf_;
     bool marchPage_ = false, skMarch_ = false;  // the March's camp is up; the Skirmish screen is buying a march's army

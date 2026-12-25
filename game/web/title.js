@@ -185,7 +185,7 @@
     { id: "horde", name: "Horde", blurb: "Wave on wave of the Red Hand against your line. How long can you hold?" },
     { id: "koth", name: "King of the Hill", blurb: "One flag in the middle. Hold its circle alone; first to the hold time wins." },
     { id: "lab", name: "Tactics Lab", blurb: "Short drills, six or twelve men a side. Each shows one thing." },
-    { id: "sandbox", name: "Sandbox", blurb: "Set any army down, let them fight, play any animation." },
+    { id: "sandbox", name: "Sandbox", blurb: "Boulders, powder, storms: set armies down and break them." },
   ];
   function available(id) {
     const a = api();
@@ -365,6 +365,13 @@
     { name: "A village siege", note: "", siege: true },
     { name: "A capital siege", note: "", siege: true },
     { name: "Open field", note: "", siege: false },
+    // (from here the battlefields with set pieces: game/src/arenas.cpp, scenario 4 and up)
+    { name: "Rockfall Pass", note: "Boulders on both brows", siege: false },
+    { name: "Loggers' Hill", note: "Hold the top, roll the logs", siege: false },
+    { name: "The Powder Mill", note: "A yard full of powder", siege: false },
+    { name: "The Standing Stones", note: "Push the first", siege: false },
+    { name: "The Drowned Road", note: "One bridge, two fords", siege: false },
+    { name: "The Giants' Bowl", note: "Stay out of the bottom", siege: false },
   ];
   const skirmishPurses = [100, 200, 300, 450, 600, 900, 1200];
   // The March (march.h): five battles, one army. The engine keeps the book; this page keeps its text on the device
@@ -633,18 +640,18 @@
     `<tr><td>Embark · Land</td><td>Board a boat in a port; step ashore from the sea.</td></tr></table>`;
   const desktopHtml = () =>
     `<h3>The mouse</h3>` +
-    row("mouseL", "Left-drag · wheel", "Pan · zoom from the gods to the mud.") +
-    row("mouseR", "Right-drag", "Turn the view.") +
-    row("mouseL", "Click", "Select, march, attack: the cursor shows what a click would do (a hand, a sword, a target, a crosshair, a double chevron).") +
-    row("mouseR", "Right-click", "An order for those selected, as a click would give it (march there, go after the enemy clicked), but never a change of who is selected: on one of yours, they march to him.") +
+    row("mouseL", "Click a soldier · drag", "Selects him · draws a box round whom you want. The left button only selects.") +
     row("mouseL", "Double-click a soldier", "Every soldier of his kind in view (clicking him again does the same).") +
-    row("hold", "Hold the button where they should go, then drag", "Move there and face that way.") +
+    row("mouseR", "Right-click", "The order: march there, or go after the enemy clicked. The cursor shows what it would do. It never changes who is selected.") +
+    row("hold", "Hold the right button still, then drag", "Move there and face that way.") +
+    row("mouseR", "Right-drag", "Turn the view (start moving at once). The middle button's drag pans.") +
+    row("wheel", "The wheel", "Zoom, from the gods to the mud. Rolled away from you is nearer.") +
     `<table class="keys">` +
     `<tr><td>${k("Shift")} + click</td><td>Add or take away one man.</td></tr>` +
     `<tr><td>${k("Shift")} + drag</td><td>Box-select at once.</td></tr>` +
     `<tr><td>${k("Ctrl")}/${k("⌘")} + click</td><td>Force attack: a friend, the ground, a wall, house or tree.</td></tr>` +
     `<tr><td>${k("Alt")} + click</td><td>Force march there.</td></tr>` +
-    `<tr><td>${k("Shift")} + right-click</td><td>Queue the order: it begins when the one before is over. A plain order replaces the queue; ${k("Space")} clears it. At most eight.</td></tr></table>` +
+    `<tr><td>${k("Shift")} + right-click</td><td>Queue the order: it begins when the one before is over. A plain order replaces the queue; ${k("B")} clears it. At most eight.</td></tr></table>` +
     `<h3>A trackpad</h3>` +
     row("pad", "Swipe two fingers", "Pan across the land.") +
     row("pinch", "Pinch", "Zoom, about the pointer. In Safari a twist turns the view as well.") +
@@ -659,11 +666,15 @@
     `<tr><td>${k("C")}</td><td>The camera to the selection.</td></tr></table>` +
     `<h3>Keys in battle</h3>` +
     `<table class="keys">` +
+    `<tr><td>${k("Space")}, ${k("P")}</td><td>Pause. Orders may be given while it is paused.</td></tr>` +
+    `<tr><td>${k("Enter")}</td><td>The camera to the fiercest fighting (before a battle: begin it).</td></tr>` +
+    `<tr><td>${k("\\")}</td><td>A clean picture: hide the panels and cards; again, or ${k("Esc")}, brings them back.</td></tr>` +
+    `<tr><td>${k("Alt")} + ${k("Enter")}</td><td>Full screen.</td></tr>` +
     `<tr><td>${k("1")}…${k("9")} ${k("0")}</td><td>Recall that group; twice quickly, the camera goes to it.</td></tr>` +
     `<tr><td>${k("Alt")}/${k("Ctrl")} + number</td><td>Make the selection that group.</td></tr>` +
     `<tr><td>${k("G")}</td><td>A new group of the selection, on the next free number.</td></tr>` +
     `<tr><td>${k("U")}</td><td>Ungroup: forget every group the selection holds whole (the soldiers stay selected).</td></tr>` +
-    `<tr><td>${k("Ctrl")}/${k("⌘")} + ${k("A")}</td><td>Select every soldier of yours on the screen.</td></tr>` +
+    `<tr><td>${k("Ctrl")}/${k("⌘")} + ${k("A")}</td><td>Select every soldier of yours on the screen; with ${k("Shift")} too, the whole army.</td></tr>` +
     `<tr><td>${k("Shift")} + ${k("1")}…${k("7")}, keypad</td><td>Formation: 1 Line, 2 Double line, 3 Box, 4 Wedge, 5 Loose, 6 V; 7 keeps the arrangement they are in.</td></tr>` +
     `<tr><td>${k("Z")}</td><td>Attack mode: the next click attacks (a soldier, ours too, or shoots the ground). Or hold ${k("Ctrl")} as you click.</td></tr>` +
     `<tr><td>${k("V")}</td><td>Force-march mode: the next click, and they run there deaf to the enemy.</td></tr>` +
@@ -673,16 +684,16 @@
     `<tr><td>${k("'")}</td><td>Light and run: the carrier runs at the man you click, fuse lit. It goes off where he is.</td></tr>` +
     `<tr><td>${k("Shift")} + ${k("K")}</td><td>Hold fire (again: fire at will).</td></tr>` +
     `<tr><td>${k("X")}, ${k("Shift")}+${k("0")}, keypad ${k("0")}</td><td>Scatter.</td></tr>` +
-    `<tr><td>${k("Space")}, ${k("B")}</td><td>Halt: stop the march.</td></tr>` +
+    `<tr><td>${k("B")}</td><td>Halt: stop the march.</td></tr>` +
     `<tr><td>${k("K")}</td><td>Hold: the selection stands fast and strikes only what reaches it. Again: back to what it was. A squad you marched somewhere is posted there: it goes out 20 m to meet a foe, helps the squad beside it, and comes back. Men with no order go to the help of friends fighting within 40 m.</td></tr>` +
     `<tr><td>${k("J")}</td><td>Select the next squad standing idle.</td></tr>` +
     `<tr><td>${k("Y")}</td><td>Rally: your lord calls back every broken man within 60 m, and they go back to their squad. Then he waits a quarter of a minute. Hold the key to see how far his call carries. Broken men fall back on him.</td></tr>` +
     `<tr><td>${k("H")}</td><td>Select the heroes.</td></tr>` +
     `<tr><td>${k("Tab")}, ${k("Shift")} + ${k("Tab")}</td><td>Select the next, or the previous, group of units: the saved groups in number order, then the squads in no group. Wraps round; the camera follows if they are off screen.</td></tr>` +
-    `<tr><td>${k("`")}</td><td>Planning: orders you give are held (drawn dashed in violet, numbered, for every man that has any) until you press ${k("`")} again, which sends them all at once, in the order given. ${k("Backspace")} drops them. ${k("Space")} still halts at once. On a phone, the Plan button.</td></tr>` +
+    `<tr><td>${k("`")}</td><td>Planning: orders you give are held (drawn dashed in violet, numbered, for every man that has any) until you press ${k("`")} again, which sends them all at once, in the order given. ${k("Backspace")} drops them. ${k("B")} still halts at once. On a phone, the Plan button.</td></tr>` +
     `<tr><td>${k("Esc")}</td><td>Cancel the mode, else let go of the selection; closes pop-ups.</td></tr>` +
     `<tr><td>${k("I")}</td><td>Show or hide the developer line: the frame rate and where a frame's time goes (off at the start; ?stats in the address turns it on).</td></tr>` +
-    `<tr><td>${k("P")}</td><td>Pause the battle.</td></tr>` +
+
     `<tr><td>${k("-")} · ${k("=")}</td><td>Slower · faster: ¼×, ½×, 1×, 2×, 4×. The speed button too: a click for 2× and 4×, held for slow motion.</td></tr></table>` +
     `<h3>Menus</h3>` +
     `<table class="keys"><tr><td>${k("↑")}${k("↓")}${k("←")}${k("→")}</td><td>Move between buttons.</td></tr>` +

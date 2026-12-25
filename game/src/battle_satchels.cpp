@@ -30,7 +30,7 @@ constexpr float kChokeM = 90.0f;
 constexpr float kMineGapM = 4.5f;
 constexpr float kMineWaitM = 13.0f;
 
-bool laid(const sim::Projectile& p) { return p.kind == sim::ProjectileKind::Bomb && !p.thrown && p.fuse == 0 && p.resting; }
+bool laid(const sim::Projectile& p) { return p.kind == sim::ProjectileKind::Bomb && !Battle::isKeg(p) && !p.thrown && p.fuse == 0 && p.resting; }
 
 float flat(const V3& a, const V3& b) { return V3{a.x - b.x, a.y - b.y, 0}.length(); }
 
@@ -180,7 +180,7 @@ std::vector<Battle::SatchelMark> Battle::satchelMarks() const {
 }
 
 bool Battle::satchelShown(const sim::Projectile& p) const {
-    if (p.kind != sim::ProjectileKind::Bomb || p.owner == local_ || !laid(p)) return true;
+    if (p.kind != sim::ProjectileKind::Bomb || isKeg(p) || p.owner == local_ || !laid(p)) return true;
     // A foe's charge lying in wait: small, and only where the viewer's own side sees the ground (fog).
     const V3 at = toV3(p.pos);
     return sees(p.owner, at.x, at.y);

@@ -242,7 +242,10 @@ struct Command {
     // to `target`): it goes off where he is when the fuse is out. A sacrifice the player chooses.
     // Sortie: horse ride out at the engine `targetUnit` (or the place `target`), throw the oil they carry at it, cut down
     // what stands by it and ride back to where they set out from (world_sortie.cpp): the garrison's own sally, ordered.
-    enum class Type : uint8_t { Move, AttackGround, Stop, AttackGate, AttackUnit, AttackObject, LaySatchel, Raid, SetGate, SetStance, Rally, SetFormation, Answer, Detonate, HoldFire, Guard, TakeSatchel, LightFuse, Sortie };
+    // Spring: he goes to the set piece `objectIndex` (World::traps: a rockslide, a pile of logs, a rack of kegs, a standing
+    // stone) and works it; or, with no such index, to the powder keg `targetUnit` (a projectile's id), lights it and
+    // sends it rolling the way he comes at it (world_traps.cpp).
+    enum class Type : uint8_t { Move, AttackGround, Stop, AttackGate, AttackUnit, AttackObject, LaySatchel, Raid, SetGate, SetStance, Rally, SetFormation, Answer, Detonate, HoldFire, Guard, TakeSatchel, LightFuse, Sortie, Spring };
     // Work: one of the world's timber works (World::works): engines and bombers smash it, bowmen with fire arrows set it
     // alight, the rest hack at it.
     enum class Object : uint8_t { Gate, Wall, Obstacle, Work };
@@ -635,6 +638,8 @@ struct Unit {
     // Fire arrows left (UnitStats::fireArrows); the work he is ordered at (Command::Object::Work), -1: none.
     int32_t fireArrows = 0;
     int32_t attackWork = -1;
+    int32_t trap = -1;           // the set piece he is on his way to work (Command::Spring)
+    EntityId keg = kNoEntity;    // ... or the keg he is to light
     // Sent to occupy a place (Command::occupy): with nothing else in hand he goes back to it (World::occupyGround), a rout
     // and a rally later too. Any other order ends it.
     bool occupying = false;
@@ -681,6 +686,44 @@ struct Projectile {
     Fixed rolled;
     // A fire arrow (or a burning timber): it sets alight the timber it strikes (world_works.cpp).
     bool fire = false;
+    // What it is if no catapult's stone (or grenadier's satchel): a log off a pile, that sweeps a lane as wide as it is
+    // long; a boulder as tall as a man; a keg of powder, which rolls, lies where it stops, and goes up as a satchel does.
+    // Rock: a boulder off a rockslide, rounder than a catapult's: it keeps going.
+    enum class Body : uint8_t { Plain, Log, Giant, Keg, Rock };
+    Body body = Body::Plain;
+};
+
+// The set pieces of a battlefield (world_traps.cpp; docs/GAME_DESIGN.md, "Set pieces"): things stood ready on the ground
+// that anyone may set going, once. Nobody owns one: whoever has a man at its lever first has it. A blast beside it, or a
+// boulder that rolls into it, sets it going too.
+struct Trap {
+    // Rocks: boulders held on a brow by a timber chock. Logs: trunks stacked on a slope. Kegs: powder kegs on a rack, let go
+    // with their fuses lit. Column: a standing stone, which falls its whole length and brings down the next it falls on.
+    // Giant: one boulder as tall as a man and half as tall again.
+    enum class Kind : uint8_t { Rocks, Logs, Kegs, Column, Giant };
+    Kind kind = Kind::Rocks;
+    Vec3 pos;            // its middle, on the ground
+    Vec3 dir;            // flat, unit: the way it goes
+    int32_t count = 5;   // how many rocks, logs or kegs
+    Fixed height;        // a column's
+    int32_t sprung = -1; // the tick it was set going (-1: it stands ready)
+    int32_t loosed = 0;  // how many of its rocks, logs or kegs have gone
+    bool fallen = false; // a column that has struck the ground
+    bool ready() const { return sprung < 0; }
+    // Where a man stands to work it: behind it.
+    Vec3 lever() const;
+    // How far it reaches along `dir`, and half how wide, for judging who is in its way.
+    Fixed reach() const;
+    Fixed halfWide() const;
+};
+// A column takes this long to fall.
+inline constexpr int32_t kColumnFallTicks = 40;
+
+// A whirlwind (the sandbox's): it wanders the way it is sent and throws about whatever it passes over.
+struct Whirl {
+    Vec3 pos, vel;
+    Fixed radius;
+    int32_t ticks = 0;  // left
 };
 
 // A boulder's own size and throw (world_boulder.cpp). Catapults throw at a fixed elevation (tan 4/3, 53 degrees): a
@@ -751,8 +794,9 @@ struct ImpactEvent {
     // (radius = how hard, m/s); Splash, it went into water and stopped; Struck, it hit a wall, tower, house, rock, tree
     // or gate (radius = the blow, World::strikeStructure's energy; gate = the Structure struck).
     // Splash: a flying part (or a loose arrow) went into the water here, at the surface (radius = how big a splash).
+    // Bolt: lightning struck here (the sandbox's: World::callLightning).
     // Doused: a Molotov or a satchel met water here and did nothing. Steam: a fireball burst on water, a third of itself (radius).
-    enum class Kind : uint8_t { Hit, Ground, Blocked, Explosion, Heal, Bleed, Smash, Gate, Burst, Bounce, Splash, Struck, Doused, Steam };
+    enum class Kind : uint8_t { Hit, Ground, Blocked, Explosion, Heal, Bleed, Smash, Gate, Burst, Bounce, Splash, Struck, Doused, Steam, Bolt };
     Kind kind = Kind::Hit;
     Vec3 pos;
     Vec3 dir;                         // direction of the blow or projectile
@@ -790,8 +834,8 @@ struct Blow {
 // Thresholds of the death matrix (world_death.cpp): the overkill at which a
 // cut takes off a limb (twice that, the head), and at which a blast, or any
 // blow at all, tears a body apart.
-inline constexpr int32_t kSeverOverkillSlash = 12;
-inline constexpr int32_t kSeverOverkillCleave = 7;
+inline constexpr int32_t kSeverOverkillSlash = 8;
+inline constexpr int32_t kSeverOverkillCleave = 5;
 inline constexpr int32_t kGibOverkillBlast = 5;
 inline constexpr int32_t kObliterateOverkill = 50;
 inline constexpr int32_t kMaxShieldArrows = 5;
@@ -1314,6 +1358,24 @@ public:
     // the ground as it is (slopes, soft ground, water, trees and stone in its way), the men not reckoned. The same
     // steps the thrown stone takes; for the aim (World::fireAt) and for showing the player before he orders it.
     StonePath stonePath(const Unit& engine, const Vec3& mark) const;
+    // SET PIECES (world_traps.cpp). Those of the field; one put down (its index); one set going (by anyone, or a blast; `dir`
+    // gives a column the way it is to fall). `trapToll`: how many of a side's men, and of everyone else's, stand in its way now.
+    const std::vector<Trap>& traps() const { return traps_; }
+    size_t placeTrap(Trap t);
+    void springTrap(size_t i, const Vec3* dir = nullptr);
+    void trapToll(size_t i, PlayerId side, int32_t& foes, int32_t& friends) const;
+    // A keg of powder at rest on the ground (or let go in the air), `fuse` ticks to its blast (0: it waits for fire, a blast
+    // or a hand); and what it does when it goes. A log or a boulder let go.
+    EntityId placeKeg(const Vec3& pos, const Vec3& vel = {}, int32_t fuse = 0, PlayerId owner = GateState::kNoHolder);
+    static Explosive kegBlast();
+    EntityId launchBody(Projectile::Body body, PlayerId owner, const Vec3& pos, const Vec3& vel);
+    // THE SANDBOX'S POWERS (no battle uses them). A stone out of the sky afire; a stroke of lightning; everything near thrown
+    // outward unhurt; a whirlwind let loose.
+    void callMeteor(const Vec3& at);
+    void callLightning(const Vec3& at);
+    void shove(const Vec3& at, Fixed radius, Fixed speed);
+    void callWhirl(const Vec3& at, const Vec3& vel);
+    const std::vector<Whirl>& whirls() const { return whirls_; }
     // A boulder let go at `pos` with `vel` (in tests): as a catapult's in the air. Its id. And one thrown as `engine`
     // would throw it at `mark`, with no scatter (in tests, and the boulder demo of the --play scripts).
     EntityId launchStone(PlayerId owner, const Vec3& pos, const Vec3& vel);
@@ -2163,6 +2225,26 @@ private:
     };
     RollToll rollToll(const Unit& u, const Vec3& mark, Fixed spread) const;
     // Timber works (world_works.cpp).
+    // Set pieces (world_traps.cpp).
+    void updateTraps();
+    void updateWhirls();
+    void loose(Trap& t);
+    void fellColumn(Trap& t);
+    // A keg one tick on: rolling, or lying. True once it bursts against something.
+    bool rollKeg(Projectile& p);
+    // Sets off (or sets going) what a hard thing passing or falling at `at` strikes: kegs, and set pieces if `traps`.
+    void jolt(const Vec3& at, Fixed radius, const Vec3& dir, bool traps, EntityId by = kNoEntity);
+    void startSpring(Unit& u, const Command& cmd);
+    std::vector<Trap> traps_;
+    std::vector<Whirl> whirls_;
+    // Powers called between steps, struck at the next (so that what they do is told with that step's impacts).
+    struct Called {
+        uint8_t kind;  // 0 lightning, 1 a shove, 2 a set piece
+        Vec3 at;
+        Fixed a, b;
+    };
+    std::vector<Called> called_;
+    void strikeCalled(const Called& c);
     void initWorks();
     void updateWorks();
     // The earliest crossing of segment a->b with a standing work's timber, as a fraction (-1: none), and which.

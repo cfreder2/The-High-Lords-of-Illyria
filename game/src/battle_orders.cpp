@@ -56,6 +56,7 @@ void Battle::settleOrders(size_t first) {
                 case sim::Command::Type::AttackObject:
                 case sim::Command::Type::Detonate:
                 case sim::Command::Type::TakeSatchel:
+                case sim::Command::Type::Spring:
                 case sim::Command::Type::LaySatchel: c.queue = true; break;
                 case sim::Command::Type::LightFuse:  // (lit at once, never waiting)
                 case sim::Command::Type::Stop:
@@ -532,6 +533,7 @@ Battle::Pick Battle::pickAt(const Camera& camera, float x, float y, float pixelS
     if (!pickFloor(camera, x, y, ground)) return p;
     p.kind = Pick::Kind::Ground;
     p.at = ground;
+    if (!conquest_ && pickPiece(camera, x, y, ground, pixelScale, p)) return p;
     // A timber work at the tap: its footprint, or a watchtower's platform on the screen.
     if (const int32_t w = world_->workAt(toSim(ground), sim::Fixed::fromRatio(3, 2)); w >= 0) {
         p.kind = Pick::Kind::Work;
@@ -618,6 +620,8 @@ Battle::Intent Battle::intentAt(const Camera& camera, float x, float y, float pi
                 for (sim::EntityId id : mine)
                     if (sim::World::canBatter(world_->units()[id - 1].stats)) return Intent::AttackObject;
                 return Intent::Cannot;
+            case K::Piece:
+            case K::Keg:
             case K::Work: return Intent::AttackObject;
             case K::Ground: return Intent::AttackGround;
             case K::None: return Intent::None;
@@ -627,6 +631,8 @@ Battle::Intent Battle::intentAt(const Camera& camera, float x, float y, float pi
         case K::Own: return Intent::Select;
         case K::Enemy: return Intent::Attack;
         case K::Gate: return Intent::AttackObject;
+        case K::Piece:
+        case K::Keg: return Intent::AttackObject;
         case K::Work: return workIsFoes(p.index) ? Intent::AttackObject : Intent::Move;
         case K::Wall:
         case K::Obstacle:
@@ -643,6 +649,7 @@ std::string Battle::intentWords(const Camera& camera, float x, float y, float pi
     if (mine.empty() || (mode != OrderMode::Normal && mode != OrderMode::Attack)) return "";
     const Pick p = pickAt(camera, x, y, pixelScale);
     using K = Pick::Kind;
+    if (p.kind == K::Piece || p.kind == K::Keg) return pieceWords(p);
     if (p.kind == K::Wall || p.kind == K::Obstacle) {  // (as an order only in attack mode: else a march to it)
         if (mode != OrderMode::Attack) return "";
         for (sim::EntityId id : mine)

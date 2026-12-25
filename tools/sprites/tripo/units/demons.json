@@ -1,0 +1,25 @@
+{
+ "unit": "demons",
+ "body": "winged_demon",
+ "height_m": 3.6,
+ "scale": 1.5,
+ "style": "longsword",
+ "clear": false,
+ "items": [
+  {
+   "name": "claymore",
+   "model": "fantasy_sword_25cf3392",
+   "hand": "Right",
+   "hold": "grip",
+   "tip": "down",
+   "size_m": 2.6,
+   "grip": [
+    0.5,
+    0.5,
+    0.17
+   ]
+  }
+ ],
+ "exposure": 1.0,
+ "team_hue": 0.62
+}

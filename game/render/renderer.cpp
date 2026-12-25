@@ -231,6 +231,8 @@ void pushHealthBar(std::vector<float>& bars, const sim::Unit& u, const V3& pos, 
     bars.insert(bars.end(), {pos.x, pos.y, pos.z + height, hp, static_cast<float>(pips), morale, height});
 }
 
+}  // namespace
+
 // Each side's colour, for every battle: the colour of the faction the side plays (factions.h sideFactions: a
 // skirmish's seats are the Moonward blue and the Ironhold red, then gold and green, a conquest's the lords').
 const float* sideColor(int owner) {
@@ -240,8 +242,6 @@ const float* sideColor(int owner) {
     colours[k][0] = f.x, colours[k][1] = f.y, colours[k][2] = f.z;
     return colours[k];
 }
-
-}  // namespace
 
 void Renderer::drawMan(const ManView& v, ManPass& p) {
     const Battle& battle = p.battle;
@@ -259,6 +259,7 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
     }
     if (!sprite) return;
     const float radius = static_cast<float>(u->stats.radius.toDouble());
+    shown_ = {};
     int frame = 0;
     float down = 0;  // 0 standing .. 1 lying: the picture follows the slope under him (kUnitVs)
     float yaw = v.yaw;
@@ -268,7 +269,6 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
         frame = deathFrame(v.type, *u, v.died, &down);  // the death clip by how he died (renderer_sheets.cpp)
         // The figure falls backward: turned so that its head lands the way the blow went.
         if (u->death.kind != sim::DeathKind::None) yaw = lieYaw(*u) + 3.14159265f + v.turn;
-        pushStuckArrows(p.arrows, *u, pos, u->airborne ? 0.3f : std::clamp(v.died / deathSeconds(v.type, *u), 0.0f, 1.0f));
     } else {
         if (u->shieldArrows > 0) pushStuckArrows(p.arrows, *u, pos, 0);
         // On what he stands on (a wall-walk, a bridge), or under him when aloft.
@@ -296,6 +296,17 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
                 frame = sprites::fixedLayoutFrame(v.struck, strike, v.hurt, v.moving, u->inAir(), v.walked, figures::stride(type), prerenderedFlier,
                                                   p.gameSeconds, v.id);
         }
+    }
+    if (const sprites::SheetClips* own = modelClipsFor(v.type)) {
+        // His sheet has the fixed layout, but he has a model: the model's clip and moment, chosen among its own as on a
+        // sheet that lists them. (`frame` stays his picture's, for when he is too far off to be a model.)
+        modelClips_ = own;
+        if (!v.alive) deathFrame(v.type, *u, v.died, &down);
+        else {
+            listedFrame(battle, v.index, *own, p.gameSeconds, v.moved, p.sinceLastDraw, p.won());
+            playedFrame(v.type, u->id, p.gameSeconds, &down);
+        }
+        modelClips_ = nullptr;
     }
     if (!sheets_.count(v.type) || !sheets_[v.type].tex) return;  // baked before the next frame
     {
@@ -332,6 +343,8 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
         const float burnt = battle.charOf(v.index);
         if (burnt > 0.02f) mark = mark > 0.5f ? 2.0f + burnt : -burnt;
     }
+    if (pushSoldier(v, yaw, mark, down, p)) return;  // a 3D model in his sprite's place, and the arrows in it
+    if (!v.alive) pushStuckArrows(p.arrows, *u, pos, u->airborne ? 0.3f : std::clamp(v.died / deathSeconds(v.type, *u), 0.0f, 1.0f));
     g.insert(g.end(), {pos.x, pos.y, pos.z, yaw, static_cast<float>(frame), mark, down});
 }
 
@@ -346,6 +359,7 @@ bool Renderer::buildPrograms() {
                  {sprite_, shaders::kSpriteVs, shaders::kSpriteFs},
                  {particle_, shaders::kParticleVs, shaders::kParticleFs},
                  {motes_, shaders::kMoteVs, shaders::kMoteFs},
+                 {weather_, shaders::kWeatherVs, shaders::kWeatherFs},
                  {mesh_, shaders::kMeshVs, shaders::kMeshFs},
                  {water_, shaders::kWaterVs, shaders::kWaterFs},
                  {far_, shaders::kFarVs, shaders::kFarFs},
@@ -360,6 +374,8 @@ bool Renderer::buildPrograms() {
                  {figure_, shaders::kFigureVs, shaders::kFigureFs},
                  {resolve_, shaders::kResolveVs, shaders::kResolveFs},
                  {unit_, shaders::kUnitVs, shaders::kUnitFs},
+                 {soldier_, shaders::kSoldierVs, shaders::kSoldierFs},
+                 {soldierDepth_, shaders::kSoldierVs, shaders::kDepthFs},
                  {figureDepth_, shaders::kFigureDepthVs, shaders::kDepthFs},
                  {sheetView_, shaders::kSheetViewVs, shaders::kSheetViewFs},
                  {detailTerrain_, shaders::kPatchVs, shaders::kPatchFs},
@@ -462,6 +478,10 @@ bool Renderer::buildPrograms() {
         s.p.forestRect = glGetUniformLocation(s.p.id, "uForestRect");
         s.p.farField = glGetUniformLocation(s.p.id, "uFarField");
         s.p.farFieldRect = glGetUniformLocation(s.p.id, "uFarFieldRect");
+        s.p.mood = glGetUniformLocation(s.p.id, "uMood");
+        s.p.climate = glGetUniformLocation(s.p.id, "uClimate");
+        s.p.climateRect = glGetUniformLocation(s.p.id, "uClimateRect");
+        s.p.oaks = glGetUniformLocation(s.p.id, "uOaks");
         s.p.cell = glGetUniformLocation(s.p.id, "uPictures");
         s.p.boardNormal = glGetUniformLocation(s.p.id, "uBoardNormal");
         s.p.bakeBox = glGetUniformLocation(s.p.id, "uBakeBox");
@@ -554,7 +574,7 @@ void Renderer::uploadMeshInstances(MeshBatch& b, const std::vector<float>& data)
 }
 
 std::vector<Renderer::MeshBatch*> Renderer::scenery(bool includeSmall) {
-    std::vector<MeshBatch*> out{&houses_, &pillars_, &capsules_, &spheres_, &boulders_, &fallenTrunks_};
+    std::vector<MeshBatch*> out{&houses_, &pillars_, &capsules_, &spheres_, &boulders_, &fallenTrunks_, &kegs_, &trunks_, &columns_};
     if (includeSmall) {
         for (auto* list : {&bushes_, &rocks_, &detailBushes_, &detailRocks_}) for (MeshBatch& b : *list) out.push_back(&b);
         for (MeshBatch* b : {&logs_, &stumps_, &detailLogs_, &detailStumps_}) out.push_back(b);
@@ -934,7 +954,7 @@ void Renderer::buildLand(const Battle& battle, const FarGrid& g, LandMesh& out, 
             case sim::Ground::Rock: c = {0.48f, 0.46f, 0.43f}; break;
             case sim::Ground::Bridge: c = {0.45f, 0.36f, 0.26f}; break;
             case sim::Ground::Mud: c = {0.33f, 0.27f, 0.18f}; break;
-            case sim::Ground::Sand: c = {0.80f, 0.73f, 0.55f}; break;
+            case sim::Ground::Sand: c = {0.63f, 0.55f, 0.39f}; break;
             default: c = {0.40f, 0.49f, 0.21f}; break;
         }
         if (ground != sim::Ground::DeepWater && ground != sim::Ground::Shallows) {
@@ -1076,6 +1096,7 @@ void Renderer::uploadContinent(const Battle& battle) {
     buildLand(battle, battle.farGrid(), farLand_, false);
     buildLand(battle, battle.nearGrid(), nearLand_, true);
     uploadFarField(battle);
+    uploadClimate(battle);  // (and the sky the place has: renderer_sky.cpp)
     {
         // The sea runs on past the edges of the map, out to the haze.
         const FarGrid& fg = battle.farGrid();
@@ -1754,6 +1775,9 @@ bool Renderer::init(Battle& battle) {
     makeMeshBatch(capsules_, meshes::capsule(), 0);
     makeMeshBatch(spheres_, meshes::sphere(), 0);
     makeMeshBatch(boulders_, meshes::boulder(), 0);
+    makeMeshBatch(kegs_, meshes::keg(), 0);
+    makeMeshBatch(trunks_, meshes::trunk(), 0);
+    makeMeshBatch(columns_, meshes::pillar(), 0);
     makeMeshBatch(walls_, meshes::curtain(), 0);
     makeMeshBatch(parapets_, meshes::block(), 0);
     makeMeshBatch(drums_, meshes::drum(), 0);
@@ -1825,7 +1849,7 @@ bool Renderer::init(Battle& battle) {
     for (auto* list : {&bushes_, &rocks_, &detailBushes_, &detailRocks_})
         for (MeshBatch& b : *list) b.part = Part::Clutter;
     for (MeshBatch* b : {&logs_, &stumps_, &detailLogs_, &detailStumps_}) b->part = Part::Clutter;
-    for (MeshBatch* b : {&capsules_, &spheres_, &boulders_}) b->part = Part::Effects;
+    for (MeshBatch* b : {&capsules_, &spheres_, &boulders_, &kegs_, &trunks_, &columns_}) b->part = Part::Effects;
     makeBatch(dynamicDecals_, {3, 4, 4}, 0);
     makeBatch(bigDecals_, {3, 4, 4}, 0);
     makeBatch(flyingArrows_, {3, 3, 2}, 0);
@@ -1852,7 +1876,7 @@ void Renderer::reset(Battle& battle) {
     stoneLooks_.clear();
     remainLooks_.clear();
     landed_.clear();
-    gibChunks_.clear();
+    gibChunks_.clear(), gibCounts_.clear(), scraps_.clear(), torn_.clear(), shafts_.clear();
     // The close-up patch belongs to the old battlefield's coordinates.
     patchLand_.count = 0;
     patchRow_ = -1;
@@ -1867,6 +1891,9 @@ void Renderer::reset(Battle& battle) {
     walked_.clear();
     lastSeen_.clear();
     clipMemory_.clear();
+    soldierMemory_.clear();
+    going_.clear();
+    dolls_.clear();
     seenGen_.clear();
     gatesShown_.clear();
     unitsChecked_ = SIZE_MAX;
@@ -2293,7 +2320,7 @@ void Renderer::renderShadowMap(const Camera& camera, double timeSeconds, float g
     const bool high = features_ & kShadowsHigh;
     // A square around the camera target, wide enough for what is on screen.
     const float radius = std::clamp(camera.distance() * 1.7f + 40.0f, 60.0f, high ? 900.0f : 550.0f);
-    const V3 sun = V3{-0.62f, 0.38f, 0.52f}.normalized();
+    const V3 sun = sunDir();
     const V3 centre = camera.target();
     const M4 view = M4::lookAt(centre + sun * 1500.0f, centre, {0, 0, 1});
     // Snap to whole texels so the shadows do not crawl as the camera pans.
@@ -2354,6 +2381,7 @@ void Renderer::renderShadowMap(const Camera& camera, double timeSeconds, float g
     {
         const V3 toward = V3{-sun.x, -sun.y, 0}.normalized();
         drawUnits(camera, timeSeconds, gameSeconds, toward, V3{toward.y, -toward.x, 0}, true);
+        drawSoldiers(camera, timeSeconds, gameSeconds, true);
     }
     features_ = features;
     viewProjOverride_ = nullptr;
@@ -2509,6 +2537,14 @@ void Renderer::setCommon(const Program& p, const Camera& camera, double timeSeco
         glUniform4fv(p.farFieldRect, 1, farFieldRect_);
         glActiveTexture(GL_TEXTURE0);
     }
+    if (p.mood >= 0) glUniform4fv(p.mood, 11, moodUniform_);
+    if (p.climate >= 0) {
+        glActiveTexture(GL_TEXTURE17);
+        glBindTexture(GL_TEXTURE_2D, climateTex_);
+        glUniform1i(p.climate, 17);
+        glUniform4fv(p.climateRect, 1, climateRect_);
+        glActiveTexture(GL_TEXTURE0);
+    }
     if (p.focus >= 0) glUniform2f(p.focus, camera.target().x, camera.target().y);
     if (p.flow >= 0) {
         glActiveTexture(GL_TEXTURE6);
@@ -2546,6 +2582,8 @@ void Renderer::setCommon(const Program& p, const Camera& camera, double timeSeco
 
 void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     for (PartCount& c : counts_) c = PartCount{};
+    wholeLand_ = battle.borrowing();
+    layOutMood(timeSeconds);
     // The conquest grid and territory lie on the continent's own hexes (shaders.h landGrids).
     territoryInfo_[0] = battle.origin().x;
     territoryInfo_[1] = battle.origin().y;
@@ -2605,7 +2643,10 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     };
     men_.dt = sinceLastDraw;
     beginMen(camera, gameSeconds);
-    ManPass pass{battle, byGroup, decals, arrows, bars, boxes, camRight, toViewer, gameSeconds, sinceLastDraw, won};
+    beginSoldiers(camera, units.size());
+    GoreLists gore{capsules, spheres};
+    moveScraps(battle, gameSeconds, sinceLastDraw);
+    ManPass pass{battle, byGroup, decals, arrows, bars, boxes, gore, camRight, toViewer, gameSeconds, sinceLastDraw, won};
     for (size_t i = 0; i < (showUnits_ ? units.size() : 0); ++i) {
         const sim::Unit& u = units[i];
         // A place a man was taken out of and another came to: what is kept of the man who stood there is not his.
@@ -2614,6 +2655,8 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
             walked_[i] = 0.0f;
             lastSeen_[i] = battle.unitPosition(i);
             clipMemory_[i] = {};
+            soldierMemory_[i] = {};
+            dolls_.erase(i);
             if (i < adrift_.size()) adrift_[i] = {};
         }
         ManView v;
@@ -2637,6 +2680,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         v.struck = ago(battle.attackTick(i));
         v.hurt = ago(battle.hitTick(i));
         v.died = ago(battle.deathTick(i));
+        if (u.present() && !u.alive() && u.gibbed && v.died < 0.6f && torn_.insert({u.id, battle.deathTick(i)}).second) tearApart(u, v.pos, gameSeconds);  // renderer_gore.cpp
         if (!u.present() || (!u.alive() && u.gibbed)) continue;  // taken out of the world, or blown apart: only the parts remain
         if (!u.alive()) v.pos = bodyInWater(battle, i, u, v.pos, sinceLastDraw, gameSeconds, v.turn);  // the water bears him, or has him on its bed
         drawMan(v, pass);
@@ -2658,11 +2702,15 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
                 break;
             case sim::ProjectileKind::Bomb:
                 // The viewer's own lie plain; a foe's, laid and waiting, is small and shown only where his side sees (Battle::satchelShown).
-                if (!battle.satchelShown(p)) break;
+                if (Battle::isKeg(p) || !battle.satchelShown(p)) break;  // (a keg: uploadTraps)
                 sprite(kPlanBomb, p.owner == battle.localSide() || p.fuse != 0 || !p.resting ? 0.5f : 0.22f, 0);
                 break;
             case sim::ProjectileKind::Fireball:
-                sprite(kPlanOrb, 0.9f, 0);
+                if (p.body == sim::Projectile::Body::Giant) {  // a stone out of the sky, afire
+                    const float identity[4] = {0, 0, 0, 1};
+                    pushInstance(boulders, pos, identity, {3.4f, 3.4f, 3.4f}, {1.6f, 0.7f, 0.35f});
+                }
+                sprite(kPlanOrb, p.body == sim::Projectile::Body::Giant ? 4.5f : 0.9f, 0);
                 break;
             case sim::ProjectileKind::Molotov: {
                 // A bottle tumbling end over end, green glass; its burning rag
@@ -2676,7 +2724,8 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
             case sim::ProjectileKind::Stone: {
                 // A boulder of rough granite: tumbling in its flight, turning as it rolls (trackStones), lying a
                 // little sunk where it stopped; its shadow on the ground under it.
-                const float r = static_cast<float>(sim::kStoneRadius.toDouble());
+                if (p.body == sim::Projectile::Body::Log) break;  // (uploadTraps)
+                const float r = p.body == sim::Projectile::Body::Giant ? 1.5f : static_cast<float>(sim::kStoneRadius.toDouble());
                 const float identity[4] = {0, 0, 0, 1};
                 const auto look = stoneLooks_.find(p.id);
                 pushInstance(boulders, pos + V3{0, 0, p.resting ? r * 0.82f : r}, look != stoneLooks_.end() ? look->second.q : identity, {2 * r, 2 * r, 2 * r}, {1, 1, 1});
@@ -2692,7 +2741,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
                     arrows.insert(arrows.end(), {pos.x, pos.y, pos.z, std::cos(spin), std::sin(spin * 0.7f),
                                                  std::sin(spin), 0, 0});
                 } else if (const auto look = debrisLooks_.find(p.id);
-                           showUnits_ && look != debrisLooks_.end() && pushGib(byGroup, look->second, pos)) {
+                           showUnits_ && look != debrisLooks_.end() && (pushGore(look->second, pos, 0, gore) || pushGib(byGroup, look->second, pos))) {
                     // A piece of his picture, spinning (renderer_gibs.cpp), its shadow on the ground under it: the arc reads.
                     const float floor = battle.floorAt(pos);
                     if (pos.z > floor + 0.15f) decals.insert(decals.end(), {pos.x, pos.y, floor, 0, 0.3f, 0, kDecalShadow, 0, 1, 0, 0});
@@ -2733,7 +2782,8 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
                                                                      : sprites::Gib::Chunk;
         look.cell = look.type >= 0 ? gibCellFor(look.type, g, static_cast<int>(u.id & 1)) : -1;
         look.angle = std::atan2(fy, fx);
-        if (pushGib(byGroup, look, hand)) continue;
+        look.pick = u.id, look.heading = look.angle;
+        if (pushGore(look, hand, 0, gore) || pushGib(byGroup, look, hand)) continue;
         const float* team = sideColor(u.scav.heldOwner);
         float q[4];
         yprQuat(std::atan2(fy, fx), 0.4f, 0, q);
@@ -2777,7 +2827,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         if (showUnits_ && slot < remainLooks_.size()) {
             GibLook look = remainLooks_[slot];
             if (r.afloat) look.angle += gameSeconds * (hash01(static_cast<uint32_t>(slot) * 7u + 3u) - 0.5f) * 0.6f;  // turning as it goes
-            if (pushGib(byGroup, look, pos)) continue;
+            if (pushGore(look, pos, r.afloat ? 0.0f : 1.0f, gore) || pushGib(byGroup, look, pos)) continue;
         }
         const float* team = sideColor(r.owner);
         const float decay = std::clamp((gameSeconds - r.tick / 30.0f - 3600.0f) / week, 0.0f, 1.0f);
@@ -2785,6 +2835,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         yprQuat(std::atan2(dir.y, dir.x), 0, (hash01(r.tick) - 0.5f) * 0.6f, q);
         pushPart(capsules, spheres, r.kind, pos, q, {team[0], team[1], team[2]}, decay);
     }
+    if (showUnits_) pushScraps(gameSeconds, gore);
     {
         // The soldiers and the parts drawn from their sheets, a group a sheet and side.
         std::vector<float> all;
@@ -2794,6 +2845,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
             all.insert(all.end(), data.begin(), data.end());
         }
         uploadDynamic(units_, all);
+        uploadSoldiers();
     }
 
     // The particles: what darkens first (smoke, soot, earth), then what glows, so that a fire shows through its own
@@ -2844,6 +2896,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         }
     }
 
+    uploadTraps(battle, gameSeconds, boulders, decals);
     uploadDynamic(dynamicDecals_, decals);
     uploadDynamic(bigDecals_, bigDecalData_);
     uploadDynamic(sprites_, sprites);
@@ -2860,7 +2913,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     frameFbo_ = beginPost(static_cast<int>(camera.width()), static_cast<int>(camera.height()));
     glBindFramebuffer(GL_FRAMEBUFFER, frameFbo_);
     glViewport(0, 0, static_cast<GLsizei>(camera.width()), static_cast<GLsizei>(camera.height()));
-    glClearColor(0.60f, 0.65f, 0.69f, 1.0f);  // (shaders.h kSky)
+    glClearColor(moodUniform_[4], moodUniform_[5], moodUniform_[6], 1.0f);  // (shaders.h kSky)
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
@@ -3004,6 +3057,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     {
         const V3 toward = V3{fwd.x, fwd.y, 0}.normalized();
         drawUnits(camera, timeSeconds, gameSeconds, toward, camRight, false);
+        drawSoldiers(camera, timeSeconds, gameSeconds, false);
     }
     if (bars_.count > 0) {
         setCommon(bar_, camera, timeSeconds, gameSeconds);
@@ -3052,6 +3106,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
     }
+    drawWeather(camera, timeSeconds, gameSeconds);  // renderer_sky.cpp
     if (debugSheet_ >= 0) {
         // A sheet over the screen at its own pixels' shape, for looking at it.
         auto it = sheets_.find(debugSheet_);

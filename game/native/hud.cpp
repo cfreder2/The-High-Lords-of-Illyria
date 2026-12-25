@@ -18,6 +18,7 @@
 #include "illyria/game/palette.h"
 #include "illyria/game/words.h"
 #include "json.h"
+#include "keymap.h"
 
 namespace illyria::native {
 
@@ -35,7 +36,7 @@ constexpr Lord kLords[8] = {
     {"The Sylvaran Elves", "Sylvaris"},   {"The Sunreach Riders", "Sunreach"}, {"The Moonward Order", "Moonhaven"},   {"Lord Malvoren", "Dreadspire"},
 };
 
-enum Row { kConquest, kSkirmish, kMarch, kKoth, kLab, kContinue, kQuit, kRows };
+enum Row { kResume, kConquest, kSkirmish, kMarch, kKoth, kLab, kSandbox, kContinue, kControls, kQuit, kRows };  // (kResume: only with a game in play)
 // Under the menu's rows, the Sound block's four: Up / Down reach them, Left / Right (or a press on - / +) turn one by a tenth.
 constexpr int kSoundRows = 4, kMenuRows = kRows + kSoundRows;
 constexpr int kVolumeStep = 500, kVolumeRow = 520;  // hits: kVolumeStep + 2 row (less), + 1 (more); kVolumeRow + row (focus)
@@ -49,10 +50,18 @@ struct SkirmishMap {
     const char* note;
     bool siege;
 };
-constexpr SkirmishMap kMaps[4] = {{"Oakhaven Ford", "", false},
+constexpr int kMapCount = 10;
+constexpr SkirmishMap kMaps[kMapCount] = {{"Oakhaven Ford", "", false},
                                   {"A village siege", "", true},
                                   {"A capital siege", "", true},
-                                  {"Open field", "", false}};
+                                  {"Open field", "", false},
+                                  // (from here the battlefields with set pieces, game/src/arenas.cpp)
+                                  {"Rockfall Pass", "Boulders on both brows: hold the heights, or run", false},
+                                  {"Loggers' Hill", "Hold the top and roll the logs down", false},
+                                  {"The Powder Mill", "A yard full of powder: one spark", false},
+                                  {"The Standing Stones", "Push the first; the rest follow", false},
+                                  {"The Drowned Road", "One bridge, two fords, logs over both", false},
+                                  {"The Giants' Bowl", "Great boulders on the rim. Stay out of the bottom", false}};
 constexpr int kPurses[] = {100, 200, 300, 450, 600, 900, 1200};
 constexpr int kPurseCount = sizeof kPurses / sizeof kPurses[0];
 // What a press on the open town's screen is (Hud::click): from kTownAct up, the option's number, or one of these.
@@ -64,6 +73,7 @@ constexpr int kTownAct = 7000, kTownStop = 7100, kTownSend = 7101, kTownKeep = 7
 // The fire option on the town's screen: from kTownFire, an option trained with it (from kTownPlain: plain again); from
 // kTownRefit, a squad standing in the town refitted (Hud::townRefits_).
 constexpr int kTownFire = 7200, kTownPlain = 7300, kTownRefit = 7400, kTownFireEnd = 7500;
+constexpr int kSbHit = -4000;  // (less the row: a press on the sandbox's panel, hud_sandbox.cpp)
 constexpr int kLabRow = 9600, kLabSide = 9700, kLabWatch = 9800, kLabAct = 9900;  // presses on the Tactics Lab's list, and its result card's buttons (+ Hud::LabAfter)
 constexpr int kMarchSquad = 9000, kMarchFill = 9499, kMarchOn = 9500, kMarchGiveUp = 9501, kMarchBack = 9502;  // presses on the March's camp
 constexpr int kMarchFire = 10000, kMarchFireEnd = 10300;  // ... and a squad's fire option (its own row under the squad's)
@@ -132,8 +142,33 @@ static void togglePause() {
 }
 
 // A game in play is held while its menu is up, and let go when it closes: nothing steps behind a menu.
+bool Hud::paused() const { return gamePaused(); }
+void Hud::setPaused(bool on) {
+    if (gamePaused() != on) togglePause();
+}
+
+bool Hud::fightLive() const {
+    if (!playing_) return false;
+    const Json hud = read(illyria_hud());
+    return !hud.find("result") || read(illyria_conquest_state()).find("day");
+}
+
+// Quit (the menu's row, the window's button, Cmd+Q, which lies beside the keys a hand rests on): a fight in play is not
+// thrown away on one press.
+bool Hud::mayQuit() {
+    if (!fightLive() || (menu_ && sure_ == kQuit)) return true;
+    openMenu();
+    controlsPage_ = skirmishPage_ = marchPage_ = labPage_ = kothPage_ = false;
+    row_ = sure_ = kQuit;
+    error_ = "That ends the game you are in. Quit again to leave.";
+    return false;
+}
+
 void Hud::openMenu() {
     if (menu_) return;
+    row_ = fightLive() ? kResume : std::max<int>(row_, kConquest);  // (Enter, pressed without looking, goes back to the fight)
+    sure_ = -1;
+    error_.clear();
     menu_ = true;
     help_ = false;
     audio::uiCue("snd_ui_page_turn");
@@ -145,6 +180,8 @@ void Hud::openMenu() {
 
 void Hud::closeMenu() {
     menu_ = false;
+    controlsPage_ = false;
+    sure_ = -1;
     if (heldByMenu_ && gamePaused()) togglePause();
     heldByMenu_ = false;
 }
@@ -174,7 +211,7 @@ void Hud::setSettingsFile(std::string path) {
         bool volume = false;
         for (int i = 0; i < kSoundRows; ++i)
             if (key == kVolumeKey[i]) audio::setVolume(static_cast<audio::Bus>(i), static_cast<float>(std::atof(value.c_str()))), volume = true;
-        if (volume) continue;
+        if (volume || keyMap().load(key, value) || controls().load(key, value)) continue;
         if (key == "minimap") minimapOn_ = value != "0";
         else if (key == "hint") hintSeen_ = value != "0";
         else if (key == "colour") {
@@ -189,6 +226,9 @@ void Hud::setSettingsFile(std::string path) {
             }
         }
     }
+    applyControls();
+    if (controls().fullScreen)
+        if (SDL_Window* w = SDL_GL_GetCurrentWindow()) SDL_SetWindowFullscreen(w, true);
 }
 
 void Hud::saveSettings() const {
@@ -198,6 +238,7 @@ void Hud::saveSettings() const {
     f << "hint=" << (hintSeen_ ? 1 : 0) << "\n";
     if (colour_ >= 0) f << "colour=" << illyria::game::palette::hex(illyria::game::palette::swatch(colour_).rgb) << "\n";
     for (int i = 0; i < kSoundRows; ++i) f << kVolumeKey[i] << "=" << tenths(i) / 10.0 << "\n";
+    f << controls().save() << keyMap().save();
 }
 
 // A volume of the Sound block a tenth up or down, kept at once.
@@ -246,6 +287,7 @@ bool Hud::start(const std::string& mode, const std::string& options) {
     pendingMode_ = mode;
     pendingOptions_ = options;
     busyFrames_ = 2;
+    hidden_ = false;
     notice_ = mode == "conquest" ? "Laying out the island" : "Setting out the battle";
     error_.clear();
     menu_ = false;
@@ -269,11 +311,24 @@ void Hud::tick() {
 
 void Hud::activate(int row) {
     char buf[160];
+    // What would throw a fight away, or start over the war kept on this device, asks first.
+    if (row == kConquest || row == kSandbox || row == kContinue) {
+        std::string save;
+        const bool live = menu_ && fightLive(), over = menu_ && row == kConquest && loadSave(save);
+        if ((live || over) && sure_ != row) {
+            sure_ = row;
+            error_ = over ? "A new Conquest replaces the one you saved. Choose it again to go ahead." : "That ends the game you are in. Choose it again to go ahead.";
+            return;
+        }
+    }
+    sure_ = row == kQuit ? sure_ : -1;
     switch (row) {
         case kConquest:
             std::snprintf(buf, sizeof buf, "{\"hard\":%d,\"player\":%d,\"enemies\":%d,\"speed\":1}", hard_ ? 1 : 0, lord_, foes_ & ~(1 << lord_) & 0xFF);
             start("conquest", buf);
             break;
+        case kResume: if (playing_) closeMenu(); break;
+        case kControls: controlsOpen(); break;
         case kSkirmish:
             skMarch_ = false;
             skirmishOpen();
@@ -281,6 +336,7 @@ void Hud::activate(int row) {
         case kMarch: marchOpen(); break;
         case kKoth: kothOpen(); break;
         case kLab: labOpen(); break;
+        case kSandbox: start("sandbox", "{\"arena\":" + std::to_string(sbArena_) + "}"); break;
         case kContinue: {
             std::string save;
             if (!loadSave(save)) break;
@@ -454,7 +510,7 @@ void Hud::skirmishStep(int row, int by) {
     const int units = static_cast<int>(offers_.size());
     if (skMarch_ && row < 2) return;  // (a march's five battles and their sides are the march's)
     if (row == 0) {
-        skMap_ = (skMap_ + by + 4) % 4;
+        skMap_ = (skMap_ + by + kMapCount) % kMapCount;
         if (!kMaps[skMap_].siege) skDefend_ = false;
     } else if (row == 1) {
         if (kMaps[skMap_].siege) skDefend_ = !skDefend_;
@@ -516,11 +572,12 @@ void Hud::skirmishKey(Key k) {
 
 void Hud::menuKey(Key k) {
     if (!menu_) return;
-    if (k != Key::Back || playing_ || skirmishPage_ || marchPage_ || labPage_ || kothPage_) audio::uiCue("snd_ui_click");
+    if (k != Key::Back || playing_ || skirmishPage_ || marchPage_ || labPage_ || kothPage_ || controlsPage_) audio::uiCue("snd_ui_click");
     if (labPage_) return labKey(k);
     if (kothPage_) return kothKey(k);
     if (marchPage_) return marchKey(k);
     if (skirmishPage_) return skirmishKey(k);
+    if (controlsPage_) return controlsKey(k);
     const bool sound = row_ >= kRows;  // on a row of the Sound block: left / right turn it
     switch (k) {
         case Key::Up: row_ = (row_ + kMenuRows - 1) % kMenuRows; break;
@@ -530,6 +587,8 @@ void Hud::menuKey(Key k) {
         case Key::Enter: activate(row_); break;
         case Key::Back: if (playing_) closeMenu(); break;  // (back to the game, if there is one)
     }
+    if (row_ == kResume && !playing_) row_ = k == Key::Up ? kMenuRows - 1 : kConquest;  // (no game to go back to: no such row)
+    if (k == Key::Up || k == Key::Down) sure_ = -1, error_.clear();
 }
 
 void Hud::menuDigit(int digit) {
@@ -562,12 +621,19 @@ bool Hud::click(float x, float y, bool left) {
     for (const Rect& r : hits_) {
         if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h) continue;
         if (r.what >= 1000 && !left) continue;  // (a right click on a town, or on the flag of the men in it, is an order, not a tap)
+        if (!menu_ && r.what <= kSbHit && r.what > kSbHit - 200) {
+            if (left) sandboxClick(kSbHit - r.what);
+            audio::uiCue("snd_ui_click");
+            return true;
+        }
         if (!menu_ && r.what >= kLabAct && r.what < kLabAct + 5) {  // a button of the Tactics Lab's result card
             labAfter(static_cast<LabAfter>(r.what - kLabAct));
             return true;
         }
         if (menu_) {
-            if (kothPage_) {  // King of the Hill's setup (hud_koth.cpp)
+            if (controlsPage_) {
+                if (r.what >= kControlsHit) ctRow_ = r.what - kControlsHit, controlsAct(ctRow_);
+            } else if (kothPage_) {  // King of the Hill's setup (hud_koth.cpp)
                 kothClick(r.what);
             } else if (labPage_) {  // the Tactics Lab's list: a row plays it, its arrows change the side, its "watch" watches it
                 const int n = static_cast<int>(labDrills_.size());
@@ -585,6 +651,7 @@ bool Hud::click(float x, float y, bool left) {
                 skRow_ = (r.what - 800) / 2;
                 skirmishStep(skRow_, (r.what - 800) % 2 ? 1 : -1);
             } else if (r.what >= 0 && r.what < kRows) {
+                if (row_ != r.what) sure_ = -1;
                 row_ = r.what;
                 activate(r.what);
             } else if (r.what >= 100 && r.what < 108) {
@@ -634,6 +701,7 @@ bool Hud::click(float x, float y, bool left) {
         if (r.what != kTownSwallow) audio::uiCue("snd_ui_click");  // a press the HUD took: a row, a card, a button
         return true;
     }
+    if (!menu_ && sbOn_) return sandboxPress(x, y, left);
     return false;
 }
 
@@ -667,14 +735,18 @@ float fit(const Overlay& o, const std::string& text, float size, float maxW) {
 
 // The panel is sized from the text it holds (measured, wrapped or shrunk to the window), so nothing passes its edge.
 void Hud::drawMenu(Overlay& o, float w, float h) {
+    if (controlsPage_) return drawControls(o, w, h);
     if (labPage_) return drawLabList(o, w, h);
     if (kothPage_) return drawKothPage(o, w, h);
     if (marchPage_) return drawMarch(o, w, h);
     if (skirmishPage_) return drawSkirmish(o, w, h);
-    constexpr float kPad = 24, kRow = 34, kLordRow = 22;
+    constexpr float kPad = 24, kLordRow = 22;
+    const float kRow = std::clamp((h - 440) / static_cast<float>(kRows), 24.0f, 34.0f);  // (tighter in a low window)
     const float pw = std::min(580.0f, w - 20), inner = pw - 2 * kPad;
-    static const char* const kLabel[kRows] = {"Conquest of the island", "Skirmish: set up a battle", "The March: five battles, one army", "King of the Hill: hold the flag", "Tactics Lab: short drills",
-                                              "Continue the Conquest", "Quit"};
+    static const char* const kLabel[kRows] = {"Back to the game", "Conquest of the island", "Skirmish: set up a battle", "The March: five battles, one army", "King of the Hill: hold the flag", "Tactics Lab: short drills",
+                                              "Sandbox: boulders, powder, storms",
+                                              "Continue the Conquest", "Controls: mouse, camera, keys", "Quit"};
+    const int firstRow = playing_ ? kResume : kConquest;
 
     const std::string title = "THE HIGH LORDS OF ILLYRIA";
     const float titleSize = fit(o, title, 28, inner);
@@ -684,14 +756,14 @@ void Hud::drawMenu(Overlay& o, float w, float h) {
     const std::string difficulty = std::string("Computer lords: keys 1-8 toggle them (red are in the war): ") + (hard_ ? "Hard" : "Easy") + " (D).";
     std::vector<std::string> hints = wrap(o, difficulty, 12, inner);
     const size_t difficultyLines = hints.size();
-    for (const std::string& l : wrap(o, "Up / down, Enter, or click. In a battle, / shows the keys.", 12, inner)) hints.push_back(l);
+    for (const std::string& l : wrap(o, "Up / down, Enter, or click. Battle keys: " + keyNow(SDL_SCANCODE_SLASH), 12, inner)) hints.push_back(l);
     const std::vector<std::string> errors = wrap(o, error_, 13, inner);
 
     const std::string colourLabel = "Your colour (C, or click):";
     const float colourSize = fit(o, colourLabel, 13, inner);
     constexpr float kSwatch = 24, kVolume = 20;
     const float soundH = 13 + 6 + kVolume * kSoundRows + 8;
-    const float ph = soundH + kPad + titleSize + 8 + 12 + 18 + kRow * kRows + 12 + leadSize + 9 + 4 * kLordRow + 8 + colourSize + 8 + kSwatch + 14 +
+    const float ph = soundH + kPad + titleSize + 8 + 12 + 18 + kRow * static_cast<float>(kRows - firstRow) + 12 + leadSize + 9 + 4 * kLordRow + 8 + colourSize + 8 + kSwatch + 14 +
                      static_cast<float>(hints.size()) * 16 + (errors.empty() ? 0 : 6 + static_cast<float>(errors.size()) * 17) + kPad - 4;
     const float px = (w - pw) / 2, py = std::max(10.0f, (h - ph) / 2);
     o.paper(px, py, pw, ph, 7);
@@ -702,21 +774,21 @@ void Hud::drawMenu(Overlay& o, float w, float h) {
     o.text(px + kPad, y, sub, kPaperDim, 12);
     y += 12 + 18;
     std::string save;
-    for (int r = 0; r < kRows; ++r, y += kRow) {
+    for (int r = firstRow; r < kRows; ++r, y += kRow) {
         const bool off = r == kContinue && !loadSave(save);
         const std::string label = (r == row_ ? "> " : "  ") + std::string(kLabel[r]);
         if (r == row_) {
-            o.rect(px + 12, y - 5, pw - 24, 28, rgba(0xB89A5A, 120));
-            o.frame(px + 12, y - 5, pw - 24, 28, 1.5f, kSeal);
+            o.rect(px + 12, y - 5, pw - 24, kRow - 6, rgba(0xB89A5A, 120));
+            o.frame(px + 12, y - 5, pw - 24, kRow - 6, 1.5f, kSeal);
         }
-        const float labelSize = fit(o, label, 18, inner);
+        const float labelSize = fit(o, label, std::min(18.0f, kRow - 12), inner);
         o.text(px + kPad, y, label, off ? kPaperOff : r == row_ ? kSeal : kPaperInk, labelSize);
         if (off) {  // (why it is grey: in the room the row leaves, else not at all)
             const std::string why = "no save yet";
             const float wx = px + kPad + o.width(label, labelSize) + 12, room = px + pw - kPad - wx;
             if (const float ws = fit(o, why, 12, room); o.width(why, ws) <= room && ws >= 9) o.text(wx, y + 5, why, kPaperDim, ws);
         }
-        hits_.push_back({px + 12, y - 5, pw - 24, 28, r});
+        hits_.push_back({px + 12, y - 5, pw - 24, kRow - 2, r});
     }
     // The conquest's choices: who you are and who else is in the war.
     y += 12 - 5;
@@ -801,6 +873,7 @@ void Hud::drawSkirmish(Overlay& o, float w, float h) {
     const std::string purseLine = skMarch_ ? "Gold left " + std::to_string(left) + " of " + std::to_string(purse) + ". A lord and three magi march with you. They, and dwarves, are never replaced."
                                            : std::string(map.name) + ": gold left " + std::to_string(left) + " of " + std::to_string(purse) + ".";
     std::vector<std::string> notes = wrap(o, purseLine, 12, inner);
+    if (!skMarch_ && map.note[0] != 0) notes.insert(notes.begin(), std::string(map.note) + ".");
     for (const std::string& l : wrap(o, kSkillLine[std::clamp(skSkill_, 0, 2)], 12, inner)) notes.push_back(l);
     constexpr float kSwatch = 22;
     const float ph = kPad + 26 + 10 + kRow * static_cast<float>(rows) + 4 + 16 * static_cast<float>(notes.size()) + 4 + 13 + 8 + kSwatch + 12 + 16 +
@@ -1409,6 +1482,11 @@ void Hud::draw(Overlay& o, float w, float h) {
         return;
     }
     const Json hud = read(illyria_hud());
+    // The clean picture: nothing over the field but what must be answered (a deployment, a result) or read (paused, said).
+    if (hidden_ && !hud.flag("deploy") && !hud.find("result") && !help_) {
+        drawSaid(o, w, h);
+        return;
+    }
     const Json camp = read(illyria_conquest_state());
     const bool conquest = camp.find("day") != nullptr;
     const Json lab = read(illyria_mode_hud());  // the Tactics Lab's drill, when one is played (its own cards: drawLabPlay)
@@ -1448,7 +1526,7 @@ void Hud::draw(Overlay& o, float w, float h) {
                                         : horde ? "Horde" + (place.empty() ? std::string() : ": " + place)
                                         : sandbox ? "Sandbox" + (place.empty() ? std::string() : ": " + place)
                                         : siege ? std::string(map == 2 ? "Siege of the capital" : "Siege") + (town.empty() ? "" : ": " + town)
-                                        : map == 3 ? "Skirmish: open ground" : "Skirmish: Oakhaven Ford";
+                                        : map == 3 ? (hud.str("arena").empty() ? std::string("Skirmish: open ground") : "Skirmish: " + hud.str("arena")) : std::string("Skirmish: Oakhaven Ford");
         const int wave = static_cast<int>(lab.num("wave")), waves = static_cast<int>(lab.num("waves")), toWave = static_cast<int>(lab.num("toWave"));
         const std::string goal = koth ? "hold the flag " + std::to_string(static_cast<int>(lab.num("target")) / 60) + ":" + (static_cast<int>(lab.num("target")) % 60 < 10 ? "0" : "") +
                                             std::to_string(static_cast<int>(lab.num("target")) % 60)
@@ -1463,13 +1541,14 @@ void Hud::draw(Overlay& o, float w, float h) {
     }
     if (hud.flag("planning")) {
         char plan[160];
-        std::snprintf(plan, sizeof plan, "PLANNING  %d held   `: send   Backspace: drop", static_cast<int>(hud.num("planned")));
+        std::snprintf(plan, sizeof plan, "PLANNING  %d held   %s: send   Backspace: drop", static_cast<int>(hud.num("planned")), keyNow(SDL_SCANCODE_GRAVE).c_str());
         const float pw = o.width(plan, 14);
         o.rect((w - pw) / 2 - 10, 64, pw + 20, 24, rgba(0x000000, 170));
         o.text((w - pw) / 2, 68, plan, rgba(0xD680FF, 255), 14);
     }
     // (With the developer line on, the status sits under it; else it is centred in the bar. In a narrow window it shrinks to leave the hint room.)
-    const std::string hint = w < 560 ? "/: keys" : hud.flag("deploy") ? "Enter: begin    /: keys" : "Enter: menu    /: keys";
+    const std::string keysHint = keyNow(SDL_SCANCODE_SLASH) + ": keys";
+    const std::string hint = w < 560 ? keysHint : hud.flag("deploy") ? "Enter: begin    Esc: menu    " + keysHint : "Esc: menu    " + keysHint;
     const float hintX = w - o.width(hint, 12) - 10, statusSize = showStats_ ? 13.0f : 14.0f;
     {
         const float room = std::max(40.0f, hintX - 16);
@@ -1550,6 +1629,7 @@ void Hud::draw(Overlay& o, float w, float h) {
         o.text((w - o.width(u, 16)) / 2, h * 0.3f + 44, u, kInk, 16);
     }
     {  // What happened to our own: a few short lines, newest first, fading as they age (Battle::events).
+        const float clear = sbOn_ ? sbW_ + 10 : 0.0f;  // (past the sandbox's panel)
         const std::vector<Json>& events = hud.list("events");
         // (Under the Tactics Lab's count line while a drill is fought: drawLabPlay puts it at the top, across the middle.)
         float ey = inLab && !hud.flag("deploy") && !lab.flag("over") ? 74.0f : 44.0f;
@@ -1558,8 +1638,8 @@ void Hud::draw(Overlay& o, float w, float h) {
             const double sec = events[k].num("age") / 30.0;  // (ticks of the world: 30 a second)
             const uint8_t alpha = static_cast<uint8_t>(255 * std::clamp((7.0 - sec) / 2.0, 0.0, 1.0));
             const std::string text = events[k].str("text");
-            o.rect(6, ey - 2, o.width(text, 14) + 12, 20, rgba(0x000000, alpha * 150 / 255));
-            o.text(12, ey, text, {kRed.r, kRed.g, kRed.b, alpha}, 14);
+            o.rect(6 + clear, ey - 2, o.width(text, 14) + 12, 20, rgba(0x000000, alpha * 150 / 255));
+            o.text(12 + clear, ey, text, {kRed.r, kRed.g, kRed.b, alpha}, 14);
         }
     }
 
@@ -1756,7 +1836,7 @@ void Hud::draw(Overlay& o, float w, float h) {
             if (!q.str("guards").empty()) history += "  -  guards " + q.str("guards");
             else if (q.flag("guarded")) history += "  -  guarded";
         }
-        std::snprintf(buf, sizeof buf, "%zu selected  %s%s%s", sel, hud.str("selLabel").c_str(), history.c_str(), hud.flag("holding") ? "  HOLD (K: support)" : "");
+        std::snprintf(buf, sizeof buf, "%zu selected  %s%s%s", sel, hud.str("selLabel").c_str(), history.c_str(), hud.flag("holding") ? ("  HOLD (" + keyNow(SDL_SCANCODE_K) + ": support)").c_str() : "");
         selEnd = o.width(buf, 13) + 20;
         o.rect(0, cardsTop - 28, selEnd, 22, rgba(0x000000, 150));
         o.text(10, cardsTop - 24, buf, kGold, 13);
@@ -1785,7 +1865,7 @@ void Hud::draw(Overlay& o, float w, float h) {
     const std::vector<Json>& marksLow = hud.list("marksLow");
     // The lord's Rally button stands over the cards' right end (below): the tip keeps clear of it.
     float rallyRoom = 0;
-    if (const Json* rally = hud.find("rally"); rally && rally->flag("lord") && squadCards) rallyRoom = o.width("Rally 00 broken  (Y)", 13) + 20 + 8;
+    if (const Json* rally = hud.find("rally"); rally && rally->flag("lord") && squadCards) rallyRoom = o.width("Rally 00 broken  (" + keyNow(SDL_SCANCODE_Y) + ")", 13) + 20 + 8;
     for (int k = 0; k < cardCount; ++k) {
         const int cell = ig::cardCell(cards, cardCount, cardRare, cardPage_, k);
         if (cell < 0) continue;  // (on another page)
@@ -1922,8 +2002,8 @@ void Hud::draw(Overlay& o, float w, float h) {
     if (const Json* rally = hud.find("rally"); rally && rally->flag("lord") && squadCards) {
         const int cd = static_cast<int>(rally->num("cooldown")), heard = static_cast<int>(rally->num("heard"));
         if (cd > 0) std::snprintf(buf, sizeof buf, "Rally  %d s", cd);
-        else if (heard > 0) std::snprintf(buf, sizeof buf, "Rally %d broken  (Y)", heard);
-        else std::snprintf(buf, sizeof buf, "Rally  (Y)");
+        else if (heard > 0) std::snprintf(buf, sizeof buf, "Rally %d broken  (%s)", heard, keyNow(SDL_SCANCODE_Y).c_str());
+        else std::snprintf(buf, sizeof buf, "Rally  (%s)", keyNow(SDL_SCANCODE_Y).c_str());
         const bool ready = cd == 0 && heard > 0;
         const float bw = o.width(buf, 13) + 20, bx = w - bw - 8, by = cardsTop - 56;
         o.rect(bx, by, bw, 22, rgba(0x0E0B08, ready ? 230 : 170));
@@ -1940,9 +2020,11 @@ void Hud::draw(Overlay& o, float w, float h) {
             int hit;
             bool show, lit;
         };
-        const Btn btns[] = {{"Lay satchel (T)", kLayHit, hud.flag("lays"), mode == 3},
-                            {"Detonate (L)", kDetonateHit, hud.flag("sparks"), mode == 4},
-                            {hud.flag("holdFire") ? "Holding fire (Shift+K)" : "Hold fire (Shift+K)", kHoldFireHit, hud.flag("stores"), hud.flag("holdFire")}};
+        const std::string layText = "Lay satchel (" + keyNow(SDL_SCANCODE_T) + ")", sparkText = "Detonate (" + keyNow(SDL_SCANCODE_L) + ")",
+                          fireText = std::string(hud.flag("holdFire") ? "Holding fire" : "Hold fire") + " (Shift+" + keyNow(SDL_SCANCODE_K) + ")";
+        const Btn btns[] = {{layText.c_str(), kLayHit, hud.flag("lays"), mode == 3},
+                            {sparkText.c_str(), kDetonateHit, hud.flag("sparks"), mode == 4},
+                            {fireText.c_str(), kHoldFireHit, hud.flag("stores"), hud.flag("holdFire")}};
         float bx = 8.0f;
         const float by = cardsTop - 84;  // (above the selection's line, the first-order hint and a card's tip)
         for (const Btn& b : btns) {
@@ -1962,6 +2044,8 @@ void Hud::draw(Overlay& o, float w, float h) {
     }
 
     drawMinimap(o, w, h);
+    sbOn_ = !menu_ && lab.str("mode") == "sandbox";
+    if (sbOn_) drawSandbox(o, lab, w, h);
     town_ = -1;
     if (conquest && !menu_) {
         if (const Json* city = camp.find("city")) drawTown(o, *city, static_cast<int>(camp.num("gold")), w);
@@ -1978,8 +2062,8 @@ void Hud::draw(Overlay& o, float w, float h) {
             const int swing = static_cast<int>(in->num("swing")), pin = static_cast<int>(in->num("pin"));
             const char* state = swing == 0 ? "shut" : swing == 1000 ? "open" : "swinging";
             if (in->flag("ours"))
-                std::snprintf(buf, sizeof buf, "Your gate  %d / %d  %s%s  (O: open or shut, Shift+O: let go)", static_cast<int>(in->num("hp")), static_cast<int>(in->num("max")), state,
-                              pin == 1 ? ", held open" : pin == 2 ? ", held shut" : "");
+                std::snprintf(buf, sizeof buf, "Your gate  %d / %d  %s%s  (%s: open or shut, Shift+%s: let go)", static_cast<int>(in->num("hp")), static_cast<int>(in->num("max")), state,
+                              pin == 1 ? ", held open" : pin == 2 ? ", held shut" : "", keyNow(SDL_SCANCODE_O).c_str(), keyNow(SDL_SCANCODE_O).c_str());
             else
                 std::snprintf(buf, sizeof buf, "Gate  %d / %d%s", static_cast<int>(in->num("hp")), static_cast<int>(in->num("max")), in->flag("broken") ? "  broken" : "");
         }
@@ -1995,49 +2079,63 @@ void Hud::draw(Overlay& o, float w, float h) {
         saveMarch();  // the book as the battle left it: what "The March" carries on from
     }
     if (!inLab) drawResult(o, hud, w, h);
+    if (!hud.find("result") && !hud.flag("deploy") && (conquest ? camp.flag("paused") : hud.flag("paused"))) {
+        const std::string t = "PAUSED", u = keyNow(SDL_SCANCODE_SPACE) + " to go on. Orders may be given.";
+        const float bw = std::max(o.width(t, 22), o.width(u, 13)) + 36, by = h * 0.17f + 40;
+        o.rect((w - bw) / 2, by, bw, 54, rgba(0x000000, 170));
+        o.text((w - o.width(t, 22)) / 2, by + 7, t, kGold, 22);
+        o.text((w - o.width(u, 13)) / 2, by + 34, u, kInk, 13);
+    }
+    drawSaid(o, w, h);
 
     if (help_) {
         // Two columns, each a title and rows of "keys  what they do", sized to the words.
-        struct Row { const char* keys; const char* what; };
+        // The keys are the player's own (the Controls page), so the rows are made as they are drawn.
+        struct Row { std::string keys, what; };
         struct Section { const char* title; std::vector<Row> rows; };
-        static const Section kHelp[] = {
+        const auto k = [](int original) { return keyNow(original); };
+        const std::string attack = k(SDL_SCANCODE_Z), march = k(SDL_SCANCODE_V), special = k(SDL_SCANCODE_T), halt = k(SDL_SCANCODE_B), pause = k(SDL_SCANCODE_SPACE), hold = k(SDL_SCANCODE_K);
+        const Section kHelp[] = {
             {"Mouse",
              {{"Click", "select (again: all of his kind in view)"},
-              {"Shift + click", "add or drop one"},
               {"Drag", "a box (Shift adds)"},
+              {"Shift + click", "add or drop one"},
               {"Right click", "march there / attack what is there"},
               {"Right hold, drag", "hold still, then drag: march, facing the drag"},
               {"Shift + right click", "queue it after the order in hand"},
-              {"Ctrl or Cmd + click", "attack, even a friend"},
+              {"Ctrl or Cmd + click", "attack, even a friend or the ground"},
               {"Alt + click", "force march"},
               {"Right drag", "turn the view (start moving at once)"},
               {"Middle drag", "pan"},
-              {"Wheel", "zoom (trackpad: swipe pans, pinch zooms)"}}},
+              {"Wheel", "zoom (trackpad: swipe pans, pinch zooms)"},
+              {"", ""},
+              {pause, "PAUSE (you can still give orders)"},
+              {"Enter", "go to the fiercest fighting (or begin the battle)"},
+              {"Esc", "let go of an order in hand; else pause and the menu"},
+              {k(SDL_SCANCODE_MINUS) + "  " + k(SDL_SCANCODE_EQUALS), "slower, faster"},
+              {k(SDL_SCANCODE_BACKSLASH), "a clean picture: hide the screen's text"},
+              {"Alt + Enter", "full screen"},
+              {k(SDL_SCANCODE_SLASH), "this help (the menu's Controls changes any key)"}}},
             {"Keys",
-             {{"W A S D, arrows", "pan"},
-              {"Q E, R F, N", "turn, zoom, north"},
-              {"M", "show or hide the map (click or drag it to look)"},
-              {"Z, V", "attack mode, force march (one order)"},
-              {"Space, B", "stop the march (halt)"},
-              {"K", "hold: stand fast (again: posted, they meet a foe within 20 m)"},
-              {"J", "the next squad standing idle"},
-              {". (full stop)", "send the nearest free squad to a call for help"},
-              {"Y", "the lord rallies broken men within 60 m"},
-              {"T, X, C", "special, scatter, find selection"},
-              {"T + click", "lay a satchel (Shift: a line)"},
-              {"L + click", "detonate a satchel"},
-              {"Shift + K", "hold fire"},
-              {", + click", "guard that squad (or its card)"},
-              {"O, Shift + O", "open or shut a gate of yours, let it go"},
-              {"1-9, Alt + 1-9", "pick a group, save one"},
-              {"Shift + 1-9, 0", "formation, scatter"},
-              {"H, Ctrl + A", "heroes, all on screen"},
-              {"Tab, Shift + Tab", "next, previous group of units"},
-              {"`, Backspace", "plan: hold orders, send them / drop them"},
-              {"Esc", "pause and bring up the menu (or cancel a mode)"},
-              {"P, - =", "pause, slower and faster"},
-              {"Enter, /", "begin the battle (else the menu), this help"},
-              {"I", "show or hide the developer line (frame rate)"}}}};
+             {{k(SDL_SCANCODE_W) + " " + k(SDL_SCANCODE_A) + " " + k(SDL_SCANCODE_S) + " " + k(SDL_SCANCODE_D) + ", arrows", "pan"},
+              {k(SDL_SCANCODE_Q) + " " + k(SDL_SCANCODE_E) + ", " + k(SDL_SCANCODE_R) + " " + k(SDL_SCANCODE_F) + ", " + k(SDL_SCANCODE_N), "turn, zoom, north"},
+              {k(SDL_SCANCODE_C) + ", " + k(SDL_SCANCODE_M), "go to the selected, show or hide the map"},
+              {"1-9, Alt + 1-9", "pick a group (twice: go to it), make one"},
+              {"Shift + 1-7", "formation"},
+              {k(SDL_SCANCODE_G) + ", " + k(SDL_SCANCODE_U), "a new group, break it up"},
+              {k(SDL_SCANCODE_TAB) + ", " + k(SDL_SCANCODE_J), "the next squad, the next one idle"},
+              {"Ctrl + A, + Shift", "everyone on screen, the whole army"},
+              {k(SDL_SCANCODE_H), "the heroes"},
+              {attack + ", " + march, "attack mode, force march (one order)"},
+              {halt, "halt"},
+              {hold + ", Shift + " + hold, "hold: stand fast; hold fire"},
+              {k(SDL_SCANCODE_X), "scatter, when a bomb is in the air"},
+              {k(SDL_SCANCODE_Y), "the lord rallies broken men within 60 m"},
+              {special + ", " + k(SDL_SCANCODE_L), "special (then click: lay a satchel), detonate"},
+              {k(SDL_SCANCODE_COMMA) + " + click", "guard that squad (or its card)"},
+              {k(SDL_SCANCODE_PERIOD), "send the nearest free squad to a call for help"},
+              {k(SDL_SCANCODE_O), "open or shut a gate of yours (Shift: let it go)"},
+              {k(SDL_SCANCODE_GRAVE) + ", Backspace", "plan: hold orders, then send them / drop them"}}}};
         constexpr float kSize = 12, kLine = 18, kPad = 14, kGap = 14, kColGap = 28;
         float colW[2] = {};
         float keyW[2] = {};
@@ -2053,13 +2151,13 @@ void Hud::draw(Overlay& o, float w, float h) {
         }
         const float pw = std::min(w - 20, colW[0] + kColGap + colW[1] + 2 * kPad);
         // The first minute, under the two columns: the path from a click on your men to a march facing the way you want.
-        static const char* const kFirst[] = {
+        const std::string kFirst[] = {
             "1  Click one of your men, or drag a box round them. Click him again: all of his kind in view.",
             "2  Right-click the ground (in a Conquest, a town): they march there. Right-click a foe: they attack.",
             "3  To face them too, hold the right button still for a moment, then drag the way they should face.",
-            "4  Space halts them, P pauses, Enter is the menu. In a Conquest the bar under the top line says how soon they arrive."};
+            "4  " + pause + " pauses, and you can give orders while it is paused. " + halt + " halts them. Enter takes you to the fight. Esc is the menu."};
         std::vector<std::string> first;
-        for (const char* l : kFirst)
+        for (const std::string& l : kFirst)
             for (const std::string& part : wrap(o, l, kSize, pw - 2 * kPad)) first.push_back(part);
         const float ph = 2 * kPad + (static_cast<float>(rowsMax) + 1) * kLine + 4 + 10 + (static_cast<float>(first.size()) + 1) * kLine;
         const float x0 = w / 2 - pw / 2, y0 = 60;

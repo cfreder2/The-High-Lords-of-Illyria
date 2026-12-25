@@ -21,6 +21,7 @@ MAN_FOOT_Y = 0.15
 
 
 def body_points(body):
+    """Its skin as posed, in the world; without its wings, if it has any (wings3d.py): they are fitted to the ground apart."""
     dg = bpy.context.evaluated_depsgraph_get()
     ev = body.evaluated_get(dg)
     me = ev.to_mesh()
@@ -30,6 +31,10 @@ def body_points(body):
     co = co.reshape(n, 3)
     mw = np.array(ev.matrix_world)
     ev.to_mesh_clear()
+    if 'wing' in body.data.attributes and len(body.data.vertices) == n:
+        wing = np.empty(n, np.float32)
+        body.data.attributes['wing'].data.foreach_get('value', wing)
+        co = co[wing < 0.3]
     return co @ mw[:3, :3].T + mw[:3, 3]
 
 
@@ -153,11 +158,17 @@ def trunk_off_arms(rig, body):
 
 
 class Fit:
-    def __init__(self, rig, body, step=1.0):
+    def __init__(self, rig, body, cfg=None):
+        cfg = cfg or {}
         self.rig, self.body = rig, body
         self.S = rig.rest_head['Hips'].z / MAN_HIPS
         self.A = sum(rig.lengths['Right'][:2]) / MAN_ARM
         self.Wf = abs(rig.rest_head['LeftFoot'].y - rig.rest_head['RightFoot'].y) / 2 / MAN_FOOT_Y
+        self.Wf = min(self.Wf, cfg.get('stance', self.Wf))   # (one modelled with his legs astride does not walk so)
+        if cfg.get('toes_in'):
+            for s in ('Left', 'Right'):
+                toe = rig.rest_head[s + 'ToeBase'] - rig.rest_head[s + 'Foot']
+                rig.toes[s] = math.degrees(math.atan2(toe.y, toe.x))
         # The trunk's half width below the chest (not the arms): what a hanging hand must clear.
         rig.rest()
         pts = body_points(body)
@@ -271,6 +282,20 @@ class Fit:
             rig.hand_follows_forearm('Left')
             # The left palm to the shaft: its knuckle line along the weapon.
             rig.turn_knuckles('Left', blade)
+            if p['two_hands'] < 0:
+                # Out along a shaft: the hand laid across it from below, and the arm brought to where that puts the wrist.
+                for _ in range(5):
+                    reach = rig.yaxis('LeftForeArm')
+                    across = (reach - blade * blade.dot(reach)).normalized()
+                    have = rig.yaxis('LeftHand')
+                    rig.set_rot('LeftHand', have.rotation_difference(across) @ rig.rot('LeftHand'))
+                    rig.turn_knuckles('Left', blade)
+                    turned = rig.rot('LeftHand')
+                    want = fist - blade * (p['two_hands'] * self.A) - rig.palm_offset('Left')
+                    rig.two_bone('LeftArm', 'LeftForeArm', 'LeftHand', want, e, la, lb)
+                    rig.set_rot('LeftHand', turned)
+                    rig.settle_wrist('Left')
+                rig.open_hand('Left')
             rig.curl('Left', 65)
         rig.legs(p['feet'], p.get('free', 0.0), {s: keyer.knee_dir(p, s) for s in ('Left', 'Right')})
         if lying and _lift is None:

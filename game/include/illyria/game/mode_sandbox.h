@@ -21,6 +21,7 @@ struct SandboxOptions {
     std::string place;
     int radiusM = 260;  // the field's edge (Battle::setZone)
     uint64_t seed = 1;
+    int arena = 0;  // one of the battlefields with set pieces (arena.h), its pieces laid; 0: the land as it is
 };
 
 class SandboxMode : public BattleMode {
@@ -43,6 +44,10 @@ public:
     // A squad of `count` of `type` for `side`, at `at` (battle coordinates),
     // facing the nearest enemy squad (else the middle). Its index.
     int spawn(Battle& b, sim::UnitType type, sim::PlayerId side, int count, V3 at);
+    // The sandbox's hand: a power called down at `at` ("boulder", "meteor", "lightning", "whirlwind", "shove", "logs"), or a
+    // thing set down there ("keg", "kegs", "rockslide", "logpile", "kegrack", "stone", "giant"), going or facing `dir`; "spring"
+    // sets going the piece nearest. False: no such thing (or none there to spring).
+    static bool cast(Battle& b, const std::string& what, V3 at, V3 dir);
     // Whether `side` fights on its own (else it stands until ordered).
     void setFights(sim::PlayerId side, bool on) { fights_[side & 3] = on; }
     bool fights(sim::PlayerId side) const { return fights_[side & 3]; }

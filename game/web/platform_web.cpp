@@ -113,7 +113,7 @@ EM_JS(void, js_request_sheet, (int type, int closeup, int standIn), {
 // fails, the renderer draws its stand-in built in code.
 // clang-format off
 EM_JS(void, js_request_model, (int kind), {
-    const name = ['ruin'][kind];
+    const name = ['ruin', 'light_infantry', 'archers', 'light_cavalry', 'heavy_cavalry', 'giants', 'minotaurs', 'hero', 'dwarf_grenadier', 'journeyman', 'berserker', 'heavy_infantry', 'pikemen', 'wolf_riders', 'spiders', 'elephants', 'unicorns', 'wizards', 'devils', 'demons', 'undead', 'warrior', 'catapult', 'hyena', 'dwarves', 'griffins', 'pegasi', 'dragons', 'archons'][kind];  // (Renderer::ModelKind)
     if (!name) return;
     const at = (path) => (Module.locateFile ? Module.locateFile(path) : path);
     const ok = (r) => { if (!r.ok) throw new Error(r.status + ' ' + r.url); return r; };

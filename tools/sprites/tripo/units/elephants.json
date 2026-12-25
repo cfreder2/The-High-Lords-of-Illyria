@@ -1,0 +1,16 @@
+{
+ "unit": "elephants",
+ "mount": {
+  "body": "war_elephant",
+  "length_m": 5.6,
+  "heading_deg": 0
+ },
+ "height_m": 4.4,
+ "scale": 1,
+ "exposure": 1.0,
+ "team_hue": 0.62,
+ "carve": {
+  "tripo::Head_1": 1,
+  "tripo::Head_0": -1
+ }
+}

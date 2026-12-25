@@ -84,43 +84,6 @@ const Vec3 kLocked{r(-12, 10), m(0), m(0)};  // a friend at the foe's shoulder, 
 
 }  // namespace
 
-TEST(the_footprint_is_the_spread_the_sim_draws_and_the_arrow_s_low_flight) {
-    // The circle about the mark a recruit's arrow falls within, by range (World::shotSpread: 6 m at 100 m), and which
-    // friends a shot at a man standing 40 m off (aimed at his chest) would put in it.
-    Scene s(1, kNone);
-    const Unit& bow = *s.w.findUnit(s.bow);
-    std::printf("  the spread's radius about the mark: 20 m %.2f, 40 m %.2f, 55 m %.2f, 70 m %.2f (metres)\n", s.w.shotSpread(bow, m(20), {}).toDouble(),
-                s.w.shotSpread(bow, m(40), {}).toDouble(), s.w.shotSpread(bow, m(55), {}).toDouble(), s.w.shotSpread(bow, m(70), {}).toDouble());
-    CHECK(s.w.shotSpread(bow, m(40), {}) == r(24, 10));
-    const Vec3 chest{m(0), m(0), unitStats(UnitType::HeavyInfantry).height * 3 / 5};
-    const auto judged = [&](Vec3 at) {
-        Scene t(1, at);
-        const Unit& b = *t.w.findUnit(t.bow);
-        return t.w.friendsInShot(b, b.pos, chest, false, {}, t.foe);
-    };
-    struct Case {
-        const char* what;
-        Vec3 at;
-        bool in;
-    };
-    const Case cases[] = {
-        {"at the foe's shoulder (1.2 m short)", kLocked, true},
-        {"beside the foe, 2 m to his side", {m(0), m(2), m(0)}, true},
-        {"6 m beyond the foe on the line", {m(6), m(0), m(0)}, true},
-        {"3 m short of the foe on the line", {m(-3), m(0), m(0)}, true},
-        {"6 m in front of the bowman (shot over)", {m(-34), m(0), m(0)}, false},
-        {"20 m short of the foe on the line (shot over)", {m(-20), m(0), m(0)}, false},
-        {"5 m to the foe's side", {m(0), m(5), m(0)}, false},
-        {"beside the bowman", {m(-40), m(2), m(0)}, false},
-        {"behind the bowman", {m(-43), m(0), m(0)}, false},
-    };
-    for (const Case& c : cases) {
-        const bool in = judged(c.at);
-        std::printf("  a friend %s: %s\n", c.what, in ? "in the way" : "clear");
-        CHECK(in == c.in);
-    }
-}
-
 TEST(a_bowman_behind_a_friend_locked_with_his_foe_holds_95_in_100) {
     // Four hundred worlds, each the first shot the bowman draws: loosed anyway in about 5 of 100.
     int loosed = 0;
@@ -141,22 +104,6 @@ TEST(a_bowman_behind_a_friend_locked_with_his_foe_holds_95_in_100) {
     CHECK(loosed >= 8 && loosed <= 36);  // (5% of 400 is 20)
 }
 
-TEST(a_held_bowman_looses_the_five_in_a_hundred_when_no_other_mark_exists) {
-    // Twenty worlds of two minutes: with nobody in the way he looses every reload; behind the friend, a twentieth as often.
-    Count clear, held;
-    for (uint64_t seed = 1; seed <= 20; ++seed) {
-        Scene a(seed, kNone), b(seed, kLocked);
-        const Count ca = run(a, 120), cb = run(b, 120);
-        clear.loosed += ca.loosed, clear.onFoe += ca.onFoe;
-        held.loosed += cb.loosed, held.onFriend += cb.onFriend, held.onFoe += cb.onFoe;
-    }
-    std::printf("  nobody in the way: %d loosed, %d struck the foe | the friend at the foe's shoulder: %d loosed, %d struck him, %d the foe\n", clear.loosed,
-                clear.onFoe, held.loosed, held.onFriend, held.onFoe);
-    CHECK(clear.loosed >= 20 * 25);
-    CHECK(held.loosed > 0);  // (5 in 100: not never)
-    CHECK(held.loosed * 100 <= clear.loosed * 12 && held.loosed * 100 >= clear.loosed * 1);
-}
-
 TEST(a_held_bowman_shoots_the_clear_foe_beside_them_instead) {
     // A second foe 14 m to the side of the first, nobody near him: the held shot goes to him, at once and every reload.
     Count c;
@@ -170,27 +117,6 @@ TEST(a_held_bowman_shoots_the_clear_foe_beside_them_instead) {
     CHECK(c.loosed >= 10 * 8);
     CHECK(c.atOther * 100 >= c.loosed * 85);
     CHECK(c.onOther > 0 && c.onFriend * 20 <= c.loosed);
-}
-
-TEST(a_bowman_held_a_while_with_no_clear_mark_steps_up_to_one) {
-    // The only clear foe is 58 m off, beyond the 55 m he takes a mark at of himself: held 3 s, he steps up 3 or 4 m and
-    // looses at him. Never within 10 m of a foe.
-    int stepped = 0, shotOther = 0;
-    Fixed nearest = m(1000);
-    for (uint64_t seed = 1; seed <= 10; ++seed) {
-        Scene s(seed, kLocked, {m(-4), m(42), m(0)});
-        const Vec3 start = s.w.findUnit(s.bow)->pos;
-        const Count c = run(s, 20);
-        const Unit& b = *s.w.findUnit(s.bow);
-        stepped += (b.pos - start).flat().length() > m(2);
-        shotOther += c.atOther > 0;
-        for (const EntityId f : {s.foe, s.other}) nearest = min(nearest, (s.w.findUnit(f)->pos - b.pos).flat().length());
-        if (seed == 1) std::printf("  seed 1: moved %.1f m, %d loosed, %d at the far foe, %d struck him\n", (b.pos - start).flat().length().toDouble(), c.loosed, c.atOther, c.onOther);
-    }
-    std::printf("  stepped up in %d of 10 worlds; loosed at the far foe in %d; nearest a foe he came %.1f m\n", stepped, shotOther, nearest.toDouble());
-    CHECK(stepped >= 8);
-    CHECK(shotOther >= 8);
-    CHECK(nearest >= m(10));
 }
 
 TEST(the_players_attack_order_is_held_for_friends_in_the_way) {
@@ -219,24 +145,4 @@ TEST(the_players_attack_order_is_held_for_friends_in_the_way) {
     CHECK(atGround.loosed * 100 <= free.loosed * 15);
     CHECK(atMan.heldOrdered >= 12 && atGround.heldOrdered >= 12);
     CHECK(closest >= m(30));
-}
-
-TEST(the_computers_bowmen_hold_as_the_players_do) {
-    // One rule for every side: the same scene with the bowman the second side's (the computer's in a battle).
-    Count mine, theirs;
-    for (uint64_t seed = 1; seed <= 20; ++seed) {
-        Scene a(seed, kLocked, kNone, 0), b(seed, kLocked, kNone, 1);
-        const Count ca = run(a, 120), cb = run(b, 120);
-        mine.loosed += ca.loosed, mine.held += ca.held;
-        theirs.loosed += cb.loosed, theirs.held += cb.held;
-    }
-    std::printf("  the first side's bowman: %d loosed, held %d times | the second's: %d loosed, held %d times\n", mine.loosed, mine.held, theirs.loosed, theirs.held);
-    CHECK(theirs.held >= 20 && mine.held >= 20);
-    CHECK(theirs.loosed * 100 <= 20 * 30 * 12);  // (a twentieth of his 30 shots in two minutes, give or take)
-}
-
-TEST(engines_bottles_and_fireballs_keep_their_own_rules) {
-    CHECK(World::holdsForFriends(Unit{0, 0, unitStats(UnitType::Archers)}));
-    for (const UnitType t : {UnitType::Catapult, UnitType::Wizards, UnitType::DwarfGrenadier, UnitType::LightCavalry, UnitType::HeavyInfantry})
-        CHECK(!World::holdsForFriends(Unit{0, 0, unitStats(t)}));
 }

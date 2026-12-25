@@ -29,7 +29,7 @@ As in *Myth*, every soldier is worth commanding on his own: you may move one man
 | Scatter | **Scatter** | [[X]], or the keypad 0 |
 | No order at all | men with no order go to the help of friends fighting within 40 m (**support**); a card marked IDLE has no order and nothing to fight | |
 | Where a march ends: Posted | they keep that ground: go out 20 m to meet a foe, help the squad beside them, and come back; the card says POSTED | |
-| Halt (stop the march, and the queue) | **Hold** | [[Space]] or [[B]] |
+| Halt (stop the march, and the queue) | **Hold** | [[B]] |
 | Stance: Hold (stand fast, strike only what reaches them: two bodies coming at once are met together; again: back to Posted, or support) | | [[K]] |
 | The next squad standing idle | | [[J]] |
 | Send help to a call: the nearest squad with nothing in hand goes, horse by the flank (chapter [](#rules), Help, and answers) | | [[.]] |
@@ -44,7 +44,7 @@ As in *Myth*, every soldier is worth commanding on his own: you may move one man
 | Light and run (a satchel carrier) | (none) | [[']], then click the man: the fuse is lit (5 s) and he sprints at him. It goes off where he is |
 | Hold fire (again: at will) | **Hold fire** | [[Shift]] + [[K]]: they throw, shoot and lay only when ordered |
 | Cancel a mode | tap the mode's button again | [[Esc]] (with no mode in hand: in the browser it lets the selection go; in the desktop app it pauses and opens the menu) |
-| Pause | **Pause** | [[P]] (the desktop app: [[Esc]] pauses and opens the menu) |
+| Pause | **Pause** | [[Space]] or [[P]] (the desktop app: [[Esc]] pauses and opens the menu) |
 
 The **⚔ Attack** button sits in the action row. One tap lights it red, and a line above it says what the next tap does: *Attack: tap a soldier (ours too), a gate, a wall, house or tree, or the ground*. Held, it turns gold for a force march. Either lasts one order. On a desktop the left button only selects: click one of your men to pick him (again, for all his kind in view), drag a box, shift-click to add or drop one, click the ground to let everyone go. The right button gives the orders (a click, or held and dragged for a facing line), the right button dragged at once turns the view (also with soldiers selected; [[Q]] and [[E]] turn it too), and the middle button dragged pans it. The cursor shows what a right click would do: a hand over your own men, a sword over an enemy (or over a friend with Ctrl), a target over a gate, wall, house or tree in attack mode, a crosshair over the ground in attack mode, a double chevron for a force march, and "not allowed" when nobody selected can strike what is under it.
 
@@ -96,7 +96,7 @@ Hold [[Shift]] as you right-click and the order is **added to the end** of each 
 Press [[`]] (the backtick; on a phone, the **Plan** button) and the game says **PLANNING**. The battle keeps running, but the orders you give (a march, a facing drag, an attack, a formation, scatter, raid) are not sent: they are **held**, and drawn as dashed violet paths, each leg ending in its number, for every man who has any, selected or not. Press [[`]] again (**Send**) and every held order goes at once, in the one tick and in the order you gave it, exactly as if you had just given it then: a plain order replaces what the man is doing and a [[Shift]] one is added behind it. [[Backspace]] drops them all and leaves planning.
 
 - A plain order held for a man replaces the orders held for him before it, as it would on arrival.
-- [[Space]] (Hold) is never held: it halts at once, and drops whatever was held for those men.
+- [[B]] (Halt) is never held: it halts at once, and drops whatever was held for those men.
 - [[Esc]] does what it always does (above); it neither sends nor drops what is held.
 - Held orders are forgotten if the battle or its world changes, and a man dead before the send is skipped.
 - Nothing is sent, and nobody else can see anything, until the send: planning is on your own screen only. In the Conquest a march beyond the men's reach (a stack's) is held too, and drawn as one violet line from its squad.

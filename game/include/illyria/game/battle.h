@@ -171,6 +171,8 @@ struct SkirmishSetup {
     // A siege the player lays must take the town within this many seconds of the clock's start, or it is lost (0: no
     // limit, as a plain skirmish). The March sets it: a besieger who does nothing does not sit before the walls for ever.
     int siegeSeconds = 0;
+    // Fought on one of the battlefields with set pieces (arena.h: 1 .. kArenaCount; 0: the scenario's own ground). Field only.
+    int arena = 0;
     // A siege's town without its timber works (sim::WorldConfig::noWorks): for measuring what they are worth. No screen sets it.
     bool bareWalls = false;
 };
@@ -265,7 +267,7 @@ struct TrunkPose {
 bool trunkPose(const sim::SceneryFire& s, const sim::Obstacle& o, float ticks, TrunkPose& out);
 
 struct Particle {
-    enum class Kind : uint8_t { Fire, Smoke, Spark, Dirt, Heal, Flash, Spray, Steam, Flame, Ember, Soot, Blast, Earth, Plume };
+    enum class Kind : uint8_t { Fire, Smoke, Spark, Dirt, Heal, Flash, Spray, Steam, Flame, Ember, Soot, Blast, Earth, Plume, Blood };
     Kind kind;
     V3 pos;
     V3 vel;
@@ -697,14 +699,26 @@ public:
     void orderForceMarch(const V3& to, const V3* facing = nullptr);
     // What lies under the finger.
     struct Pick {
+        // Piece: a set piece standing ready (sim World::traps; `index` its place there); Keg: a powder keg (its projectile's id).
         // Work: a timber work (sim World::works): a palisade, abatis, a watchtower, a barricade, a tower's engine.
-        enum class Kind : uint8_t { None, Own, Enemy, Gate, Wall, Obstacle, Ground, Work };
+        enum class Kind : uint8_t { None, Own, Enemy, Gate, Wall, Obstacle, Ground, Work, Piece, Keg };
         Kind kind = Kind::None;
         int index = -1;  // the unit (index), gate, wall ring, obstacle or work
         int squad = -1;  // zoomed far out: the squad nearest the finger (index -1)
         V3 at;           // where on the ground
     };
     Pick pickAt(const Camera& camera, float x, float y, float pixelScale) const;
+    // Set pieces (arenas.cpp): the one under the finger; a man sent to work it; what the pointer says of it; and the
+    // computer's own use of them for `side` (called as it thinks).
+    static bool isKeg(const sim::Projectile& p);
+    bool pickPiece(const Camera& camera, float x, float y, const V3& ground, float pixelScale, Pick& p) const;
+    void orderSpring(const Pick& pick);
+    std::string pieceWords(const Pick& pick) const;
+    void aiSpring(sim::PlayerId side);
+    void aiKeepSprings(sim::PlayerId side);  // ... and, after the side's orders, he is left to it
+    // The arena this is fought on (arena.h; 0: none).
+    int arena() const { return arena_; }
+    void setArena(int arena) { arena_ = arena; }
     // Where each soldier's picture was last drawn (the renderer's): per unit,
     // its bottom-left and top-right corners in the world (6 floats; NaN when
     // not drawn as a picture). unitAt picks a man by it: one lying down is
@@ -1222,6 +1236,9 @@ private:
                const sim::SiteGround* site = nullptr);
     size_t siteWallsFrom_ = SIZE_MAX, siteDecksFrom_ = SIZE_MAX;
     float siteReach_ = 0;
+    int arena_ = 0;
+    void presentPieces();
+    void presentBolt(const V3& at);
     void finish();
     void spawnSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, int count, V3 centre,
                     V3 facing, bool fire = false);
@@ -1600,6 +1617,7 @@ private:
         uint32_t since;
     };
     std::vector<Smoulder> smouldering_;  // the burned, still smoking
+    std::vector<Smoulder> spurting_;     // those who lost a limb or a head just now
     // The fires as they are drawn (battle_fire.cpp): places that smoke on after a fire or a blast, how much of the
     // burnt ground has been seen to go out, how burnt each man or engine is and until when he is alight.
     struct Smoker {

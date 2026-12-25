@@ -41,10 +41,38 @@ uniform mat4 uLightViewProj;
 uniform vec4 uShadowInfo;  // texel size (uv), fade start, fade end (metres from centre), depth bias
 uniform vec2 uFocus;       // camera target on the ground
 
-const vec3 kSun = normalize(vec3(-0.62, 0.38, 0.52));
-// The air of a grim war: a pale, cold haze under a heavy sky, warm only toward the low sun. Everything far off sinks
-// into it (fogFactor), so the land reads in layers: dark near ground, paler ridges behind, the horizon lost.
-const vec3 kSky = vec3(0.60, 0.65, 0.69);
+// The sky's mood (sky_moods.h, laid out by Renderer::layOutMood): one light for everything drawn, the same for a whole frame,
+// so these read as the constants they were when there was one sky.
+uniform vec4 uMood[11];
+#define kSun (uMood[0].xyz)          // toward the sun, or the moon
+#define kCloudShade (uMood[0].w)     // what a cloud's shadow takes from it
+#define kSky (uMood[1].xyz)          // the haze, and the sky at the horizon: everything far off sinks into it (fogFactor)
+#define kHazeDensity (uMood[1].w)
+#define kSunlight (uMood[2].xyz)     // the sun's colour and strength
+#define kCloudCover (uMood[2].w)
+#define kSkylight (uMood[3].xyz)     // the sky's, which is all the shade has
+#define kNight (uMood[3].w)
+#define kZenith (uMood[4].xyz)
+#define kMist (uMood[4].w)
+#define kGlow (uMood[5].xyz)         // the air toward the sun
+#define kWet (uMood[5].w)
+#define kCloud (uMood[6].xyz)
+#define kFreshSnow (uMood[6].w)
+#define kDay (uMood[7].xyz)          // the whole of the light, on what is not lit face by face (water, smoke, blood)
+#define kExposure (uMood[7].w)
+#define kMenLight (uMood[8].xyz)     // the light on the men out of the sun
+#define kSaturation (uMood[8].w)
+#define kShadowTint (uMood[9].xyz)
+#define kRain (uMood[9].w)
+#define kLightTint (uMood[10].xyz)
+#define kFlakes (uMood[10].w)
+// The light on a face: how much of it the sky gives, and how much the sun.
+vec3 lightOf(float sky, float sun) { return kSkylight * sky + kSunlight * sun; }
+// The climate (Renderer::uploadClimate), one field over the whole continent: R winter, G autumn, B drought, each 0 to 1;
+// A the height in metres the mist lies up to. The battlefield, the land round it, the trees and the plants all read it.
+uniform sampler2D uClimate;
+uniform vec4 uClimateRect;  // the field's corner, and 1 / its size
+vec4 climateAt(vec2 p) { return textureLod(uClimate, (p - uClimateRect.xy) * uClimateRect.zw, 0.0); }
 
 // Which land the ground textures hold. 0: the battlefield, from (0, 0),
 // clamped at its edges. 1: the close-up land around the camera off the
@@ -118,7 +146,7 @@ float hash12(vec2 p) {
 }
 float fogFactor(float d) {
     float range = uCamDist * 5.0 + 700.0;
-    float x = d / range;
+    float x = d / range * kHazeDensity;
     // With the atmosphere on, the haze begins nearer (a part that grows with the distance itself, not only its square),
     // so ground a few hundred metres off already pales: aerial perspective, which is what gives the land its depth.
     float near = feature(kFeatAtmosphere) ? x * 0.55 : 0.0;
@@ -307,12 +335,12 @@ vec3 shoreSwash(vec2 p, float u, float grad, float energy, float px) {
     }
     return w;
 }
-// Drifting cloud shadows over the land: 1 in sun, ~0.62 under a cloud.
+// Drifting cloud shadows over the land: 1 in sun, a third less or so under a cloud.
 float cloudShade(vec2 xy) {
     if (!feature(kFeatAtmosphere)) return 1.0;
     vec2 p = xy / 1400.0 + vec2(uTime * 0.004, uTime * 0.0025);
     float c = valueNoise2(p) * 0.6 + valueNoise2(p * 2.3 + 7.1) * 0.3 + valueNoise2(p * 5.1 + 3.7) * 0.1;
-    return 1.0 - 0.38 * smoothstep(0.5, 0.72, c);
+    return 1.0 - kCloudShade * smoothstep(0.5, 0.72, c);
 }
 // Aerial perspective: distant land fades toward the horizon, warmer toward the sun.
 vec3 hazeColor(vec3 world) {
@@ -321,7 +349,35 @@ vec3 hazeColor(vec3 world) {
     float sun = pow(max(dot(v, kSun), 0.0), 5.0);
     // Colder and darker away from the sun, a dusty amber toward it.
     vec3 away = mix(kSky * 0.94, kSky * 1.03, clamp(v.z * 2.0 + 0.5, 0.0, 1.0));
-    return mix(away, vec3(0.93, 0.80, 0.62), sun * 0.5);
+    return mix(away, kGlow, sun * 0.5);
+}
+// A lit colour as it is seen from the eye: lost in the haze with distance (`share`: of the full haze), and in the mist where
+// it stands in it. The mist lies in the low ground, level on top, thinning upward, and drifts; from close by there is
+// little of it to look through.
+vec3 throughAir(vec3 c, vec3 world, float share) {
+    float d = distance(uEye, world);
+    if (kMist > 0.0 && feature(kFeatAtmosphere)) {
+        float top = climateAt(world.xy).a;
+        float low = smoothstep(top + 1.0, top - 9.0, world.z);
+        if (low > 0.0) {
+            float drift = valueNoise2(world.xy / 95.0 + vec2(uTime * 0.012, -uTime * 0.008)) * 0.65 + valueNoise2(world.xy / 31.0 - uTime * 0.017) * 0.35;
+            c = mix(c, mix(kSky, kGlow, 0.25), kMist * low * smoothstep(0.22, 0.75, drift) * (1.0 - exp(-d / 210.0)) * 0.72);
+        }
+    }
+    return mix(c, hazeColor(world), fogFactor(d) * share);
+}
+float snowLying(float winter) { return max(winter, kFreshSnow); }
+// How much of a surface snow covers: `depth` 0 .. 1 how much has fallen (snowLying), `up` how far the face looks up. It lies in
+// patches with ragged edges where there is little, and none stays on a wall.
+float snowCover(float depth, float up, vec2 p) {
+    if (depth <= 0.02 || up <= 0.50) return 0.0;
+    float patchy = valueNoise2(p * 0.09 + 5.0) * 0.45 + valueNoise2(p * 0.47) * 0.33 + valueNoise2(p * 2.6 + 9.0) * 0.22;
+    return smoothstep(patchy - 0.10, patchy + 0.16, depth * 1.22 - 0.1) * smoothstep(0.50, 0.78, up);
+}
+vec3 snowColour(vec2 p) { return mix(vec3(0.59, 0.65, 0.74), vec3(0.76, 0.78, 0.81), valueNoise2(p / 17.0) * 0.65 + valueNoise2(p * 0.7) * 0.35); }  // (no whiter: the sun is over 1, and burnt-out snow shows no slope)
+vec3 snowedOn(vec3 c, float depth, float up, vec2 p) {
+    float snow = snowCover(depth, up, p);
+    return snow > 0.0 ? mix(c, snowColour(p), snow) : c;
 }
 // The sea seen from afar, one function for every sea the player can see: the far land's, the sea beyond the map and the
 // battlefield's own water where it is open sea (kWaterFs gives way to this as the camera rises), so that no edge of the
@@ -373,9 +429,9 @@ vec3 farSea(vec2 p, vec3 world, float depthM) {
     // The sea: lines of foam roll in over the shallows and break on the sand.
     float foam = shoreSwash(p, -depth * 12.0, 0.1, 1.0, uPxScale * distance(uEye, world)).x * (1.0 - smoothstep(1.0, 3.0, depthM));
     albedo = mix(albedo, vec3(0.93, 0.95, 0.96), foam);
-    float light = 0.18 + 0.14 * n.z + 0.95 * max(dot(n, kSun), 0.0) * cloudShade(p);
+    vec3 light = lightOf(0.18 + 0.14 * n.z, 0.95 * max(dot(n, kSun), 0.0) * cloudShade(p));
     vec3 h = normalize(kSun + normalize(uEye - world));
-    return albedo * light + vec3(1.0, 0.97, 0.9) * pow(max(dot(n, h), 0.0), 90.0) * 0.6 * (1.0 - foam);
+    return albedo * light + kSunlight * 0.75 * pow(max(dot(n, h), 0.0), 90.0) * 0.6 * (1.0 - foam);
 }
 // How much of the sea a water surface is, by its level above the sea's: a river's surface falls to nothing over the flare of its
 // mouth (Continent::computeRiverSurfaces), so by level alone the estuary runs from the river's look into the sea's, in the far
@@ -385,7 +441,7 @@ float seaWeight(float surface) { return 1.0 - smoothstep(0.1, 2.0, surface); }
 // shallows and the silt-green gives way to deep blue, as on the battlefield (inlandWater), with the lake's lighter, shaded look.
 vec3 farInland(vec2 p, float depthM) {
     vec3 bed = mix(vec3(0.46, 0.40, 0.30), vec3(0.36, 0.34, 0.26), valueNoise2(p * 0.7)) * 0.8;
-    return mix(bed, inlandWater(depthM, p), clamp(0.55 + depthM * 0.3, 0.55, 0.95)) * (0.8 + 0.2 * cloudShade(p));
+    return mix(bed, inlandWater(depthM, p), clamp(0.55 + depthM * 0.3, 0.55, 0.95)) * (0.8 + 0.2 * cloudShade(p)) * kDay;
 }
 
 // The still water's finish from afar, one function for the far land's lakes and the river ribbons that run into them (so a river
@@ -395,10 +451,10 @@ vec3 farWaterSheen(vec3 w, vec2 p, vec3 world, float lake) {
     vec3 v = normalize(uEye - world);
     vec3 wn = normalize(vec3(-seaChop(p, uPxScale * distance(uEye, world), uTime) * 0.45, 1.0));  // (kWaterFs: the same ripple)
     float fres = 0.03 + 0.5 * pow(1.0 - max(wn.z * v.z + dot(wn.xy, v.xy), 0.0), 4.0);
-    vec3 sky = mix(kSky, vec3(0.30, 0.47, 0.74), clamp(reflect(-v, wn).z, 0.0, 1.0));
+    vec3 sky = mix(kSky, kZenith * 1.15, clamp(reflect(-v, wn).z, 0.0, 1.0));
     w = mix(w, sky * (0.8 + 0.2 * cloudShade(p)), clamp(fres * lake, 0.0, 0.5));
     vec3 h = normalize(kSun + v);
-    w += vec3(1.0, 0.97, 0.9) * (pow(max(dot(wn, h), 0.0), 140.0) * 0.5 + pow(max(dot(wn, h), 0.0), 20.0) * 0.07) * lake * cloudShade(p);
+    w += kSunlight * 0.75 * (pow(max(dot(wn, h), 0.0), 140.0) * 0.5 + pow(max(dot(wn, h), 0.0), 20.0) * 0.07) * lake * cloudShade(p);
     return w * mix(1.0, 0.86 + 0.28 * valueNoise2(p / 45.0 + 2.0), lake);
 }
 
@@ -419,7 +475,7 @@ vec3 uwWaterColour(float depth) {
     vec3 lake = mix(vec3(0.18, 0.42, 0.38), vec3(0.05, 0.20, 0.30), smoothstep(0.0, 12.0, depth));
     vec3 river = mix(vec3(0.26, 0.36, 0.22), vec3(0.12, 0.20, 0.16), smoothstep(0.0, 6.0, depth));
     vec3 base = mix(mix(sea, lake, min(uUw.z * 2.0, 1.0)), river, clamp(uUw.z * 2.0 - 1.0, 0.0, 1.0));
-    return base * exp(-kUwLight * depth * 0.5) * (0.95 + 0.05 * sin(uTime * 0.8));  // (the light's slow bob)
+    return base * kDay * exp(-kUwLight * depth * 0.5) * (0.95 + 0.05 * sin(uTime * 0.8));  // (the light's slow bob)
 }
 // Light through the waves: thin bright lines where two drifting noise fields cross, in two sizes.
 float uwCaustic(vec2 p, float t) {
@@ -466,7 +522,7 @@ vec3 uwUnderside(vec3 world) {
     float cosI = clamp(dot(v, n), 0.0, 1.0);
     float window = smoothstep(0.58, 0.72, cosI);
     float shimmer = uwCaustic(world.xy * 0.7, uTime * 1.3);
-    vec3 sky = vec3(0.62, 0.82, 0.92) * (0.85 + 0.55 * shimmer);
+    vec3 sky = vec3(0.62, 0.82, 0.92) * kDay * (0.85 + 0.55 * shimmer);
     vec3 mirror = uwWaterColour(uUw.y + 1.5) * (0.5 + 0.35 * valueNoise2(world.xy * 0.9 + uTime * 0.2));
     return mix(mirror, sky, window);
 }
@@ -491,13 +547,47 @@ float fbm3(vec2 p) { return valueNoise2(p) * 0.55 + valueNoise2(p * 2.1 + 3.7) *
 // lies, so a knoll a few metres high throws a lit face and a dark one and the lie of the land reads at a glance,
 // from any height (the true normal still places the shadows and wets the banks).
 vec3 reliefNormal(vec3 n) { return normalize(vec3(n.xy * 2.2, n.z)); }
+// The sun on the land: a face turned full to it takes a little more than level ground does, not so much that pale rock burns out.
+float landSun(vec3 n) {
+    float s = max(dot(reliefNormal(n), kSun), 0.0);
+    return min(s, 0.66) + 0.45 * max(s - 0.66, 0.0);
+}
+vec3 flowerDrift(vec2 p) {
+    float k = valueNoise2(p * 0.0071 + 70.0);
+    return k < 0.42 ? vec3(0.74, 0.66, 0.16) : k < 0.58 ? vec3(0.62, 0.66, 0.40) : vec3(0.45, 0.41, 0.56);
+}
 // Open country is not lawn: over the meadows lie broad reaches of moor (heather, bracken and dead grass, brown and
 // dun), a few hundred metres across with ragged edges, the same on every kind of land shader.
 vec3 moorland(vec3 meadow, vec2 p) {
     float reach = smoothstep(0.50, 0.68, valueNoise2(p * 0.0045 + 17.0) * 0.6 + valueNoise2(p * 0.017 + 3.0) * 0.28 + valueNoise2(p * 0.07 + 9.0) * 0.12);
+    // And meadows in flower: drifts of one kind together, buttercup, daisy or cornflower, that tell one field from the next.
+    float drift = smoothstep(0.60, 0.80, valueNoise2(p * 0.026 + 47.0));  // (each noise only where it shows: this is asked of every pixel of land)
+    if (drift > 0.0) meadow = mix(meadow, flowerDrift(p), drift * smoothstep(0.35, 0.75, valueNoise2(p * 0.21 + 13.0)) * 0.42);
+    if (reach <= 0.0) return meadow;
     vec3 moor = mix(vec3(0.40, 0.34, 0.20), vec3(0.31, 0.29, 0.21), valueNoise2(p * 0.11 + 5.0));
-    moor = mix(moor, vec3(0.36, 0.25, 0.27), smoothstep(0.6, 0.85, valueNoise2(p * 0.05 + 31.0)) * 0.45);  // heather in flower
+    moor = mix(moor, vec3(0.42, 0.25, 0.33), smoothstep(0.6, 0.85, valueNoise2(p * 0.05 + 31.0)) * 0.55);  // heather in flower
     return mix(meadow, moor, reach * 0.62);
+}
+// The land in its climate, near and far alike: in the parched south the green goes to gold and the bare earth red, in the
+// autumn country it turns russet and ochre. Only what is green turns, by how green it is, so roads and stone keep their own.
+vec3 climateLand(vec3 c, vec4 climate, vec2 p) {
+    if (climate.g + climate.b <= 0.01) return c;
+    float lum = dot(c, vec3(0.30, 0.59, 0.11));
+    float green = smoothstep(-0.06, 0.05, c.g - max(c.r * 0.96, c.b));
+    float patches = valueNoise2(p * 0.021 + 3.0) * 0.6 + valueNoise2(p * 0.11 + 19.0) * 0.4;
+    vec3 parched = mix(vec3(1.62, 1.18, 0.56), vec3(1.55, 0.88, 0.50), smoothstep(0.42, 0.70, patches)) * (lum * 1.02 + 0.04);
+    vec3 turned = mix(vec3(1.34, 1.05, 0.42), vec3(1.46, 0.82, 0.40), smoothstep(0.38, 0.72, patches)) * lum;
+    c = mix(c, turned, climate.g * green * 0.62);
+    c = mix(c, parched, climate.b * green * 0.88);
+    return mix(c, c * vec3(1.20, 0.88, 0.66), climate.b * (1.0 - green) * smoothstep(0.02, 0.10, c.r - c.b));
+}
+// Stone is not one grey: it runs from blue slate to tan over a hundred metres, banded where its beds are cut across, and the south's is red.
+vec3 stoneHue(vec3 stone, vec2 p, float z, float steep, float dry) {
+    float vein = valueNoise2(p / 74.0 + 9.0);
+    stone *= mix(vec3(0.90, 0.97, 1.08), vec3(1.16, 1.01, 0.82), smoothstep(0.28, 0.72, vein));
+    float bed = sin(z * 0.85 + vein * 11.0 + valueNoise2(p / 12.0) * 2.4);
+    stone *= mix(vec3(1.0), mix(vec3(0.80, 0.80, 0.84), vec3(1.17, 1.04, 0.86), bed * 0.5 + 0.5), 0.75 * steep);
+    return mix(stone, stone * vec3(1.17, 0.94, 0.77), dry);
 }
 // Territory (sim conquest_territory.cpp): one texel per conquest hex, the
 // holder's colour with alpha for how firmly; drawn on the conquest map only.
@@ -551,6 +641,7 @@ float forestCover(vec2 p) { return texture(uForestMap, (p - uForestRect.xy) * uF
 vec3 farAlbedo(vec3 base, vec4 kinds, vec3 world, inout vec3 n) {
     vec3 albedo = base;
     vec2 p = world.xy;
+    vec4 climate = climateAt(p);
     // Ground kinds meet along ragged, natural edges instead of the grid.
     float edge = (fbm3(p / 140.0) - 0.5) * 0.9 + (valueNoise2(p / 28.0) - 0.5) * 0.35;
     // Forest is where the trees are (not a ground kind painted in blotches): their cover, from the cards' own
@@ -585,7 +676,7 @@ vec3 farAlbedo(vec3 base, vec4 kinds, vec3 world, inout vec3 n) {
     }
     if (open * (1.0 - farm) > 0.0) {  // (the meadow's noise only where there is meadow: woods, fields, rock and water never show it)
         float lush = valueNoise2(p * 0.045 + 3.1) * 0.65 + valueNoise2(p * 0.13 + 8.7) * 0.35;
-        vec3 meadow = moorland(mix(vec3(0.47, 0.45, 0.24), vec3(0.22, 0.35, 0.15), lush), p) * (0.9 + 0.2 * valueNoise2(p * 0.4));
+        vec3 meadow = moorland(mix(vec3(0.55, 0.50, 0.23), vec3(0.20, 0.39, 0.12), lush), p) * (0.9 + 0.2 * valueNoise2(p * 0.4));
         albedo = mix(albedo, mix(albedo, meadow, 0.7), open * (1.0 - farm));
     }
     // A wood throws its shadow across the open ground beside it, away from the sun: the forest's edge reads.
@@ -600,7 +691,9 @@ vec3 farAlbedo(vec3 base, vec4 kinds, vec3 world, inout vec3 n) {
         // Crowns: lumps of a few metres, each lit on its sun side and dark where they part (fine, from a pixel or two across).
         float crowns = fbm3(p / 9.0) * 0.7 + valueNoise2(p / 3.4 + 11.0) * 0.5 * (1.0 - smoothstep(1.2, 3.0, pxm)) + 0.15;
         vec3 canopy = mix(vec3(0.045, 0.10, 0.035), vec3(0.24, 0.34, 0.12), smoothstep(0.2, 0.95, crowns));
-        canopy = mix(canopy, vec3(0.42, 0.34, 0.14), smoothstep(0.78, 0.9, valueNoise2(p / 160.0 + 5.0)) * 0.5);  // turning leaves
+        // Turning leaves: a patch here and there, and in the autumn country the most of the wood, gold and rust by the tree.
+        float turning = max(smoothstep(0.78, 0.9, valueNoise2(p / 160.0 + 5.0)) * 0.5, climate.g * smoothstep(0.25, 0.6, valueNoise2(p / 11.0 + 3.0)) * 0.9);
+        canopy = mix(canopy, mix(vec3(0.52, 0.36, 0.09), vec3(0.46, 0.17, 0.06), valueNoise2(p / 17.0)) * (0.45 + 0.75 * crowns), turning);
         albedo = mix(albedo, canopy, forest * land);
         n = normalize(n + vec3(valueNoise2(p / 6.0) - 0.5, valueNoise2(p / 6.0 + 4.0) - 0.5, 0.0) * 0.5 * forest);
     }
@@ -628,7 +721,8 @@ vec3 farAlbedo(vec3 base, vec4 kinds, vec3 world, inout vec3 n) {
         stone *= mix(1.08, 0.72, smoothstep(0.3, 0.75, slope));
         // (The cracks, the isolines of a noise, drew worms and fingerprints across the rock at mid distance: not drawn from afar.)
         stone *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.05, seam)) * (1.0 - smoothstep(0.35, 0.9, pxm));
-        stone = mix(stone, vec3(0.36, 0.38, 0.28), smoothstep(0.62, 0.8, valueNoise2(p / 35.0 + 2.0)) * 0.35);  // lichen and scrub
+        stone = stoneHue(stone, p, world.z, smoothstep(0.12, 0.45, slope) * (1.0 - smoothstep(3.0, 9.0, pxm)), climate.b);
+        stone = mix(stone, vec3(0.32, 0.36, 0.20), smoothstep(0.55, 0.75, valueNoise2(p / 35.0 + 2.0)) * 0.55 * (1.0 - smoothstep(0.2, 0.5, slope)));  // lichen and scrub
         // Bare rock on the steeps and the heights; alpine turf holds on the
         // gentler mountain ground and climbs the ravines, so the cover follows the land.
         // (Heights here are the mountains' own: a third of the first design's, Continent::peakHeight.)
@@ -642,11 +736,6 @@ vec3 farAlbedo(vec3 base, vec4 kinds, vec3 world, inout vec3 n) {
         vec2 crag2 = vec2(valueNoise2(p / 7.0) - 0.5, valueNoise2(p / 7.0 + 5.0) - 0.5) * (1.0 - smoothstep(2.0, 5.0, pxm));
         n = normalize(n + vec3(crag, 0.0) * 0.5 * rocky + vec3(crag2, 0.0) * 0.55 * rocky);
     }
-    // Snow lies on the heights, but not on cliffs.
-    if (world.z > 90.0) {
-        float snow = smoothstep(104.0, 112.0, world.z + (fbm3(p / 60.0) - 0.5) * 24.0 + (valueNoise2(p / 5.0) - 0.5) * 5.0) * smoothstep(0.62, 0.34, slope) * land;
-        albedo = mix(albedo, mix(vec3(0.74, 0.78, 0.85), vec3(0.84, 0.86, 0.91), valueNoise2(p / 14.0)), snow);
-    }
     if (swamp > 0.0) {
         // Reed and sedge, dark mud, and open pools that pick up the sky.
         float pools = smoothstep(0.52, 0.64, fbm3(p / 26.0));
@@ -656,6 +745,10 @@ vec3 farAlbedo(vec3 base, vec4 kinds, vec3 world, inout vec3 n) {
         marsh = mix(marsh, vec3(0.26, 0.36, 0.40), pools * smoothstep(0.7, 0.95, valueNoise2(p / 5.0)) * 0.6);
         albedo = mix(albedo, marsh, swamp * land);
     }
+    albedo = climateLand(albedo, climate, p);
+    // Snow, over all of it but the cliffs; the woods' crowns hold it in clumps and show dark between.
+    float snow = snowCover(snowLying(climate.r), n.z + 0.08, p) * land;
+    if (snow > 0.0) albedo = mix(albedo, snowColour(p), snow * (1.0 - 0.45 * forest * smoothstep(0.75, 0.3, valueNoise2(p / 5.0))));
     return albedo;
 }
 )"
@@ -709,7 +802,7 @@ uniform sampler2D uRoad;    // RG8, linear: R = metres from the road's middle / 
 
 // Plains, Road, Forest, Swamp, Shallows, DeepWater, Rock, Bridge, Mud.
 vec3 groundColor(int id, float broad, float fine) {
-    if (id == 9) return vec3(0.80, 0.73, 0.55) * (0.9 + 0.2 * fine);
+    if (id == 9) return vec3(0.63, 0.55, 0.39) * (0.9 + 0.2 * fine);
     if (id == 8) return mix(vec3(0.27, 0.21, 0.14), vec3(0.36, 0.29, 0.19), broad) * (0.85 + 0.3 * fine);
     vec3 grass = mix(vec3(0.30, 0.42, 0.17), vec3(0.42, 0.50, 0.22), broad) * (0.9 + 0.2 * fine);
     if (id == 1) return vec3(0.46, 0.38, 0.26) * (0.85 + 0.3 * fine);
@@ -725,11 +818,10 @@ int groundAt(ivec2 c) {
 }
 
 // The coarse land's colour of a ground kind (Renderer::buildLand).
-vec3 farGroundColor(int id, float z) {
+vec3 farGroundColor(int id) {
     vec3 c = id == 1 ? vec3(0.48, 0.40, 0.27) : id == 2 ? vec3(0.18, 0.25, 0.11) : id == 3 ? vec3(0.24, 0.29, 0.17)
            : id == 4 ? vec3(0.30, 0.50, 0.55) : id == 5 ? vec3(0.10, 0.26, 0.42) : id == 6 ? vec3(0.48, 0.46, 0.43)
-           : id == 7 ? vec3(0.45, 0.36, 0.26) : id == 8 ? vec3(0.33, 0.27, 0.18) : id == 9 ? vec3(0.80, 0.73, 0.55) : vec3(0.40, 0.49, 0.21);
-    if (id != 5) c = mix(c, vec3(0.93, 0.94, 0.96), clamp((z - 107.0) / 13.0, 0.0, 1.0));
+           : id == 7 ? vec3(0.45, 0.36, 0.26) : id == 8 ? vec3(0.33, 0.27, 0.18) : id == 9 ? vec3(0.63, 0.55, 0.39) : vec3(0.40, 0.49, 0.21);
     return c;
 }
 uniform sampler2D uCanopy;  // R8: tree crown cover over the battlefield, 2 m texels
@@ -770,11 +862,12 @@ void main() {
     vec4 w01 = vec4(g01 == 0, g01 == 2, g01 == 6, g01 == 3), w11 = vec4(g11 == 0, g11 == 2, g11 == 6, g11 == 3);
     vec4 kind = mix(mix(w00, w10, f.x), mix(w01, w11, f.x), f.y);  // plains, forest, rock, swamp
     float canopy = texture(uCanopy, p / (uCells * uCellSize)).r;
+    vec4 climate = climateAt(p);
 
     // Meadows are not one green: lush and dry patches at a few scales (always
     // on; it is what keeps mid zoom from looking like felt).
     float lush = valueNoise(p * 0.045 + 3.1) * 0.65 + valueNoise(p * 0.13 + 8.7) * 0.35;
-    vec3 dry = vec3(0.47, 0.45, 0.24), wet = vec3(0.21, 0.34, 0.15);
+    vec3 dry = vec3(0.55, 0.50, 0.23), wet = vec3(0.19, 0.38, 0.12);
     if (kind.x > 0.0) albedo = mix(albedo, mix(albedo, moorland(mix(dry, wet, lush), p), 0.62), kind.x);  // (the noise only where it shows)
     // The ground wears through where it is steep: earth on the banks of a knoll, stone where it stands like a wall.
     {
@@ -786,7 +879,7 @@ void main() {
         }
         if (scar > 0.0) {
             vec3 stone = mix(vec3(0.36, 0.35, 0.33), vec3(0.50, 0.48, 0.44), valueNoise(p * 0.6 + 11.0)) * (0.9 + 0.2 * valueNoise(p * 3.1));
-            albedo = mix(albedo, stone, scar * 0.85 * (kind.x + kind.y));
+            albedo = mix(albedo, stoneHue(stone, p, vWorld.z, scar, climate.b), scar * 0.85 * (kind.x + kind.y));
         }
     }
 
@@ -812,7 +905,7 @@ void main() {
         if (fh > 0.955 && grass > 0.5 && detailFade(0.1, px) > 0.0) {
             vec2 centre = (fc + 0.25 + 0.5 * vec2(hash12(fc + 3.1), hash12(fc + 7.7))) * 0.45;
             float d = length(p - centre);
-            float k = hash12(fc + 11.0);
+            float k = mix(hash12(fc + 11.0), valueNoise2(p * 0.0071 + 70.0) < 0.42 ? 0.5 : valueNoise2(p * 0.0071 + 70.0) < 0.58 ? 0.2 : 0.8, step(0.3, hash12(fc + 23.0)));  // (most as their field is: flowerDrift)
             vec3 petal = k < 0.4 ? vec3(0.95, 0.94, 0.88) : k < 0.7 ? vec3(0.95, 0.82, 0.25) : k < 0.9 ? vec3(0.62, 0.45, 0.85) : vec3(0.85, 0.22, 0.2);
             float spot = (1.0 - smoothstep(0.035, 0.07, d)) * detailFade(0.1, px);
             albedo = mix(albedo, petal, spot * smoothstep(0.4, 0.8, lush));
@@ -837,7 +930,11 @@ void main() {
             strata = mix(0.5, strata, smoothstep(0.25, 0.55, slope) * (1.0 - smoothstep(0.3, 1.0, px)));  // beds on cliffs only: on a flat top the isolines were worms and fingerprints
             vec2 rc = rockCoord(p);
             vec3 stone = vec3(0.48, 0.46, 0.43) * (0.8 + 0.3 * strata) * (0.85 + 0.3 * mix(valueNoise(rc * 3.1), 0.5, smoothstep(0.1, 0.5, px)));
+            stone = stoneHue(stone, p, vWorld.z, smoothstep(0.12, 0.45, slope) * (1.0 - smoothstep(0.6, 2.5, px)), climate.b);
             stone = mix(stone, vec3(0.62, 0.62, 0.42), smoothstep(0.7, 0.85, valueNoise(rc * 1.9 + 4.0)) * 0.6);
+            // Turf holds in the hollows of it and on its gentler shelves, as on the far land's.
+            float turf = smoothstep(0.46, 0.62, valueNoise(p * 0.055 + 27.0) * 0.6 + valueNoise(p * 0.31 + 4.0) * 0.3 + fine * 0.1) * (1.0 - smoothstep(0.10, 0.26, slope));
+            stone = mix(stone, mix(vec3(0.40, 0.41, 0.19), vec3(0.26, 0.34, 0.14), lush) * (0.85 + 0.3 * fine), turf * 0.85);
             albedo = mix(albedo, stone, stoneShown);
         }
         // Swamp: dark wet mud and standing puddles.
@@ -865,7 +962,10 @@ void main() {
     }
     // Bare earth and scree on steep slopes.
     albedo = mix(albedo, vec3(0.45, 0.40, 0.33) * (0.85 + 0.3 * fine), smoothstep(0.18, 0.3, slope) * 0.6);
-    albedo = mix(albedo, vec3(0.47, 0.45, 0.42) * (0.8 + 0.4 * fine), smoothstep(0.3, 0.45, slope));
+    float cliff = smoothstep(0.3, 0.45, slope);
+    if (cliff > 0.0) albedo = mix(albedo, stoneHue(vec3(0.47, 0.45, 0.42) * (0.8 + 0.4 * fine), p, vWorld.z, 1.0, climate.b), cliff);
+    albedo = climateLand(albedo, climate, p);
+    float roadShown = 0.0;
     // Roads: packed dirt and gravel, worn a little darker down the middle (no ruts), with soft, ragged edges where the grass
     // creeps in, and the odd puddle. The field (game/road_field.h): R the metres from the road's middle line (of 16), G its
     // half width here (of 8), so a road is as wide as the sim says (Ground::Road, how fast men walk on it).
@@ -883,7 +983,9 @@ void main() {
         dirt *= 1.0 - 0.07 * (1.0 - smoothstep(0.05 * hw, 0.5 * hw, rd));  // worn a shade darker down the middle
         float fringe = smoothstep(0.45 * hw, hw + 0.3, e);
         dirt = mix(dirt, mix(dirt, albedo, 0.7), fringe);  // grass blends in at the edge
-        albedo = mix(albedo, dirt, cover * clamp(road.g * 8.0, 0.0, 1.0));
+        roadShown = cover * clamp(road.g * 8.0, 0.0, 1.0);
+        dirt = mix(dirt, dirt * vec3(1.18, 0.90, 0.70), climate.b);
+        albedo = mix(albedo, dirt, roadShown);
         // Puddles: one chance in each 13 m cell, an ellipse a metre or two across, only where the cell's middle is on the road;
         // likelier low down, in wet ground and on wide roads, never on a slope.
         vec2 pc = floor(p / 13.0);
@@ -908,14 +1010,18 @@ void main() {
             }
         }
     }
-    // Snow on the high peaks.
-    albedo = mix(albedo, vec3(0.78, 0.81, 0.86), smoothstep(103.0, 117.0, vWorld.z + fine * 6.0) * smoothstep(0.55, 0.3, slope));
+    // Snow: deep on open ground, trodden to slush on a road, thin under trees and where men and rock wear through it.
+    float snow = snowCover(snowLying(climate.r) * (1.0 - 0.55 * roadShown) * (1.0 - 0.35 * canopy), n.z + 0.08, p);
+    if (snow > 0.0) {
+        albedo = mix(albedo, snowColour(p) * (0.94 + 0.12 * valueNoise(p * vec2(0.9, 2.3) + 3.0)), snow);
+        puddle *= 1.0 - snow;
+    }
     // From high up, the coarse land's look, so the battlefield and the land
     // around it read as one (the coarse land beyond knows nothing finer).
     float farBlend = feature(kFeatFarDetail) ? smoothstep(450.0, 1100.0, uCamDist) : 0.0;
     if (farBlend > 0.0) {
-        vec3 base = mix(mix(farGroundColor(g00, vWorld.z), farGroundColor(g10, vWorld.z), f.x),
-                        mix(farGroundColor(g01, vWorld.z), farGroundColor(g11, vWorld.z), f.x), f.y);
+        vec3 base = mix(mix(farGroundColor(g00), farGroundColor(g10), f.x),
+                        mix(farGroundColor(g01), farGroundColor(g11), f.x), f.y);
         vec3 nFar = n;
         albedo = mix(albedo, farAlbedo(base, vec4(kind.y, kind.z, kind.w, 0.0), vWorld, nFar), farBlend);
         n = normalize(mix(n, nFar, farBlend));
@@ -964,8 +1070,10 @@ void main() {
         }
     }
 
+    // Rain darkens the ground, and the sky lies in it.
+    if (kWet > 0.0) albedo *= 1.0 - 0.30 * kWet * (1.0 - snow);
     // Low sun so the hills read clearly from above (reliefNormal); groves shade the ground.
-    float sun = min(max(dot(reliefNormal(n), kSun), 0.0), 0.66) * shadowAt(vWorld, n) * cloudShade(p);
+    float sun = landSun(n) * shadowAt(vWorld, n) * cloudShade(p);
     float grove = canopy * (1.0 - farBlend);  // from high up the coarse land's canopy carries the woods
     float ambient = 0.30 * (1.0 - grove * 0.45);
     if (feature(kFeatGroundDetail)) {
@@ -975,17 +1083,18 @@ void main() {
         sun *= 1.0 - 0.18 * max(hollow, 0.0);
     }
     if (!feature(kFeatShadows)) sun *= 1.0 - grove * 0.55;  // no shadow map: fake the groves' shade
-    vec3 color = albedo * (ambient + 0.95 * sun);
+    vec3 color = albedo * lightOf(ambient, 0.95 * sun);
+    if (kWet > 0.5) color += kSky * kWet * 0.10 * smoothstep(0.35, 0.8, valueNoise(p * 0.4 + 6.0)) * (1.0 - snow);
     if (puddle > 0.0) {  // standing water: the sky in it, and the sun's glint
         vec3 view = normalize(uEye - vWorld);
         float fresnel = 0.3 + 0.6 * pow(1.0 - max(view.z, 0.0), 3.0);
         color = mix(color, kSky * 0.85, puddle * fresnel);
-        color += vec3(1.0, 0.95, 0.85) * pow(max(dot(vec3(0.0, 0.0, 1.0), normalize(kSun + view)), 0.0), 160.0) * puddle * 0.6 * sun;
+        color += kSunlight * 0.7 * pow(max(dot(vec3(0.0, 0.0, 1.0), normalize(kSun + view)), 0.0), 160.0) * puddle * 0.6 * sun;
     }
 
     // The grids, as on all the land; haze as on the coarse land.
     color = landGrids(color, vWorld.xy);
-    oColor = vec4(underwaterApply(mix(color, hazeColor(vWorld), fogFactor(dist) * 0.6), vWorld), 1.0);
+    oColor = vec4(underwaterApply(throughAir(color, vWorld, 0.6), vWorld), 1.0);
 }
 )"
 inline const char* kTerrainFs = ILLYRIA_LAND_FS ILLYRIA_TERRAIN_FS;
@@ -1079,8 +1188,9 @@ void main() {
             float edge = 0.6 + 0.3 * (n1 - 0.5) + 0.1 * sin(a * 3.0 + seed * 6.28) + 0.06 * sin(a * 8.0 + seed * 17.0);
             cover = 1.0 - smoothstep(edge - 0.2, edge + 0.04, r);
         } else if (shape < 1.5) {
-            float fingers = pow(0.5 + 0.5 * sin(a * (4.0 + floor(seed * 5.0)) + seed * 20.0), 3.0) * (0.5 + n1);
-            float edge = 0.27 + 0.6 * fingers;
+            // (Its fingers by a noise round the rim, no two alike: evenly spaced they are a star.)
+            float fingers = smoothstep(0.45, 0.95, valueNoise2(vec2(cos(a), sin(a)) * 3.4 + seed * 57.0)) * (0.55 + 0.7 * n1);
+            float edge = 0.36 + 0.1 * (n1 - 0.5) + 0.5 * fingers;
             cover = 1.0 - smoothstep(edge - 0.15, edge + 0.04, r + (n2 - 0.5) * 0.08);
         } else if (shape < 2.5) {
             vec2 g = (vUv + 1.0) * (2.5 + 2.5 * fract(seed * 5.3));
@@ -1310,6 +1420,8 @@ void main() {
         color = vec4(c, a);
     }
     if (color.a < 0.01) discard;
+    // (What lies on the ground takes the light of the day; rings and marks, and a fire's own ground, do not.)
+    if (type < 0.5 || (type > 2.5 && type < 5.5)) color.rgb *= kDay;
     oColor = vec4(mix(color.rgb, uwSky(), vFog), color.a);
 }
 )";
@@ -1378,6 +1490,7 @@ void main() {
     vec3 shaft = vec3(0.50, 0.36, 0.20);
     vec3 fletch = vec3(0.95, 0.93, 0.86);
     vec3 c = vAlong < 0.2 ? fletch : shaft;
+    c *= kDay;
     if (vAlong > 0.92) c = vec3(0.35);
     // Weathering: shafts grey and darken over days.
     if (vStuck > 0.5) c = mix(c, vec3(0.30, 0.28, 0.25), smoothstep(3600.0, 86400.0 * 3.0, vAge));
@@ -1725,7 +1838,7 @@ void main() {
         }
     }
     if (gA < 0.5) discard;
-    oColor = vec4(mix(gCol * vShade, uwSky(), vFog), 1.0);
+    oColor = vec4(mix(gCol * vShade * kMenLight, uwSky(), vFog), 1.0);
 }
 )";
 
@@ -2106,7 +2219,7 @@ void main() {
     // and all.
     float charred = clamp(vSelected > 1.5 ? vSelected - 2.0 : -vSelected, 0.0, 1.0);
     c = mix(c, vec3(0.05, 0.04, 0.035) + dot(c, vec3(0.3, 0.59, 0.11)) * vec3(0.2, 0.15, 0.12), charred * 0.94);
-    c *= vShade;
+    c *= vShade * kMenLight;
     c += (c * vec3(0.95, 0.4, 0.08) + vec3(0.07, 0.025, 0.0)) * vWarm;  // firelight on him
     if (vSelected > 0.5) c = c * 1.15 + team * 0.12;
     oColor = vec4(mix(c, uwSky(), vFog), 1.0);
@@ -2166,15 +2279,17 @@ bool dissolved() {
     return uLod < -0.5 ? (1.0 - h) >= vLod : h >= vLod;
 }
 // The scenery's light: the sun and its shadows and the clouds', a little from the sky, the river over it, the haze.
-vec4 sceneryColor(vec3 albedo, vec3 n, vec3 world) {
+// `settles`: whether snow lies on it (not on what flies or fell this minute).
+vec4 sceneryColor(vec3 albedo, vec3 n, vec3 world, bool settles) {
+    if (settles) albedo = snowedOn(albedo, snowLying(climateAt(world.xy).r), n.z, world.xy);
     float sun = max(dot(n, kSun), 0.0) * shadowAt(world, n) * cloudShade(world.xy);
-    float light = 0.36 + 0.8 * sun + 0.12 * max(-dot(n, kSun), 0.0);
+    vec3 light = lightOf(0.24 + 0.12 * n.z + 0.10 * max(-dot(n, kSun), 0.0), 0.8 * sun) * (1.0 - 0.18 * kWet);
     vec3 c = albedo * light;
     // Under the battlefield's river (the rest of the continent has no water level).
     vec2 cell = world.xy / uCellSize;
     bool onField = all(greaterThanEqual(cell, vec2(0.0))) && all(lessThanEqual(cell, vec2(uCells)));
-    if (onField && world.z < uWater) c = mix(c, vec3(0.1, 0.25, 0.32), clamp((uWater - world.z) * 0.6, 0.0, 0.8));
-    return vec4(underwaterApply(mix(c, hazeColor(world), fogFactor(distance(uEye, world))), world), 1.0);
+    if (onField && world.z < uWater) c = mix(c, vec3(0.1, 0.25, 0.32) * kDay, clamp((uWater - world.z) * 0.6, 0.0, 0.8));
+    return vec4(underwaterApply(throughAir(c, world, 1.0), world), 1.0);
 }
 )"
 inline const char* kMeshVs = ILLYRIA_SCENERY_VS R"(
@@ -2595,8 +2710,8 @@ void main() {
         if (!gl_FrontFacing) albedo *= 0.97;
         albedo = flagCloth(albedo, vCloth);
         float sunC = (0.35 + 0.65 * dot(n, kSun)) * mix(1.0, shadowAt(vWorld, n), 0.6) * cloudShade(vWorld.xy);
-        vec3 cc = albedo * (0.42 + 0.75 * sunC);
-        oColor = vec4(underwaterApply(mix(cc, hazeColor(vWorld), fogFactor(distance(uEye, vWorld))), vWorld), 1.0);
+        vec3 cc = albedo * (0.42 * kMenLight + 0.62 * kSunlight * sunC);
+        oColor = vec4(underwaterApply(throughAir(cc, vWorld, 1.0), vWorld), 1.0);
         return;
     }
     if (uHouse > 0.5) houseSurface(albedo, n);
@@ -2605,7 +2720,7 @@ void main() {
     if (uMasonry > 2.5) {
         timberSurface(albedo, n, drum);
         if (uGrounded > 0.5 && n.z < 0.7) albedo = footDamp(albedo, vWorld, vObj.z * vScale.z);
-        oColor = sceneryColor(albedo, n, vWorld);
+        oColor = sceneryColor(albedo, n, vWorld, false);
         return;
     }
     vec2 side = vec2(dot(vWorld.xy, normalize(vec2(-n.y, n.x) + vec2(1e-4, 0.0))), vWorld.z);
@@ -2673,7 +2788,7 @@ void main() {
         }
     }
     if (uGrounded > 0.5 && n.z < 0.7) albedo = footDamp(albedo, vWorld, vObj.z * vScale.z);
-    oColor = sceneryColor(albedo, n, vWorld);
+    oColor = sceneryColor(albedo, n, vWorld, uLod > 1.5 || uHouse > 0.5 || uMasonry > 0.5);
 }
 )";
 
@@ -2722,14 +2837,15 @@ void main() {
     // patches (laid by where the stone is, not by which way it faces: the model's faces are rounded).
     if (n.z < 0.7) albedo = footDamp(albedo, vWorld, vWorld.z - vFoot);
     albedo = mix(albedo, albedo * vec3(0.78, 0.86, 0.62), smoothstep(0.62, 0.8, valueNoise2(vWorld.xy * 0.35 + vWorld.z * 0.21 + 7.0)) * 0.45);
+    albedo = snowedOn(albedo, snowLying(climateAt(vWorld.xy).r), n.z, vWorld.xy);
     float sun = max(dot(n, kSun), 0.0) * shadowAt(vWorld, n) * cloudShade(vWorld.xy);
-    float light = 0.36 + 0.8 * sun + 0.12 * max(-dot(n, kSun), 0.0);
+    vec3 light = lightOf(0.24 + 0.12 * n.z + 0.10 * max(-dot(n, kSun), 0.0), 0.8 * sun) * (1.0 - 0.18 * kWet);
     vec3 c = albedo * light;
     // Under the battlefield's river (the rest of the continent has no water level).
     vec2 cell = vWorld.xy / uCellSize;
     bool onField = all(greaterThanEqual(cell, vec2(0.0))) && all(lessThanEqual(cell, vec2(uCells)));
-    if (onField && vWorld.z < uWater) c = mix(c, vec3(0.1, 0.25, 0.32), clamp((uWater - vWorld.z) * 0.6, 0.0, 0.8));
-    oColor = vec4(underwaterApply(mix(c, hazeColor(vWorld), fogFactor(distance(uEye, vWorld))), vWorld), 1.0);
+    if (onField && vWorld.z < uWater) c = mix(c, vec3(0.1, 0.25, 0.32) * kDay, clamp((uWater - vWorld.z) * 0.6, 0.0, 0.8));
+    oColor = vec4(underwaterApply(throughAir(c, vWorld, 1.0), vWorld), 1.0);
 }
 )";
 
@@ -2791,6 +2907,11 @@ void main() {
     else if (kind < 3.5) density = forest ? 0.8 : plains ? canopy * 0.9 + 0.05 : 0.0;
     else density = forest ? 0.65 * (0.4 + canopy) : plains ? canopy * 0.5 : swamp ? 0.3 : 0.0;
     density *= 1.0 - onRoad * (kind < 2.5 && kind > 1.5 ? 0.0 : 0.95);
+    // The meadow's drifts of flowers (moorland's), thick with them; none in the snow, few in the drought.
+    vec4 climate = climateAt(xy);
+    float winter = snowLying(climate.r);
+    if (kind > 0.5 && kind < 1.5) density = min(density * 0.55 + (plains ? smoothstep(0.58, 0.75, valueNoise2(xy * 0.026 + 47.0)) * (1.0 - soil) * (1.0 - canopy) : 0.0), 1.0) * (1.0 - climate.b * 0.7) * (1.0 - smoothstep(0.1, 0.4, winter));
+    if (kind < 0.5 || kind > 1.5) density *= 1.0 - 0.72 * smoothstep(0.25, 0.8, winter);
     if (wet || h3 >= density) { gl_Position = kCulled; return; }
     // Where a fire has passed the plants are gone: the flowers all, the grass and the ferns but for a black stub here
     // and there; twigs lie charred and the pebbles are sooty. At its fringe they are singed dry.
@@ -2801,6 +2922,8 @@ void main() {
     float scale = (0.7 + 0.6 * h4) * (0.35 + 0.65 * fade);
     if (charred && (kind < 0.5 || kind > 3.5)) scale *= 0.4;
     if (kind < 0.5 && swamp) scale *= 1.8;  // sedge
+    // Grass is not mown: it stands long in clumps and reaches, and longer still where it has dried on the stalk.
+    else if (kind < 0.5) scale *= 0.8 + (1.25 + 0.5 * climate.b) * smoothstep(0.52, 0.82, valueNoise2(xy * 0.23 + 61.0) * 0.6 + valueNoise2(xy * 0.05 + 29.0) * 0.4);
     float a = h4 * 6.2831853 + h1 * 3.0;
     vec2 cs = vec2(cos(a), sin(a));
     vec3 local = aPos * scale;
@@ -2810,13 +2933,20 @@ void main() {
     local.xy += vec2(0.8, 0.5) * sway * aPos.z * aPos.z * 1.6;
     vec3 world = vec3(xy, groundZ(xy) - 0.01) + local;
     // Colour: the meadow's own green, drier or lusher; petals per plant.
-    vec3 tint = kind < 0.5 ? mix(vec3(0.55, 0.56, 0.27), vec3(0.26, 0.45, 0.16), lush) : vec3(1.0);
+    vec3 tint = kind < 0.5 ? mix(vec3(0.64, 0.60, 0.27), vec3(0.26, 0.50, 0.14), lush) : vec3(1.0);
     if (kind < 0.5 && forest) tint = vec3(0.28, 0.38, 0.17);
     vec3 col = aColor * tint;
     if (aColor.r > 1.5) {
-        float k = hash12(cf + 17.0);
+        float field = valueNoise2(xy * 0.0071 + 70.0);
+        float k = hash12(cf + 23.0) < 0.3 ? hash12(cf + 17.0) : field < 0.42 ? 0.5 : field < 0.58 ? 0.2 : 0.8;  // most as their field is (flowerDrift)
         col = k < 0.4 ? vec3(0.95, 0.94, 0.88) : k < 0.7 ? vec3(0.95, 0.8, 0.22) : k < 0.9 ? vec3(0.6, 0.42, 0.85) : vec3(0.85, 0.2, 0.18);
     }
+    if (kind < 0.5 || kind > 3.5) {
+        float lum = dot(col, vec3(0.30, 0.59, 0.11));
+        col = mix(col, vec3(1.40, 0.98, 0.42) * lum, climate.g * 0.6);
+        col = mix(col, vec3(1.62, 1.20, 0.58) * (lum + 0.05), climate.b * (kind < 0.5 ? 0.9 : 0.45));
+        col = mix(col, vec3(0.86, 0.89, 0.94), winter * 0.55 * smoothstep(0.0, 0.3, aPos.z));  // rimed
+    } else if (kind > 1.5 && aNormal.z > 0.3) col = mix(col, vec3(0.86, 0.89, 0.94), winter * 0.7);
     vColor = col * (0.9 + 0.2 * h2);
     if (kind > 1.5 && kind < 2.5) vColor *= 1.0 - 0.6 * smoothstep(0.2, 0.5, burnt);
     else vColor = mix(mix(vColor, vec3(0.34, 0.25, 0.09), smoothstep(0.08, 0.4, burnt) * 0.85), vec3(0.035, 0.03, 0.028), smoothstep(0.38, 0.46, burnt));
@@ -2830,14 +2960,14 @@ in vec3 vWorld;
 out vec4 oColor;
 void main() {
     float sun = max(kSun.z, 0.0) * shadowAt(vWorld, vec3(0.0, 0.0, 1.0)) * cloudShade(vWorld.xy);
-    vec3 c = vColor * (0.32 + 0.95 * sun);
-    oColor = vec4(underwaterApply(mix(c, hazeColor(vWorld), fogFactor(distance(uEye, vWorld))), vWorld), 1.0);
+    vec3 c = vColor * lightOf(0.32, 0.95 * min(sun, 0.7)) * (1.0 - 0.2 * kWet);
+    oColor = vec4(underwaterApply(throughAir(c, vWorld, 1.0), vWorld), 1.0);
 }
 )";
 
 // ---------------------------------------------------------------- sky
-// A full-screen gradient behind everything: deep blue overhead, the haze
-// colour at the horizon (matching the fog), a glow around the sun.
+// A full-screen gradient behind everything: the mood's zenith overhead, the haze
+// colour at the horizon (matching the fog), a glow around the sun, clouds, stars at night.
 inline const char* kSkyVs = R"(
 out vec2 vNdc;
 void main() {
@@ -2855,18 +2985,25 @@ out vec4 oColor;
 void main() {
     vec3 d = normalize(uCamFwd + uCamRight * vNdc.x * uProj.x * uProj.y + uCamUp * vNdc.y * uProj.x);
     float up = clamp(d.z, 0.0, 1.0);
-    // A heavy sky: slate overhead, the haze's own colour at the horizon, a wide dusty glow about the low sun.
-    vec3 zenith = vec3(0.27, 0.33, 0.43);
-    vec3 c = mix(kSky, zenith, pow(up, 0.5));
+    // The zenith's colour overhead, the haze's own at the horizon, a wide glow about the sun and its disc (or the moon's).
+    vec3 c = mix(kSky, kZenith, pow(up, 0.5));
     float sun = max(dot(d, kSun), 0.0);
-    c = mix(c, vec3(0.93, 0.80, 0.62), pow(sun, 5.0) * 0.5 * (1.0 - up * 0.6));
-    c += vec3(1.0, 0.84, 0.58) * (pow(sun, 24.0) * 0.22 + pow(sun, 400.0) * 1.6);
-    // Banks of cloud, lit from under on the sun's side and dark-bellied away from it, drifting.
+    c = mix(c, kGlow, pow(sun, 5.0) * 0.5 * (1.0 - up * 0.6));
+    float open = 1.0 - smoothstep(0.7, 1.0, kCloudCover);  // (no disc through an overcast)
+    c += kGlow * (pow(sun, 24.0) * 0.22 + pow(sun, 400.0) * 1.6 * (1.0 - kNight)) * open;
+    if (kNight > 0.0) {
+        c += vec3(0.86, 0.90, 0.96) * smoothstep(0.99945, 0.9996, sun) * (0.75 + 0.25 * valueNoise2(d.xy * 90.0)) * kNight;
+        vec2 cell = floor(d.xy / (1.0 + d.z) * 170.0);
+        vec2 off = fract(d.xy / (1.0 + d.z) * 170.0) - 0.5;
+        float star = step(0.985, hash12(cell)) * smoothstep(0.22, 0.02, length(off));
+        c += vec3(0.8, 0.86, 1.0) * star * (0.35 + 0.65 * hash12(cell + 7.0)) * (0.8 + 0.2 * sin(uTime * 2.0 + hash12(cell) * 900.0)) * smoothstep(0.03, 0.3, d.z) * kNight;
+    }
+    // Banks of cloud, lit from under on the sun's side and dark-bellied away from it, drifting; as many as the mood has.
     vec2 q = d.xy / max(d.z, 0.08) * 1.3 + vec2(uTime * 0.004, uTime * 0.0015);
     float n = valueNoise2(q) * 0.55 + valueNoise2(q * 2.3 + 3.1) * 0.3 + valueNoise2(q * 5.7 + 9.2) * 0.15;
-    float cl = smoothstep(0.42, 0.74, n) * smoothstep(0.015, 0.22, d.z);
-    vec3 cloud = mix(vec3(0.44, 0.46, 0.50), vec3(0.96, 0.88, 0.76), pow(sun, 3.0) * 0.8 + smoothstep(0.6, 0.9, n) * 0.25);
-    c = mix(c, cloud, cl * 0.8);
+    float cl = smoothstep(0.62 - 0.4 * kCloudCover, 0.94 - 0.4 * kCloudCover, n) * smoothstep(0.015, 0.22, d.z);
+    vec3 cloud = mix(kCloud * 0.62, mix(kCloud, kGlow, 0.4), clamp(pow(sun, 3.0) * 0.8 + smoothstep(0.5, 0.85, n) * 0.45, 0.0, 1.0));
+    c = mix(c, cloud, cl * 0.85);
     if (uUw.x > 0.0) c = mix(c, uwWaterColour(uUw.y), uUw.x);  // under water the sky is not seen: the water's colour, the surface drawn over it
     oColor = vec4(c, 1.0);
 }
@@ -2874,8 +3011,8 @@ void main() {
 
 // ---------------------------------------------------------------- the film look
 // The finished frame, drawn into a texture (Renderer::beginPost), is put on the screen through these
-// (renderer_post.cpp): its bright parts bloom, and the whole is graded for a grim war: a filmic shoulder and toe,
-// colour pulled back toward earth and steel, cold in the shadows and warm in the lights, the corners darkened, a
+// (renderer_post.cpp): its bright parts bloom, and the whole is graded as the sky's mood has it (sky_moods.h): a filmic
+// shoulder and toe, its colour kept or pulled back, a tint in the shadows and one in the lights, the corners darkened, a
 // little grain. Cosmetic like all the rest.
 inline const char* kPostVs = R"(
 out vec2 vUv;
@@ -2920,20 +3057,20 @@ in vec2 vUv;
 uniform sampler2D uScene;
 uniform sampler2D uBloomNear;
 uniform sampler2D uBloomWide;
-uniform vec4 uPostInfo;  // bloom strength, vignette, grain, saturation
+uniform vec4 uPostInfo;  // bloom strength, vignette, grain
 out vec4 oColor;
 void main() {
     vec3 c = texture(uScene, vUv).rgb;
     vec3 glow = texture(uBloomNear, vUv).rgb * 0.6 + texture(uBloomWide, vUv).rgb * 0.8;
-    c += glow * uPostInfo.x;
+    c = (c + glow * uPostInfo.x) * kExposure;
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    // Colour pulled back: the greens of the grass most of all, toward the ochre of trodden land.
+    // The greens of the grass pulled a little toward the ochre of trodden land; the rest as rich as the mood has it.
     float green = clamp((c.g - max(c.r, c.b)) * 4.0, 0.0, 1.0);
-    c = mix(vec3(l), c, uPostInfo.w - green * 0.14);
-    c = mix(c, c * vec3(1.06, 0.98, 0.84), green * 0.5);
-    // Cold in the shadows, warm in the lights.
-    c += vec3(-0.012, 0.004, 0.022) * (1.0 - smoothstep(0.0, 0.45, l));
-    c *= mix(vec3(1.0), vec3(1.05, 1.0, 0.92), smoothstep(0.45, 1.0, l));
+    c = mix(vec3(l), c, kSaturation - green * 0.05);
+    c = mix(c, c * vec3(1.05, 0.99, 0.88), green * 0.4);
+    // The mood's tint in the shadows, and in the lights.
+    c += kShadowTint * (1.0 - smoothstep(0.0, 0.45, l));
+    c *= mix(vec3(1.0), kLightTint, smoothstep(0.45, 1.0, l));
     // A filmic curve: a toe that lets the darks go deep, a shoulder that rolls the lights off instead of clipping.
     c = clamp(c, 0.0, 1.6);
     vec3 x = c * 1.06;
@@ -2949,6 +3086,154 @@ void main() {
 )";
 
 // Depth only, for the sun's shadow map.
+// ---------------------------------------------------------------- soldiers as models
+// A man from skinned.h, his bones in a row of uCellTable (renderer_soldiers.cpp): the texture's upper half his colour (alpha
+// 1 plain .. 0.75 the side's cloth), its lower half his normals, roughness and metal (tools/sprites/tripo/export3d_atlas.py).
+inline const char* kSoldierVs = R"(
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec4 aNormal;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in vec4 aBone;
+layout(location = 4) in vec4 aWeight;
+layout(location = 5) in vec4 iPos;  // feet; facing (radians)
+layout(location = 6) in float iRow;
+layout(location = 7) in float iSelected;
+layout(location = 8) in float iDown;
+layout(location = 9) in float iBlood;  // 0 clean .. 1 drenched; below nought: he has none
+uniform highp sampler2D uCellTable;
+uniform vec4 uFireLights[8];
+uniform int uFireLightCount;
+out float vCut;  // 1 where a limb was: the skin drawn in over its stump (skinned::carve)
+out vec3 vRest;  // the place on him, whatever his pose
+flat out float vBlood;
+out vec3 vWorld;
+out vec3 vNormal;
+out vec2 vUv;
+flat out float vSelected;
+flat out float vShade;  // the sun on the whole of him, for a man too small to shade in parts
+flat out float vWarm;
+out float vFog;
+void main() {
+    vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
+    int row = int(iRow + 0.5);
+    float cut = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        float w = aWeight[i];
+        if (w <= 0.0) continue;
+        int b = int(aBone[i] + 0.5) * 3;
+        r0 += w * texelFetch(uCellTable, ivec2(b, row), 0);
+        r1 += w * texelFetch(uCellTable, ivec2(b + 1, row), 0);
+        r2 += w * texelFetch(uCellTable, ivec2(b + 2, row), 0);
+        vec3 one = texelFetch(uCellTable, ivec2(b, row), 0).xyz;
+        if (dot(one, one) < 1e-6) cut += w;  // (no turn at all: a bone cut off)
+    }
+    vCut = cut;
+    vRest = aPos;
+    vBlood = iBlood;
+    vec4 p = vec4(aPos, 1.0);
+    vec3 at = vec3(dot(r0, p), dot(r1, p), dot(r2, p));
+    vec3 n = vec3(dot(r0.xyz, aNormal.xyz), dot(r1.xyz, aNormal.xyz), dot(r2.xyz, aNormal.xyz));
+    if (dot(n, n) < 1e-5) n = vec3(0.0, 0.0, 1.0);
+    float c = cos(iPos.w), s = sin(iPos.w);
+    mat2 turn = mat2(c, s, -s, c);
+    vec3 world = iPos.xyz + vec3(turn * at.xy, at.z);
+    vWorld = world;
+    vNormal = vec3(turn * n.xy, n.z);
+    vUv = aUv;
+    vSelected = iSelected;
+    vShade = shadowAt(iPos.xyz + vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0));
+    float warm = 0.0;
+    for (int i = 0; i < 8; ++i) {
+        if (i >= uFireLightCount) break;
+        vec3 d = uFireLights[i].xyz - iPos.xyz;
+        float k = max(1.0 - dot(d, d) / (uFireLights[i].w * uFireLights[i].w), 0.0);
+        warm += k * k;
+    }
+    vWarm = min(warm, 1.4);
+    float dist = distance(uEye, world);
+    vFog = uwFogFactor(fogFactor(dist), dist);
+    gl_Position = uViewProj * vec4(world, 1.0);
+}
+)";
+inline const char* kSoldierFs = R"(
+uniform sampler2D uAlbedo;
+uniform vec3 uTeam;
+uniform vec3 uCloth;
+uniform float uLod;
+in float vCut;
+in vec3 vRest;
+flat in float vBlood;
+in vec3 vWorld;
+in vec3 vNormal;
+in vec2 vUv;
+flat in float vSelected;
+flat in float vShade;
+flat in float vWarm;
+in float vFog;
+out vec4 oColor;
+void main() {
+    vec3 n = normalize(vNormal);
+    vec4 t = texture(uAlbedo, vUv);
+    float cloth = clamp((1.0 - t.a) * 4.0, 0.0, 1.0);
+    // The pictures are a studio's flat colour, darker than the sheets, which were drawn a stop up.
+    // The side's cloth is brighter the further he is: at a battle's distance it is what tells friend from foe.
+    vec3 c = pow(t.rgb, vec3(uLod < 1.5 ? 0.8 : 0.62)) * mix(vec3(1.14 - 0.07 * uLod), uCloth * (1.2 + 0.2 * uLod), cloth);
+    float rough = 0.8, metal = 0.0;
+    vec3 eye = normalize(uEye - vWorld);
+    if (uLod < 1.5) {
+        // His normal map, on axes found from how the picture lies across the screen.
+        vec4 m = texture(uAlbedo, vUv + vec2(0.0, 0.5));
+        rough = m.b;
+        metal = clamp((1.0 - m.a) * 4.0, 0.0, 1.0);
+        vec3 px = dFdx(vWorld), py = dFdy(vWorld);
+        vec2 ux = dFdx(vUv), uy = dFdy(vUv);
+        vec3 ax = cross(py, n), ay = cross(n, px);
+        vec3 tu = ax * ux.x + ay * uy.x, tv = ax * ux.y + ay * uy.y;
+        float len = max(dot(tu, tu), dot(tv, tv));
+        if (len > 0.0) {
+            vec2 b = m.xy * 2.0 - 1.0;
+            float k = inversesqrt(len);
+            n = normalize(tu * k * b.x - tv * k * b.y + n * sqrt(max(1.0 - dot(b, b), 0.04)));
+        }
+    }
+    // Blood: splashed over him in spots and runs, thick about a wound; and the raw flesh of a stump.
+    if (vBlood > 0.01 || vCut > 0.02) {
+        vec2 at = vec2(vRest.x + vRest.y * 0.7, vRest.z * 0.8 - vRest.y * 0.45);
+        float spots = valueNoise2(at * 5.0 + 11.0) * 0.6 + valueNoise2(at * 17.0) * 0.4;
+        float runs = valueNoise2(vec2((vRest.x - vRest.y) * 13.0, vRest.z * 2.2 + 40.0));
+        float wet = max(vBlood, 0.0);
+        float soaked = smoothstep(1.0 - 0.34 * wet, 1.05 - 0.32 * wet, spots * 0.75 + runs * 0.45);
+        soaked = max(soaked, smoothstep(0.01, 0.25, vCut) * step(0.0, vBlood));
+        vec3 blood = mix(vec3(0.30, 0.012, 0.01), vec3(0.15, 0.008, 0.008), spots);
+        c = mix(c, blood, soaked * 0.92);
+        rough = mix(rough, 0.22, soaked * 0.8);
+        metal *= 1.0 - soaked;
+        float open = smoothstep(0.35, 0.6, vCut);
+        vec3 flesh = vBlood < 0.0 ? vec3(0.5, 0.46, 0.38) : mix(vec3(0.34, 0.02, 0.018), vec3(0.6, 0.13, 0.1), smoothstep(0.5, 0.75, valueNoise2(at * 60.0)));
+        c = mix(c, flesh, open);
+        if (vBlood >= 0.0) rough = mix(rough, 0.25, open);
+    }
+    float lit = uLod < 1.5 ? shadowAt(vWorld, n) : vShade;
+    lit *= cloudShade(vWorld.xy);
+    float facing = max(dot(n, kSun), 0.0);
+    // The sun, warm; the sky above and the ground's light from below; a little of the viewer's own side, so that a man seen
+    // against the sun still reads.
+    vec3 light = kSunlight * 0.8 * facing * lit + (mix(vec3(0.27, 0.25, 0.22), vec3(0.47, 0.50, 0.55), n.z * 0.5 + 0.5) + 0.13 * max(dot(n, eye), 0.0)) * kMenLight;
+    vec3 h = normalize(kSun + eye);
+    float gloss = mix(48.0, 6.0, rough);
+    float shine = pow(max(dot(n, h), 0.0), gloss) * (1.0 - rough * 0.8) * lit * step(0.001, facing);
+    vec3 base = c;
+    c = c * light + shine * mix(vec3(0.25), base * 1.8, metal) * kSunlight;
+    // His outline a shade darker, as the sheets' drawn edge: it parts him from the grass and from the next man.
+    float edge = 1.0 - max(dot(normalize(vNormal), eye), 0.0);
+    c *= 1.0 - 0.5 * smoothstep(0.55, 1.0, edge);
+    float charred = clamp(vSelected > 1.5 ? vSelected - 2.0 : -vSelected, 0.0, 1.0);
+    c = mix(c, vec3(0.05, 0.04, 0.035) + dot(c, vec3(0.3, 0.59, 0.11)) * vec3(0.2, 0.15, 0.12), charred * 0.94);
+    c += (c * vec3(0.95, 0.4, 0.08) + vec3(0.07, 0.025, 0.0)) * vWarm * 0.55;  // (less than the sheets take: his own light is brighter)
+    if (vSelected > 0.5) c = c * 1.15 + uTeam * 0.12;
+    oColor = vec4(mix(c, uwSky(), vFog), 1.0);
+}
+)";
 inline const char* kDepthFs = R"(
 void main() {}
 )";
@@ -2977,6 +3262,8 @@ out vec3 vWorld;
 out vec3 vRight;
 out vec3 vToward;
 out vec3 vTint;
+uniform float uOaks;     // the first picture of a tree that sheds its leaves (the pines' come before it)
+flat out vec4 vSeason;   // autumn, drought, snow on it; and a die of its own, 0 to 1
 void main() {
     int k = int(iKind + 0.5);
     vec4 cell = uPictures[k];
@@ -3002,6 +3289,9 @@ void main() {
     vRight = right;
     vToward = toward;
     vTint = iTint;
+    vec4 climate = climateAt(iPos.xy);
+    float own = hash12(floor(iPos.xy * 2.0)), sheds = step(uOaks - 0.5, iKind);
+    vSeason = vec4(climate.g * sheds, climate.b * mix(0.45, 1.0, sheds), snowLying(climate.r), own);
     gl_Position = uViewProj * vec4(world, 1.0);
 }
 )";
@@ -3012,6 +3302,7 @@ in vec3 vWorld;
 in vec3 vRight;
 in vec3 vToward;
 in vec3 vTint;
+flat in vec4 vSeason;
 uniform sampler2D uAlbedo;  // the pictures: colour, and 1 in alpha where the tree is
 uniform sampler2D uBoardNormal;  // across, toward the viewer and up, as 0..1
 out vec4 oColor;
@@ -3034,7 +3325,7 @@ void main() {
         float alive = smoothstep(0.02, 0.12, burnt) * (1.0 - smoothstep(0.92, 1.0, burnt));
         float edge = smoothstep(keep - 0.26, keep - 0.02, axis) * step(0.11, axis) * alive;
         float charred = clamp(smoothstep(keep - 0.6, keep - 0.12, axis) + smoothstep(0.35, 0.9, burnt), 0.0, 1.0);
-        oColor = sceneryColor(mix(t.rgb * vTint.r, vec3(0.03, 0.027, 0.025), charred), n, vWorld);
+        oColor = sceneryColor(mix(t.rgb * vTint.r, vec3(0.03, 0.027, 0.025), charred), n, vWorld, false);
         float flicker = 0.75 + 0.25 * sin(uTime * 9.0 + vCard.y * 23.0 + vWorld.x);
         // Fire through the whole of what is left of the crown: boughs glowing in patches that shift as they burn.
         float spots = smoothstep(0.62, 0.8, valueNoise2(vCard * vec2(7.0, 19.0) + vec2(vWorld.x * 0.3, -uTime * 0.6))) * step(0.1, axis) * charred * alive;
@@ -3042,7 +3333,22 @@ void main() {
         oColor.rgb = mix(oColor.rgb, mix(vec3(0.9, 0.26, 0.03), vec3(1.0, 0.7, 0.2), edge), glow * flicker);
         return;
     }
-    oColor = sceneryColor(t.rgb * vTint, n, vWorld);
+    vec3 c = t.rgb * vTint;
+    // Leaves (what is green in the picture) turn with the climate, each tree its own gold, orange or rust; needles only parch.
+    float leaf = smoothstep(0.0, 0.05, t.g - max(t.r * 0.95, t.b));
+    float lum = dot(t.rgb, vec3(0.30, 0.59, 0.11));
+    vec3 turned = vSeason.w < 0.4 ? vec3(2.15, 1.42, 0.32) : vSeason.w < 0.75 ? vec3(2.10, 0.98, 0.28) : vec3(1.80, 0.60, 0.30);
+    c = mix(c, turned * lum, vSeason.x * leaf * step(0.12, vSeason.w));  // (one in eight has not turned yet)
+    c = mix(c, vec3(1.45, 1.12, 0.45) * lum, vSeason.y * leaf * (0.35 + 0.5 * vSeason.w));
+    c = mix(c, c * vec3(1.22, 1.02, 0.72), leaf * smoothstep(0.35, 0.6, t.b / max(t.g, 0.01)));  // the needles' blue warmed
+    c *= mix(0.74, 1.16, smoothstep(0.1, 0.95, vCard.y));  // the crown shades its own foot
+    // Snow on the boughs: on what looks up, in clumps, thicker toward the top.
+    if (vSeason.z > 0.02) {
+        float clump = valueNoise2(vCard * vec2(13.0, 58.0) + vSeason.w * 40.0) * 0.7 + valueNoise2(vCard * vec2(5.0, 15.0) + 9.0) * 0.3;
+        float on = smoothstep(0.62, 0.30, clump + (1.0 - vSeason.z) * 0.75 - 0.30 * nb.z - 0.12 * vCard.y);
+        c = mix(c, vec3(0.82, 0.86, 0.92), on * 0.92 * smoothstep(0.08, 0.2, vCard.y));
+    }
+    oColor = sceneryColor(c, n, vWorld, false);
 }
 )";
 // The same for the sun's shadow map.
@@ -3243,32 +3549,32 @@ void main() {
     vec3 rings = uWaterFx.x > 0.5 && inBox(p, uRingBox) ? ripples(p) : vec3(0.0);
     vec3 n = normalize(vec3(-gw * 0.06 * (speed <= 0.05 ? 1.0 : calm) - rings.xy * 0.6, 1.0));
     // Colour: the bed shows through the shallows; silt-green to deep blue.
-    vec3 c = inlandWater(depth, p);
+    vec3 c = inlandWater(depth, p) * kDay;
     // Blood in it: red where it is thin, dark where it is thick, and thick enough it hides the bed.
     float blood = uWaterFx.y > 0.5 && inBox(p, uDyeBox) ? 1.0 - exp(-1.25 * bloodIn(p, dir, speed, uTime)) : 0.0;
-    c = mix(c, mix(vec3(0.6, 0.08, 0.06), vec3(0.36, 0.02, 0.025), blood), blood * 0.86);
+    c = mix(c, mix(vec3(0.6, 0.08, 0.06), vec3(0.36, 0.02, 0.025), blood) * kDay, blood * 0.86);
     // Sky in the surface, more at grazing angles.
     vec3 v = normalize(uEye - vWorld);
     vec3 refl = reflect(-v, n);
-    // (The sky of kSkyFs: slate overhead, its cloud banks drifting in the surface as in a dark mirror.)
-    vec3 sky = mix(kSky, vec3(0.27, 0.33, 0.43), clamp(refl.z, 0.0, 1.0));
+    // (The sky of kSkyFs, its cloud banks drifting in the surface as in a dark mirror.)
+    vec3 sky = mix(kSky, kZenith, clamp(refl.z, 0.0, 1.0));
     if (feature(kFeatAtmosphere)) {
         vec2 q = refl.xy / max(refl.z, 0.08) * 1.3 + vec2(uTime * 0.004, uTime * 0.0015);
         float cn = valueNoise2(q) * 0.55 + valueNoise2(q * 2.3 + 3.1) * 0.3 + valueNoise2(q * 5.7 + 9.2) * 0.15;
-        sky = mix(sky, vec3(0.62, 0.63, 0.65), smoothstep(0.42, 0.74, cn) * 0.55);
+        sky = mix(sky, kCloud * 0.8, smoothstep(0.62 - 0.4 * kCloudCover, 0.94 - 0.4 * kCloudCover, cn) * 0.55);
     }
     float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
     c = mix(c * 0.86, sky, clamp(fresnel * 1.5 + 0.06, 0.0, 0.9));
     float lit = shadowAt(vWorld, vec3(0.0, 0.0, 1.0)) * cloudShade(p);
     c *= 0.72 + 0.28 * lit;
-    c += vec3(1.0, 0.93, 0.80) * pow(max(dot(reflect(-kSun, n), v), 0.0), 320.0) * 1.5 * lit;
+    c += kSunlight * pow(max(dot(reflect(-kSun, n), v), 0.0), 320.0) * 1.2 * lit;
     // Foam: a thin wet line at the edge, and white water over the riffles.
     float riffle = smoothstep(0.72, 0.9, h0) * (1.0 - smoothstep(0.1, 0.45, depth)) * step(0.05, speed);
     float edge = 1.0 - smoothstep(0.0, 0.08, depth);
-    c = mix(c, vec3(0.88, 0.91, 0.92), clamp(riffle * 0.7 + edge * 0.35, 0.0, 0.8));
+    c = mix(c, vec3(0.88, 0.91, 0.92) * kDay, clamp(riffle * 0.7 + edge * 0.35, 0.0, 0.8));
     // The rings: light on the crests, dark in the troughs, white water where a big one breaks.
-    c = c * (1.0 - 0.3 * clamp(-rings.z, 0.0, 1.0)) + vec3(0.5, 0.56, 0.6) * (0.38 * clamp(rings.z, 0.0, 1.0));
-    c = mix(c, vec3(0.9, 0.93, 0.94), smoothstep(0.55, 1.1, rings.z) * 0.6);
+    c = c * (1.0 - 0.3 * clamp(-rings.z, 0.0, 1.0)) + vec3(0.5, 0.56, 0.6) * kDay * (0.38 * clamp(rings.z, 0.0, 1.0));
+    c = mix(c, vec3(0.9, 0.93, 0.94) * kDay, smoothstep(0.55, 1.1, rings.z) * 0.6);
     // Soft edges: no hard cut where the water meets the bank.
     float alpha = mix(0.0, 1.0, smoothstep(-0.02, 0.12, depth)) * clamp(0.55 + depth * 0.3, 0.55, 0.95);
     alpha = max(alpha, smoothstep(-0.02, 0.12, depth) * max(blood * 0.85, clamp(abs(rings.z), 0.0, 1.0) * 0.8));
@@ -3285,7 +3591,7 @@ void main() {
         float gx = groundZ(p + vec2(1.0, 0.0)) - groundZ(p - vec2(1.0, 0.0)), gy = groundZ(p + vec2(0.0, 1.0)) - groundZ(p - vec2(0.0, 1.0));
         float px = max(fwidth(p.x), fwidth(p.y));
         float foam = shoreSwash(p, -depth, length(vec2(gx, gy)) * 0.5, energy, px).x;
-        c = mix(c, vec3(0.94, 0.96, 0.96), foam * 0.9);
+        c = mix(c, vec3(0.94, 0.96, 0.96) * kDay, foam * 0.9);
         alpha = max(alpha, foam * 0.85);
     }
     if (uUw.x > 0.0 && uEye.z < vWorld.z) {  // seen from below: the surface's underside (uwUnderside), opaque
@@ -3294,7 +3600,7 @@ void main() {
     }
     alpha *= shore;
     // (The haze of the land and the far water, 0.6 of the full: the battlefield's water must not be paler than the sea around it.)
-    oColor = vec4(underwaterApply(mix(c, hazeColor(vWorld), fogFactor(dist) * 0.6), vWorld), alpha);
+    oColor = vec4(underwaterApply(throughAir(c, vWorld, 0.6), vWorld), alpha);
 }
 )";
 
@@ -3371,7 +3677,7 @@ void main() {
         // Sky light falls less into steep ground, so ridges and ravines model even out of the sun.
         // (Myth-style relief, as the near land: reliefNormal exaggerates the tilt; a face turned full to the sun is lit no more than level
         // ground was before the relief was drawn up, so pale rock does not burn out.)
-        float light = 0.18 + 0.14 * n.z + 0.95 * min(max(dot(reliefNormal(n), kSun), 0.0), 0.66) * cloudShade(p);
+        vec3 light = lightOf(0.18 + 0.14 * n.z, 0.95 * landSun(n) * cloudShade(p));
         if (fielded) light *= clamp(1.0 + ff.b * 0.45, 0.78, 1.25);  // relief: ridges catch light, ravines hold shade
         c = albedo * light;
         if (fielded) {  // the bank: a darker wet band at the waterline, drying to sand and gravel
@@ -3395,25 +3701,25 @@ void main() {
             // A lake's gentle lap (a river's mouth is the ribbon's, and rivers have no waves: shoreEnergy's current is not known here, so
             // only the still water at a shore: the lakes' own, which the coarse land marks by their depth rising from nothing).
             vec3 lakeColour = farInland(p, dm);
-            lakeColour = mix(lakeColour, vec3(0.9, 0.93, 0.94), shoreSwash(p, -dm, 0.1, 0.13 * smoothstep(0.0, 0.08, D / 12.0 + 0.04), uPxScale * dist).x * 0.7);
+            lakeColour = mix(lakeColour, vec3(0.9, 0.93, 0.94) * kDay, shoreSwash(p, -dm, 0.1, 0.13 * smoothstep(0.0, 0.08, D / 12.0 + 0.04), uPxScale * dist).x * 0.7);
             w = mix(sea, lakeColour, lake);
         }
         if (fielded) {
             w = farWaterSheen(w, p, vWorld, lake);  // the sky in the water, the sun's glitter, slow patches of light and dark
             // The shore: a lighter shelf in the shallows, and the foam line at the waterline (a sea's strong, a lake's a pale lap).
             float shelf = 1.0 - smoothstep(0.0, 14.0, sd);
-            w = mix(w, vec3(0.22, 0.46, 0.44), shelf * 0.35 * lake);
+            w = mix(w, vec3(0.22, 0.46, 0.44) * kDay, shelf * 0.35 * lake);
             float line = (1.0 - smoothstep(0.5, 2.6, sd)) * (0.35 + 0.55 * (1.0 - lake));
-            w = mix(w, vec3(0.92, 0.95, 0.95), line * (0.6 + 0.4 * valueNoise2(p / 5.0)));
+            w = mix(w, vec3(0.92, 0.95, 0.95) * kDay, line * (0.6 + 0.4 * valueNoise2(p / 5.0)));
         } else {
             float glint = 0.25 * lake;
             vec3 h = normalize(kSun + normalize(uEye - vWorld));
-            w += vec3(1.0, 0.97, 0.9) * pow(max(h.z, 0.0), 90.0) * 0.6 * glint;
+            w += kSunlight * 0.75 * pow(max(h.z, 0.0), 90.0) * 0.6 * glint;
         }
         c = mix(c, w, wetMask);
     }
     if (wetMask > 0.5 && detail && uUw.x > 0.0 && uEye.z < vWorld.z) c = mix(c, uwUnderside(vWorld), uwUnder());  // (under water: the surface from below)
-    oColor = vec4(underwaterApply(mix(c, hazeColor(vWorld), fogFactor(dist) * 0.6), vWorld), 1.0);
+    oColor = vec4(underwaterApply(throughAir(c, vWorld, 0.6), vWorld), 1.0);
 }
 )"
 inline const char* kFarFs = ILLYRIA_LAND_FS ILLYRIA_FAR_FS;
@@ -3504,7 +3810,9 @@ void main() {
         vec3 dirt = mix(vec3(0.50, 0.42, 0.29), vec3(0.58, 0.50, 0.36), valueNoise2(vXy / 7.0));
         dirt *= 1.0 + 0.1 * (1.0 - smoothstep(0.0, 0.5, across)) - 0.34 * smoothstep(0.55, 1.0, across);
         dirt = mix(dirt, vec3(0.27, 0.34, 0.15), smoothstep(0.7, 1.0, across) * 0.45);
-        c = dirt * (0.32 + 0.95 * kSun.z * cloudShade(vXy));
+        dirt = mix(dirt, dirt * vec3(1.18, 0.90, 0.70), climateAt(vXy).b);
+        dirt = snowedOn(dirt, snowLying(climateAt(vXy).r) * 0.5, 1.0, vXy);
+        c = dirt * lightOf(0.32, 0.95 * min(kSun.z, 0.66) * cloudShade(vXy));
         alpha = 1.0 - smoothstep(0.82, 1.0, across);
     }
     oColor = vec4(mix(c, uwSky(), uwFull(vFog * 0.6, vFog)), alpha);
@@ -3583,7 +3891,7 @@ void main() {
         c = vec3(0.92, 0.95, 0.96);
         a = (1.0 - smoothstep(0.4, 1.0, r)) * smoothstep(0.3, 0.7, churn) * 0.8;
     }
-    float light = 0.55 + 0.45 * max(kSun.z, 0.0);
+    vec3 light = kDay * 0.8;
     oColor = vec4(mix(c * light, uwSky(), uwFull(vFog * 0.6, vFog)) * a, a);
 }
 )";
@@ -3688,7 +3996,7 @@ void main() {
         float lump = 0.62 + 0.14 * sin(ang * 3.0 + seed * 40.0) + 0.1 * sin(ang * 5.0 + seed * 90.0) + 0.06 * sin(ang * 7.0 + seed * 23.0);
         float a = (1.0 - smoothstep(lump - 0.08, lump, r)) * (1.0 - smoothstep(0.7, 1.0, age));
         vec3 c = mix(vec3(0.24, 0.17, 0.1), vec3(0.36, 0.33, 0.29), step(0.7, fract(seed * 7.3)));  // earth, or now and then a stone
-        oColor = vec4(c * (0.7 + 0.45 * fract(seed * 13.1)) * (0.75 + 0.4 * vUv.y) * a, a);
+        oColor = vec4(c * (0.7 + 0.45 * fract(seed * 13.1)) * (0.75 + 0.4 * vUv.y) * kDay * a, a);
     } else if (kind < 4.5) {  // healing light
         float a = soft * (1.0 - age);
         oColor = vec4(vec3(0.45, 1.0, 0.55) * a * 1.5, 0.0);
@@ -3699,14 +4007,20 @@ void main() {
         oColor = vec4((seed < 0.0 ? vec3(1.0, 0.72, 0.3) : vec3(1.0, 0.96, 0.82)) * a * 1.6, 0.0);
     } else if (kind < 6.5) {  // spray: drops of water thrown up, bright against the river
         float a = (1.0 - smoothstep(0.35, 0.9, r)) * 0.85 * (1.0 - age * age);
-        oColor = vec4(vec3(0.86, 0.91, 0.94) * a, a);
+        oColor = vec4(vec3(0.86, 0.91, 0.94) * kDay * a, a);
     } else if (kind < 7.5) {  // steam: fire on water, and the mist a stone's column leaves
         float a = soft * 0.2 * (1.0 - age) * smoothstep(0.0, 0.08, age);
-        oColor = vec4(vec3(0.8, 0.81, 0.82) * a, a);  // (thin, and no brighter than a cloud: many overlap)
+        oColor = vec4(vec3(0.8, 0.81, 0.82) * kDay * a, a);  // (thin, and no brighter than a cloud: many overlap)
     } else if (kind < 9.5) {  // ember: a spark of the fire going up, winking
         float wink = 0.55 + 0.45 * sin(uTime * 23.0 + seed * 80.0);
         float a = (1.0 - smoothstep(0.3, 1.0, r)) * (1.0 - age * age) * wink;
         oColor = vec4(mix(vec3(1.0, 0.75, 0.25), vec3(1.0, 0.3, 0.05), age) * a * 1.8, a * 0.3);
+    } else if (kind > 13.5) {  // blood: a drop, or a gout of drops, dark and wet
+        float ang = atan(vUv.y, vUv.x);
+        float lump = 0.6 + 0.2 * sin(ang * 3.0 + seed * 40.0) + 0.14 * sin(ang * 5.0 + seed * 90.0);
+        float a = (1.0 - smoothstep(lump - 0.12, lump, r)) * (1.0 - smoothstep(0.75, 1.0, age));
+        vec3 c = mix(vec3(0.42, 0.015, 0.01), vec3(0.2, 0.008, 0.008), fract(seed * 7.3));
+        oColor = vec4((c * (0.8 + 0.3 * vUv.y) + vec3(0.25, 0.12, 0.1) * smoothstep(0.25, 0.0, distance(vUv, vec2(-0.2, 0.3)))) * a, a);
     } else {
         // Billows: soot (10), a blast's ball of fire going to smoke (11), thrown earth (12), a tree's smoke (13). A lumpy puff, its edge
         // eaten by a noise that turns with it, lit from above and dark beneath.
@@ -3720,11 +4034,11 @@ void main() {
         if (kind > 12.5) {
             // A tree's heavy smoke: black-brown where it leaves the fire (lit orange from beneath at first), greying
             // and thinning as it goes up.
-            c = mix(vec3(0.06, 0.052, 0.046), vec3(0.42, 0.41, 0.4), smoothstep(0.06, 0.8, age)) * lit;
+            c = mix(vec3(0.06, 0.052, 0.046), vec3(0.42, 0.41, 0.4), smoothstep(0.06, 0.8, age)) * lit * kDay;
             c += vec3(0.5, 0.2, 0.04) * (1.0 - smoothstep(0.0, 0.12, age)) * clamp(0.6 - vUv.y, 0.0, 1.0) * 0.6;
             a = cover * 0.7 * (1.0 - smoothstep(0.55, 1.0, age)) * smoothstep(0.0, 0.05, age);
         } else if (kind < 10.5) {
-            c = mix(vec3(0.12, 0.108, 0.098), vec3(0.34, 0.33, 0.32), smoothstep(0.05, 0.8, age)) * lit;
+            c = mix(vec3(0.12, 0.108, 0.098), vec3(0.34, 0.33, 0.32), smoothstep(0.05, 0.8, age)) * lit * kDay;
             a = cover * 0.42 * (1.0 - smoothstep(0.3, 1.0, age)) * smoothstep(0.0, 0.08, age);
         } else if (kind < 11.5) {
             // Fire at its heart for the first third of its life, then the smoke it made (seed below zero: a fireball's,
@@ -3739,17 +4053,59 @@ void main() {
             float heat = burn * (1.08 - r * 0.95) * (0.4 + 0.95 * lump) * (0.5 + 0.7 * own) * (1.0 - 0.75 * veins * smoothstep(0.1, 0.7, age / burnFor));
             // (Its smoke is not one black: brown where the fire still lights it from within, its upper side catching the day.)
             float shade = 0.55 + 0.6 * clamp(vUv.y * 0.5 + 0.5, 0.0, 1.0) + 0.5 * (lump - 0.5);
-            vec3 smoke = mix(vec3(0.085, 0.066, 0.052), vec3(0.24, 0.23, 0.22), smoothstep(0.25, 1.0, age)) * shade;
+            vec3 smoke = mix(vec3(0.085, 0.066, 0.052), vec3(0.24, 0.23, 0.22), smoothstep(0.25, 1.0, age)) * shade * kDay;
             smoke += vec3(0.35, 0.12, 0.02) * burn * 0.5;
             c = mix(smoke, fireRamp(heat * 1.1), smoothstep(0.08, 0.26, heat));
             a = cover * mix(fiery ? 0.5 : 0.8, 1.0, smoothstep(0.08, 0.26, heat)) * (1.0 - smoothstep(0.55, 1.0, age));
         } else {
             // Dark earth thrown; or (seed below zero) the pale dust a shock kicks up, thin and soon gone.
-            c = (seed < 0.0 ? vec3(0.52, 0.46, 0.36) : vec3(0.2, 0.15, 0.1)) * (0.7 + 0.6 * lump) * lit;
+            c = (seed < 0.0 ? vec3(0.52, 0.46, 0.36) : vec3(0.2, 0.15, 0.1)) * (0.7 + 0.6 * lump) * lit * kDay;
             a = cover * (seed < 0.0 ? 0.55 : 0.82) * (1.0 - smoothstep(seed < 0.0 ? 0.2 : 0.35, 1.0, age));
         }
         oColor = vec4(c * a, a);
     }
+}
+)";
+
+// ---------------------------------------------------------------- weather
+// Rain and snow (Renderer::drawWeather): instances hashed from their index in a box just ahead of the eye, anchored in the world
+// and wrapping as the eye moves. Rain is a streak along its fall, snow a soft flake on a wandering way down.
+inline const char* kWeatherVs = R"(
+uniform vec3 uCamFwd;
+out vec2 vUv;
+flat out float vSnow;
+flat out float vAlpha;
+void main() {
+    float id = float(gl_InstanceID);
+    vec3 h = vec3(hash12(vec2(id, 1.7)), hash12(vec2(id, 9.2)), hash12(vec2(id, 23.9)));
+    bool snow = kFlakes > 0.0;
+    float box = snow ? 34.0 : 46.0;
+    vec3 fall = snow ? vec3(1.1, 0.6, -1.9 - 0.8 * h.x) : vec3(3.4, 2.0, -24.0 - 5.0 * h.x);
+    vec3 at = h * box + fall * uTime;
+    if (snow) at.xy += vec2(sin(uTime * (0.7 + h.z) + h.x * 40.0), cos(uTime * (0.6 + h.y) + h.z * 40.0)) * 0.6;
+    vec3 centre = uEye + uCamFwd * box * 0.45;
+    vec3 world = centre + mod(at - centre, box) - box * 0.5;
+    float dist = distance(uEye, world), px = uPxScale * dist;
+    vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
+    vec3 along = snow ? normalize(cross(uCamRight, uCamFwd)) : normalize(fall);
+    vec3 across = snow ? uCamRight : normalize(cross(along, world - uEye) + vec3(1e-5, 0.0, 0.0));
+    float wide = snow ? max(0.020 + 0.025 * h.y, px * 0.9) : max(0.006, px * 0.6), tall = snow ? wide : 0.42 + 0.3 * h.y;
+    world += across * corner.x * wide + along * corner.y * tall;
+    vUv = corner;
+    vSnow = snow ? 1.0 : 0.0;
+    // Gone at the box's edges, and right before the eye, where a drop would be a bar across the picture.
+    vAlpha = smoothstep(1.0, 4.0, dist) * (1.0 - smoothstep(box * 0.62, box * 0.95, dist)) * (snow ? 0.85 : 0.26 * kRain);
+    gl_Position = vAlpha <= 0.004 ? kCulled : uViewProj * vec4(world, 1.0);
+}
+)";
+inline const char* kWeatherFs = R"(
+in vec2 vUv;
+flat in float vSnow;
+flat in float vAlpha;
+out vec4 oColor;
+void main() {
+    float a = vAlpha * (vSnow > 0.5 ? 1.0 - smoothstep(0.35, 1.0, length(vUv)) : (1.0 - abs(vUv.x)) * (1.0 - vUv.y * vUv.y));
+    oColor = vec4(mix(vec3(0.74, 0.80, 0.86), vec3(0.95, 0.97, 1.0), vSnow) * kDay * a, a);
 }
 )";
 

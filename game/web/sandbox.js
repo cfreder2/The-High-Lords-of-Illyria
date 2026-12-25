@@ -30,6 +30,9 @@
   .sb-clips button { min-height: 28px; padding: 2px; font-size: 11px; }
   .sb-clips button.sb-standin { opacity: 0.6; }
   .sb-clips button small { display: block; font-size: 9px; }
+  .sb-hand { grid-template-columns: repeat(3, 1fr) !important; }
+  .sb-clips button.on { border-color: #ffd36b; box-shadow: 0 0 0 2px rgba(255,211,107,.45) inset; }
+  .sb-hint { margin-top: 4px; color: #ffd36b; font-size: 11px; }
   #sbCatch { position: fixed; inset: 0; z-index: 3; cursor: crosshair; }
   #sbPanel .sb-small { min-height: 24px; padding: 0 8px; font-size: 11px; }
   .sb-tune { display: grid; grid-template-columns: 1fr 64px 40px; gap: 3px 6px; align-items: center; margin-top: 3px; }
@@ -44,6 +47,8 @@
   #sbSetup p { margin: 0 0 8px; font-size: 13px; color: #c9bc9f; }
   .sb-map { display: block; width: min(100%, 300px, calc(50vh * 0.8)); margin: 0 auto; border-radius: 8px;
     border: 1px solid rgba(214,180,110,.35); cursor: crosshair; touch-action: manipulation; }
+  .sb-arenas { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; }
+  .sb-arenas button { min-height: 32px; font-size: 12px; }
   .sb-where { text-align: center; margin: 6px 0 2px; font-size: 13px; }
   .sb-where b { color: #d6b46e; font-weight: 600; }
   .sb-radius { display: flex; gap: 8px; align-items: center; margin-top: 6px; font-size: 13px; color: #c9bc9f; }
@@ -63,7 +68,10 @@
   const TUNE = [["hp", "Health", 1], ["melee", "Melee damage", 1], ["swing", "Seconds a swing", 0.05], ["reach", "Reach (m)", 0.1],
     ["block", "Shield blocks (%)", 1], ["speed", "Speed (m/s)", 0.1], ["arrow", "Missile damage", 1], ["reload", "Reload (s)", 0.1],
     ["range", "Range (m)", 1], ["aggro", "Engages within (m)", 1]];
-  const state = { type: 1, side: 1, count: 12, command: 0, placing: false, loop: true, pace: 1 };
+  // What the sandbox's hand does (SandboxMode::cast): the word it takes, the name shown.
+  const POWERS = [["boulder", "Great boulder"], ["logs", "Rolling logs"], ["meteor", "Meteor"], ["lightning", "Lightning"], ["whirlwind", "Whirlwind"], ["shove", "Shock wave"]];
+  const THINGS = [["keg", "Powder keg"], ["kegs", "Heap of powder"], ["rockslide", "Rockslide"], ["logpile", "Log pile"], ["kegrack", "Keg rack"], ["giant", "Chocked giant"], ["stone", "Standing stone"], ["spring", "Set it off"]];
+  const state = { cast: "", sky: -1, type: 1, side: 1, count: 12, command: 0, placing: false, loop: true, pace: 1 };
   let panel = null, catcher = null, types = [], active = false, timer = 0;
 
   function call(name, ret, argTypes, args) {
@@ -96,6 +104,20 @@
     panel.textContent = "";
     panel.append(el("h3", {}, "Sandbox", el("button", { class: "sb-small", onclick: leave }, "Leave")));
 
+    const hand = (title, list) => {
+      panel.append(el("h4", {}, title));
+      const grid = el("div", { class: "sb-clips sb-hand" });
+      list.forEach(([what, name]) => grid.append(el("button", { class: state.placing && state.cast === what ? "on" : "", onclick: () => {
+        const off = state.placing && state.cast === what;
+        state.cast = off ? "" : what;
+        placing(!off);
+      } }, name)));
+      panel.append(grid);
+    };
+    hand("Call down", POWERS);
+    hand("Set on the ground", THINGS);
+    if (state.placing && state.cast) panel.append(el("div", { class: "sb-hint" }, "Click the field: it goes the way you look. Esc puts it away."));
+
     panel.append(el("h4", {}, "Add a squad"));
     const pick = el("select", { onchange: (e) => { state.type = +e.target.value; render(); } });
     // A retired type comes with no name: not offered (the numbers stay the sim's).
@@ -103,8 +125,8 @@
     panel.append(pick);
     panel.append(seg(SIDES.map((s, i) => [swatch(i), s[0]]), (i) => i === state.side, (i) => { state.side = i; }));
     panel.append(seg([1, 6, 12, 24].map(String), (i) => [1, 6, 12, 24][i] === state.count, (i) => { state.count = [1, 6, 12, 24][i]; }));
-    panel.append(el("div", { class: "sb-seg" }, el("button", { class: "sb-place" + (state.placing ? " on" : ""), onclick: () => placing(!state.placing) },
-      state.placing ? "Click the field to set them down (Esc: done)" : "Place on the field")));
+    panel.append(el("div", { class: "sb-seg" }, el("button", { class: "sb-place" + (state.placing && !state.cast ? " on" : ""), onclick: () => { const on = !(state.placing && !state.cast); state.cast = ""; placing(on); } },
+      state.placing && !state.cast ? "Click the field to set them down (Esc: done)" : "Place on the field")));
 
     panel.append(el("h4", {}, "Command"));
     panel.append(seg(SIDES.map((s, i) => [swatch(i), s[0]]), (i) => i === state.command, (i) => {
@@ -120,6 +142,15 @@
       fights.append(el("label", {}, box, swatch(i), el("span", { class: "sb-men", id: `sbMen${i}` }, String((hud.sides || [])[i] || 0))));
     });
     panel.append(fights);
+
+    panel.append(el("h4", {}, "Sky"));
+    const skies = el("div", { class: "sb-clips sb-hand" });
+    ["Its own", "Noon", "Evening", "Dawn", "Storm", "Snow", "Night"].forEach((name, i) => skies.append(el("button", { class: state.sky === i - 1 ? "on" : "", onclick: () => {
+      state.sky = i - 1;
+      call("illyria_mood", "string", ["number"], [state.sky]);
+      render();
+    } }, name)));
+    panel.append(skies);
 
     panel.append(el("h4", {}, "Time"));
     panel.append(el("div", { class: "sb-seg" },
@@ -175,14 +206,18 @@
   // Placing: a sheet over the field takes the clicks instead of the battle.
   function placing(on) {
     state.placing = on;
+    if (!on) state.cast = "";
     if (on && !catcher) {
       catcher = el("div", { id: "sbCatch" });
       catcher.addEventListener("pointerdown", (e) => {
         e.preventDefault();
-        const ok = call("illyria_sandbox_spawn", "number", ["number", "number", "number", "number", "number"], [state.type, state.side, state.count, e.clientX, e.clientY]);
-        if (!ok && window.IllyriaGame && IllyriaGame.toast) IllyriaGame.toast("Inside the stakes, on open ground.");
+        if (e.button === 2) { placing(false); return; }
+        const ok = state.cast ? call("illyria_sandbox_cast", "number", ["string", "number", "number"], [state.cast, e.clientX, e.clientY])
+          : call("illyria_sandbox_spawn", "number", ["number", "number", "number", "number", "number"], [state.type, state.side, state.count, e.clientX, e.clientY]);
+        if (!ok && window.IllyriaGame && IllyriaGame.toast) IllyriaGame.toast(state.cast === "spring" ? "Nothing there to set off." : "Inside the stakes, on open ground.");
         setTimeout(poll, 50);
       });
+      catcher.addEventListener("contextmenu", (e) => e.preventDefault());
       document.body.append(catcher);
     } else if (!on && catcher) {
       catcher.remove();
@@ -215,6 +250,7 @@
   }
   function started() {
     active = true;
+    state.sky = -1;
     if (!types.length) { try { types = JSON.parse(call("illyria_sandbox_types", "string") || "[]"); } catch (e) { types = []; } }
     state.command = 0;
     if (!panel) { panel = el("div", { id: "sbPanel" }); document.body.append(panel); }
@@ -342,8 +378,8 @@
       start(pick.place >= 0 ? { place: pick.place, radius: pick.radius } : { x: Math.round(pick.x), y: Math.round(pick.y), radius: pick.radius });
     };
     setupEl.append(el("h3", {}, "Sandbox"),
-                   el("p", {}, "Tap the map to choose the field. The ring is its edge: soldiers who stray past it are hurt."),
-                   cv, where,
+                   el("p", {}, "Play on a battlefield with set pieces, or tap the map to choose any field. The ring is its edge: soldiers who stray past it are hurt."),
+                   arenaRow(), cv, where,
                    el("label", { class: "sb-radius" }, "Field radius", range, out),
                    el("div", { class: "sb-buttons" }, back, go));
     setupEl.classList.remove("sb-hidden");
@@ -351,6 +387,14 @@
     document.body.classList.add("mode-setup");
     call("illyria_mode_preview_at", null, ["number", "number"], [Math.round(pick.x), Math.round(pick.y)]);
     refresh();
+  }
+  // The battlefields with set pieces (illyria_arenas): one press and it is played on.
+  function arenaRow() {
+    let list = [];
+    try { list = JSON.parse(call("illyria_arenas", "string") || "[]"); } catch (e) { list = []; }
+    const grid = el("div", { class: "sb-arenas" });
+    list.forEach((a) => grid.append(el("button", { title: a.note, onclick: () => { hideSetup(); start({ arena: a.i }); } }, el("b", {}, a.name))));
+    return grid;
   }
   function hideSetup() {
     if (setupEl) setupEl.classList.add("sb-hidden");
@@ -369,7 +413,7 @@
     if (/[?&]setup\b/.test(location.search)) { showSetup(); return; }
     const num = (k) => { const m = new RegExp(`[?&]${k}=(-?\\d+)`).exec(location.search); return m ? +m[1] : null; };
     const options = {};
-    for (const k of ["place", "x", "y", "radius"]) if (num(k) !== null) options[k] = num(k);
+    for (const k of ["place", "arena", "x", "y", "radius"]) if (num(k) !== null) options[k] = num(k);
     start(options);
   };
 })();

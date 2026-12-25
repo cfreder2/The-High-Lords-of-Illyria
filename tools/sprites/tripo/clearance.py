@@ -47,17 +47,20 @@ OWNERS = []   # of the last tree built: per face, (body, a vertex of it), to say
 
 
 def skin_tree(bodies):
+    """The skin of them all as they stand in this frame; wings (wings3d.py) are left out: here they are not where they will be."""
     dg = bpy.context.evaluated_depsgraph_get()
     verts, polys = [], []
     del OWNERS[:]
-    for ob in bodies:
-        ev = ob.evaluated_get(dg)
+    for body in bodies:
+        ev = body.evaluated_get(dg)
         me = ev.to_mesh()
-        mw = ev.matrix_world
+        m = ev.matrix_world
         base = len(verts)
-        verts.extend(mw @ v.co for v in me.vertices)
-        polys.extend(tuple(base + i for i in p.vertices) for p in me.polygons)
-        OWNERS.extend((ob, p.vertices[0]) for p in me.polygons)
+        wing = body.data.attributes['wing'].data if 'wing' in body.data.attributes and len(body.data.vertices) == len(me.vertices) else None
+        verts.extend(m @ v.co for v in me.vertices)
+        faces = [p for p in me.polygons if wing is None or wing[p.vertices[0]].value < 0.5]
+        polys.extend(tuple(base + i for i in p.vertices) for p in faces)
+        OWNERS.extend((body, p.vertices[0]) for p in faces)
         ev.to_mesh_clear()
     return BVHTree.FromPolygons(verts, polys, epsilon=0.0)
 

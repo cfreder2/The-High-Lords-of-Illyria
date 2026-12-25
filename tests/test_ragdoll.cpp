@@ -1,0 +1,122 @@
+// The dead who fall by themselves (game/render/ragdoll.h): whatever the soldier, the slope and the blow, he comes to rest,
+// in one piece, on the ground and not in it, lying down; and no two fall alike.
+
+#include <chrono>
+#include <cmath>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+#include "ragdoll.h"
+#include "test.h"
+
+using namespace illyria::game;
+
+#ifdef ILLYRIA_WEB_DIR
+namespace {
+
+skinned::Model model(const std::string& unit) {
+    std::ifstream f(ILLYRIA_WEB_DIR "/models/" + unit + ".bin", std::ios::binary);
+    const std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+    skinned::Model m;
+    skinned::parse(bytes.data(), bytes.size(), m);
+    return m;
+}
+
+struct Fallen {
+    float rose = 0, parted = 0, buried = 0, seconds = 0, top = 0, strayed = 0;
+    std::vector<float> pose;
+    bool sound = true;
+};
+
+Fallen fell(const skinned::Model& m, const ragdoll::Rig& rig, float grade, uint32_t seed, float push, uint32_t gone = 0) {
+    std::vector<float> from(static_cast<size_t>(m.bones) * skinned::kPoseFloats);
+    m.sample(m.find(seed % 2 ? "walk" : "attack"), 0.13f * static_cast<float>(seed % 7), from.data());
+    const auto floor = [grade](const V3& p) { return grade * p.x + 0.05f * std::sin(p.y * 2); };
+    ragdoll::Doll d;
+    ragdoll::Blow b;
+    const float a = static_cast<float>(seed) * 1.7f;
+    b.way = {std::cos(a), std::sin(a), 0}, b.push = push, b.tone = static_cast<float>(seed % 5) / 4, b.seed = seed;
+    b.going = {seed % 3 ? 0.0f : 4.0f, 0, 0};
+    d.start(rig, from, {0, 0, 0}, 0.4f * static_cast<float>(seed), gone, b);
+    Fallen out;
+    const float began = d.middle().z;
+    for (int i = 0; i < 60 * 9 && !d.asleep(); ++i) {
+        d.step(1.0f / 60, floor, {0, 0, 0});
+        if (d.asleep()) break;
+        out.parted = std::max(out.parted, d.parted());
+        out.rose = std::max(out.rose, d.middle().z - began - std::max(0.0f, grade * d.middle().x));
+        out.buried = d.buried(floor), out.seconds = d.age();
+    }
+    out.pose.resize(from.size());
+    d.pose(out.pose.data());
+    for (float f : out.pose) out.sound &= std::isfinite(f);
+    const V3 mid = d.middle();
+    out.strayed = std::hypot(mid.x, mid.y);
+    // How high his head is over the ground.
+    if (const size_t head = static_cast<size_t>(m.rootOf[skinned::kHead]); m.parts & skinned::bit(skinned::kHead)) {
+        const float* p = &out.pose[head * skinned::kPoseFloats];
+        const float* j = m.cuts[head].joint;
+        const V3 at = mid + V3{p[0] * j[0] + p[1] * j[1] + p[2] * j[2] + p[3], p[4] * j[0] + p[5] * j[1] + p[6] * j[2] + p[7], p[8] * j[0] + p[9] * j[1] + p[10] * j[2] + p[11]};
+        out.top = at.z - floor(at);
+    }
+    return out;
+}
+
+const char* kAll[] = {"light_infantry", "heavy_infantry", "archers", "pikemen", "light_cavalry", "heavy_cavalry", "dwarves", "wolf_riders", "giants", "minotaurs",
+                      "spiders", "griffins", "pegasi", "elephants", "unicorns", "wizards", "dragons", "devils", "demons", "undead", "archons", "hero",
+                      "dwarf_grenadier", "journeyman", "warrior", "berserker", "catapult", "hyena"};
+
+}  // namespace
+
+TEST(every_body_falls_and_lies_on_the_ground_whatever_its_slope) {
+    double spent = 0;
+    int falls = 0;
+    for (const char* unit : kAll) {
+        const skinned::Model m = model(unit);
+        const ragdoll::Rig rig = ragdoll::rigOf(m);
+        CHECK(!rig.bodies.empty());
+        Fallen worst;
+        float standing = 0;
+        for (uint32_t seed = 1; seed <= 6; ++seed) {
+            const auto t0 = std::chrono::steady_clock::now();
+            const Fallen f = fell(m, rig, 0.35f * static_cast<float>(seed % 3), seed, 2.0f);
+            spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), ++falls;
+            CHECK(f.sound);
+            worst.parted = std::max(worst.parted, f.parted), worst.buried = std::max(worst.buried, f.buried);
+            worst.seconds = std::max(worst.seconds, f.seconds), worst.strayed = std::max(worst.strayed, f.strayed);
+            standing = std::max(standing, f.top), worst.rose = std::max(worst.rose, f.rose);
+            if (f.top > 0.45f * m.height) std::printf("  seed %u head %.2f\n", seed, f.top);
+        }
+        const float h = m.height;
+        CHECK(worst.rose < 0.25f * h);  // (nor is anyone shot into the air by the bank he stood on)
+        std::printf("rose %.2f %-16s bodies %2zu parted %.3f buried %.3f rest %.1fs strayed %.1f head %.2f of %.1f%s\n", worst.rose, unit, rig.bodies.size(), worst.parted, worst.buried, worst.seconds,
+                    worst.strayed, standing, h, rig.upright ? " upright" : "");
+        CHECK(worst.parted < 0.06f * h);
+        CHECK(worst.buried < 0.04f * h);
+        CHECK(standing < (rig.upright ? 0.48f : 0.52f) * h);
+        CHECK(worst.strayed < 2.5f * std::max(h / 2, 1.0f) + 2.0f);
+    }
+    std::printf("%.2f ms a fall\n", spent * 1000 / falls);
+}
+
+TEST(no_two_fall_alike_but_the_same_man_falls_the_same) {
+    const skinned::Model m = model("light_infantry");
+    const ragdoll::Rig rig = ragdoll::rigOf(m);
+    const Fallen a = fell(m, rig, 0, 3, 2.0f), b = fell(m, rig, 0, 3, 2.0f), c = fell(m, rig, 0, 9, 2.0f);
+    CHECK(a.pose == b.pose);
+    float most = 0;
+    for (size_t i = 0; i < a.pose.size(); ++i) most = std::max(most, std::fabs(a.pose[i] - c.pose[i]));
+    CHECK(most > 0.2f);
+}
+
+TEST(a_body_that_lost_a_leg_still_falls_whole) {
+    const skinned::Model m = model("light_infantry");
+    const ragdoll::Rig rig = ragdoll::rigOf(m);
+    const Fallen f = fell(m, rig, 0.3f, 4, 2.6f, skinned::limb(m, skinned::kThighL));
+    CHECK(f.sound);
+    CHECK(f.parted < 0.12f);
+    CHECK(f.top < 1.0f);
+}
+#endif

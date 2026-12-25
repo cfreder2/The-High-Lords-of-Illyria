@@ -15,9 +15,6 @@ namespace {
 
 constexpr Vec3 up(Fixed z) { return {Fixed::zero(), Fixed::zero(), z}; }
 
-// Only man-sized bodies (and riders) lose a limb to a cut: a giant's arm is
-// not taken off by one sword stroke.
-constexpr Fixed kSeverMaxMass = Fixed::fromInt(4);
 // A limb cut off flies on along the blow at this speed, plus a little per point of overkill.
 constexpr Fixed kSeverSpeed = Fixed::fromInt(2);
 constexpr Fixed kSeverSpeedMax = Fixed::fromInt(5);
@@ -78,7 +75,7 @@ void World::resolveDeath(Unit& u, const Blow& blow, int32_t overkill, const Unit
         case DamageType::Slash:
         case DamageType::Cleave: {
             const int32_t threshold = blow.type == DamageType::Cleave ? kSeverOverkillCleave : kSeverOverkillSlash;
-            if (u.stats.mass < kSeverMaxMass && d.overkill >= threshold) kind = DeathKind::Severed;
+            if (d.overkill >= threshold) kind = DeathKind::Severed;
             break;
         }
         case DamageType::Blunt: break;
@@ -97,17 +94,19 @@ void World::resolveDeath(Unit& u, const Blow& blow, int32_t overkill, const Unit
         d.arrowDir = len == Fixed::zero() ? d.dir : blow.dir / len;
         d.arrowHeight = clamp(blow.at.z - u.pos.z, u.stats.height / 5, u.stats.height * 9 / 10);
     } else if (kind == DeathKind::Severed) {
-        // Twice past the threshold the head goes; else an arm or a leg.
+        // Twice past the threshold the head goes; else an arm or a leg. Which, and how it flies, is drawn from dice of
+        // his own (his number and the tick), not the battle's: how gory a death looks turns no blow struck after it.
+        Rng dice((static_cast<uint64_t>(u.id) << 32) ^ tick_, 0x5e7e);
         const int32_t threshold = blow.type == DamageType::Cleave ? kSeverOverkillCleave : kSeverOverkillSlash;
         RemainKind part = RemainKind::Head;
-        if (d.overkill < threshold * 2) part = rng_.nextBelow(2) == 0 ? RemainKind::Arm : RemainKind::Leg;
+        if (d.overkill < threshold * 2) part = dice.nextBelow(2) == 0 ? RemainKind::Arm : RemainKind::Leg;
         d.severed = part;
         const Fixed height = part == RemainKind::Head ? u.stats.height * 9 / 10
                              : part == RemainKind::Arm ? u.stats.height * 13 / 20
                                                        : u.stats.height * 3 / 10;
         // One RNG draw per statement (operand order differs between compilers).
-        const Fixed lift = Fixed::fromInt(2) + rng_.nextUnit();
-        const Fixed side = rng_.nextSigned();
+        const Fixed lift = Fixed::fromInt(2) + dice.nextUnit();
+        const Fixed side = dice.nextSigned();
         const Fixed speed = min(kSeverSpeed + Fixed::fromInt(d.overkill) / 8, kSeverSpeedMax);
         const Vec3 vel = d.dir * speed + Vec3{-d.dir.y * side, d.dir.x * side, lift};
         spawnDebris(u.stats.bleeds ? part : RemainKind::Bone, u.owner, u.pos + up(height), vel, static_cast<uint8_t>(u.stats.type));

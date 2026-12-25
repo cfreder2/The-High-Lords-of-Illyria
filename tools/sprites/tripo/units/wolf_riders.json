@@ -1,0 +1,32 @@
+{
+ "unit": "wolf_riders",
+ "mount": {
+  "body": "dire_wolf",
+  "length_m": 2.5,
+  "seat": 0.55,
+  "heading_deg": -34.2,
+  "look_deg": -20
+ },
+ "body": "goblin_warrior",
+ "rider_height_m": 1.35,
+ "height_m": 2.1,
+ "scale": 1.5,
+ "items": [
+  {
+   "name": "spear",
+   "model": "spear_9b7e1888",
+   "hand": "Right",
+   "hold": "grip",
+   "size_m": 2.0,
+   "slim": 0.6,
+   "grip": [
+    0.5,
+    0.5,
+    0.25
+   ],
+   "couched": true
+  }
+ ],
+ "exposure": 1.0,
+ "team_hue": 0.62
+}

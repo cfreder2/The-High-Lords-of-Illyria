@@ -15,7 +15,7 @@ enum class PointerEvent { Down, Move, Up, Cancel };
 // A mouse (setMouse) is the desktop's scheme, as in other real-time strategy games:
 //   left click                     tap (select; orders are the right button's)
 //   left drag                      a selection box at once (shift adds)
-//   right click                    secondary tap (an order, never a selection)
+//   right click                    secondary tap (an order, never a selection); a quick one given on the move too
 //   right press held still, then drag   a facing line for the order
 //   right drag                     rotate
 //   middle drag                    pan
@@ -70,6 +70,8 @@ public:
     // middle of the screen). The camera eases to the pace; the pan's grows
     // with the zoom distance.
     void setKeys(int right, int forward, int turn, int zoom = 0);
+    // How fast the keys move the camera, against the usual pace (the Controls page).
+    void setKeySpeed(float speed) { keySpeed_ = speed; }
     // Turn the view to `yaw` over a moment (N: north up); any other turning stops it.
     void turnTo(float yaw);
     bool turning() const { return turning_; }
@@ -110,6 +112,7 @@ private:
     // Keys: what is held, the eased pace (-1..1 each), and the last update.
     int keyRight_ = 0, keyForward_ = 0, keyTurn_ = 0, keyZoom_ = 0;
     float paceRight_ = 0, paceForward_ = 0, paceTurn_ = 0, paceZoom_ = 0;
+    float keySpeed_ = 1;
     double lastUpdateMs_ = -1;
     bool turning_ = false;
     float turnToYaw_ = 0;

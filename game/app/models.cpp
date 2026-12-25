@@ -35,6 +35,7 @@ namespace illyria::game {
 void fetchModels(Renderer& renderer) {
     target = &renderer;
     platform::requestModel(static_cast<int>(Renderer::ModelKind::Ruin));
+    renderer.setModelRequest([](int kind) { platform::requestModel(kind); });  // the soldiers', when first wanted
 }
 
 }  // namespace illyria::game

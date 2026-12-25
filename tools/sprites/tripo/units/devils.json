@@ -1,0 +1,25 @@
+{
+ "unit": "devils",
+ "body": "horned_devil",
+ "height_m": 3.0,
+ "scale": 1.5,
+ "style": "pikeman",
+ "clear": false,
+ "items": [
+  {
+   "name": "spear",
+   "model": "spear_9b7e1888",
+   "hand": "Right",
+   "hold": "grip",
+   "size_m": 3.6,
+   "slim": 0.55,
+   "grip": [
+    0.5,
+    0.5,
+    0.3
+   ]
+  }
+ ],
+ "exposure": 1.0,
+ "team_hue": 0.62
+}

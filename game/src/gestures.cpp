@@ -8,6 +8,10 @@ namespace illyria::game {
 namespace {
 constexpr float kTapSlopPx = 12.0f;
 constexpr double kTapMaxMs = 450.0;
+// A mouse's right click given on the move (the hand is already off to the next thing): this quick, and this short, it is
+// still the order it was meant as, where the button went down.
+constexpr float kFlickPx = 40.0f;
+constexpr double kFlickMs = 250.0;
 constexpr float kRotatePerPx = 0.006f;
 constexpr float kPi = 3.14159265f;
 // Keys: the view crosses about 0.9 of its own distance a second (about two
@@ -69,7 +73,12 @@ void Gestures::pointer(PointerEvent type, int id, float x, float y, int button, 
             }
             update(timeMs);
             if (holding_) return;
-            if (std::hypot(x - p->startX, y - p->startY) > kTapSlopPx * pixelScale_) tapCandidate_ = secondaryCandidate_ = false;
+            const float moved = std::hypot(x - p->startX, y - p->startY);
+            if (moved > kTapSlopPx * pixelScale_) tapCandidate_ = false;
+            if (secondaryCandidate_ && moved > kTapSlopPx * pixelScale_) {
+                if (p->mouse && moved <= kFlickPx * pixelScale_ && timeMs - p->startMs <= kFlickMs) return;  // (a flick, so far: the view stays)
+                secondaryCandidate_ = false;
+            }
 
             if (pointers_.size() == 1) {
                 if (p->button == 0 || (p->mouse && p->button == 1)) {
@@ -104,11 +113,14 @@ void Gestures::pointer(PointerEvent type, int id, float x, float y, int button, 
             if (p == nullptr) return;
             const bool quick = type == PointerEvent::Up && pointers_.size() == 1 && timeMs - p->startMs <= kTapMaxMs;
             const bool tap = quick && tapCandidate_;
-            const bool secondary = quick && secondaryCandidate_;
+            const float moved = std::hypot(x - p->startX, y - p->startY);
+            const bool flick = moved > kTapSlopPx * pixelScale_;
+            const bool secondary = quick && secondaryCandidate_ && (!flick || (p->mouse && moved <= kFlickPx * pixelScale_ && timeMs - p->startMs <= kFlickMs));
+            const float orderX = flick ? p->startX : x, orderY = flick ? p->startY : y;
             pointers_.erase(pointers_.begin() + (p - pointers_.data()));
             if (holding_) endHold(x, y, type == PointerEvent::Cancel);
             if (tap && onTap_) onTap_(x, y);
-            if (secondary && onSecondaryTap_) onSecondaryTap_(x, y);
+            if (secondary && onSecondaryTap_) onSecondaryTap_(orderX, orderY);
             // Lifting one finger of a pinch must not turn the other into a tap.
             if (!pointers_.empty()) tapCandidate_ = secondaryCandidate_ = false;
             resetBaseline();
@@ -125,6 +137,7 @@ void Gestures::update(double timeMs) {
     // A touch or the left button held still; a mouse's right button too (a facing line).
     if (!tapCandidate_ && !(secondaryCandidate_ && p.mouse)) return;
     if (timeMs - p.startMs < kHoldMs) return;
+    if (std::hypot(p.x - p.startX, p.y - p.startY) > kTapSlopPx * pixelScale_) return;  // (moved, then stopped: a drag of the view, not a press held still)
     holdTried_ = true;
     holding_ = onHold_(p.x, p.y, false);
     if (holding_) tapCandidate_ = secondaryCandidate_ = false;  // else a slow tap is still a tap
@@ -184,11 +197,11 @@ void Gestures::moveByKeys(double timeMs) {
         if (std::abs(*paces[i]) < 0.01f) *paces[i] = 0;
     }
     if (paceRight_ != 0 || paceForward_ != 0) {
-        const float metres = camera_.distance() * kKeyPanPerSecond * dt;
+        const float metres = camera_.distance() * kKeyPanPerSecond * keySpeed_ * dt;
         camera_.pan(paceRight_ * metres, paceForward_ * metres);
     }
-    if (paceTurn_ != 0) camera_.rotate(paceTurn_ * kKeyTurnPerSecond * dt);
-    if (paceZoom_ != 0) camera_.zoomAt(std::exp(paceZoom_ * kKeyZoomPerSecond * dt), camera_.width() / 2, camera_.height() / 2);
+    if (paceTurn_ != 0) camera_.rotate(paceTurn_ * kKeyTurnPerSecond * keySpeed_ * dt);
+    if (paceZoom_ != 0) camera_.zoomAt(std::exp(paceZoom_ * kKeyZoomPerSecond * keySpeed_ * dt), camera_.width() / 2, camera_.height() / 2);
     camera_.advance(dt);  // glide to whatever zoom the wheel, pinch or keys asked for
     if (turning_) {
         const float left = std::remainder(turnToYaw_ - camera_.yaw(), 2 * kPi);

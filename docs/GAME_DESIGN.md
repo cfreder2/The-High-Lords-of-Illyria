@@ -288,7 +288,9 @@ The **⚔ Attack** button sits in the selection's action row: one tap lights it 
 
 Spacing is the biggest selected soldier's size (2.6 x his radius, at least 1.8 m); Loose opens it wider, so it is also the safe one against blasts. A squad marches at its slowest member's pace times the formation's pace above: the box a little slower than the lines, they than the loose. The computer forms its squads the same way (archers, grenadiers, wizards and healers Loose, foot in a Double line, horse in a Wedge).
 
-**Other orders.** **Scatter** (button, X, or keypad 0), **Hold** (B) stops, **Find** (C) brings the camera to the selection, **Z** attack mode (under A, where the hand rests; Ctrl + click does it too), **V** force-march mode, **T** lay a satchel (Shift + click: a line of them), **L** detonate, **Shift + K** hold fire, **G** a new group of the selection and **U** ungroup, **Esc** cancels the mode or lets go of the selection, **Space** pauses. The keys sit about W A S D, where the left hand rests (the right is on the mouse): W A S D pan, Q E turn, R F zoom, N north up. No F-key is bound.
+**Other orders.** **Scatter** (button, X, or keypad 0), **Halt** (B) stops, **Find** (C) brings the camera to the selection, **Z** attack mode (under A, where the hand rests; Ctrl + click does it too), **V** force-march mode, **T** lay a satchel (Shift + click: a line of them), **L** detonate, **Shift + K** hold fire, **G** a new group of the selection and **U** ungroup, **Esc** cancels the mode or lets go of the selection, **Space** pauses. The keys sit about W A S D, where the left hand rests (the right is on the mouse): W A S D pan, Q E turn, R F zoom, N north up. No F-key is bound (they are left to recorders and voice chat).
+
+**Controls for playing live** (`game/native/input.cpp`, `keymap.h`, `hud_controls.cpp`; tests in `tests/test_keymap.cpp`). **Space** pauses (P too) and orders may be given while paused; B alone halts. **Enter** goes to the fiercest fighting. **\\** hides everything over the field for a clean picture (Shift + \\ swaps 3D soldiers for sprites). **Alt + Enter** is full screen. **Ctrl + Shift + A** is the whole army. The desktop menu has a **Controls** page: any key can be moved, a side button of the mouse can be given an action, and the wheel, the speeds, edge scrolling and pausing while in another window are set there. A right click given on the move (under 40 px and a quarter of a second) is still the order. The menu opens on "Back to the game", and leaving a game in play, or starting over a saved Conquest, asks first.
 
 **Time.** The speed button's tap goes 1×, 2×, 4× and round; held, it slows the battle to ½×, held again ¼× (`Battle::setSlowMotion`; a tap brings it back to 1×), and **-** and **=** step through ¼× to 4× on the desktop. Single-player only: once battles are played over the network (`docs/NETCODE.md`), a change of pace must be agreed by every seat (`illyria_set_pace` marks the place).
 
@@ -305,6 +307,33 @@ The Skirmish at Oakhaven Ford was one host wading a river into another: unfair t
 - **On screen**: the line under the title ("Skirmish: Oakhaven Ford   Objective: raise your flag on the isle, or rout the other host"), the deployment's brief, the pole with one flag at a time in its raiser's colour, the line and bar beside the minimap (`Battle::siegeLine`: "Raise your flag on the isle", "Your flag 40%, rising", "Their flag 62%, contested", "Their flag 25%, coming down"; the bar gold for yours and red for theirs), a line in the events strip and the alarm when the other host's flag starts up the pole unopposed, the pole on the minimap with its flag as high as it has climbed (`battleMinimapText`, "p"), and the result ("Your flag flies over the isle.").
 - **The computer** (`game/src/battle_isle.cpp`, called from `Battle::runEnemyAi` for whichever squads it gives orders to): two squads of its foot go to the isle and stand on it on Hold, cutting down who comes onto it and following nobody into the water; its pikes stand at its own ends of the bridges, a squad to each, facing the deck; its bowmen stand on its berm over the ford, its bombers at the water's edge, its lord behind them. The rest of its foot goes to its own end of the bridge whose far end has the fewer of the foe about it and its horse to the other's, and they stand there closed up, on Hold behind the pikes, until the other host has come forward (a fifth of its men within 65 m of the river's middle line, or over it): a host sitting in its camp is not charged over a bridge, the flag is going up without that. Then they cross, but never onto a far end that is held (five of the foe within 25 m of it): they go by the other bridge if its far end is open, and else keep their own. Once across they go for the men on the far bank's dry ground. A third squad of foot goes to the isle while the pole is disputed or the other host's flag is on it; its horse rides for the isle at once if that flag is going up unopposed; a squad with the foe on its own bank within 50 m turns on him first. Its foot and horse never choose a man standing in water as their mark (`aiDryFoes_`: he is the bowmen's), and a squad cut to a third falls back behind its bowmen. On Easy one squad goes to the isle, the squads that go round wait 45 s first and go a squad to each bridge in turn without closing up, and the broken fight on.
 - Tests (`tests/test_isle.cpp`): every sample, cell and thing of the fair ground east of the axis is its image's; the hosts stand alike squad for squad; the isle is dry with shallows to both banks and the way on foot from each camp is the same within the pathfinder's tie-breaking (6 m in 115); between the ford and each bridge the middle of the river is deep, and bank to bank there is over 150 m on foot; a bare pole climbs in 60 s for a host alone, stops when contested, is hauled down in a third of the time; left alone the computer has foot on the isle and pikes at a bridge within 70 s, never a man in deep water, and wins by the flag. `tests/test_detail_land.cpp` holds the close-up land off the battlefield to the same mirror (`DetailLand::rawDirect`, `fairImage`).
+
+### 4.1.5 Set Pieces and Their Battlefields (built)
+
+Things standing on the field that either side can turn on the other (`sim::Trap`, `engine/sim/src/world_traps.cpp`; tests in
+`tests/test_traps.cpp`). They belong to nobody. All of it is the simulation's: the same battle is the same rocks.
+
+| Piece | What it does |
+|---|---|
+| Rockslide | boulders chocked on a slope; let go, they roll down it through whoever is there |
+| Log pile | stacked trunks, rolling abreast: a wide sweep, soon spent |
+| Keg rack | powder kegs that roll, and go up at the first spark |
+| Chocked giant | one great boulder, slow to stop |
+| Standing stone | topples, crushes what is under it, and pushes over the next if it reaches it |
+| Powder keg | stands where it is until fire, a blast, a bolt or a soldier sets it off; kegs near it follow |
+
+- **Working one:** right-click it with men selected: the nearest goes to it, puts his shoulder to it and lets it go the way
+  it faces. A blast or a boulder striking a piece sets it going too, whoever's it was.
+- **The computer** sends a man when at least six of its foes stand in the piece's way and hardly any of its own.
+- **Six battlefields** are built round them (`game/src/arenas.cpp`, tests in `tests/test_arenas.cpp`), the same for both
+  hosts by a half turn: Rockfall Pass, Loggers' Hill, The Powder Mill, The Standing Stones, The Drowned Road, The Giants'
+  Bowl. They are maps of the Skirmish menu and fields of the sandbox, each under a sky of its own.
+- **The sandbox's powers** (`SandboxMode::cast`): a great boulder, rolling logs, a meteor, lightning, a whirlwind that lifts
+  men and throws them, a shock wave, and any of the pieces above set down anywhere. They are the sandbox's only.
+
+- **Skies and climates** (cosmetic; `game/render/sky_moods.h`, `renderer_sky.cpp`): clear noon, golden evening, misty dawn,
+  storm, snowfall and moonlit night, one to each battlefield by its place (the sandbox can change it; the Conquest keeps
+  noon). The land goes from snow in the north and on the heights to autumn woods and dry gold in the south.
 
 ### 4.2 Unit Identity, Progression & Attrition
 
@@ -1023,6 +1052,9 @@ That fits comfortably even in a browser. Consolidation keeps it bounded across a
 
 **Optional gameplay hooks** (major remains are deterministic, so these are possible later): morale penalty marching past fresh mass graves; carrion birds revealing where a battle happened; looting battlefields for arrows and gear; old fortifications and rubble giving cover in the next war; temples gaining or losing blessing power from bloodshed nearby.
 
+**3D bodies fall as ragdolls** (`game/render/ragdoll.h`): thrown by what killed them, they tumble, strike the land and settle
+to its slope. Each client works its own; the simulation knows only where the man died.
+
 ### 5.5.1 The Death Matrix (built)
 
 How a soldier dies decides what is left of him and how it sounds (`engine/sim/src/world_death.cpp`, tests in
@@ -1034,7 +1066,7 @@ zero health it went) choose the body:
 
 | Killing blow | Body | Left behind |
 |---|---|---|
-| Slash past 12 overkill, cleave past 7 (man-sized bodies, mass under 4) | lies whole but for a limb, or past twice the threshold the head | the part, thrown on along the blow, bleeding as it skids; a pool where he fell |
+| Slash past 8 overkill, cleave past 5 (any body but a catapult) | lies whole but for a limb, or past twice the threshold the head | the part, thrown on along the blow, bleeding as it skids; a pool where he fell |
 | Explosive past 5 overkill | torn apart | head, trunk, limbs and gobbets (more for heavier bodies, thrown less far), flung from the blast centre, rolling down slopes too steep to grip, leaving blood trails; they can be kicked |
 | Any blow but fire and arrows past 50 overkill | torn apart (a catapult stone landing on a man) | as above, burst from the side the blow came from |
 | An arrow | whole, fallen the way the arrow flew | the arrow, pinned in him where it struck |

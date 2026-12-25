@@ -182,7 +182,7 @@ void observeScavenger(ClipMemory& m, bool holding, bool striking, bool retreatin
 }
 
 Shown chooseFrame(const SheetClips& clips, const Deeds& d, ClipMemory& m) {
-    const auto shown = [](const SheetClip* c, float t, float len, bool looped) { return Shown{c, c->first + c->frameAt(t, len, looped)}; };
+    const auto shown = [](const SheetClip* c, float t, float len, bool looped) { return Shown{c, c->first + c->frameAt(t, len, looped), t}; };
     const SheetClip* run = clips.find("run");
     const SheetClip* walk = clips.play("walk");
     if (!walk) walk = run;
@@ -223,9 +223,12 @@ Shown chooseFrame(const SheetClips& clips, const Deeds& d, ClipMemory& m) {
         if (d.sinceHit < len) return shown(c, d.sinceHit, len, false);
     }
     if ((d.moving || d.inAir) && walk) {
-        if (d.inAir) return shown(walk, d.now, walk->length(1.0f / kAirLoops), true);
+        if (d.inAir) {
+            const SheetClip* wing = clips.find("fly") ? clips.find("fly") : walk;
+            return shown(wing, d.now, wing->length(1.0f / kAirLoops), true);
+        }
         const SheetClip* gait = m.running ? run : walk;
-        return {gait, gait->first + gait->frameAtPhase(m.phase)};
+        return {gait, gait->first + gait->frameAtPhase(m.phase), m.phase * gait->length(kMoveLoopSeconds)};
     }
     // At ease, or cheering a won field (as long as an idle breath, where the clip does not say).
     const SheetClip* rest = clips.play(d.celebrating ? "celebrate" : "idle");

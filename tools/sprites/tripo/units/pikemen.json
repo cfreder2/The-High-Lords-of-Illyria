@@ -1,0 +1,24 @@
+{
+ "unit": "pikemen",
+ "body": "medieval_knight_12677901",
+ "height_m": 2.0,
+ "style": "pikeman",
+ "clear": false,
+ "items": [
+  {
+   "name": "pike",
+   "model": "spear_9b7e1888",
+   "hand": "Right",
+   "hold": "grip",
+   "size_m": 4.4,
+   "slim": 0.36,
+   "grip": [
+    0.5,
+    0.5,
+    0.27
+   ]
+  }
+ ],
+ "exposure": 1.0,
+ "team_hue": 0.62
+}

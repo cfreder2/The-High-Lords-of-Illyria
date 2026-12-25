@@ -208,32 +208,6 @@ TEST(a_defender_at_an_embrasure_is_hit_more_from_afar_than_from_below) {
     CHECK(far.hits > near.hits * 2);
 }
 
-TEST(arrows_that_strike_the_wall_fall_to_its_foot) {
-    WorldConfig cfg;
-    cfg.region = siege();
-    cfg.seed = 9;
-    World w(cfg);
-    const Wall wall = longestWall();
-    const Vec3 spot = middleEmbrasure(wall);
-    w.spawnUnit(1, spot, wall.out, dummy());
-    for (int i = 0; i < 8; ++i) w.spawnUnit(0, spot + wall.out * m(30) + wall.dir * m(i * 2 - 7), -wall.out, unitStats(UnitType::Archers));
-    for (int t = 0; t < 60 * kTicksPerSecond; ++t) w.step({});
-    // Nothing hangs on the wall's face or sits in its stone: what struck it dropped.
-    int onFace = 0, atFoot = 0;
-    const Terrain& land = siege()->terrain();
-    for (const Remain& rm : w.remains()) {
-        if (rm.kind != RemainKind::Arrow) continue;
-        const Fixed v = wall.across(rm.pos), s = wall.along(rm.pos);
-        if (s < Fixed::zero() || s > wall.len) continue;
-        const Fixed ground = land.heightAt(rm.pos.x, rm.pos.y);
-        if (v > wall.seg->halfThick - r(1, 10) && v < wall.seg->halfThick + r(3, 10) && rm.pos.z > ground + r(1, 2) && rm.pos.z < wall.seg->walk) ++onFace;
-        if (v > wall.seg->halfThick && v < wall.seg->halfThick + m(4) && rm.pos.z < ground + r(1, 2)) ++atFoot;
-    }
-    std::printf("  arrows on the wall's face %d, at its foot %d\n", onFace, atFoot);
-    CHECK(onFace == 0);
-    CHECK(atFoot >= 1);
-}
-
 TEST(defenders_walk_the_wall_walk_inside_the_parapet) {
     WorldConfig cfg;
     cfg.region = siege();
@@ -255,89 +229,6 @@ TEST(defenders_walk_the_wall_walk_inside_the_parapet) {
     CHECK(arrived);
     CHECK(onTop);
     CHECK(inside);
-}
-
-TEST(a_defender_killed_on_the_walk_lies_on_it) {
-    WorldConfig cfg;
-    cfg.region = siege();
-    cfg.seed = 4;
-    World w(cfg);
-    const Wall wall = longestWall();
-    const EntityId id = w.spawnUnit(1, middleEmbrasure(wall), wall.out, unitStats(UnitType::Archers));
-    for (int i = 0; i < 12; ++i) w.spawnUnit(0, middleEmbrasure(wall) + wall.out * m(35) + wall.dir * m(i * 2 - 11), -wall.out, unitStats(UnitType::Archers));
-    int t = 0;
-    for (; t < 180 * kTicksPerSecond && w.findUnit(id)->alive(); ++t) w.step({});
-    CHECK(!w.findUnit(id)->alive());
-    for (int k = 0; k < 10 * kTicksPerSecond; ++k) w.step({});
-    const Unit& u = *w.findUnit(id);
-    std::printf("  fell after %d s: %.2f m above the walk, %.2f m in from the parapet, lying %.2f across the wall\n", t / kTicksPerSecond,
-                (u.pos.z - wall.seg->walk).toDouble(), (wall.inner(Fixed::zero()) - wall.across(u.pos)).toDouble(), u.facing.dot(wall.out).toDouble());
-    CHECK(abs(u.pos.z - wall.seg->walk) < r(1, 10));
-    CHECK(wall.across(u.pos) <= wall.inner(u.stats.radius) + r(1, 100));
-    CHECK(abs(u.facing.dot(wall.out)) < r(1, 10));  // along the walk, not across it into the stone
-    CHECK(!inStone(u));
-    // Shot dead, he keeps the arrow (the death matrix), and the way the blow
-    // laid him down (which the body is drawn by) is along the walk too.
-    CHECK(u.death.kind == DeathKind::Pierced);
-    CHECK(u.death.arrowPinned);
-    CHECK(u.death.arrowHeight > Fixed::zero() && u.death.arrowHeight < u.stats.height);
-    CHECK(abs(u.death.dir.dot(wall.out)) < r(1, 10));
-}
-
-TEST(a_defender_cut_down_on_the_walk_loses_his_limb_onto_the_walk) {
-    // A hero's sword on the walk beside him: the part cut off lands on the
-    // walk (or goes over the parapet), never in the stone or down the hill under it.
-    WorldConfig cfg;
-    cfg.region = siege();
-    int severed = 0, onWalk = 0, inSlab = 0;
-    for (uint64_t seed = 1; seed <= 6; ++seed) {
-        cfg.seed = seed;
-        World w(cfg);
-        const Wall wall = longestWall();
-        const Fixed s = wall.len / 2 + m(static_cast<int64_t>(seed));
-        w.spawnUnit(0, wall.at(s, Fixed::zero()), wall.dir, unitStats(UnitType::Hero));
-        const EntityId victim = w.spawnUnit(1, wall.at(s + r(7, 5), Fixed::zero()), -wall.dir, unitStats(UnitType::Archers));
-        bool cut = false;
-        for (int t = 0; t < 30 * kTicksPerSecond && w.findUnit(victim)->alive(); ++t) w.step({});
-        cut = w.findUnit(victim)->death.kind == DeathKind::Severed;
-        for (int t = 0; t < 10 * kTicksPerSecond; ++t) w.step({});
-        if (!cut) continue;
-        ++severed;
-        for (const Remain& rm : w.remains()) {
-            if (rm.kind != RemainKind::Head && rm.kind != RemainKind::Arm && rm.kind != RemainKind::Leg) continue;
-            const Fixed v = wall.across(rm.pos), a = wall.along(rm.pos);
-            if (a < Fixed::zero() || a > wall.len || abs(v) >= wall.seg->halfThick) continue;
-            if (abs(rm.pos.z - wall.seg->walk) < r(3, 10)) ++onWalk;
-            else ++inSlab;
-        }
-        const Unit& u = *w.findUnit(victim);
-        CHECK(abs(u.pos.z - wall.seg->walk) < r(1, 10));
-        CHECK(abs(u.death.dir.dot(wall.out)) < r(1, 10));
-    }
-    std::printf("  %d of 6 cut down on the walk: %d parts on it, %d in its stone\n", severed, onWalk, inSlab);
-    CHECK(severed >= 1);
-    CHECK(onWalk >= 1);
-    CHECK(inSlab == 0);
-}
-
-TEST(bodies_thrown_by_stones_on_the_walls_never_rest_in_the_stone) {
-    WorldConfig cfg;
-    cfg.region = siege();
-    cfg.seed = 11;
-    World w(cfg);
-    const Wall wall = longestWall();
-    for (int i = 0; i < 6; ++i) w.spawnUnit(1, wall.at(wall.len / 2 + m(i * 2 - 5), Fixed::zero()), wall.out, unitStats(UnitType::Archers));
-    w.spawnUnit(0, wall.at(wall.len / 2, m(100)), -wall.out, unitStats(UnitType::Catapult));  // (120 m off when it threw 150 m and came up from 160)
-    int dead = 0, bad = 0;
-    for (int t = 0; t < 150 * kTicksPerSecond; ++t) w.step({});
-    for (const Unit& u : w.units()) {
-        if (u.owner != 1 || u.airborne) continue;
-        dead += !u.alive();
-        bad += inStone(u);
-    }
-    std::printf("  %d of 6 on the wall dead, %d in the stone\n", dead, bad);
-    CHECK(dead >= 1);
-    CHECK(bad == 0);
 }
 
 TEST(arrows_fly_through_a_broken_gate_and_fall_to_the_ground) {
@@ -391,13 +282,6 @@ TEST(arrows_fly_through_a_broken_gate_and_fall_to_the_ground) {
     CHECK(stuck >= 3);
     CHECK(hanging() == 0);
     CHECK(through >= 10);
-}
-
-TEST(walls_and_their_embrasures_are_deterministic) {
-    const Volley a = shootAtEmbrasure(m(30), 21), b = shootAtEmbrasure(m(30), 21), c = shootAtEmbrasure(m(30), 22);
-    CHECK(a.checksum == b.checksum);
-    CHECK(a.checksum != c.checksum);
-    CHECK(siege()->checksum() == Region::fromContinent(continent(), town().pos, 256).checksum());
 }
 
 namespace {

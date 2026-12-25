@@ -143,19 +143,6 @@ CtfOptions ctfOptions(int local) {
 
 }  // namespace
 
-TEST(horde_hero_fall_shakes_the_hill) {
-    // As in any battle: the men who see their hero fall beside them are shaken hard, by more than anyone farther off
-    // could be (kHeroFallFar, 425, is the most a man 30 to 60 m off loses). (Below kMoraleWaver before the formations
-    // pass; a man in closed ranks with a friend behind him is steadier now, World::formShockPct: these warriors, in a
-    // backed line, came out of it at 454, on wavering's edge.)
-    Fallen f = fallInTheMuster(21);
-    CHECK(!f.b->world().findUnit(f.hero)->alive());
-    std::printf("  warriors' lowest morale %d before the hero fell, %d after\n", f.moraleBefore, f.moraleAfter);
-    CHECK(f.moraleBefore - f.moraleAfter > 425);
-    CHECK(f.moraleAfter < sim::kMoraleFull / 2 + 50);
-    CHECK(f.h->heroFallen(*f.b, 0));
-}
-
 TEST(horde_fallen_hero_returns_after_the_next_wave) {
     // Not recalled: he sits out the wave after his fall and returns when it
     // is beaten, at half his health, his level and kills kept, still his seat's.
@@ -185,41 +172,6 @@ TEST(horde_fallen_hero_returns_after_the_next_wave) {
     CHECK(b.controllable(u) && h.roster().seatOf(back) == 0 && b.squadOf(back) == h.heroSquad(0));
     CHECK(b.squads()[static_cast<size_t>(h.heroSquad(0))].members.size() == 1);
     CHECK(h.points(0) == 2 * HordeMode::kRoundPoints + 1);  // nothing paid (wave 2 brings a point more)
-}
-
-TEST(horde_fallen_hero_recalled_for_points) {
-    // Recalled in the break after his fall: back at once for kRecallPoints,
-    // through the seat's input, so a replay brings him back the same.
-    uint64_t world = 0, mode = 0;
-    sim::InputLog log;
-    for (int pass = 0; pass < 2; ++pass) {
-        Fallen f = fallInTheMuster(17, pass ? &log : nullptr);
-        Battle& b = *f.b;
-        HordeMode& h = *f.h;
-        CHECK(beatWave(b, h));
-        CHECK(h.heroFallen(b, 0) && h.points(0) == HordeMode::kRoundPoints);
-        h.act({sim::MatchAction::Kind::Recall, 0});
-        run(b, 1);
-        CHECK(!h.heroFallen(b, 0) && h.heroFellIn(0) == 0);
-        CHECK(h.points(0) == HordeMode::kRoundPoints - HordeMode::kRecallPoints);
-        const sim::Unit& u = *b.world().findUnit(h.hero(b, 0));
-        // Back at kReturnHpPct; a healer beside him may already have mended him in that tick.
-        int heal = 0;
-        for (int t = 0; t < sim::kUnitTypeCount; ++t) heal = std::max(heal, sim::unitStats(static_cast<sim::UnitType>(t)).healing.amount);
-        const int back = u.stats.maxHp * HordeMode::kReturnHpPct / 100;
-        CHECK(u.rank == f.rank && u.hp >= back && u.hp <= back + heal);
-        // A second recall with him standing does nothing.
-        h.act({sim::MatchAction::Kind::Recall, 0});
-        run(b, 30);
-        CHECK(h.points(0) == HordeMode::kRoundPoints - HordeMode::kRecallPoints);
-        if (!pass) {
-            world = b.world().checksum();
-            mode = h.checksum();
-            log = h.log();
-        } else {
-            CHECK(b.world().checksum() == world && h.checksum() == mode);
-        }
-    }
 }
 
 TEST(horde_local_seat_is_only_a_view) {

@@ -1,0 +1,34 @@
+# The cost of 3D soldiers in a mixed host: about 400 of the kinds that have models (no grenadiers: their fires would drown the numbers), drawn turn and turn about as
+# sprites and as models.
+#
+#   Illyria --play tools/playtest/soldiers-3d-mixed.txt --play-out out --novsync --ratio 1 --cycle 255,511
+
+size 1920 1080
+start sandbox
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 0 25 -24 -8
+sandbox squad 0 1 25 -15 -8
+sandbox squad 0 2 40 -6 -18
+sandbox squad 0 4 30 24 -10
+sandbox squad 0 5 30 0 -9
+sandbox squad 0 25 20 -14 -13
+sandbox squad 0 9 8 34 -18
+sandbox squad 0 8 3 -34 -18
+sandbox squad 0 23 4 8 -22
+sandbox squad 0 21 1 3 -14
+sandbox squad 1 0 25 -24 8
+sandbox squad 1 1 25 -15 8
+sandbox squad 1 2 40 -6 18
+sandbox squad 1 4 30 24 10
+sandbox squad 1 5 30 0 9
+sandbox squad 1 25 20 -14 13
+sandbox squad 1 9 8 34 18
+sandbox squad 1 8 3 -34 18
+sandbox squad 1 23 4 8 22
+sandbox squad 1 21 1 3 14
+wait_ticks 20
+camera 512 512 48 0.6
+wait 90
+quit

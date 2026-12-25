@@ -97,7 +97,8 @@ void Renderer::endPost(double timeSeconds) {
     glUniform1i(glGetUniformLocation(grade_.id, "uBloomNear"), 1);
     glUniform1i(glGetUniformLocation(grade_.id, "uBloomWide"), 2);
     glUniform1f(glGetUniformLocation(grade_.id, "uTime"), static_cast<float>(timeSeconds));
-    glUniform4f(glGetUniformLocation(grade_.id, "uPostInfo"), kBloomStrength, kVignette, kGrain, kSaturation);
+    glUniform4f(glGetUniformLocation(grade_.id, "uPostInfo"), kBloomStrength, kVignette, kGrain, 0.0f);
+    glUniform4fv(grade_.mood, 11, moodUniform_);  // the mood's exposure, colour and tints
     glBindTexture(GL_TEXTURE_2D, sceneTex_);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, bloomTex_[0][0]);

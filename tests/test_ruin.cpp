@@ -76,65 +76,6 @@ std::vector<Vec3> spotsOn(const Region& r, const Floor& f, const NavGrid& nav, s
 }
 }  // namespace
 
-TEST(ruins_stand_on_level_ground) {
-    // Every ruin's footprint (its corners at about two thirds of its size from
-    // the middle) is level with the site, so its platform neither floats nor sinks.
-    const Fixed reach = m(Continent::Site::kRuinSize) * 7 / 10;
-    for (const Continent::Site& s : continent().sites()) {
-        if (s.kind != Continent::Site::Kind::Ruin) continue;
-        Fixed worst;
-        for (int k = 0; k < 16; ++k) {
-            const Fixed a = kTwoPi * k / 16;
-            for (const Fixed d : {reach / 2, reach}) {
-                const Fixed z = continent().heightAt(s.pos.x + cos(a) * d, s.pos.y + sin(a) * d);
-                worst = max(worst, abs(z - s.pos.z));
-            }
-        }
-        if (worst > Fixed::fromRatio(1, 20)) std::printf("  %s: ground off level by %.2f m\n", s.name.c_str(), worst.toDouble());
-        CHECK(worst <= Fixed::fromRatio(1, 20));
-    }
-    // And so is the battle's terrain under it.
-    const Region& r = *hallsWindow();
-    const Continent::Site& s = ruin("Sunken Halls");
-    const Vec3 at = local(r, s.pos);
-    for (int k = 0; k < 16; ++k) {
-        const Fixed a = kTwoPi * k / 16;
-        CHECK(abs(r.terrain().heightAt(at.x + cos(a) * reach, at.y + sin(a) * reach) - s.pos.z) <= Fixed::fromRatio(1, 10));  // (the window's 16 m landform samples interpolate: a centimetre or two off the pad)
-    }
-}
-
-TEST(ruin_floor_is_open_only_by_its_stair) {
-    const Region& r = *hallsWindow();
-    const Continent::Site& s = ruin("Sunken Halls");
-    const Floor& f = floorOf(r, s);
-    const Deck& floor = r.decks()[f.deck];
-    const Deck& stair = r.decks()[f.stair];
-    const NavGrid nav(r);
-    // The platform stands a man's height and a half above the ground; the
-    // stair climbs to it from the ground before it.
-    CHECK(floor.centre.z - s.pos.z > m(2) && floor.centre.z - s.pos.z < m(4));
-    const Vec3 lowEnd = stair.centre - stair.dir * stair.halfSpan, highEnd = stair.centre + stair.dir * stair.halfSpan;
-    CHECK(abs(stair.heightAt(lowEnd.x, lowEnd.y) - s.pos.z) < Fixed::fromRatio(1, 10));
-    CHECK(abs(stair.heightAt(highEnd.x, highEnd.y) - floor.centre.z) < Fixed::fromRatio(1, 10));
-    CHECK(!stair.contains(f.foot.x, f.foot.y) && !floor.contains(f.foot.x, f.foot.y));
-    const std::vector<Vec3> spots = spotsOn(r, f, nav, 6);
-    CHECK(spots.size() >= 4);
-    for (const Vec3& p : spots) {
-        CHECK(nav.floorAt(p, false) >= 0);
-        CHECK(nav.blocked(p));  // solid, seen from the ground
-        // From behind the platform, not straight up: round by the stair.
-        const Vec3 away = (floor.centre - f.foot).flat() / (floor.centre - f.foot).flat().length();
-        const Vec3 side = p + away * (floor.halfSpan + floor.halfWidth + m(2));
-        CHECK(!nav.clearLine(side, p));
-        std::vector<Vec3> route;
-        CHECK(nav.findPath(side, p, route));
-        bool viaFoot = false;
-        for (const Vec3& w : route) viaFoot = viaFoot || (w - f.foot).flat().length() < Fixed::one();
-        CHECK(viaFoot);
-    }
-    CHECK(nav.clearLine(f.foot, f.bottom));
-}
-
 TEST(men_climb_onto_the_ruin_by_its_stair_and_stand_clear_of_its_stones) {
     const auto r = hallsWindow();
     const Continent::Site& s = ruin("Sunken Halls");

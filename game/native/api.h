@@ -29,6 +29,7 @@ void illyria_hide_parts(unsigned mask);
 void illyria_set_graphics(int features, double maxPixelRatio);
 void illyria_set_dynamic_resolution(int on);
 int illyria_graphics_preset(int level);
+int illyria_toggle_soldiers3d();
 void illyria_set_tree_style(int style);
 
 void illyria_pointer(int type, int id, float x, float y, int button, double timeMs);
@@ -37,11 +38,13 @@ void illyria_pinch_wheel(float deltaY, float x, float y);
 void illyria_scroll(float dx, float dy, float x, float y);
 void illyria_pinch(float factor, float radians, float x, float y);
 void illyria_camera_keys(int right, int forward, int turn, int zoom);
+void illyria_camera_speed(float speed);
 const char* illyria_camera_state();
 const char* illyria_underwater_state();
 void illyria_north_up();
 void illyria_set_camera(float x, float y, float distance, float yaw);
 void illyria_set_camera_world(float x, float y, float distance, float yaw);
+const char* illyria_mood(int mood);  // the sky (Renderer::setMood; -1: by place): says which it is
 #ifdef ILLYRIA_DEV_HOOKS
 void illyria_queue_demo();  // --queue-demo: see game/app/app.cpp
 void illyria_paths_demo();  // --paths-demo: see game/app/app.cpp
@@ -54,8 +57,14 @@ const char* illyria_boulder_demo(int stage, float a, float b, float c, float d, 
 const char* illyria_works_demo(const char* what, int side, int count, float x, float y, float tx, float ty, int garrison);  // --play's `works`: see game/app/app.cpp
 const char* illyria_sandbox_place(int type, int side, int count, float dx, float dy);  // --play's `sandbox squad`: see game/app/app.cpp
 void illyria_sandbox_fight(int side, int on);
+int illyria_sandbox_cast(const char* what, float x, float y);
+int illyria_sandbox_cast_at(const char* what, float dx, float dy, float dirX, float dirY);
+int illyria_sandbox_spawn(int type, int side, int count, float x, float y);
+void illyria_sandbox_side(int side);
+void illyria_sandbox_slow(float share);
+const char* illyria_sandbox_types();
+const char* illyria_arenas();
 const char* illyria_army_spread();  // --play's `spread`: where the local side's men stand
-void illyria_select_all();  // --play's `select all`: every soldier the local side commands
 #endif
 void illyria_finish_detail();
 void illyria_set_shift(int down);
@@ -70,6 +79,8 @@ void illyria_focus_squad(int index);
 void illyria_clear_selection();
 void illyria_select_heroes();
 void illyria_select_on_screen();
+void illyria_select_all();  // every soldier the local side commands
+int illyria_hot_spot();  // the camera to the fiercest fighting (1: there was some)
 void illyria_focus_selection();
 void illyria_set_formation(int f);
 void illyria_scatter();

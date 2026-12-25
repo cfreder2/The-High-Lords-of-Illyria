@@ -1,0 +1,40 @@
+{
+ "unit": "archons",
+ "body": "golden_archon",
+ "height_m": 3.05,
+ "scale": 1.5,
+ "style": "hero",
+ "clear": false,
+ "wings": {
+  "behind": 0.05,
+  "above": 0.42,
+  "beat_s": 0.75
+ },
+ "items": [
+  {
+   "name": "sword",
+   "model": "fantasy_sword_b7aa65ea",
+   "hand": "Right",
+   "hold": "grip",
+   "size_m": 1.35,
+   "grip": [
+    0.5,
+    0.5,
+    0.12
+   ],
+   "tip": "down"
+  },
+  {
+   "name": "shield",
+   "model": "medieval_shield_09ab60e2",
+   "hold": "strap",
+   "outside": -1,
+   "size_m": 1.1,
+   "team": true
+  }
+ ],
+ "exposure": 1.0,
+ "team_hue": 0.62,
+ "stance": 1.35,
+ "toes_in": true
+}

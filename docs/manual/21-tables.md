@@ -178,22 +178,25 @@ A boat sails at 6 m/s. A realm's armies march 15% quicker on foot over its own k
 | Zoom / pan / turn | pinch / drag / twist | wheel (toward the pointer) / middle drag / right drag, or [[Q]] [[E]] |
 | Select a soldier, his kind in view | tap, tap again | click, double-click |
 | Select a hero or a group | its card | its card, or the group's number |
-| Everyone in view | | [[Ctrl]] / [[⌘]] + [[A]] |
-| Box select | hold on your men, drag | the same, or shift-drag |
+| Everyone in view | | [[Ctrl]] / [[⌘]] + [[A]]; with [[Shift]], the whole army |
+| Box select | hold on your men, drag | drag |
 | Add or remove one | | shift-click |
 | The heroes | their gold cards | [[H]] |
 | Make / recall a group | + New group / its card | [[G]] or [[Alt]] + number / the number |
 | Ungroup | hold its card while it is selected | [[U]] |
 | Next / previous group | | [[Tab]] / [[Shift]] + [[Tab]] |
 | Show or hide the frame rate line (off at the start) | the Settings box *Show frame rate* | [[I]] |
-| March | tap the ground | click |
-| March and face | hold, drag | hold, drag |
-| Attack | tap an enemy | click an enemy |
+| March | tap the ground | right-click |
+| March and face | hold, drag | hold the right button still, then drag |
+| Attack | tap an enemy | right-click an enemy |
 | Queue an order | | [[Shift]] + right-click |
 | Plan (hold orders, send them together) | Plan / Send | [[`]] / [[`]]; [[Backspace]] drops them |
 | Attack mode | ⚔ Attack | [[Z]] or [[Ctrl]] + click |
 | Force march | hold ⚔ Attack | [[V]] or [[Alt]] + click |
 | Formation | Formation | keypad 1-7, shift + 1-7 |
-| Scatter / Hold / Find | the buttons | [[X]] / [[Space]] or [[B]] / [[C]] |
+| Scatter / Hold / Find | the buttons | [[X]] / [[B]] / [[C]] |
 | Cancel a mode | | [[Esc]] |
-| Pause | Pause | [[P]] |
+| Pause | Pause | [[Space]] or [[P]] |
+| To the fiercest fighting | Fight! | [[Enter]] |
+| A clean picture (hide the panels) | | [[\\]] |
+| Full screen | | [[Alt]] + [[Enter]] |

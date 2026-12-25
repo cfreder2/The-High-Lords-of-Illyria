@@ -29,13 +29,18 @@ enum class Op {
     Deaths,     // deaths spawn X Y | melee X Y | blast | fell | burn | cut | shot   (the death demo: every unit type in a grid, then killed that way; or two lines set to fight there)
     Boulder,    // boulder men X Y DX DY N [own] | throw X Y TX TY | count | ground X Y   (the boulder demo: standing men, a stone thrown, the toll)
     Works,      // works squad SIDE TYPE N X Y TX TY [garrison] | count   (the works demo: a squad raised where it is wanted; the works' state)
-    Sandbox,    // sandbox squad SIDE TYPE N DX DY | fight SIDE 0|1   (set pieces: a squad set down DX, DY metres from the field's middle)
+    Sandbox,    // sandbox squad SIDE TYPE N DX DY | fight SIDE 0|1 | cast WHAT DX DY [DIRX DIRY]   (set pieces: a squad set down DX, DY metres from the field's middle)
+    Focus,      // focus away | back    (the window loses the keyboard, or has it again)
+    Mood,       // mood N | place        (the sky: Renderer::setMood)
     Lab,        // lab menu | list | drill N [side 0|1] [watch]   (the Tactics Lab: the title menu, its list, or drill N (from 1) begun and waiting for Enter)
     Print,      // print TEXT...       (a line to stdout, to mark a place in the log)
     Quit,       // quit
 };
 
 enum class KeyAction { Press, Down, Up };
+
+// The number of a battlefield with set pieces by its key (game/src/arenas.cpp: pass 1 .. bowl 6; 0: no such).
+int arenaNumber(const std::string& key);
 
 struct Command {
     Op op = Op::Quit;
@@ -47,6 +52,8 @@ struct Command {
     bool full = false;      // Shot: the drawable's pixels, not the window's points
     bool easy = false;      // Start
     int lord = -1;          // Start
+    int arena = 0;          // Start sandbox: a battlefield with set pieces (arenaNumber; 0: a place)
+    std::string word;       // Sandbox cast: what
     int place = -1;         // Start sandbox (or another match): which of the continent's places (-1: the first recommended)
     int site = -1;          // Start koth: which of King of the Hill's sites (-1: a fair one at random)
     int teams = 2;          // Start koth: 2 to 4

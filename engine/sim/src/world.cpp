@@ -413,6 +413,9 @@ void World::clearFight(uint64_t seed) {
     spawns_.clear();
     projectiles_.clear();
     spawned_.clear();
+    traps_.clear();
+    whirls_.clear();
+    called_.clear();
     impacts_.clear();
     heroDeaths_.clear();
     rallyCalls_.clear();
@@ -594,6 +597,7 @@ void World::step(std::span<const Command> commands) {
         u.stride = u.inAir() || (u.pos - before).flat().lengthSq() > Fixed::one() ? Vec3{} : (u.pos - before).flat();
     }
     separateBodies();
+    updateTraps();
     updateProjectiles();
     updateFires();
     driftAfloat();
@@ -704,6 +708,8 @@ void World::startOrder(Unit& unit, const Command& cmd) {
     u->wheel = 0;
     u->sortie = Unit::Sortie::None;  // ... nor a sortie (world_sortie.cpp), nor an attack on a work
     u->attackWork = -1;
+    u->trap = -1;  // ... nor a set piece to work (world_traps.cpp)
+    u->keg = kNoEntity;
     if (u->perch < -1) u->perch = -1;  // ... nor a climb he was bound for
     if (u->scav.raiding) endRaid(*u);  // a raid too
     // Pursuits, force marches and attacks on things (world_orders.cpp).
@@ -818,6 +824,9 @@ void World::startOrder(Unit& unit, const Command& cmd) {
             break;
         case Command::Type::Sortie:
             startSortie(*u, cmd);
+            break;
+        case Command::Type::Spring:
+            startSpring(*u, cmd);
             break;
         case Command::Type::SetGate:
         case Command::Type::SetStance:
@@ -2754,6 +2763,16 @@ void World::updateProjectiles() {
         Projectile& p = projectiles_[i];
         ++p.ageTicks;
 
+        if (p.body == Projectile::Body::Keg) {
+            // A keg of powder rolls as a stone does (world_traps.cpp), and goes up with its fuse, or where it is stove in.
+            if (rollKeg(p) || (p.fuse > 0 && --p.fuse <= 0)) {
+                pendingExplosions_.push_back({p.pos + up(Fixed::fromRatio(1, 2)), p.explosive, p.owner, p.kind, p.cause, p.shooter});
+                p.fuse = -1;
+                removed[i] = 1;
+            }
+            continue;
+        }
+
         if (p.kind == ProjectileKind::Bomb) {
             const Vec3 prev = p.pos;
             bounce(p, p.explosive.bounce, kBombFriction);
@@ -2978,6 +2997,7 @@ void World::updateProjectiles() {
             } else {
                 placeRemain(RemainKind::Arrow, p.owner, at, normalized(p.vel));
                 impacts_.push_back({ImpactEvent::Kind::Ground, at, p.vel, p.id, kNoEntity, false, {}});
+                if (p.fire) jolt(at, Fixed::fromRatio(5, 4), {}, false, p.shooter);  // (a fire arrow in a powder keg)
             }
             removed[i] = spent;
         } else if (p.ageTicks >= kMaxProjectileAgeTicks) {
@@ -3028,6 +3048,7 @@ void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, Proj
     blastGates(at, ex, kind);
     blastWorks(at, ex, kind);
     if (kind == ProjectileKind::Bomb) blastShock(at, ex);
+    if (!traps_.empty()) jolt(at, ex.radius * Fixed::fromRatio(3, 5), {}, true, by);  // (what stands ready beside it goes: world_traps.cpp)
     const auto awayFrom = [&](const Vec3& p) {
         Vec3 d = flatDirection(at, p, {});
         if (d.lengthSq() == Fixed::zero()) {
@@ -3473,7 +3494,28 @@ uint64_t World::checksum() const {
             h.addU64(p.landed);
             h.addI64(p.rolled.raw);
         }
+        if (p.body != Projectile::Body::Plain) h.addU64(static_cast<uint64_t>(p.body));
     }
+    // The set pieces and the whirlwinds, and who is bound for one: only where there are any.
+    for (const Trap& t : traps_) {
+        h.addU64(static_cast<uint64_t>(t.kind));
+        hashVec(h, t.pos);
+        hashVec(h, t.dir);
+        h.addI64(t.count);
+        h.addI64(t.sprung);
+        h.addI64(t.loosed);
+        h.addU64(t.fallen);
+    }
+    for (const Whirl& t : whirls_) {
+        hashVec(h, t.pos);
+        hashVec(h, t.vel);
+        h.addI64(t.ticks);
+    }
+    for (const Unit& u : units_)
+        if (u.trap >= 0 || u.keg != kNoEntity) {
+            h.addI64(u.trap);
+            h.addU64(u.keg);
+        }
     // Only once a side is out of a match, so battles without one hash as before.
     if (!brokenSides_.empty()) {
         h.addU64(brokenSides_.size());

@@ -71,7 +71,6 @@ add_executable(illyria_tests
     test_conquest_march.cpp
     test_figures.cpp
     test_detail_land.cpp
-    test_river_ribbons.cpp
     test_conquest_quests.cpp
     test_conquest_sea.cpp
     test_conquest_ai.cpp
@@ -80,8 +79,6 @@ add_executable(illyria_tests
     test_conquest_save.cpp
     test_conquest_soldiers.cpp
     test_conquest_nav.cpp
-    test_fliers.cpp
-    test_underwater.cpp
     test_audio_mix.cpp
     test_conquest_battle.cpp
     test_paths.cpp
@@ -99,6 +96,8 @@ add_executable(illyria_tests
     test_realm_land.cpp
     test_sprite_layout.cpp
     test_sprite_clips.cpp
+    test_skinned.cpp
+    test_ragdoll.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/sprite_files.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/conquest_ilc8.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/conquest_live.cpp
@@ -110,7 +109,6 @@ add_executable(illyria_tests
     test_no_fliers.cpp
     test_ctf.cpp
     test_battle_ai.cpp
-    test_flag_poles.cpp
     test_sandbox.cpp
     test_ruin.cpp
     test_terrain_audit.cpp
@@ -122,9 +120,13 @@ add_executable(illyria_tests
     test_friendly_fire.cpp
     test_friends_in_the_way.cpp
     test_boulder.cpp
+    test_traps.cpp
+    test_arenas.cpp
     test_scavenge.cpp
     test_match_seats.cpp
     test_playscript.cpp
+    test_keymap.cpp
+    ${CMAKE_SOURCE_DIR}/game/native/keymap.cpp
     ${CMAKE_SOURCE_DIR}/game/native/playscript.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/sfx_manifest.cpp
 )

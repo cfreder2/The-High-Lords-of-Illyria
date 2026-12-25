@@ -119,12 +119,16 @@ Renderer::GibLook Renderer::gibLookFor(const Battle& battle, const sim::Projecti
         GibLook& r = remainLooks_[i];
         if (r.type < 0 || remains[i].kind != sim::RemainKind::None || r.kind != p.remain || r.owner != p.owner) continue;
         if ((r.pos - look.pos).length() > 1.0f) continue;
-        look.type = r.type, look.cell = r.cell, look.mirror = r.mirror, look.angle = r.angle;
+        const float spin = look.spin;
+        look = r;
+        look.pos = toV3(p.pos), look.spin = spin;
         r = GibLook{};
         return look;
     }
     look.mirror = hashUnit(h * 3u + 1u) < 0.5f;
     look.angle = hashUnit(h * 5u + 2u) * kTau;
+    look.heading = hashUnit(h * 13u + 5u) * kTau, look.tumble = hashUnit(h * 17u + 6u) * kTau;
+    look.pick = h, look.nth = static_cast<int>(h % 6);
     // Fresh: a piece of the soldier the sim says it came from; parts from
     // before that was kept, of the body cut or blown apart where it starts
     // (within a few metres; in the last two seconds).
@@ -138,6 +142,10 @@ Renderer::GibLook Renderer::gibLookFor(const Battle& battle, const sim::Projecti
     if (p.remain == sim::RemainKind::Chunk && body && body->gibbed && body->stats.type == look.type)
         g = sprites::gibSpoil(gibChunks_[body->id]++, [&](int slot) { return hasGibCell(look.type, slot); });
     look.cell = gibCellFor(look.type, g, variant);
+    if (body && body->stats.type == look.type) {
+        if (body->gibbed) look.nth = gibCounts_[body->id][static_cast<int>(p.remain)]++;
+        else look.cut = true, look.sliced = body->death.severed, look.pick = cutPick(body->id);
+    }
     return look;
 }
 
@@ -152,6 +160,11 @@ void Renderer::trackDebris(const Battle& battle, float dt) {
         g.pos = toV3(p.pos);
         // Spinning as it flies, slower as it skids, settling as it stops.
         const float speed = toV3(p.vel).length();
+        g.tumble += g.spin * std::min(1.0f, speed / 4.0f) * dt;
+        if (speed < 3.0f) {
+            const float to = std::round(g.tumble / (kTau / 2)) * (kTau / 2), step = 9.0f * dt;  // flat, whichever side it was nearest
+            g.tumble += std::clamp(to - g.tumble, -step, step);
+        }
         g.angle = wrap(g.angle + g.spin * std::min(1.0f, speed / 4.0f) * dt);
         if (speed < 3.0f && liesDown(g.cell)) {
             const float to = restAngle(g.cell, gibWide(g.type, g.cell), g.angle), step = 6.0f * dt;
@@ -195,7 +208,9 @@ Renderer::GibLook Renderer::restingLook(const Battle& battle, const sim::Remain&
         look.mirror = hashUnit(h * 3u + 1u) < 0.5f;
         look.angle = hashUnit(h * 5u + 2u) * kTau;
         look.kind = r.kind, look.owner = r.owner;
+        look.heading = hashUnit(h * 13u + 5u) * kTau, look.pick = h, look.nth = static_cast<int>(h % 6);
     }
+    look.tumble = std::round(look.tumble / (kTau / 2)) * (kTau / 2);
     look.pos = at;
     look.angle = restAngle(look.cell, gibWide(look.type, look.cell), look.angle);
     return look;
@@ -234,7 +249,7 @@ void Renderer::trackStones(const Battle& battle, float dt) {
         if (speed < 1e-3f) continue;
         // About the axis across its way (up x forward), top going forward: thrown, a slow tumble; on the ground (and
         // in its hops), as fast as it rolls.
-        const float turn = (p.landed ? speed / radius : 2.2f) * dt;
+        const float turn = (p.landed ? speed / (p.body == sim::Projectile::Body::Giant ? 1.5f : radius) : 2.2f) * dt;
         const float ax = -v.y / speed, ay = v.x / speed, sn = std::sin(turn * 0.5f), cs = std::cos(turn * 0.5f);
         const float d[4] = {ax * sn, ay * sn, 0, cs};
         const float* q = look.q;

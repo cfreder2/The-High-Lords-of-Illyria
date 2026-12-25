@@ -90,6 +90,22 @@ constexpr Fixed kBlockMass = Fixed::fromInt(4);
 constexpr int32_t kStruckShock = 120, kSeenShock = 40;
 constexpr Fixed kShockReach = Fixed::fromInt(5);
 
+// How far from its middle a rolling thing reaches across its way, how high it stands, and what it weighs.
+constexpr Fixed kGiantRadius = r(3, 2);
+Fixed halfAcross(const Projectile& p) { return p.body == Projectile::Body::Log ? r(12, 5) : p.body == Projectile::Body::Giant ? kGiantRadius : kStoneRadius; }
+Fixed tallOf(const Projectile& p) { return p.body == Projectile::Body::Log ? r(7, 10) : halfAcross(p) * 2; }
+Fixed massOf(const Projectile& p) { return p.body == Projectile::Body::Log ? Fixed::fromInt(22) : p.body == Projectile::Body::Giant ? Fixed::fromInt(140) : kStoneMass; }
+
+// How much of the ground's hold on a boulder it feels: the heavier and the rounder, the less.
+Fixed easeOf(const Projectile& p) {
+    switch (p.body) {
+        case Projectile::Body::Rock: return r(3, 5);
+        case Projectile::Body::Log: return r(7, 10);
+        case Projectile::Body::Giant: return r(1, 2);
+        default: return Fixed::one();
+    }
+}
+
 int32_t crushWound(Fixed speed) { return std::min(kCrushMost, kCrushLeast + static_cast<int32_t>((speed * kCrushPerSpeed).floorToInt())); }
 
 Vec3 flatUnit(const Vec3& v, const Vec3& fallback) {
@@ -194,7 +210,7 @@ World::StoneStep World::groundStone(Projectile& p) const {
     const Going g = goingOn(ground);
     Vec3 flat = p.vel.flat();
     const Fixed speed = flat.length();
-    if (speed > Fixed::zero()) flat = flat * (max(Fixed::zero(), speed - g.grip * down) / speed);
+    if (speed > Fixed::zero()) flat = flat * (max(Fixed::zero(), speed - g.grip * easeOf(p) * down) / speed);
     const Fixed rise = down * g.bounce;
     p.vel = flat + up(rise >= kHop ? rise : Fixed::zero());
     if (down >= kThud) s.met = StoneStep::Met::Bounce;
@@ -217,7 +233,7 @@ World::StoneStep World::stepStone(Projectile& p) const {
         // The slope's pull (on the land itself: a deck is level).
         const Vec3 grade = stoneSlope(prev.x, prev.y, floor);
         const Vec3 pull = -grade * (config_.gravity / (Fixed::one() + grade.lengthSq()));
-        const Fixed drag = config_.gravity * goingOn(groundAt(prev.x, prev.y)).drag;
+        const Fixed drag = config_.gravity * goingOn(groundAt(prev.x, prev.y)).drag * easeOf(p);
         Vec3 flat = p.vel.flat();
         if (flat.lengthSq() < kRestSpeed * kRestSpeed && pull.lengthSq() <= drag * drag) {
             p.vel = {};
@@ -339,13 +355,15 @@ bool World::rollStone(Projectile& p) {
     const Vec3 prev = p.pos;
     const StoneStep step = stepStone(p);
     if (tellStone(p, step)) return true;
+    // Kegs and set pieces in its way.
+    if (p.vel.flat().lengthSq() > kCrushSpeed * kCrushSpeed) jolt(p.pos, halfAcross(p) + r(1, 2), p.vel, p.ageTicks > kTicksPerSecond, p.shooter);
 
     // The men it passed over in this step: each once, as its middle comes abreast of him.
     const Vec3 travel = (p.pos - prev).flat();
     const Fixed len = travel.length();
     if (len == Fixed::zero()) return false;
     const Vec3 dir = travel / len;
-    const Fixed low = min(prev.z, p.pos.z), high = max(prev.z, p.pos.z) + kStoneRadius * 2;
+    const Fixed low = min(prev.z, p.pos.z), high = max(prev.z, p.pos.z) + tallOf(p);
     thread_local std::vector<std::pair<Fixed, uint32_t>> under;
     under.clear();
     nearby(prev.x + travel.x / 2, prev.y + travel.y / 2, len / 2 + Fixed::fromInt(6), [&](uint32_t k) {
@@ -354,7 +372,7 @@ bool World::rollStone(Projectile& p) {
         const Vec3 rel = (u.pos - prev).flat();
         const Fixed along = rel.dot(dir);
         if (along < Fixed::zero() || along >= len) return;
-        const Fixed reach = kStoneRadius + u.stats.radius;
+        const Fixed reach = halfAcross(p) + u.stats.radius;
         if (rel.lengthSq() - along * along > reach * reach) return;
         under.push_back({along, k});
     });
@@ -364,7 +382,7 @@ bool World::rollStone(Projectile& p) {
         const Fixed speed = p.vel.flat().length();
         const bool big = u.stats.mass >= kBlockMass;
         if (speed < kCrushSpeed) {
-            if (!big) continue;
+            if (!big || p.body == Projectile::Body::Giant) continue;
             p.vel = {};  // it comes to rest against him
             break;
         }
@@ -389,7 +407,7 @@ bool World::rollStone(Projectile& p) {
             if (o.owner != side0 || o.id == struck || !o.alive() || o.inAir()) return;
             if ((o.pos - where).flat().lengthSq() < kShockReach * kShockReach) shakeMorale(o, kSeenShock);
         });
-        p.vel = p.vel * (kStoneMass / (kStoneMass + u.stats.mass));
+        p.vel = p.vel * (massOf(p) / (massOf(p) + u.stats.mass));
         if (big && p.vel.flat().lengthSq() < kCrushSpeed * kCrushSpeed) {
             p.vel = {};
             break;

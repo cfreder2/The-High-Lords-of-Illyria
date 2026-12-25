@@ -1,0 +1,197 @@
+// Soldiers as models (game/render/skinned.h): the shipped file is whole and has every clip the game plays at the
+// length its sprite sheet gives it; a damaged one is refused; a man goes from pose to pose without a jump.
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+#include "skinned.h"
+#include "sprite_clips.h"
+#include "test.h"
+
+using namespace illyria::game;
+
+#ifdef ILLYRIA_WEB_DIR
+namespace {
+
+std::vector<uint8_t> file(const std::string& unit = "light_infantry") {
+    std::ifstream f(ILLYRIA_WEB_DIR "/models/" + unit + ".bin", std::ios::binary);
+    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+
+// How far apart two poses are: the furthest any bone's place is from itself.
+float apart(const std::vector<float>& a, const std::vector<float>& b) {
+    float most = 0;
+    for (size_t i = 3; i < a.size(); i += 4) most = std::max(most, std::fabs(a[i] - b[i]));
+    return most;
+}
+
+}  // namespace
+
+TEST(every_soldier_model_has_every_clip_the_game_plays) {
+    for (const char* unit : {"light_infantry", "archers", "light_cavalry", "heavy_cavalry", "giants", "minotaurs", "hero", "dwarf_grenadier", "journeyman", "berserker", "heavy_infantry", "pikemen", "warrior", "wizards", "devils", "demons", "unicorns", "hyena"}) {
+        const std::vector<uint8_t> bytes = file(unit);
+        skinned::Model m;
+        const bool whole = skinned::parse(bytes.data(), bytes.size(), m);
+        if (!whole) std::printf("%s: not a soldier model\n", unit);
+        CHECK(whole);
+        CHECK(m.lods.size() == 3);
+        for (size_t i = 1; i < m.lods.size(); ++i) CHECK(m.lods[i].indices.size() < m.lods[i - 1].indices.size());
+        for (const char* name : {"idle", "walk", "run", "attack", "flinch", "die_back", "die_front", "die_crumple", "die_burn", "celebrate"}) {
+            const int c = m.find(name);
+            CHECK(c >= 0 && m.clips[static_cast<size_t>(c)].name == name);
+        }
+        // What is not cast in a clip of its own is stood in for, as on a sheet; the light horse have their throw.
+        CHECK((m.find("throw") == m.find("attack")) == (std::string(unit) != "light_cavalry" && std::string(unit) != "hyena"));
+        CHECK(m.find("no such clip") == -1);
+        // His sheet lists no clips, so his model must say how far a stride takes him.
+        const std::string kind = unit;
+        if (kind == "heavy_infantry" || kind == "pikemen" || kind == "warrior" || kind == "wizards" || kind == "devils" || kind == "demons" || kind == "unicorns")
+            for (const char* name : {"walk", "run"}) CHECK(m.clips[static_cast<size_t>(m.find(name))].stride > 0.1f);
+    }
+}
+
+// The beasts and engines have at least five clips, and what they lack is stood in for; the flyers beat their wings in one more.
+TEST(every_beast_model_has_its_clips) {
+    for (const char* unit : {"wolf_riders", "spiders", "elephants", "undead", "catapult", "dwarves", "griffins", "pegasi", "dragons", "archons"}) {
+        const std::vector<uint8_t> bytes = file(unit);
+        skinned::Model m;
+        const bool whole = skinned::parse(bytes.data(), bytes.size(), m);
+        if (!whole) std::printf("%s: not a soldier model\n", unit);
+        CHECK(whole);
+        CHECK(m.lods.size() == 3);
+        for (size_t i = 1; i < m.lods.size(); ++i) CHECK(m.lods[i].indices.size() < m.lods[i - 1].indices.size());
+        for (const char* name : {"idle", "walk", "attack", "flinch", "die_back"}) {
+            const int c = m.find(name);
+            CHECK(c >= 0 && m.clips[static_cast<size_t>(c)].name == name);
+        }
+        for (const char* name : {"run", "celebrate", "die_front", "die_crumple", "die_burn"}) CHECK(m.find(name) >= 0);
+        const std::string kind = unit;
+        const bool flies = kind == "griffins" || kind == "pegasi" || kind == "dragons" || kind == "archons";
+        CHECK((m.find("fly") >= 0) == flies);
+    }
+}
+
+// Every one of them can be shot, cut and torn apart: it knows its limbs, an arm, a leg or a head comes off, what is left
+// and what flies are both whole pieces, and each fall ends with the body on the ground.
+TEST(every_soldier_model_comes_apart) {
+    using namespace skinned;
+    for (const char* unit : {"light_infantry", "archers", "light_cavalry", "heavy_cavalry", "giants", "minotaurs", "hero", "dwarf_grenadier", "journeyman", "berserker", "heavy_infantry", "pikemen", "warrior", "wizards", "devils", "demons", "unicorns", "hyena",
+                             "wolf_riders", "spiders", "elephants", "undead", "dwarves", "griffins", "pegasi", "dragons", "archons"}) {
+        const std::vector<uint8_t> bytes = file(unit);
+        Model m;
+        CHECK(parse(bytes.data(), bytes.size(), m));
+        const bool parts = m.cuts.size() == static_cast<size_t>(m.bones) && !m.skin.empty();
+        if (!parts) std::printf("%s: no body parts\n", unit);
+        CHECK(parts);
+        if (!parts) continue;
+        std::vector<float> pose(static_cast<size_t>(m.bones) * kPoseFloats), whole;
+        m.sample(m.find("die_back"), 1e9f, pose.data());
+        whole = pose;
+        for (int kind = 0; kind < 3; ++kind)
+            for (uint32_t pick = 0; pick < 8; ++pick) {
+                const uint32_t gone = severed(m, kind, pick);
+                const bool good = gone != 0 && (gone & ~m.parts) == 0 && gone != m.parts && measure(m, gone).vertices > 2;
+                if (!good) std::printf("%s: nothing comes off for kind %d, pick %u\n", unit, kind, pick);
+                CHECK(good);
+                CHECK(severed(m, kind, pick) == gone);  // the body and the limb that flies agree
+                pose = whole;
+                carve(m, m.parts & ~gone, pose.data());
+                for (int b = 0; b < m.bones; ++b) {
+                    const bool off = gone & bit(m.cuts[static_cast<size_t>(b)].part);
+                    const float* p = &pose[static_cast<size_t>(b) * kPoseFloats];
+                    // (A thing out of sight, an arrow not yet drawn, has no size in any pose.)
+                    if (off) CHECK(p[0] == 0 && p[1] == 0 && p[2] == 0);
+                    else CHECK(std::equal(p, p + kPoseFloats, &whole[static_cast<size_t>(b) * kPoseFloats]));
+                }
+            }
+        // The pieces' measures are the pieces': no larger than he is.
+        const Piece all = measure(m, m.parts);
+        CHECK(all.vertices > 100 && std::isfinite(all.half[0]) && all.half[0] >= all.half[2]);
+        for (const char* fall : {"die_back", "die_front", "die_crumple", "die_burn"}) {
+            m.sample(m.find(fall), 1e9f, pose.data());
+            std::vector<float> z;
+            for (const Skin& s : m.skin) {
+                if (s.part == kWeapon || s.part == kShield || s.part == kWingL || s.part == kWingR || s.part == kTail) continue;
+                const float* b = &pose[static_cast<size_t>(s.bone) * kPoseFloats];
+                z.push_back(b[8] * s.at[0] + b[9] * s.at[1] + b[10] * s.at[2] + b[11]);
+            }
+            std::sort(z.begin(), z.end());
+            const float low = z[z.size() / 10];
+            if (low > 0.14f * m.height) std::printf("%s: %s ends %.2f m off the ground\n", unit, fall, low);
+            CHECK(low < 0.14f * m.height);
+        }
+    }
+}
+
+// A man who fell unseen, or while the battle is held, lies where he fell: he is not caught halfway into it.
+TEST(a_body_met_late_is_already_down) {
+    const std::vector<uint8_t> bytes = file();
+    skinned::Model m;
+    CHECK(skinned::parse(bytes.data(), bytes.size(), m));
+    const size_t n = static_cast<size_t>(m.bones) * skinned::kPoseFloats;
+    std::vector<float> lies(n), seen(n), scratch;
+    skinned::Memory mem;
+    skinned::advance(mem, m, m.find("idle"), 0.5f, 0, 0);
+    skinned::pose(m, mem, seen.data(), scratch);
+    skinned::advance(mem, m, m.find("die_back"), 5.0f, 0, 0);  // (no time passes: paused)
+    skinned::pose(m, mem, seen.data(), scratch);
+    m.sample(m.find("die_back"), 5.0f, lies.data());
+    CHECK(apart(lies, seen) < 1e-4f);
+}
+
+TEST(a_damaged_soldier_model_is_refused) {
+    std::vector<uint8_t> bytes = file();
+    skinned::Model m;
+    for (const size_t n : {size_t{0}, size_t{3}, size_t{27}, size_t{300}, bytes.size() / 2, bytes.size() - 1}) CHECK(!skinned::parse(bytes.data(), n, m) && m.empty());
+    bytes.push_back(0);
+    CHECK(!skinned::parse(bytes.data(), bytes.size(), m));
+    bytes.pop_back();
+    bytes[8] = skinned::kMaxBones + 1;  // more bones than a row holds
+    CHECK(!skinned::parse(bytes.data(), bytes.size(), m));
+    CHECK(!skinned::parse(nullptr, 100, m));
+}
+
+TEST(a_soldier_model_moves_without_a_jump) {
+    const std::vector<uint8_t> bytes = file();
+    skinned::Model m;
+    CHECK(skinned::parse(bytes.data(), bytes.size(), m));
+    const size_t n = static_cast<size_t>(m.bones) * skinned::kPoseFloats;
+    std::vector<float> a(n), b(n), scratch;
+    // A loop's end meets its beginning, and a fall rests on its last pose for ever.
+    const int walk = m.find("walk"), die = m.find("die_back");
+    m.sample(walk, 0.0f, a.data());
+    m.sample(walk, m.clips[static_cast<size_t>(walk)].seconds - 1e-4f, b.data());
+    CHECK(apart(a, b) < 0.01f);
+    m.sample(die, m.clips[static_cast<size_t>(die)].seconds, a.data());
+    m.sample(die, 1e9f, b.data());
+    CHECK(apart(a, b) == 0.0f);
+    // Out of his walk into a blow: 60 frames a second, no frame far from the last.
+    skinned::Memory mem;
+    const int attack = m.find("attack");
+    skinned::advance(mem, m, walk, 0.3f, 1.0f, 0);
+    skinned::pose(m, mem, a.data(), scratch);
+    for (int i = 0; i < 20; ++i) {
+        skinned::advance(mem, m, attack, static_cast<float>(i) / 60, 1.0f, 1.0f / 60);
+        skinned::pose(m, mem, b.data(), scratch);
+        CHECK(apart(a, b) < 0.35f);
+        a = b;
+    }
+    CHECK(mem.from == -1);
+}
+
+TEST(a_soldier_model_turns_the_short_way) {
+    const std::vector<uint8_t> bytes = file();
+    skinned::Model m;
+    CHECK(skinned::parse(bytes.data(), bytes.size(), m));
+    skinned::Memory mem;
+    skinned::advance(mem, m, 0, 0, 3.0f, 0);
+    skinned::advance(mem, m, 0, 0, -3.0f, 0.03f);
+    CHECK(std::fabs(mem.yaw) > 3.0f);  // past pi, not back through 0
+    for (int i = 0; i < 60; ++i) skinned::advance(mem, m, 0, 0, -3.0f, 0.03f);
+    CHECK(std::fabs(mem.yaw + 3.0f) < 0.01f);
+}
+#endif

@@ -14,7 +14,7 @@ A real-time strategy game in two layers. Above, a conquest of a continent after 
 
 ## Controls
 
-Press `/` in a battle for the keys; Controls on the title screen lists every gesture, click and key. In short: click or tap to select, right-click or tap the ground to march, drag a box to select several, wheel or pinch to zoom, `M` shows the map, `Esc` pauses. The frame rate line is off until asked for: `I`, or `--stats` on the desktop, or `?stats` on the web.
+Press `/` in a battle for the keys; Controls on the title screen lists every gesture, click and key. In short: click or tap to select, right-click or tap the ground to march, drag a box to select several, wheel or pinch to zoom, `Space` pauses, `Enter` goes to the fight, `M` shows the map, `Esc` is the menu. On the desktop, the menu's Controls page changes any key. The frame rate line is off until asked for: `I`, or `--stats` on the desktop, or `?stats` on the web.
 
 ## Layout
 

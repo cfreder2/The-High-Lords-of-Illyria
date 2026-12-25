@@ -81,9 +81,9 @@ def attach_item(it, cfg, scene, arm, rig, upright):
     scene.collection.objects.link(ob)
     ob.name = it['name']
     ob.parent = None
-    # Its mesh upright as delivered (y up in the file), its size as asked.
+    # Its mesh upright as delivered (y up in the file), its size as asked; "slim": a long shaft kept from growing thick.
     me = ob.data
-    me.transform(Matrix.Rotation(math.pi / 2, 4, 'X') @ Matrix.Scale(0.01, 4))
+    me.transform(Matrix.Diagonal((it.get('slim', 1), it.get('slim', 1), 1, 1)) @ Matrix.Rotation(math.pi / 2, 4, 'X') @ Matrix.Scale(0.01, 4))
     if it.get('tip') == 'down':                              # swords are delivered point down: the point is +z here
         me.transform(Matrix.Rotation(math.pi, 4, 'X'))
     co = np.empty(len(me.vertices) * 3)
@@ -104,6 +104,7 @@ def attach_item(it, cfg, scene, arm, rig, upright):
         ob.parent, ob.parent_type, ob.parent_bone = arm, 'BONE', B + 'LeftForeArm'
         bpy.context.view_layer.update()
         rig.shield = ob
+        rig.shield_outside = it.get('outside')               # 1 or -1: the outer face's side of the thin axis, if the guess is wrong
         rig.strap_shield()
     else:
         g = it.get('grip', [0.5, 0.5, 0.8])                  # where the hand holds it, as fractions of its box
@@ -306,11 +307,14 @@ def build(cfg):
     feet = (arm.matrix_world @ Bn[B + 'LeftFoot'].head_local + arm.matrix_world @ Bn[B + 'RightFoot'].head_local) / 2
     root.matrix_world = Matrix.Translation(Vector((-feet.x, -feet.y, -float(pts[:, 2].min())))) @ root.matrix_world
     bpy.context.view_layer.update()
+    if cfg.get('wings'):
+        import wings3d
+        print('  ' + wings3d.rig(arm, body, cfg['wings']), flush=True)
     rig = keyer.Rig(arm)
     if cfg.get('cape'):
         fitting.free_cloth(rig, body, cfg['cape'])
     fitting.trunk_off_arms(rig, body)
-    fit = fitting.Fit(rig, body)
+    fit = fitting.Fit(rig, body, cfg)
     print('%s: %d tris, %.2f m tall, hips %.2f m; %s' % (cfg['unit'], sum(len(p.vertices) - 2 for p in body.data.polygons),
                                                           cfg['height_m'], rig.rest_head['Hips'].z, fit.describe()), flush=True)
     # Items: each a separate object in a hand.
@@ -318,8 +322,19 @@ def build(cfg):
     scene.collection.objects.link(upright)
     for it in cfg.get('items', []):
         attach_item(it, cfg, scene, arm, rig, upright)
+    if cfg.get('worn'):
+        import worn
+        rig.rest()
+        for it in cfg['worn']:
+            bone = B + it['bone']
+            at = arm.matrix_world @ arm.pose.bones[bone].head
+            if it['bone'] == 'Head':
+                at = Vector((at.x, at.y, float(fitting.body_points(body)[:, 2].max())))    # from the crown of his head
+            worn.put_on(it, scene, arm, bone, at)
     # The clips.
     P, clips = styles.STYLES[cfg['style']](cfg)
+    if cfg.get('wings'):
+        P, clips = styles.flown(P, clips, beat=cfg['wings'].get('beat_s', 0.7))
     fit.options(cfg)
     posed = {}
     for name, pm in P.items():
@@ -381,7 +396,8 @@ def stand_mount(cfg):
     pts = fitting.body_points(hbody)
     high = pts[pts[:, 2] > pts[:, 2].min() + 0.9 * (pts[:, 2].max() - pts[:, 2].min())]
     d = high.mean(0) - pts.mean(0)
-    turn = Matrix.Rotation(-math.atan2(d[1], d[0]), 4, 'Z')
+    # (Or as the config says it faces, where it was modelled standing askew.)
+    turn = Matrix.Rotation(-math.radians(m['heading_deg']) if 'heading_deg' in m else -math.atan2(d[1], d[0]), 4, 'Z')
     root.matrix_world = turn
     bpy.context.view_layer.update()
     pts = fitting.body_points(hbody)
@@ -392,7 +408,17 @@ def stand_mount(cfg):
     low = pts[pts[:, 2] < pts[:, 2].min() + 0.05 * m['length_m']]
     root.matrix_world = Matrix.Translation(Vector((-float(low[:, 0].mean()), -float(low[:, 1].mean()), -float(pts[:, 2].min())))) @ root.matrix_world
     bpy.context.view_layer.update()
+    if cfg.get('wings'):
+        import wings3d
+        if m.get('mirror'):
+            print('  ' + wings3d.mirror(harm, hbody, m['mirror']), flush=True)
+        print('  ' + wings3d.rig(harm, hbody, cfg['wings']), flush=True)
     H = cavalry.Horse(harm, hbody).read()
+    H.look0 = m.get('look_deg', 0.0)
+    if cfg.get('worn'):
+        import worn
+        for it in cfg['worn']:                              # on the horse: at metres from the ground under his middle
+            worn.put_on(it, scene, harm, H.neck[-1], Vector())
     print('%s: horse %s, %.2f m long; %s' % (cfg['unit'], m['body'], m['length_m'], H.describe()), flush=True)
     for line in H.repair():
         print('  repaired', line, flush=True)
@@ -405,7 +431,8 @@ def build_mounted(cfg):
     m = cfg['mount']
     scene, harm, hbody, H = stand_mount(cfg)
     style = cavalry.RIDERS[cfg.get('rider', 'lance')]
-    clips = cavalry.horse_clips(H, more=style.get('horse', ()) if cfg.get('body') else (), tune=m.get('gaits'))
+    clips = cavalry.horse_clips(H, more=tuple(style.get('horse', ()) if cfg.get('body') else ()) + (('fly',) if cfg.get('wings') else ()), tune=m.get('gaits'),
+                                fights=m.get('fights'), beat=(cfg.get('wings') or {}).get('beat_s', 0.7))
     seconds = {}
     for name, (sec, fn) in clips.items():
         H.bake(name, sec, fn)
@@ -449,7 +476,9 @@ def build_mounted(cfg):
         scene.collection.objects.link(upright)
         for it in cfg.get('items', []):
             attach_item(it, cfg, scene, rarm, rig, upright)
-        P, rclips = style['clips'](seconds)
+        P, rclips = style['clips'](dict(seconds))
+        if 'fly' in seconds:
+            rclips.setdefault('fly', cavalry.aloft(seconds['fly']))
         snaps = {n: cavalry.seated(rig, seat, half, pp) for n, pp in P.items()}
         for name in seconds:
             cavalry.bake_snaps(rig, 'rider|' + name, rclips[name], snaps)

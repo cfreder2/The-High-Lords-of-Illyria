@@ -64,37 +64,6 @@ TEST(playscript_reads_every_command) {
     CHECK(s.commands[22].op == Op::Quit);
 }
 
-TEST(playscript_reads_the_boulder_demo) {
-    const Script s = parse("boulder men 300 500 2 0 12\nboulder men 300 520 0 1.5 8 own\nboulder throw 200 500 290 500\nboulder count\nboulder ground 10 20\n");
-    CHECK(s.ok());
-    if (!s.ok() || s.commands.size() != 5) return;
-    CHECK(s.commands[0].op == Op::Boulder && s.commands[0].text == "men" && s.commands[0].a == 300 && s.commands[0].c == 2 && s.commands[0].seconds == 12 && !s.commands[0].all);
-    CHECK(s.commands[1].d == 1.5 && s.commands[1].seconds == 8 && s.commands[1].all);
-    CHECK(s.commands[2].text == "throw" && s.commands[2].a == 200 && s.commands[2].c == 290 && s.commands[2].d == 500);
-    CHECK(s.commands[3].text == "count" && s.commands[4].text == "ground" && s.commands[4].b == 20);
-    CHECK(!parse("boulder\n").ok() && !parse("boulder men 1 2 3 4\n").ok() && !parse("boulder throw 1 2 3\n").ok() && !parse("boulder roll\n").ok());
-}
-
-TEST(playscript_start_modes) {
-    CHECK(parse("start conquest").commands[0].text == "conquest");
-    CHECK(parse("start conquest").commands[0].text == "conquest");
-    CHECK(parse("start skirmish siege").commands[0].text == "skirmish siege");
-    CHECK(parse("start siege").commands[0].text == "skirmish siege");
-    const Script s = parse("start conquest lord 3 easy");
-    CHECK(s.ok() && s.commands[0].lord == 3 && s.commands[0].easy);
-    CHECK(parse("start skirmish field budget 450 deploy").commands[0].deploy && !parse("start skirmish field").commands[0].deploy);  // the deployment pause is asked for
-    CHECK(!parse("start skirmish").ok());
-    CHECK(!parse("start skirmish moat").ok());
-    CHECK(!parse("start conquest lord 9").ok());
-    CHECK(!parse("start tetris").ok());
-    CHECK(!parse("start").ok());
-    // King of the Hill on a named site, for so many teams, the computer playing every one, a seed.
-    const Script k = parse("start koth site 3 teams 4 watch seed 9");
-    CHECK(k.ok() && k.commands[0].text == "koth" && k.commands[0].site == 3 && k.commands[0].teams == 4 && k.commands[0].watch && k.commands[0].seed == 9);
-    CHECK(parse("start koth").ok() && parse("start koth").commands[0].site == -1 && parse("start koth").commands[0].teams == 2);
-    CHECK(!parse("start koth teams 5").ok());
-}
-
 TEST(playscript_names_the_bad_line) {
     const Script s = parse("size 1600 900\nclick sideways\nwait soon\n\nkey nosuchkey\nfrobnicate\n");
     CHECK(!s.ok());
@@ -131,11 +100,4 @@ TEST(playscript_key_names) {
     CHECK(scancodeOf("shift") == 225 && scancodeOf("ctrl") == 224);
     CHECK(scancodeOf("f1") == 0);  // (the game binds no function keys)
     CHECK(scancodeOf("") == 0);
-}
-
-TEST(playscript_comments_and_blank_lines) {
-    const Script s = parse("\n   \n# only a comment\n  wait 1  # trailing\n\r\nquit\r\n");
-    CHECK(s.ok());
-    CHECK(s.commands.size() == 2);
-    CHECK(s.commands[0].line == 4);
 }

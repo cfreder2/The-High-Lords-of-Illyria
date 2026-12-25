@@ -35,12 +35,13 @@ class Rig:
         self.Wi = self.W.inverted()
         self.k = self.W.to_scale()[0]
         self.rest()
-        self.rest_rot = {pb.name[len(B):]: self.rot(pb.name[len(B):]) for pb in self.P}
-        self.rest_head = {pb.name[len(B):]: self.head(pb.name[len(B):]) for pb in self.P}
+        self.rest_rot = {pb.name[len(B):]: self.rot(pb.name[len(B):]) for pb in self.P if pb.name.startswith(B)}
+        self.rest_head = {pb.name[len(B):]: self.head(pb.name[len(B):]) for pb in self.P if pb.name.startswith(B)}
         L = lambda a, b: (self.rest_head[b] - self.rest_head[a]).length
         self.lengths = {s: (L(s + 'Arm', s + 'ForeArm'), L(s + 'ForeArm', s + 'Hand'),
                             L(s + 'UpLeg', s + 'Leg'), L(s + 'Leg', s + 'Foot')) for s in ('Left', 'Right')}
         self.sword = self.shield = None
+        self.toes = {'Left': 0.0, 'Right': 0.0}   # degrees his toes are turned out as modelled, if that is to be taken off him
         self.fist_depth = 0.03 * self.rest_head['Hips'].z / 1.04
 
     def gear(self, sword=None, shield=None):
@@ -129,6 +130,14 @@ class Rig:
         """From the wrist to the middle of the closed hand, as the hand is now."""
         return self.fist(side) - self.head(side + 'Hand')
 
+    def open_hand(self, side):
+        """The fingers as they lie at rest on the hand, to be closed afresh."""
+        for f in ('Index', 'Middle', 'Ring', 'Pinky', 'Thumb'):
+            for k in (1, 2, 3):
+                name = '%sHand%s%d' % (side, f, k)
+                if B + name in self.P:
+                    self.set_rot(name, self.rot(side + 'Hand') @ (self.rest_rot[side + 'Hand'].inverted() @ self.rest_rot[name]))
+
     def curl(self, side, deg):
         """Close the hand: every finger joint bent `deg` toward the palm (a fist at about 60), the thumb half as far."""
         n = self.palm(side)
@@ -208,6 +217,7 @@ class Rig:
         H = max(range(3), key=lambda i: dims[i]); D = min(range(3), key=lambda i: dims[i]); Wd = 3 - H - D
         mid = [c for c in co if abs(c[H]) < 0.08 and abs(c[Wd]) < 0.08]
         front = 1.0 if max(c[D] for c in mid) > -min(c[D] for c in mid) else -1.0
+        front = getattr(self, 'shield_outside', None) or front   # (a handle deeper than the boss fools the guess)
         elbow, wrist = self.head('LeftForeArm'), self.head('LeftHand')
         along = (wrist - elbow).normalized()
         out = Y - along * Y.dot(along); out.normalize()
@@ -274,7 +284,7 @@ class Rig:
             bend = knee[side] if knee else yaw(fyaw) @ X * 0.6 + Z * 0.5
             la, lb = self.lengths[side][2:]
             self.two_bone(side + 'UpLeg', side + 'Leg', side + 'Foot', ankle, ankle + bend, la, lb)
-            flat = yaw(fyaw) @ self.rest_rot[side + 'Foot']
+            flat = yaw(fyaw - self.toes[side]) @ self.rest_rot[side + 'Foot']
             if free > 0:
                 hang = self.rot(side + 'Leg') @ (self.rest_rot[side + 'Leg'].inverted() @ self.rest_rot[side + 'Foot'])
                 flat = flat.slerp(hang, free)

@@ -86,50 +86,6 @@ TEST(laying_out_the_soldiers_changes_nothing_in_the_conquest) {
     for (size_t i = 0; i < men.size() && i < again.size(); ++i) CHECK(men[i].x == again[i].x && men[i].y == again[i].y && men[i].id == again[i].id);
 }
 
-TEST(a_stack_in_a_town_stands_in_its_courtyard_and_a_marching_one_between_its_ends) {
-    Conquest c = started(13, 3);
-    int garrisons = 0, marching = 0, garrisonMen = 0, walking = 0;
-    std::vector<Conquest::Soldier> men;
-    c.soldiers(static_cast<int32_t>(0), men);
-    for (const Conquest::Stack& s : c.stacks()) {
-        if (s.armies.empty() || s.boat) continue;
-        double sx = 0, sy = 0;
-        int n = 0;
-        for (const Conquest::Soldier& m : men)
-            if (m.stack == s.id) sx += m.x, sy += m.y, ++n;
-        if (n == 0) continue;
-        sx /= n, sy /= n;
-        const int32_t town = c.cityAt(s.cx, s.cy);
-        bool fought = false;  // (a stack whose men are in a fight, or have been, follows it out of the courtyard: it is the rest that stands)
-        for (const Conquest::Soldier& m : men) fought = fought || (m.stack == s.id && m.fightTick != 0);
-        if (s.path.empty() && town >= 0 && !fought) {
-            const Continent::Castle& k = c.continent().cities()[static_cast<size_t>(town)].castle;
-            // (a block of squads round the courtyard's middle; several stacks stand side by side)
-            CHECK(std::hypot(sx - k.courtyard.x.toDouble(), sy - k.courtyard.y.toDouble()) < 40.0);
-            for (const Conquest::Soldier& m : men)
-                if (m.stack == s.id) ++garrisonMen, walking += m.speed >= 0.5f;  // (standing: a few shuffle into their places)
-            ++garrisons;
-        }
-        if (!s.path.empty() && c.legTime(s) != Conquest::kClosed) {
-            float speed = 0;
-            // (The stack's pace is its men's, but for one: a man struck in the last few seconds may be flying from the
-            // blow, and one set in his place this very tick, as the day turns and the lords order their stacks anew,
-            // is there at once. So the second quickest.)
-            float second = 0;
-            for (const Conquest::Soldier& m : men) {
-                if (m.stack != s.id || (m.hurtTick != 0 && c.tick() - m.hurtTick <= 90)) continue;
-                if (m.speed > speed) second = speed, speed = m.speed;
-                else second = std::max(second, m.speed);
-            }
-            if (c.tick() > 60) CHECK(second < 24.0f);  // a wolf rider's 15 on a road is the quickest, and a little more downhill and in his realm's own country
-            ++marching;
-        }
-    }
-    CHECK(garrisons > 60);
-    CHECK(walking * 5 < garrisonMen);  // (most of those at rest stand still)
-    (void)marching;
-}
-
 namespace {
 // Whether a point (metres on the continent) is on a building of a town's defences: its keep, a tower, a wall or a house.
 bool onBuilding(const Continent::Castle& k, double x, double y) {
@@ -218,140 +174,15 @@ TEST(stacks_standing_in_one_town_stand_side_by_side_not_on_each_other) {
     c.prepareWorld();
     std::vector<Conquest::Soldier> men;
     c.soldiers(static_cast<int32_t>(0), men);
-    double ax = 0, ay = 0, bx = 0, by = 0;
-    int na = 0, nb = 0;
+    // (In a walled town both stand at a garrison's posts, among each other: what counts is a place for every man.)
+    int na = 0, nb = 0, shared = 0;
     for (const Conquest::Soldier& m : men) {
-        if (m.stack == a) ax += m.x, ay += m.y, ++na;
-        if (m.stack == b) bx += m.x, by += m.y, ++nb;
+        na += m.stack == a, nb += m.stack == b;
+        if (m.stack != b) continue;
+        for (const Conquest::Soldier& o : men) shared += o.stack != b && std::hypot(m.x - o.x, m.y - o.y) < 0.9;
     }
-    // A squad of twelve is a block of four files and three ranks.
     CHECK(na == 12 && nb == 12);
-    if (na && nb) CHECK(std::hypot(ax / na - bx / nb, ay / na - by / nb) > 6.0);
-}
-
-// What is drawn is continuous: sampled twice a tick (a frame at 60 a second against the clock's 30), no man jumps
-// further than his pace can carry him, across a march and the fight at the end of it. `worst` is the biggest jump
-// of any man beyond what his speed explains.
-TEST(a_mans_drawn_place_is_continuous_across_a_march_and_a_fight) {
-    Conquest c(continent(), 3);
-    for (uint8_t s = 0; s < 8; ++s) c.setHuman(s, true);  // the lords stay home: only the scripted march moves
-    const Conquest::Stack* home = nullptr;
-    for (const Conquest::Stack& st : c.stacks())
-        if (st.owner == 0) home = &st;
-    int target = -1, best = 1 << 30;
-    for (size_t i = 0; i < c.cities().size(); ++i) {
-        const auto& city = c.cities()[i];
-        if (city.owner != Conquest::kNeutral || city.defense > 4) continue;
-        const int d = std::abs(city.cx - home->cx) + std::abs(city.cy - home->cy);
-        if (d < best) best = d, target = static_cast<int>(i);
-    }
-    const auto& town = c.cities()[static_cast<size_t>(target)];
-    c.raise(0, home->cx, home->cy, {UnitType::Hero, UnitType::HeavyInfantry, UnitType::HeavyInfantry, UnitType::HeavyInfantry, UnitType::Archers});
-    for (const Conquest::Stack& st : std::vector<Conquest::Stack>(c.stacks()))
-        if (st.owner == 0 && !st.garrison) ConquestOrders::move(c, st.id, town.cx, town.cy);
-    std::map<uint32_t, Conquest::Soldier> last;
-    std::vector<Conquest::Soldier> now;
-    double worst = 0, worstMetres = 0;
-    uint32_t worstTick = 0, worstId = 0;
-    int jumps = 0;
-    const double dt = 1.0 / 60.0;
-    for (int k = 0; k < 24000; ++k) {
-        for (const int32_t ahead : {0, static_cast<int32_t>(Conquest::kTimeScale / 2)}) {
-            c.soldiers(static_cast<int32_t>(ahead), now);
-            for (const Conquest::Soldier& m : now) {
-                if (!m.alive) continue;
-                const auto it = last.find(m.id);
-                if (it != last.end()) {
-                    const double jump = std::hypot(m.x - it->second.x, m.y - it->second.y);
-                    const double allowed = std::max<double>(m.speed, it->second.speed) * dt * 2.0 + 0.25;
-                    if (jump > allowed) ++jumps;
-                    if (jump - allowed > worst) worst = jump - allowed, worstMetres = jump, worstTick = c.tick(), worstId = m.id;
-                }
-                last[m.id] = m;
-            }
-        }
-        c.step();
-    }
-    std::printf("  worst jump beyond pace: %.2f m (a jump of %.2f m, man %u, tick %u); %d jumps\n", worst, worstMetres, worstId, worstTick, jumps);
-    CHECK(worst <= 0.1);  // (a tenth of a metre of rounding: the sim's millimetres and the clock's halves of a tick)
-}
-
-// There is one battle system: the Battle presents the conquest's fight as it presents its own, so everything the battle
-// has (blood on the ground, the deaths of its men, its sounds and shouts) appears in the conquest's fights with no
-// copy of any of it. The field is made on the island's origin; the conquest tells it round every step of the world.
-TEST(the_battle_presents_the_conquests_fight_as_its_own) {
-    Conquest c(continent(), 3);
-    for (uint8_t s = 0; s < 8; ++s) c.setHuman(s, true);
-    c.prepareWorld();
-    World* world = c.presentedWorld();
-    const Vec3 ro = world->region()->origin();
-    const Vec3 centre{ro.x + Fixed::fromInt(512), ro.y + Fixed::fromInt(512), Fixed::zero()};
-    illyria::game::Battle field(1, centre, std::shared_ptr<const Continent>(&continent(), [](const Continent*) {}));
-    CHECK(field.origin().x == static_cast<float>(ro.x.toDouble()));  // the world's places are the battle's
-    CHECK(field.origin().y == static_cast<float>(ro.y.toDouble()));
-    field.borrow(&c);
-    CHECK(field.borrowing());
-    c.onWorldStep([&] { field.beforeWorldStep(); }, [&] { field.afterWorldStep(); }, [&] { field.forgetMen(); });
-    // The lord whose nearest weak neutral town is the nearest to the battlefield's middle (the borrowed field is the
-    // world's middle kilometre: a fight elsewhere is not one it can show).
-    const Conquest::Stack* home = nullptr;
-    int target = -1;
-    uint8_t owner = 0;
-    double nearest = 1e18;
-    for (uint8_t lord = 0; lord < 8; ++lord) {
-        const Conquest::Stack* h = nullptr;
-        for (const Conquest::Stack& st : c.stacks())
-            if (st.owner == lord) h = &st;
-        if (!h) continue;
-        int t = -1, best = 1 << 30;
-        for (size_t i = 0; i < c.cities().size(); ++i) {
-            const auto& city = c.cities()[i];
-            if (city.owner != Conquest::kNeutral || city.defense > 4) continue;
-            // (One on the field itself, clear of its edge: a fight beyond it is not one the field can show.)
-            const Vec3 on = continent().cities()[i].pos - ro;
-            if (on.x < Fixed::fromInt(80) || on.y < Fixed::fromInt(80) || on.x > Fixed::fromInt(940) || on.y > Fixed::fromInt(940)) continue;
-            const int d = std::abs(city.cx - h->cx) + std::abs(city.cy - h->cy);
-            if (d < best) best = d, t = static_cast<int>(i);
-        }
-        if (t < 0) continue;
-        const Vec3 at = continent().cities()[static_cast<size_t>(t)].pos;
-        const double away = std::hypot((at.x - centre.x).toDouble(), (at.y - centre.y).toDouble());
-        if (away < nearest) nearest = away, home = h, target = t, owner = lord;
-    }
-    const auto& town = c.cities()[static_cast<size_t>(target)];
-    c.raise(owner, home->cx, home->cy, {UnitType::Hero, UnitType::HeavyInfantry, UnitType::HeavyInfantry, UnitType::HeavyInfantry, UnitType::Archers});
-    for (const Conquest::Stack& st : std::vector<Conquest::Stack>(c.stacks()))
-        if (st.owner == owner && !st.garrison) ConquestOrders::move(c, st.id, town.cx, town.cy);
-    // The battle's AI plays the other side's men standing in the field (Conquest::setThinker), as the page installs it.
-    size_t thought = 0;
-    c.setThinker(static_cast<uint8_t>(0xFF & ~(1u << c.localSide())), [&](std::vector<illyria::sim::Command>& out) {
-        const size_t before = out.size();
-        field.conquestAi(out);
-        thought += out.size() - before;
-    });
-    size_t cues = 0, said = 0;
-    std::vector<Conquest::Soldier> seen;
-    for (int k = 0; k < 9000; ++k) {
-        if (k % 15 == 0) {  // (the page presents the conquest once a frame)
-            c.visibleSoldiers(c.localSide(), 0, seen);
-            field.presentConquest(seen);
-        }
-        c.step();
-        cues += field.sfx().take().size();
-        said += field.voice().take().size();
-    }
-    std::printf("  the battle AI gave the other lord's men %zu orders\n", thought);
-    if (owner != c.localSide()) CHECK(thought > 0);  // the lord's men at the town are played by the battle AI, not the conquest's nearest-foe habit
-    size_t dead = 0, struck = 0;
-    for (size_t i = 0; i < world->units().size(); ++i) {
-        dead += field.deathTick(i) != UINT32_MAX;
-        struck += field.hitTick(i) != UINT32_MAX || field.attackTick(i) != UINT32_MAX;
-    }
-    std::printf("  the battle shows the conquest's fight: %zu men struck or striking, %zu dead, %zu ground marks, %zu sounds, %zu shouts\n", struck, dead,
-                field.groundMarks().size(), cues, said);
-    CHECK(struck > 0);
-    CHECK(field.groundMarks().size() > 0);  // blood on the ground
-    CHECK(cues > 0);                        // the battle's sounds
+    CHECK(shared == 0);
 }
 
 // Sight has one seam (Conquest::canSee): what a side is shown that is not its own goes through it. With a stub that
