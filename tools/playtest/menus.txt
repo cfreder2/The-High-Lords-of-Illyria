@@ -1,0 +1,51 @@
+# Every page of the menu, one picture of each, worked by the keys: the list, then the pages in the list's order, each left with
+# Esc. (Run it after a change to game/native/hud_menu.cpp or widgets.cpp, and look.)
+#
+#   Illyria --play tools/playtest/menus.txt --play-out out/menus
+
+size 1440 900
+lab menu
+wait 1
+shot menus-00-list
+# The Conquest's page (the first row of a menu with no war kept).
+key return
+wait 0.3
+shot menus-01-conquest
+key escape
+key down
+key return
+wait 0.3
+shot menus-02-skirmish
+key escape
+key down
+key return
+wait 0.3
+shot menus-03-march
+key escape
+key down
+key return
+wait 0.3
+shot menus-04-horde
+key escape
+key down
+key return
+wait 0.3
+shot menus-05-hill
+key escape
+key down
+key return
+wait 0.3
+shot menus-06-lab
+key escape
+key down
+key down
+key return
+wait 0.3
+shot menus-07-preferences
+key escape
+key down
+key return
+wait 0.3
+shot menus-08-controls
+key escape
+quit

@@ -1,0 +1,25 @@
+# The cost of 3D soldiers: 400 light infantry in view at once, drawn turn and turn about as sprites and as models.
+#
+#   Illyria --play tools/playtest/soldiers-3d-bench.txt --play-out out --novsync --ratio 1 --cycle 255,511
+
+size 1920 1080
+start sandbox
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 0 34 -24 -8
+sandbox squad 0 0 32 0 -8
+sandbox squad 0 0 34 24 -8
+sandbox squad 0 0 34 -24 -17
+sandbox squad 0 0 32 0 -17
+sandbox squad 0 0 34 24 -17
+sandbox squad 1 0 34 -24 8
+sandbox squad 1 0 32 0 8
+sandbox squad 1 0 34 24 8
+sandbox squad 1 0 34 -24 17
+sandbox squad 1 0 32 0 17
+sandbox squad 1 0 34 24 17
+wait_ticks 20
+camera 512 512 48 0.6
+wait 90
+quit

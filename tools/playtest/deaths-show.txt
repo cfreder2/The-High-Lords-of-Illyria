@@ -1,0 +1,849 @@
+# Every type's deaths to watch, close to, one at a time: shot, cut, blown apart, burned, felled.
+# The window's title says which. The retired dwarves (type 6) are left out.
+#
+#   Illyria --play tools/playtest/deaths-show.txt
+
+size 1600 900
+start sandbox place 4
+wait 1.5
+sandbox fight 0 0
+sandbox fight 1 0
+
+camera 404 492 5 1.57
+print Light infantry: arrow
+deaths one 0 404 492
+wait 1.2
+deaths shot
+wait 3
+camera 411 492 5 1.57
+print Light infantry: blade
+deaths one 0 411 492
+wait 0.8
+deaths cut
+wait 3
+camera 418 492 5 1.57
+print Light infantry: blast
+deaths one 0 418 492
+wait 0.8
+deaths blast
+wait 3
+camera 425 492 5 1.57
+print Light infantry: fire
+deaths one 0 425 492
+wait 0.8
+deaths burn
+wait 3
+camera 432 492 5 1.57
+print Light infantry: club
+deaths one 0 432 492
+wait 0.8
+deaths fell
+wait 3
+
+camera 439 492 5 1.57
+print Heavy infantry: arrow
+deaths one 1 439 492
+wait 1.2
+deaths shot
+wait 3
+camera 446 492 5 1.57
+print Heavy infantry: blade
+deaths one 1 446 492
+wait 0.8
+deaths cut
+wait 3
+camera 453 492 5 1.57
+print Heavy infantry: blast
+deaths one 1 453 492
+wait 0.8
+deaths blast
+wait 3
+camera 460 492 5 1.57
+print Heavy infantry: fire
+deaths one 1 460 492
+wait 0.8
+deaths burn
+wait 3
+camera 467 492 5 1.57
+print Heavy infantry: club
+deaths one 1 467 492
+wait 0.8
+deaths fell
+wait 3
+
+camera 474 492 5 1.57
+print Archer: arrow
+deaths one 2 474 492
+wait 1.2
+deaths shot
+wait 3
+camera 481 492 5 1.57
+print Archer: blade
+deaths one 2 481 492
+wait 0.8
+deaths cut
+wait 3
+camera 488 492 5 1.57
+print Archer: blast
+deaths one 2 488 492
+wait 0.8
+deaths blast
+wait 3
+camera 495 492 5 1.57
+print Archer: fire
+deaths one 2 495 492
+wait 0.8
+deaths burn
+wait 3
+camera 502 492 5 1.57
+print Archer: club
+deaths one 2 502 492
+wait 0.8
+deaths fell
+wait 3
+
+camera 404 486 5 1.57
+print Pikeman: arrow
+deaths one 3 404 486
+wait 1.2
+deaths shot
+wait 3
+camera 411 486 5 1.57
+print Pikeman: blade
+deaths one 3 411 486
+wait 0.8
+deaths cut
+wait 3
+camera 418 486 5 1.57
+print Pikeman: blast
+deaths one 3 418 486
+wait 0.8
+deaths blast
+wait 3
+camera 425 486 5 1.57
+print Pikeman: fire
+deaths one 3 425 486
+wait 0.8
+deaths burn
+wait 3
+camera 432 486 5 1.57
+print Pikeman: club
+deaths one 3 432 486
+wait 0.8
+deaths fell
+wait 3
+
+camera 439 486 8.5 1.57
+print Light cavalry: arrow
+deaths one 4 439 486
+wait 1.2
+deaths shot
+wait 3
+camera 446 486 8.5 1.57
+print Light cavalry: blade
+deaths one 4 446 486
+wait 0.8
+deaths cut
+wait 3
+camera 453 486 8.5 1.57
+print Light cavalry: blast
+deaths one 4 453 486
+wait 0.8
+deaths blast
+wait 3
+camera 460 486 8.5 1.57
+print Light cavalry: fire
+deaths one 4 460 486
+wait 0.8
+deaths burn
+wait 3
+camera 467 486 8.5 1.57
+print Light cavalry: club
+deaths one 4 467 486
+wait 0.8
+deaths fell
+wait 3
+
+camera 474 486 8.5 1.57
+print Heavy cavalry: arrow
+deaths one 5 474 486
+wait 1.2
+deaths shot
+wait 3
+camera 481 486 8.5 1.57
+print Heavy cavalry: blade
+deaths one 5 481 486
+wait 0.8
+deaths cut
+wait 3
+camera 488 486 8.5 1.57
+print Heavy cavalry: blast
+deaths one 5 488 486
+wait 0.8
+deaths blast
+wait 3
+camera 495 486 8.5 1.57
+print Heavy cavalry: fire
+deaths one 5 495 486
+wait 0.8
+deaths burn
+wait 3
+camera 502 486 8.5 1.57
+print Heavy cavalry: club
+deaths one 5 502 486
+wait 0.8
+deaths fell
+wait 3
+
+camera 404 480 7 1.57
+print Wolf rider: arrow
+deaths one 7 404 480
+wait 1.2
+deaths shot
+wait 3
+camera 411 480 7 1.57
+print Wolf rider: blade
+deaths one 7 411 480
+wait 0.8
+deaths cut
+wait 3
+camera 418 480 7 1.57
+print Wolf rider: blast
+deaths one 7 418 480
+wait 0.8
+deaths blast
+wait 3
+camera 425 480 7 1.57
+print Wolf rider: fire
+deaths one 7 425 480
+wait 0.8
+deaths burn
+wait 3
+camera 432 480 7 1.57
+print Wolf rider: club
+deaths one 7 432 480
+wait 0.8
+deaths fell
+wait 3
+
+camera 439 480 16 1.57
+print Giant: arrow
+deaths one 8 439 480
+wait 1.2
+deaths shot
+wait 3
+camera 446 480 16 1.57
+print Giant: blade
+deaths one 8 446 480
+wait 0.8
+deaths cut
+wait 3
+camera 453 480 16 1.57
+print Giant: blast
+deaths one 8 453 480
+wait 0.8
+deaths blast
+wait 3
+camera 460 480 16 1.57
+print Giant: fire
+deaths one 8 460 480
+wait 0.8
+deaths burn
+wait 3
+camera 467 480 16 1.57
+print Giant: club
+deaths one 8 467 480
+wait 0.8
+deaths fell
+wait 3
+
+camera 474 480 8.5 1.57
+print Minotaur: arrow
+deaths one 9 474 480
+wait 1.2
+deaths shot
+wait 3
+camera 481 480 8.5 1.57
+print Minotaur: blade
+deaths one 9 481 480
+wait 0.8
+deaths cut
+wait 3
+camera 488 480 8.5 1.57
+print Minotaur: blast
+deaths one 9 488 480
+wait 0.8
+deaths blast
+wait 3
+camera 495 480 8.5 1.57
+print Minotaur: fire
+deaths one 9 495 480
+wait 0.8
+deaths burn
+wait 3
+camera 502 480 8.5 1.57
+print Minotaur: club
+deaths one 9 502 480
+wait 0.8
+deaths fell
+wait 3
+
+camera 404 474 5.5 1.57
+print Spider: arrow
+deaths one 10 404 474
+wait 1.2
+deaths shot
+wait 3
+camera 411 474 5.5 1.57
+print Spider: blade
+deaths one 10 411 474
+wait 0.8
+deaths cut
+wait 3
+camera 418 474 5.5 1.57
+print Spider: blast
+deaths one 10 418 474
+wait 0.8
+deaths blast
+wait 3
+camera 425 474 5.5 1.57
+print Spider: fire
+deaths one 10 425 474
+wait 0.8
+deaths burn
+wait 3
+camera 432 474 5.5 1.57
+print Spider: club
+deaths one 10 432 474
+wait 0.8
+deaths fell
+wait 3
+
+camera 439 474 8 1.57
+print Griffin: arrow
+deaths one 11 439 474
+wait 1.2
+deaths shot
+wait 3
+camera 446 474 8 1.57
+print Griffin: blade
+deaths one 11 446 474
+wait 0.8
+deaths cut
+wait 3
+camera 453 474 8 1.57
+print Griffin: blast
+deaths one 11 453 474
+wait 0.8
+deaths blast
+wait 3
+camera 460 474 8 1.57
+print Griffin: fire
+deaths one 11 460 474
+wait 0.8
+deaths burn
+wait 3
+camera 467 474 8 1.57
+print Griffin: club
+deaths one 11 467 474
+wait 0.8
+deaths fell
+wait 3
+
+camera 474 474 9.5 1.57
+print Pegasus: arrow
+deaths one 12 474 474
+wait 1.2
+deaths shot
+wait 3
+camera 481 474 9.5 1.57
+print Pegasus: blade
+deaths one 12 481 474
+wait 0.8
+deaths cut
+wait 3
+camera 488 474 9.5 1.57
+print Pegasus: blast
+deaths one 12 488 474
+wait 0.8
+deaths blast
+wait 3
+camera 495 474 9.5 1.57
+print Pegasus: fire
+deaths one 12 495 474
+wait 0.8
+deaths burn
+wait 3
+camera 502 474 9.5 1.57
+print Pegasus: club
+deaths one 12 502 474
+wait 0.8
+deaths fell
+wait 3
+
+camera 404 468 13 1.57
+print Elephant: arrow
+deaths one 13 404 468
+wait 1.2
+deaths shot
+wait 3
+camera 411 468 13 1.57
+print Elephant: blade
+deaths one 13 411 468
+wait 0.8
+deaths cut
+wait 3
+camera 418 468 13 1.57
+print Elephant: blast
+deaths one 13 418 468
+wait 0.8
+deaths blast
+wait 3
+camera 425 468 13 1.57
+print Elephant: fire
+deaths one 13 425 468
+wait 0.8
+deaths burn
+wait 3
+camera 432 468 13 1.57
+print Elephant: club
+deaths one 13 432 468
+wait 0.8
+deaths fell
+wait 3
+
+camera 439 468 6.5 1.57
+print Unicorn: arrow
+deaths one 14 439 468
+wait 1.2
+deaths shot
+wait 3
+camera 446 468 6.5 1.57
+print Unicorn: blade
+deaths one 14 446 468
+wait 0.8
+deaths cut
+wait 3
+camera 453 468 6.5 1.57
+print Unicorn: blast
+deaths one 14 453 468
+wait 0.8
+deaths blast
+wait 3
+camera 460 468 6.5 1.57
+print Unicorn: fire
+deaths one 14 460 468
+wait 0.8
+deaths burn
+wait 3
+camera 467 468 6.5 1.57
+print Unicorn: club
+deaths one 14 467 468
+wait 0.8
+deaths fell
+wait 3
+
+camera 474 468 5 1.57
+print Wizard: arrow
+deaths one 15 474 468
+wait 1.2
+deaths shot
+wait 3
+camera 481 468 5 1.57
+print Wizard: blade
+deaths one 15 481 468
+wait 0.8
+deaths cut
+wait 3
+camera 488 468 5 1.57
+print Wizard: blast
+deaths one 15 488 468
+wait 0.8
+deaths blast
+wait 3
+camera 495 468 5 1.57
+print Wizard: fire
+deaths one 15 495 468
+wait 0.8
+deaths burn
+wait 3
+camera 502 468 5 1.57
+print Wizard: club
+deaths one 15 502 468
+wait 0.8
+deaths fell
+wait 3
+
+camera 404 462 14 1.57
+print Dragon: arrow
+deaths one 16 404 462
+wait 1.2
+deaths shot
+wait 3
+camera 411 462 14 1.57
+print Dragon: blade
+deaths one 16 411 462
+wait 0.8
+deaths cut
+wait 3
+camera 418 462 14 1.57
+print Dragon: blast
+deaths one 16 418 462
+wait 0.8
+deaths blast
+wait 3
+camera 425 462 14 1.57
+print Dragon: fire
+deaths one 16 425 462
+wait 0.8
+deaths burn
+wait 3
+camera 432 462 14 1.57
+print Dragon: club
+deaths one 16 432 462
+wait 0.8
+deaths fell
+wait 3
+
+camera 439 462 8.5 1.57
+print Devil: arrow
+deaths one 17 439 462
+wait 1.2
+deaths shot
+wait 3
+camera 446 462 8.5 1.57
+print Devil: blade
+deaths one 17 446 462
+wait 0.8
+deaths cut
+wait 3
+camera 453 462 8.5 1.57
+print Devil: blast
+deaths one 17 453 462
+wait 0.8
+deaths blast
+wait 3
+camera 460 462 8.5 1.57
+print Devil: fire
+deaths one 17 460 462
+wait 0.8
+deaths burn
+wait 3
+camera 467 462 8.5 1.57
+print Devil: club
+deaths one 17 467 462
+wait 0.8
+deaths fell
+wait 3
+
+camera 474 462 10 1.57
+print Demon: arrow
+deaths one 18 474 462
+wait 1.2
+deaths shot
+wait 3
+camera 481 462 10 1.57
+print Demon: blade
+deaths one 18 481 462
+wait 0.8
+deaths cut
+wait 3
+camera 488 462 10 1.57
+print Demon: blast
+deaths one 18 488 462
+wait 0.8
+deaths blast
+wait 3
+camera 495 462 10 1.57
+print Demon: fire
+deaths one 18 495 462
+wait 0.8
+deaths burn
+wait 3
+camera 502 462 10 1.57
+print Demon: club
+deaths one 18 502 462
+wait 0.8
+deaths fell
+wait 3
+
+camera 404 456 5 1.57
+print Undead: arrow
+deaths one 19 404 456
+wait 1.2
+deaths shot
+wait 3
+camera 411 456 5 1.57
+print Undead: blade
+deaths one 19 411 456
+wait 0.8
+deaths cut
+wait 3
+camera 418 456 5 1.57
+print Undead: blast
+deaths one 19 418 456
+wait 0.8
+deaths blast
+wait 3
+camera 425 456 5 1.57
+print Undead: fire
+deaths one 19 425 456
+wait 0.8
+deaths burn
+wait 3
+camera 432 456 5 1.57
+print Undead: club
+deaths one 19 432 456
+wait 0.8
+deaths fell
+wait 3
+
+camera 439 456 8 1.57
+print Archon: arrow
+deaths one 20 439 456
+wait 1.2
+deaths shot
+wait 3
+camera 446 456 8 1.57
+print Archon: blade
+deaths one 20 446 456
+wait 0.8
+deaths cut
+wait 3
+camera 453 456 8 1.57
+print Archon: blast
+deaths one 20 453 456
+wait 0.8
+deaths blast
+wait 3
+camera 460 456 8 1.57
+print Archon: fire
+deaths one 20 460 456
+wait 0.8
+deaths burn
+wait 3
+camera 467 456 8 1.57
+print Archon: club
+deaths one 20 467 456
+wait 0.8
+deaths fell
+wait 3
+
+camera 474 456 5 1.57
+print Hero: arrow
+deaths one 21 474 456
+wait 1.2
+deaths shot
+wait 3
+camera 481 456 5 1.57
+print Hero: blade
+deaths one 21 481 456
+wait 0.8
+deaths cut
+wait 3
+camera 488 456 5 1.57
+print Hero: blast
+deaths one 21 488 456
+wait 0.8
+deaths blast
+wait 3
+camera 495 456 5 1.57
+print Hero: fire
+deaths one 21 495 456
+wait 0.8
+deaths burn
+wait 3
+camera 502 456 5 1.57
+print Hero: club
+deaths one 21 502 456
+wait 0.8
+deaths fell
+wait 3
+
+camera 404 450 5 1.57
+print Dwarf grenadier: arrow
+deaths one 22 404 450
+wait 1.2
+deaths shot
+wait 3
+camera 411 450 5 1.57
+print Dwarf grenadier: blade
+deaths one 22 411 450
+wait 0.8
+deaths cut
+wait 3
+camera 418 450 5 1.57
+print Dwarf grenadier: blast
+deaths one 22 418 450
+wait 0.8
+deaths blast
+wait 3
+camera 425 450 5 1.57
+print Dwarf grenadier: fire
+deaths one 22 425 450
+wait 0.8
+deaths burn
+wait 3
+camera 432 450 5 1.57
+print Dwarf grenadier: club
+deaths one 22 432 450
+wait 0.8
+deaths fell
+wait 3
+
+camera 439 450 5 1.57
+print Journeyman: arrow
+deaths one 23 439 450
+wait 1.2
+deaths shot
+wait 3
+camera 446 450 5 1.57
+print Journeyman: blade
+deaths one 23 446 450
+wait 0.8
+deaths cut
+wait 3
+camera 453 450 5 1.57
+print Journeyman: blast
+deaths one 23 453 450
+wait 0.8
+deaths blast
+wait 3
+camera 460 450 5 1.57
+print Journeyman: fire
+deaths one 23 460 450
+wait 0.8
+deaths burn
+wait 3
+camera 467 450 5 1.57
+print Journeyman: club
+deaths one 23 467 450
+wait 0.8
+deaths fell
+wait 3
+
+camera 474 450 5 1.57
+print Warrior: arrow
+deaths one 24 474 450
+wait 1.2
+deaths shot
+wait 3
+camera 481 450 5 1.57
+print Warrior: blade
+deaths one 24 481 450
+wait 0.8
+deaths cut
+wait 3
+camera 488 450 5 1.57
+print Warrior: blast
+deaths one 24 488 450
+wait 0.8
+deaths blast
+wait 3
+camera 495 450 5 1.57
+print Warrior: fire
+deaths one 24 495 450
+wait 0.8
+deaths burn
+wait 3
+camera 502 450 5 1.57
+print Warrior: club
+deaths one 24 502 450
+wait 0.8
+deaths fell
+wait 3
+
+camera 404 444 5 1.57
+print Berserker: arrow
+deaths one 25 404 444
+wait 1.2
+deaths shot
+wait 3
+camera 411 444 5 1.57
+print Berserker: blade
+deaths one 25 411 444
+wait 0.8
+deaths cut
+wait 3
+camera 418 444 5 1.57
+print Berserker: blast
+deaths one 25 418 444
+wait 0.8
+deaths blast
+wait 3
+camera 425 444 5 1.57
+print Berserker: fire
+deaths one 25 425 444
+wait 0.8
+deaths burn
+wait 3
+camera 432 444 5 1.57
+print Berserker: club
+deaths one 25 432 444
+wait 0.8
+deaths fell
+wait 3
+
+camera 439 444 8.5 1.57
+print Catapult: arrow
+deaths one 26 439 444
+wait 1.2
+deaths shot
+wait 3
+camera 446 444 8.5 1.57
+print Catapult: blade
+deaths one 26 446 444
+wait 0.8
+deaths cut
+wait 3
+camera 453 444 8.5 1.57
+print Catapult: blast
+deaths one 26 453 444
+wait 0.8
+deaths blast
+wait 3
+camera 460 444 8.5 1.57
+print Catapult: fire
+deaths one 26 460 444
+wait 0.8
+deaths burn
+wait 3
+camera 467 444 8.5 1.57
+print Catapult: club
+deaths one 26 467 444
+wait 0.8
+deaths fell
+wait 3
+
+camera 474 444 5 1.57
+print Hyena-folk: arrow
+deaths one 27 474 444
+wait 1.2
+deaths shot
+wait 3
+camera 481 444 5 1.57
+print Hyena-folk: blade
+deaths one 27 481 444
+wait 0.8
+deaths cut
+wait 3
+camera 488 444 5 1.57
+print Hyena-folk: blast
+deaths one 27 488 444
+wait 0.8
+deaths blast
+wait 3
+camera 495 444 5 1.57
+print Hyena-folk: fire
+deaths one 27 495 444
+wait 0.8
+deaths burn
+wait 3
+camera 502 444 5 1.57
+print Hyena-folk: club
+deaths one 27 502 444
+wait 0.8
+deaths fell
+wait 3
+
+quit

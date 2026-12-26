@@ -154,6 +154,24 @@ float releaseTime(const SheetClip& c, float length, float toRelease, float since
     return aroundRelease(c.release, length, toRelease, sinceRelease);
 }
 
+void observeBlow(ClipMemory& m, Deeds& d, float release, float toBlow, uint32_t attackTick) {
+    if (attackTick != m.blowTick) {
+        m.blowTick = attackTick;
+        m.late = m.wound ? 0.0f : std::min(kSuddenBlow, release);
+        m.wound = false;
+    }
+    if (d.sinceAttack >= 0 && d.sinceAttack < m.late) {
+        d.toRelease = m.late - d.sinceAttack;
+        d.sinceAttack = -1;
+        return;
+    }
+    if (d.sinceAttack >= 0) d.sinceAttack -= m.late;
+    if (toBlow >= 0 && toBlow <= release) {
+        d.toRelease = toBlow;
+        m.wound = true;
+    }
+}
+
 void observeScavenger(ClipMemory& m, bool holding, bool striking, bool retreating, int timer, uint32_t tick, uint32_t attackTick,
                       float ticksPerSecond) {
     // The attack tick came since the last look: the sim's stoop (a pickup) or drawing back (a throw).
@@ -182,7 +200,7 @@ void observeScavenger(ClipMemory& m, bool holding, bool striking, bool retreatin
 }
 
 Shown chooseFrame(const SheetClips& clips, const Deeds& d, ClipMemory& m) {
-    const auto shown = [](const SheetClip* c, float t, float len, bool looped) { return Shown{c, c->first + c->frameAt(t, len, looped)}; };
+    const auto shown = [](const SheetClip* c, float t, float len, bool looped) { return Shown{c, c->first + c->frameAt(t, len, looped), t}; };
     const SheetClip* run = clips.find("run");
     const SheetClip* walk = clips.play("walk");
     if (!walk) walk = run;
@@ -223,9 +241,12 @@ Shown chooseFrame(const SheetClips& clips, const Deeds& d, ClipMemory& m) {
         if (d.sinceHit < len) return shown(c, d.sinceHit, len, false);
     }
     if ((d.moving || d.inAir) && walk) {
-        if (d.inAir) return shown(walk, d.now, walk->length(1.0f / kAirLoops), true);
+        if (d.inAir) {
+            const SheetClip* wing = clips.find("fly") ? clips.find("fly") : walk;
+            return shown(wing, d.now, wing->length(1.0f / kAirLoops), true);
+        }
         const SheetClip* gait = m.running ? run : walk;
-        return {gait, gait->first + gait->frameAtPhase(m.phase)};
+        return {gait, gait->first + gait->frameAtPhase(m.phase), m.phase * gait->length(kMoveLoopSeconds)};
     }
     // At ease, or cheering a won field (as long as an idle breath, where the clip does not say).
     const SheetClip* rest = clips.play(d.celebrating ? "celebrate" : "idle");

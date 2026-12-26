@@ -445,54 +445,6 @@
     const v = pickVariant(s);
     if (v >= 0) play(s, v, { gain: 1, priority: 1 });
   }
-  // Anything pressed that is a control: a button, a link, a checkbox or slider, a card or a row marked as one.
-  document.addEventListener("click", (e) => {
-    if (e.target.closest && e.target.closest("button, a[href], input, select, summary, [role=button], [data-click], .card, .row")) ui("snd_ui_click");
-  }, { passive: true });
-  function watchPanels() {
-    const seen = new WeakMap();
-    const obs = new MutationObserver((list) => {
-      for (const m of list) {
-        const el = m.target;
-        const shown = !el.classList.contains("hidden");
-        if (shown && seen.get(el) === false) ui("snd_ui_page_turn");
-        seen.set(el, shown);
-      }
-    });
-    for (const el of document.querySelectorAll(".popup, #cityPanel, #levelPrompt, #result, #marchScreen")) {
-      seen.set(el, !el.classList.contains("hidden"));
-      obs.observe(el, { attributes: true, attributeFilter: ["class"] });
-    }
-  }
-
-  // The ⚙ panel's controls.
-  function bind() {
-    watchPanels();
-    const on = document.getElementById("sfxOn"), vol = document.getElementById("sfxVolume"), amb = document.getElementById("ambienceOn");
-    const ambVol = document.getElementById("ambienceVolume");
-    if (!on || !vol || !amb) return;
-    const show = () => {
-      on.checked = settings.on;
-      vol.value = Math.round(settings.volume * 100);
-      amb.checked = settings.ambience;
-      vol.disabled = amb.disabled = !settings.on;
-      if (ambVol) { ambVol.value = Math.round(settings.ambienceVolume * 100); ambVol.disabled = !settings.on || !settings.ambience; }
-    };
-    if (ambVol) ambVol.oninput = () => { settings.ambienceVolume = +ambVol.value / 100; applyVolume(); save(); };
-    on.onchange = () => {
-      settings.on = on.checked;
-      if (settings.on && window.IllyriaAudio) { window.IllyriaAudio.unlock(); window.IllyriaAudio.onUnlock(unlock); }
-      applyVolume(); save(); show();
-      if (settings.on && lastAmbience) { const a = lastAmbience; ambience(a.windMountain, a.windValley, a.swamp, a.swampPan, a.flies, a.fliesPan, a.drums, a.drumsPan, a.rain); }
-      if (settings.on) for (const [id, g] of gameLayers) setLayer(id, g.level, g.pan);
-    };
-    vol.oninput = () => { settings.volume = +vol.value / 100; applyVolume(); save(); };
-    amb.onchange = () => { settings.ambience = amb.checked; applyVolume(); save(); show(); if (!amb.checked) stopAmbience(); };
-    show();
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
-  else bind();
-
   window.IllyriaSfx = {
     cue,
     ambience,
@@ -505,6 +457,17 @@
     underwaterCue,
     ui,
     settings,
+    // The Preferences (audio_web.cpp): change some settings, apply and keep them.
+    set(o) {
+      const quiet = !settings.ambience;
+      Object.assign(settings, o);
+      applyVolume(); save();
+      if (!settings.ambience) stopAmbience();
+      else if (quiet) {
+        if (lastAmbience) { const a = lastAmbience; ambience(a.windMountain, a.windValley, a.swamp, a.swampPan, a.flies, a.fliesPan, a.drums, a.drumsPan, a.rain); }
+        for (const [id, g] of gameLayers) setLayer(id, g.level, g.pan);
+      }
+    },
     log,
     // Test hook: the last n played or dropped cues.
     recent: (n) => log.slice(-(n || 20)),

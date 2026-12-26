@@ -55,7 +55,7 @@ Sounds fade with distance from the camera, and with its height.
 
 ## The settings {#settings}
 
-**Settings** on the title screen (and ⚙ in play) has four pages: Graphics, Sound, Gameplay and Controls. The first two are about what this chapter describes. They are kept on the device, and none of them changes the battle: everyone sees and hears the same fight on any setting.
+**Preferences**, on the main menu and on the menu [[Esc]] opens in play, holds the sound and the look of the game. None of it changes the battle: everyone sees and hears the same fight on any setting.
 
 ### Graphics {#settings-graphics}
 
@@ -73,15 +73,13 @@ Three presets, and each part of the look on its own. Changing a part by hand lea
 | **Film look (bloom, grade, grain)** | a glow round bright things, a grim colour grade, darkened corners and a fine grain over the picture | | ✓ | ✓ |
 | **Full resolution** | every pixel the screen has: sharpest, slowest | | | ✓ |
 
-A phone starts on Medium, a computer on High. Two more switches stand outside the presets: **Dynamic resolution** draws the picture coarser when the frame rate drops and finer when it recovers (it has nothing to do while Full resolution is on), and **Show frame rate** shows the frames a second and where a frame's time goes (off at the start; the [[I]] key does the same, and so does `?stats` at the end of the address).
+Three more boxes stand outside the presets: **Soldiers in 3D**, **Resolution follows speed**, which draws the picture coarser when the frame rate drops and finer when it recovers (it has nothing to do while Full resolution is on), and **Show the frame rate** (off at the start; the [[I]] key does the same).
 
 ### Sound {#settings-sound}
 
-| Setting | What it does |
+| Slider | What it does |
 |---|---|
-| **Master volume** | everything at once |
-| **Soldiers' voices**, and their volume | the voices of [](#voices), on or off |
-| **Read unrecorded lines aloud** | lets your device's own speech voice read the lines not yet recorded |
-| **Sound effects**, and their volume | the sounds of the fighting |
-| **Ambience**, and its volume | wind, swamp, flies, drums and rain |
-| **Test sounds** | opens the **sound test**, where every sound and cry in the game can be heard on its own |
+| **Master** | everything at once |
+| **Effects** | the sounds of the fighting |
+| **Voices** | the voices of [](#voices) |
+| **Ambience** | wind, swamp, flies, drums and rain |

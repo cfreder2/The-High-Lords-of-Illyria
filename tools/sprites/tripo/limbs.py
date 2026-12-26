@@ -20,7 +20,7 @@ from mathutils import Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
 from keyer import B
-from clearance import depth_of, rotvec
+from clearance import depth_of, eased, rotvec
 
 TOLERANCE = 0.025      # metres under the skin, for a man 1.8 m tall
 
@@ -94,7 +94,7 @@ class Limbs:
         return '%s in %s' % (top(part), top(there))
 
 
-def settle(rig, body, act, scene, fix=True):
+def settle(rig, body, act, scene, fix=True, loop=False):
     arm = rig.arm
     ad = arm.animation_data or arm.animation_data_create()
     ad.action = act
@@ -169,38 +169,29 @@ def settle(rig, body, act, scene, fix=True):
             t = turns[side]
             if not t:
                 continue
-            for f in frames:
-                acc, wsum = Vector(), 0.0
-                for g, w in ((f - 2, 1), (f - 1, 2), (f, 3), (f + 1, 2), (f + 2, 1)):
-                    if a <= g <= b:
-                        acc += t.get(g, Vector()) * w
-                        wsum += w
-                v = acc / wsum
-                if f in t and v.length < t[f].length:
-                    v = t[f]
-                if v.length > 1e-4:
-                    at(f)
-                    turn_arm(side, v, f)
+            for f, v in eased(t, frames, loop).items():
+                at(f)
+                turn_arm(side, v, f)
         what = {s: '' for s in SIDES}
-        for _ in range(4):
-            left = 0
+        for go in range(5):
+            more = {s: {} for s in SIDES}
             for f in frames:
                 at(f)
                 for side in SIDES:
                     deep, bad = L.worst(side)
-                    if bad:
-                        q = way_out(side, bad)
-                        if q is not None:
-                            turn_arm(side, rotvec(q), f)
-                            at(f)
-                            deep, bad = L.worst(side)
                     after[side][f] = deep
                     ina[side][f] = bool(bad)
-                    left += bool(bad)
                     if bad:
                         what[side] = L.into(side, bad)
-            if not left:
+                        q = way_out(side, bad) if go < 4 else None
+                        if q is not None:
+                            more[side][f] = rotvec(q)
+            if go == 4 or not any(more.values()):
                 break
+            for side in SIDES:
+                for f, v in (eased(more[side], frames, loop) if go < 3 else more[side]).items():
+                    at(f)
+                    turn_arm(side, v, f)
     rows = []
     for side in SIDES:
         bf, af = before[side], after[side]

@@ -3,6 +3,7 @@
  "mount": {
   "body": "armored_horse_56c79ca9",
   "length_m": 2.6,
+  "seat": 0.38,
   "gaits": {
    "gallop": {
     "half": 26.0,
@@ -33,6 +34,7 @@
    "name": "shield",
    "model": "medieval_shield_09ab60e2",
    "hold": "strap",
+   "outside": -1,
    "size_m": 0.9,
    "team": true
   }

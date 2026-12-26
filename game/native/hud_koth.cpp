@@ -2,7 +2,7 @@
 // the player's colour and start, an ally, the points, the time limit and the hold that wins), and over a match the hold
 // of every team beside the minimap, the line for the player's own ("Hold the flag", "You hold: 1:12 of 3:00",
 // "Contested", "Red holds: 0:40 of 3:00") and the alarm when a foe comes into the circle the player holds. The same
-// state the page's modes.js reads (illyria_koth_sites, illyria_mode_hud), started with the same options.
+// state of illyria_koth_sites and illyria_mode_hud. Its end: hud_horde.cpp.
 #include <algorithm>
 #include <cstdio>
 #include <string>
@@ -10,6 +10,7 @@
 #include "api.h"
 #include "audio.h"
 #include "hud.h"
+#include "hud_parts.h"
 
 namespace illyria::native {
 
@@ -22,20 +23,6 @@ constexpr const char* kTeams[4] = {"Blue", "Red", "Gold", "Green"};
 // The starts round the flag, as capture the flag names its flags' places (mode_koth_sites.cpp startStep).
 constexpr const char* kStarts[3][4] = {{"West", "East", "", ""}, {"West", "North-east", "South-east", ""}, {"South-west", "North-east", "North-west", "South-east"}};
 constexpr int kPoints[] = {24, 36, 48}, kTimes[] = {720, 900, 0}, kHolds[] = {120, 180, 300};
-
-constexpr Colour kPaperInk = rgba(0x2B1E10), kPaperDim = rgba(0x5A4326), kSeal = rgba(0x8B2B20);
-constexpr Colour kInk = rgba(0xF2EBD8), kDim = rgba(0xB9B0A0), kGold = rgba(0xE8C25A), kRed = rgba(0xFF7060);
-
-Colour hexColour(const std::string& s) {
-    if (s.size() != 7 || s[0] != '#') return rgba(0xCCCCCC);
-    return rgba(static_cast<unsigned>(std::strtoul(s.c_str() + 1, nullptr, 16)));
-}
-
-std::string clock(int seconds) {
-    char buf[16];
-    std::snprintf(buf, sizeof buf, "%d:%02d", seconds / 60, std::max(0, seconds) % 60);
-    return buf;
-}
 
 }  // namespace
 
@@ -139,74 +126,25 @@ bool Hud::kothClick(int what) {
 }
 
 void Hud::drawKothPage(Overlay& o, float w, float h) {
-    constexpr float kPad = 24, kRow = 26;
-    const float pw = std::min(640.0f, w - 20), inner = pw - 2 * kPad;
-    const std::string blurb = "One flag in a marked circle. Each second your men are in it and no enemy is, you score a second. One enemy in the circle stops every clock. First to the hold time wins; at the time limit, the longest hold.";
-    std::vector<std::string> lines;
-    {  // (wrapped by hand: the page's own words)
-        std::string line;
-        size_t at = 0;
-        while (at < blurb.size()) {
-            size_t sp = blurb.find(' ', at);
-            if (sp == std::string::npos) sp = blurb.size();
-            const std::string word = blurb.substr(at, sp - at);
-            const std::string tried = line.empty() ? word : line + " " + word;
-            if (o.width(tried, 13) > inner && !line.empty()) lines.push_back(line), line = word;
-            else line = tried;
-            at = sp + 1;
-        }
-        if (!line.empty()) lines.push_back(line);
-    }
-    const std::string siteName = kothSite_ < 0 || kothSite_ >= static_cast<int>(kothSites_.size()) ? "Any fair site" : kothSites_[static_cast<size_t>(kothSite_)].name;
-    const std::string siteNote = kothSite_ < 0 || kothSite_ >= static_cast<int>(kothSites_.size()) ? "A site that takes that many teams, at random" : kothSites_[static_cast<size_t>(kothSite_)].ground;
-    const float ph = kPad + 28 + 8 + static_cast<float>(lines.size()) * 16 + 10 + kRow * kKothRows + 18 + 16 + 16 + 16 + kPad;
-    const float px = (w - pw) / 2, py = std::max(6.0f, (h - ph) / 2);
-    o.paper(px, py, pw, ph, 7);
-    float y = py + kPad;
-    o.text(px + kPad, y, "KING OF THE HILL", kSeal, 26);
-    y += 28 + 8;
-    for (const std::string& l : lines) o.text(px + kPad, y, l, kPaperDim, 13), y += 16;
-    y += 10;
-    const float xValue = px + kPad + inner * 0.36f;
-    for (int r = 0; r < kKothRows; ++r, y += kRow) {
-        const bool on = r == kothRow_;
-        if (on) {
-            o.rect(px + 12, y - 4, pw - 24, kRow - 2, rgba(0xB89A5A, 120));
-            o.frame(px + 12, y - 4, pw - 24, kRow - 2, 1.5f, kSeal);
-        }
-        const Colour ink = on ? kSeal : kPaperInk;
-        hits_.push_back({px + 12, y - 4, pw - 24, kRow - 2, kKothRow + r});
-        if (r == kRowBegin || r == kRowBack) {
-            o.text(px + kPad, y, r == kRowBegin ? "Begin" : "Back", ink, 16);
-            continue;
-        }
-        static const char* kLabel[] = {"Site", "Teams", "Your colour", "Your start", "Your team", "Army points", "Time limit", "Hold to win"};
-        std::string value;
-        switch (r) {
-            case kRowSite: value = siteName; break;
-            case kRowTeams: value = std::to_string(kothTeams_); break;
-            case kRowColour: value = kTeams[kothColour_]; break;
-            case kRowStart: value = kStarts[kothTeams_ - 2][kothStart_]; break;
-            case kRowAlly: value = kothAlly_ ? "You + a computer ally" : "You alone"; break;
-            case kRowPoints: value = std::to_string(kPoints[kothPoints_]) + " each team"; break;
-            case kRowTime: value = kTimes[kothTime_] ? std::to_string(kTimes[kothTime_] / 60) + " min" : "None"; break;
-            case kRowHold: value = clock(kHolds[kothHold_]); break;
-            default: break;
-        }
-        o.text(px + kPad, y, kLabel[r], ink, 15);
-        o.text(xValue, y, "<", kPaperDim, 15);
-        o.text(xValue + 18, y, value, ink, 15);
-        o.text(px + pw - kPad - 10, y, ">", kPaperDim, 15);
-        // (The arrows in front of the row's own press: Hud::click takes the first that holds the point.)
-        hits_.insert(hits_.end() - 1, {xValue - 6, y - 4, 22, kRow - 2, kKothLess + r});
-        hits_.insert(hits_.end() - 1, {px + pw - kPad - 16, y - 4, 26, kRow - 2, kKothMore + r});
-    }
-    y += 6;
-    o.text(px + kPad, y, siteNote, kPaperDim, 13);
-    y += 18;
-    o.text(px + kPad, y, "Up / down, left / right, Enter or a click.  Esc: back.", kPaperDim, 12);
-    y += 16;
-    o.text(px + kPad, y, "Your army: a balanced one for the points, as every team's.", kPaperDim, 12);
+    constexpr float pw = 680, ph = 458, kRow = 27, kPad = 28, inner = pw - 2 * kPad;
+    const Rect p = page(o, w, h, pw, ph, "King of the Hill");
+    float y = paragraph(o, p.x + kPad, p.y + 60, inner,
+                        "One flag in a marked ring. Each second your men are in it and no enemy is, you score a second. One enemy in the ring stops every clock. First to the hold time wins; when the time runs out, the longest hold.", kInk, 14, 20);
+    y += 12;
+    const bool any = kothSite_ < 0 || kothSite_ >= static_cast<int>(kothSites_.size());
+    const std::string names[8] = {"The ground", "Teams", "Your colour", "Your start", "Your team", "Army points", "Time limit", "Hold to win"};
+    const std::string values[8] = {any ? "Any fair ground" : kothSites_[static_cast<size_t>(kothSite_)].name, std::to_string(kothTeams_), kTeams[kothColour_], kStarts[kothTeams_ - 2][kothStart_], kothAlly_ ? "You and a computer ally" : "You alone",
+                                   std::to_string(kPoints[kothPoints_]) + " to each team", kTimes[kothTime_] ? std::to_string(kTimes[kothTime_] / 60) + " minutes" : "None", clockText(kHolds[kothHold_])};
+    const float x = p.x + kPad;
+    ui::section(o, x, y, inner, kRow * 8 + 20);
+    ui::well(o, x + 10, y + 10, inner - 20, kRow * 8);
+    for (int r = 0; r < 8; ++r) dialRow(o, x + 10, y + 10 + kRow * static_cast<float>(r), inner - 20, kRow, x + 200, names[r], values[r], kothRow_ == r, kKothRow + r, kKothLess + r, kKothMore + r);
+    y += kRow * 8 + 32;
+    const std::string note = any ? "Ground that takes that many teams, by lot." : kothSites_[static_cast<size_t>(kothSite_)].ground;
+    o.text(x, y, note, kDim, fit(o, note, 13, inner));
+    const float by = p.y + ph - 48;
+    pageButton(o, p.x + pw - kPad - 130, by, 130, "To the Hill", kKothRow + kRowBegin, kothRow_ == kRowBegin);
+    pageButton(o, p.x + pw - kPad - 236, by, 92, "Back", kKothRow + kRowBack, kothRow_ == kRowBack);
 }
 
 void Hud::drawKothPlay(Overlay& o, const Json& m, float w, float h) {
@@ -222,7 +160,7 @@ void Hud::drawKothPlay(Overlay& o, const Json& m, float w, float h) {
     for (const Json& t : teams) nameW = std::max(nameW, o.width(t.str("name") + " (you)", 14) + 16 + o.width("0:00 of 0:00  holds", 13) + 20);
     const float pw = std::max({kBarW + 2 * kPad, nameW + 2 * kPad, o.width(line, 15) + 2 * kPad});
     const float ph = kRowH * static_cast<float>(teams.size()) + 30 + kPad, px = w - mh - 30 - pw, py = 42;
-    o.rect(px, py, pw, ph, rgba(0x000000, 160));
+    ui::plate(o, px, py, pw, ph);
     float y = py + kPad;
     const int holder = static_cast<int>(m.num("holder", -1));
     for (const Json& t : teams) {
@@ -233,7 +171,7 @@ void Hud::drawKothPlay(Overlay& o, const Json& m, float w, float h) {
         const Colour c = hexColour(t.str("colour"));
         o.rect(px + kPad, y + 2, 10, 10, c);
         o.text(px + kPad + 16, y, name, out ? kDim : me ? kGold : kInk, 14);
-        const std::string right = clock(held) + " of " + clock(target) + (state.empty() ? "" : "  " + state);
+        const std::string right = clockText(held) + " of " + clockText(target) + (state.empty() ? "" : "  " + state);
         o.text(px + pw - kPad - o.width(right, 13), y + 1, right, out ? kDim : kInk, 13);
         o.rect(px + kPad, y + 19, pw - 2 * kPad, 8, rgba(0x000000, 200));
         o.rect(px + kPad + 1, y + 20, (pw - 2 * kPad - 2) * std::clamp(static_cast<float>(held) / static_cast<float>(target), 0.0f, 1.0f), 6, out ? kDim : c);

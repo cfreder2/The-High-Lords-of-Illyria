@@ -77,12 +77,29 @@ class Horse:
     def read(self):
         """Finds the root, the legs (each a chain, top to hoof), the neck and head, and the tail."""
         bones = self.arm.data.bones
+        # A neck Tripo hung from a foreleg goes to what that leg hangs from.
+        for b in list(bones):
+            if '_Limb_' in b.name and b.parent and any('::Head_' in q.name for c in b.children for q in [c, *c.children]):
+                necks = [c.name for c in b.children if '::Head_' in c.name or any('::Head_' in q.name for q in c.children)]
+                leg, onto = b.name, b.parent.name
+                bpy.context.view_layer.objects.active = self.arm
+                bpy.ops.object.mode_set(mode='EDIT')
+                for n in necks:
+                    self.arm.data.edit_bones[n].use_connect = False
+                    self.arm.data.edit_bones[n].parent = self.arm.data.edit_bones[onto]
+                bpy.ops.object.mode_set(mode='OBJECT')
+                self.P = self.arm.pose.bones
+                self.refresh()
+                print('  %s: %s hung from %s, not the leg' % (leg, ', '.join(necks), onto))
+                break
+        bones = self.arm.data.bones
         self.root = next(b.name for b in bones if b.parent is None)
         zs = [self.rest_head[b.name].z for b in bones] + [self.rest_tail[b.name].z for b in bones]
         xs = [self.rest_head[b.name].x for b in bones]
         self.length = max(xs) - min(xs)
         L = self.length
-        mid = lambda n: abs(self.rest_head[n].y) < 0.035 * L and abs(self.rest_tail[n].y) < 0.035 * L
+        # (A head modelled turned to one side is off the middle line, but Tripo names it.)
+        mid = lambda n: '::Head_' in n or (abs(self.rest_head[n].y) < 0.035 * L and abs(self.rest_tail[n].y) < 0.035 * L)
 
         def chain_from(b):
             out = [b.name]
@@ -116,6 +133,16 @@ class Horse:
         middle = [b.name for b in bones if mid(b.name) and b.name != self.root and b.name not in legbones]
         ahead = [n for n in middle if self.rest_head[n].x > front_x - 0.02 * L and self.rest_tail[n].z > self.rest_head[n].z - 0.03 * L
                  and self.rest_tail[n].x > front_x]
+        # (Not a bone the forelegs hang from: an elephant's shoulders are on what Tripo calls its head.)
+        bears = {q.name for l in self.legs if l['front'] for q in bones[l['bones'][0]].parent_recursive}
+        ahead = [n for n in ahead if n not in bears]
+        # A trunk: the longest chain hanging down the middle line from the head.
+        self.trunk = []
+        for n in middle:
+            if bones[n].parent and bones[n].parent.name in ahead and n not in ahead and self.rest_tail[n].z < self.rest_head[n].z:
+                ch = chain_from(bones[n])
+                if len(ch) > max(3, len(self.trunk)):
+                    self.trunk = ch
         depth = lambda n: len(bones[n].parent_recursive)
         self.neck = sorted(ahead, key=depth)
         self.tailbones = sorted([n for n in middle if self.rest_head[n].x < hind_x - 0.02 * L and self.rest_tail[n].x < hind_x], key=depth)
@@ -133,6 +160,10 @@ class Horse:
         fixed = []
         L = self.length
         for l in self.legs:
+            if len(l['bones']) == 4:            # a bone too few: the foot parted into pastern and hoof
+                self.split(l, 0.5)
+                fixed.append('%s: its foot parted in two' % l['name'])
+                continue
             last = l['bones'][-1]
             h, t = self.rest_head[last], self.rest_tail[last]
             if t.z < -0.02 * L and h.z > 0.07 * L:
@@ -215,6 +246,44 @@ class Horse:
         return fixed
 
 
+    def head_cut(self):
+        """The neck's bone a cut takes the head off at: about half way along it."""
+        run = [(self.rest_tail[n] - self.rest_head[n]).length for n in self.neck]
+        half, at = sum(run) * 0.4, 0.0
+        for i, r in enumerate(run):
+            at += r
+            if at >= half:
+                return i
+        return len(run) - 1
+
+    def split(self, leg, u):
+        """A leg's last bone made two, `u` of the way along what of it is above the ground."""
+        last = leg['bones'][-1]
+        h, t = self.rest_head[last], self.rest_tail[last]
+        if t.z < 0:
+            t = h + (t - h) * (h.z / (h.z - t.z))
+        cut = h + (t - h) * u
+        inv = self.Wi
+        bpy.context.view_layer.objects.active = self.arm
+        bpy.ops.object.mode_set(mode='EDIT')
+        eb = self.arm.data.edit_bones
+        b = eb[last]
+        nb = eb.new(last + '_hoof')
+        nb.head, nb.tail, nb.roll, nb.parent = inv @ cut, inv @ t, b.roll, b
+        b.tail = inv @ cut
+        bpy.ops.object.mode_set(mode='OBJECT')
+        old = self.body.vertex_groups.get(last)
+        new = self.body.vertex_groups.new(name=last + '_hoof')
+        mw, d = self.body.matrix_world, t - h
+        for v in self.body.data.vertices:
+            for g in v.groups:
+                if g.group == old.index and g.weight > 0 and ((mw @ v.co) - h).dot(d) / d.length_squared > u:
+                    w = g.weight
+                    old.remove([v.index])
+                    new.add([v.index], w, 'ADD')
+                    break
+        leg['bones'].append(last + '_hoof')
+
     # ----------------------------------------------------------------------------------------------- the legs, by joint
     def parts(self, leg):
         """A leg's bones by what they are, read from the hoof up: hoof, pastern, cannon, the bone above the knee or
@@ -264,7 +333,7 @@ class Horse:
         if self.neck:
             end = xz(self.rest_tail[self.neck[-1]])
             total = sum(length(self.vec[n]) for n in self.neck)
-            self.head_at = next(i for i, n in enumerate(self.neck) if length(sub(end, xz(self.rest_head[n]))) < 0.30 * total)
+            self.head_at = next(i for i, n in enumerate(self.neck) if length(sub(end, xz(self.rest_head[n]))) < 0.30 * total) if any(length(sub(end, xz(self.rest_head[n]))) < 0.30 * total for n in self.neck) else self.head_at
         known = {n for l in self.legs for n in l['bones']} | set(self.neck) | set(self.tailbones) | set(self.spine) | {self.root}
         self.ears = [b.name for b in bones if b.name not in known and b.parent is not None and b.parent.name in self.neck]
         return self
@@ -407,12 +476,19 @@ class Horse:
         self.rest()
         roll = Quaternion(X, math.radians(p.get('roll', 0.0)))
         side = {}
-        if p.get('look') and self.neck:
+        look = p.get('look', 0.0) + getattr(self, 'look0', 0.0)       # (look0: straightens a head modelled turned)
+        if look and self.neck:
             for i, n in enumerate(self.neck[:self.head_at + 1]):
-                side[n] = Quaternion(Z, math.radians(p['look'] * (i + 1) / (self.head_at + 1)))
+                side[n] = Quaternion(Z, math.radians(look * (i + 1) / (self.head_at + 1)))
         if p.get('swish'):
             for i, n in enumerate(self.tailbones[:4]):
                 side[n] = Quaternion(X, math.radians(-p['swish'] * (0.4 + 0.2 * i)))
+        if self.trunk:
+            # It hangs and sways; `trunk` degrees of curl lift it, from its root on (a blow, a trumpet).
+            k = len(self.trunk)
+            for i, n in enumerate(self.trunk):
+                up = Quaternion(Y, math.radians(-p.get('trunk', 0.0) * min(1.0, (i + 1) / (0.6 * k))))
+                side[n] = Quaternion(X, math.radians(0.5 * p.get('swish', 0.0) * (i + 1) / k)) @ up
         turn = self.fk(root, turns)[1]
         own = {}
         for n in self.order:
@@ -624,11 +700,17 @@ def hindleg(swing=0.0, thigh=0.0, gaskin=0.0, hock=0.0, tuck=0.0):
 
 
 # ---------------------------------------------------------------------------------------------------- the horse's clips
-def horse_clips(H, more=(), tune=None):
+def aloft(sec):
+    """A rider's part while his winged horse flies: as he sits."""
+    return [(0.0, 'SIT', 'linear'), (sec, 'SIT', 'linear')]
+
+
+def horse_clips(H, more=(), tune=None, fights=None, beat=0.7):
     """The mount's clips: name -> (seconds, fn(u) -> pose), and H.strides (metres a loop of each gait covers).
-    `more`: clips a rider's style adds (the light horseman's throw). `tune`: the mount's own gait numbers (Gait)."""
+    `more`: clips a rider's style adds (the light horseman's throw), or its wings ('fly'). `fights`: a beast's own way:
+    'breath' (a dragon's), 'claw' (a griffin's), 'horn' (a unicorn's). `tune`: the mount's own gait numbers (Gait)."""
     tune = tune or {}
-    two = 2 * math.pi
+    two, L = 2 * math.pi, H.length
     wave = lambda x: math.sin(two * x)
     bump = lambda u, at, wide: max(0.0, 1.0 - abs(u - at) / wide) ** 2 * (3 - 2 * max(0.0, 1.0 - abs(u - at) / wide))
 
@@ -664,10 +746,13 @@ def horse_clips(H, more=(), tune=None):
         p.update(neck=-32 - 9.0 * rock, head=30 + 6.0 * rock, tail=58 + 6 * wave(u - 0.2), wave=(7.0, two * u), ears=-18)
         return p
 
+    # A tail long enough to reach the ground is held off it as he rears.
+    trail = 95 if H.tailbones and H.rest_head[H.tailbones[0]].x - H.rest_tail[H.tailbones[-1]].x > 0.25 * L else -12
+
     def rear(u):
         a = math.sin(math.pi * ease(u))                    # up and down again
         paw = 0.5 + 0.5 * wave(3 * u)
-        return dict(pitch=44 * a, pivot='hip', dz=-0.05 * a, neck=-14 * a, head=10 * a, tail=-12 * a, ears=-20 * a,
+        return dict(pitch=44 * a, pivot='hip', dz=-0.05 * a, neck=-14 * a, head=10 * a, tail=trail * a, ears=-20 * a,
                     legs={'FL': ('blend', ('plant', 0.0), ('fk', fore(22, 30 + 14 * paw, 78 - 20 * paw, 30)), min(1.0, 3.5 * a)),
                           'FR': ('blend', ('plant', 0.0), ('fk', fore(30, 40 - 14 * paw, 62 + 22 * paw, 30)), min(1.0, 3.5 * a))})
 
@@ -682,6 +767,35 @@ def horse_clips(H, more=(), tune=None):
                     ears=-10 - 10 * land,
                     legs={'FL': ('blend', ('plant', 0.0), ('fk', fore(10, 30, 76, 26)), min(1.0, 1.6 * lift)),
                           'FR': ('blend', ('plant', 0.0), ('fk', fore(18, 26, 60, 24)), min(1.0, 1.6 * lift))})
+
+    def breath(u):
+        # He draws his breath in, neck back and chest up, and throws his head down and forward to loose it, held there.
+        draw, loose = bump(u, 0.25, 0.25), ease(min(1.0, max(0.0, (u - 0.32) / 0.14))) * (1 - ease(max(0.0, (u - 0.74) / 0.26)))
+        return dict(pitch=9 * draw - 5 * loose, pivot='hip', dx=-0.012 * L * draw + 0.02 * L * loose, dz=-0.006 * L * loose, neck=26 * draw - 30 * loose,
+                    head=-22 * draw + 20 * loose, look=14 * loose * math.sin(two * 1.3 * (u - 0.4)), tail=10 * draw + 20 * loose, swish=14 * wave(u))
+
+    def claw(u):
+        # Up on his hind legs, the talons spread; down with both, and the beak after them.
+        lift, land = bump(u, 0.30, 0.28), bump(u, 0.56, 0.22)
+        return dict(pitch=27 * lift - 6 * land, pivot='hip', dx=0.02 * L * lift + 0.09 * L * land, dz=-0.012 * L * land, neck=10 * lift - 26 * land,
+                    head=-8 * lift + 10 * land, tail=10 + 20 * lift, swish=16 * wave(2 * u),
+                    legs={'FL': ('blend', ('plant', 0.0), ('fk', fore(44, 34, 34, 10)), min(1.0, 1.7 * lift)),
+                          'FR': ('blend', ('plant', 0.0), ('fk', fore(30, 40, 62, 16)), min(1.0, 1.7 * lift))})
+
+    def horn(u):
+        # The head tucked and the horn levelled, then the whole of him driven up behind it.
+        tuck, drive = bump(u, 0.24, 0.24), bump(u, 0.52, 0.22)
+        return dict(pitch=-7 * tuck + 9 * drive, pivot='hip', dx=-0.03 * L * tuck + 0.10 * L * drive, dz=-0.02 * L * tuck, neck=-30 * tuck - 4 * drive,
+                    head=-26 * tuck - 12 * drive, tail=10 + 18 * drive, ears=-30, swish=10 * wave(2 * u),
+                    legs={'FL': ('blend', ('plant', 0.0), ('fk', fore(18, 30, 70, 24)), min(1.0, 1.6 * drive)),
+                          'FR': ('blend', ('plant', 0.0), ('fk', fore(8, 22, 54, 22)), min(1.0, 1.6 * drive))})
+
+    def fly(u):
+        # Borne up by each beat and sinking after it; the forelegs folded under him, the hind ones trailing.
+        up = math.sin(two * u)
+        return dict(ground=None, pitch=5 + 2.0 * up, dz=0.028 * L * up, neck=-12 - 3 * up, head=10 + 2 * up, tail=52 + 8 * up, wave=(8.0, two * u), ears=-15,
+                    legs={'FL': ('fk', fore(16 + 3 * up, 30, 92, 28)), 'FR': ('fk', fore(8 - 3 * up, 26, 84, 28)),
+                          'HL': ('fk', hindleg(-34 - 4 * up, 0, 14, 10, 26)), 'HR': ('fk', hindleg(-26 + 4 * up, 0, 18, 14, 26))})
 
     def check(u):                                           # held in while his rider throws: a step back on his hocks, his head up
         a = math.sin(math.pi * u) ** 2
@@ -705,7 +819,7 @@ def horse_clips(H, more=(), tune=None):
         if how == 'rear':
             up = math.sin(math.pi * min(1.0, u / 0.55)) if u < 0.55 else 0.0
             over = ease(min(1.0, max(0.0, (u - 0.32) / 0.45)))
-            p = dict(pitch=38 * up, pivot='hip', neck=-10 * up, head=8 * up)
+            p = dict(pitch=38 * up, pivot='hip', neck=-10 * up, head=8 * up, tail=max(0, trail) * up)
             for n, f in (('FL', fore(24, 36, 70, 30)), ('FR', fore(32, 30, 84, 30))):
                 legs[n] = ('blend', ('plant', 0.0), ('fk', f), min(1.0, 3.0 * up))
         elif how == 'fore':
@@ -744,12 +858,21 @@ def horse_clips(H, more=(), tune=None):
         # The gaits' seconds are a loop at their own pace (stride over seconds); the game turns the loop by the ground
         # covered, and shows the gallop above the geometric mean of the two paces: about 2.7 m/s for a horse 2.4 m long
         # (a march at the foot's pace is walked; his own pace, even through a wood, is galloped).
-        'idle': (4.0, idle), 'walk': (1.25, walk), 'run': (0.5, run), 'attack': (1.0, gather), 'throw': (0.9, check), 'flinch': (0.6, flinch),
+        'idle': (4.0, idle), 'walk': (1.25, walk), 'run': (0.5, run), 'attack': (1.0, {'breath': breath, 'claw': claw, 'horn': horn}.get(fights, gather)), 'throw': (0.9, check), 'flinch': (0.6, flinch),
         'die_back': (1.6, lambda u: fall(u, 'rear')), 'die_front': (1.5, lambda u: fall(u, 'fore')),
         'die_crumple': (1.5, lambda u: fall(u, 'side')), 'die_burn': (2.25, lambda u: fall(min(1.0, u * 1.1), 'rear')),
-        'celebrate': (2.4, rear),
+        'celebrate': (2.4, rear), 'fly': (beat, fly),
     }
-    return {n: c for n, c in clips.items() if n != 'throw' or 'throw' in more}
+    if H.trunk:
+        # What the trunk does in each: thrown up before the head comes down in a blow, up to trumpet, up as it is struck.
+        lifts = {'attack': lambda u: 105 * bump(u, 0.30, 0.30) - 15 * bump(u, 0.55, 0.2), 'celebrate': lambda u: 120 * math.sin(math.pi * u),
+                 'flinch': lambda u: 60 * math.sin(math.pi * u), 'idle': lambda u: 18 * bump(u, 0.45, 0.25), 'run': lambda u: 35.0,
+                 'die_back': lambda u: 90 * bump(u, 0.25, 0.3), 'die_front': lambda u: 50 * bump(u, 0.2, 0.25), 'die_crumple': lambda u: 80 * bump(u, 0.2, 0.25),
+                 'die_burn': lambda u: 100 * bump(u, 0.3, 0.35)}
+        for n, lift in lifts.items():
+            if n in clips:
+                clips[n] = (clips[n][0], lambda u, fn=clips[n][1], up=lift: dict(fn(u), trunk=up(u)))
+    return {n: c for n, c in clips.items() if n not in ('throw', 'fly') or n in more}
 
 
 # ---------------------------------------------------------------------------------------------------- the rider
@@ -801,15 +924,31 @@ def seated(rig, seat, half, p):
     return rig.snapshot()
 
 
-def bake_snaps(rig, name, keys, snaps):
-    """keys: [(seconds, pose, ease)] over snapshots; every frame keyed."""
+def bake_snaps(rig, name, keys, snaps, smooth=False, loop=False):
+    """keys: [(seconds, pose, ease)] over snapshots; every frame keyed. smooth: each bone on a curve through its keys that does
+    not stop at every one of them (a rider goes with his horse; he does not strike attitudes on it)."""
     arm = rig.arm
     ad = arm.animation_data or arm.animation_data_create()
     act = bpy.data.actions.new(name)
     act.use_fake_user = True
     ad.action = act
     last = int(round(keys[-1][0] * FPS))
-    prev = {}
+    prev, curve = {}, {}
+    if smooth:
+        import numpy as np
+        from scipy.interpolate import CubicSpline, PchipInterpolator
+        T = keys[-1][0]
+        ks = [(t, n) for t, n, _ in keys]
+        if loop:
+            ks = [(t - T, n) for t, n in ks[:-1]] + ks[:-1] + [(t + T, n) for t, n in ks]
+        at = [t for t, _ in ks]
+        for pb in rig.P:
+            q = np.array([snaps[n][pb.name][1] for _, n in ks])
+            for i in range(1, len(q)):
+                if q[i] @ q[i - 1] < 0:
+                    q[i] = -q[i]
+            make = CubicSpline if loop and len(keys) <= 5 else PchipInterpolator
+            curve[pb.name] = (make(at, np.array([snaps[n][pb.name][0] for _, n in ks])), make(at, q))
     for f in range(last + 1):
         t = f / FPS
         i = max(j for j in range(len(keys)) if keys[j][0] <= t + 1e-9)
@@ -821,12 +960,17 @@ def bake_snaps(rig, name, keys, snaps):
             u = keyer.EASE[b[2]]((t - a[0]) / (b[0] - a[0]))
         sa, sb = snaps[a[1]], snaps[b[1]]
         for pb in rig.P:
-            la, qa = sa[pb.name]
-            lb, qb = sb[pb.name]
-            if qa.dot(qb) < 0:
-                qb = -qb
-            pb.location = la.lerp(lb, u)
-            q = qa.slerp(qb, u)
+            if smooth:
+                at_t = min(t, keys[-1][0])
+                pb.location = Vector(curve[pb.name][0](at_t))
+                q = Quaternion(curve[pb.name][1](at_t)).normalized()
+            else:
+                la, qa = sa[pb.name]
+                lb, qb = sb[pb.name]
+                if qa.dot(qb) < 0:
+                    qb = -qb
+                pb.location = la.lerp(lb, u)
+                q = qa.slerp(qb, u)
             if pb.name in prev and prev[pb.name].dot(q) < 0:
                 q = -q
             pb.rotation_quaternion = q
@@ -858,8 +1002,10 @@ def lancer(horse_seconds):
     P = {'SIT': UP,
          'BREATHE': dict(UP, chest=lean(pitch=0), sword_hand=(0.24, -0.40, 0.32)),
          'LOOK': dict(UP, chest=lean(pitch=2, turn=10), head=lean(turn=38)),
-         'SWAY_L': dict(UP, chest=lean(pitch=3, roll=3), hips_rot=lean(pitch=-4, roll=-2)),
-         'SWAY_R': dict(UP, chest=lean(pitch=3, roll=-3), hips_rot=lean(pitch=-4, roll=2)),
+         'SWAY_L': dict(UP, chest=lean(pitch=6, roll=4, turn=4), hips_rot=lean(pitch=-9, roll=-4, turn=-3), head=lean(pitch=1)),
+         'SIT_L': dict(UP, chest=lean(pitch=1, roll=2, turn=2), hips_rot=lean(pitch=1), head=lean(pitch=-1)),
+         'SWAY_R': dict(UP, chest=lean(pitch=6, roll=-4, turn=-4), hips_rot=lean(pitch=-9, roll=4, turn=3), head=lean(pitch=1)),
+         'SIT_R': dict(UP, chest=lean(pitch=1, roll=-2, turn=-2), hips_rot=lean(pitch=1), head=lean(pitch=-1)),
          'COUCH': COUCH,
          'COUCH_UP': couch(18, 0.10),
          # The charge's strike: the point brought down on the man ahead, then up in the stirrups and into it, the
@@ -875,7 +1021,8 @@ def lancer(horse_seconds):
     T = horse_seconds
     clips = {
         'idle': [(0.0, 'SIT', 'linear'), (1.0, 'BREATHE', 'ease'), (2.0, 'LOOK', 'ease'), (2.8, 'LOOK', 'linear'), (T['idle'], 'SIT', 'ease')],
-        'walk': [(0.0, 'SWAY_L', 'linear'), (T['walk'] / 2, 'SWAY_R', 'ease'), (T['walk'], 'SWAY_L', 'ease')],
+        'walk': [(0.0, 'SWAY_L', 'linear'), (T['walk'] / 4, 'SIT_L', 'ease'), (T['walk'] / 2, 'SWAY_R', 'ease'), (T['walk'] * 0.75, 'SIT_R', 'ease'),
+                 (T['walk'], 'SWAY_L', 'ease')],
         'run': [(0.0, 'COUCH', 'linear'), (T['run'] / 2, 'COUCH_UP', 'ease'), (T['run'], 'COUCH', 'ease')],
         'attack': [(0.0, 'SIT', 'linear'), (0.22, 'COUCH', 'ease'), (0.40, 'DRAW', 'ease'), (0.52, 'THRUST', 'in'), (0.66, 'THRUST', 'linear'),
                    (T['attack'], 'SIT', 'ease')],
@@ -913,8 +1060,10 @@ def sabreur(horse_seconds):
     P = {'SIT': CARRY,
          'BREATHE': dict(CARRY, chest=lean(pitch=0), sword_hand=(0.22, -0.38, 0.24)),
          'LOOK': dict(CARRY, chest=lean(pitch=2, turn=10), head=lean(turn=38)),
-         'SWAY_L': dict(CARRY, chest=lean(pitch=3, roll=3), hips_rot=lean(pitch=-4, roll=-2)),
-         'SWAY_R': dict(CARRY, chest=lean(pitch=3, roll=-3), hips_rot=lean(pitch=-4, roll=2)),
+         'SWAY_L': dict(CARRY, chest=lean(pitch=6, roll=4, turn=4), hips_rot=lean(pitch=-9, roll=-4, turn=-3), head=lean(pitch=1)),
+         'SIT_L': dict(CARRY, chest=lean(pitch=1, roll=2, turn=2), hips_rot=lean(pitch=1), head=lean(pitch=-1)),
+         'SWAY_R': dict(CARRY, chest=lean(pitch=6, roll=-4, turn=-4), hips_rot=lean(pitch=-9, roll=4, turn=3), head=lean(pitch=1)),
+         'SIT_R': dict(CARRY, chest=lean(pitch=1, roll=-2, turn=-2), hips_rot=lean(pitch=1), head=lean(pitch=-1)),
          'GALLOP': gallop(19, 0.04, 0.0),
          'GALLOP_UP': gallop(25, 0.11, 0.05),
          # The cut.
@@ -952,7 +1101,8 @@ def sabreur(horse_seconds):
     f = 1.0 / FPS
     clips = {
         'idle': [(0.0, 'SIT', 'linear'), (1.0, 'BREATHE', 'ease'), (2.0, 'LOOK', 'ease'), (2.8, 'LOOK', 'linear'), (T['idle'], 'SIT', 'ease')],
-        'walk': [(0.0, 'SWAY_L', 'linear'), (T['walk'] / 2, 'SWAY_R', 'ease'), (T['walk'], 'SWAY_L', 'ease')],
+        'walk': [(0.0, 'SWAY_L', 'linear'), (T['walk'] / 4, 'SIT_L', 'ease'), (T['walk'] / 2, 'SWAY_R', 'ease'), (T['walk'] * 0.75, 'SIT_R', 'ease'),
+                 (T['walk'], 'SWAY_L', 'ease')],
         'run': [(0.0, 'GALLOP', 'linear'), (T['run'] / 2, 'GALLOP_UP', 'ease'), (T['run'], 'GALLOP', 'ease')],
         'attack': [(0.0, 'SIT', 'linear'), (5 * f, 'WIND', 'ease'), (7 * f, 'OVER', 'linear'), (9 * f, 'CUT', 'in'), (12 * f, 'THROUGH', 'out'),
                    (13 * f, 'THROUGH', 'linear'), (18 * f, 'RECOVER', 'ease'), (T['attack'], 'SIT', 'ease')],
@@ -969,8 +1119,8 @@ def sabreur(horse_seconds):
 
 
 FRAMES = {'idle': 10, 'walk': 12, 'run': 10, 'attack': 12, 'throw': 10, 'flinch': 5, 'die_back': 10, 'die_front': 10, 'die_crumple': 10,
-          'die_burn': 12, 'celebrate': 14}
-KINDS = {'idle': 'loop', 'walk': 'cycle', 'run': 'cycle', 'celebrate': 'loop', 'attack': 'still', 'throw': 'still', 'flinch': 'still'}
+          'die_burn': 12, 'celebrate': 14, 'fly': 10}
+KINDS = {'fly': 'loop', 'idle': 'loop', 'walk': 'cycle', 'run': 'cycle', 'celebrate': 'loop', 'attack': 'still', 'throw': 'still', 'flinch': 'still'}
 
 # How a rider fights, named in the unit's config as "rider" (the lancer where it names none): his poses and clips;
 # the clips his mount must have besides the usual (`horse`); what the plan says of a clip (`plan`: the times its
@@ -980,7 +1130,7 @@ RIDERS = {
     # its knees give, before its butt comes in across his thigh.
     'lance': dict(clips=lancer, plan={'die_burn': dict(drop_at=4), 'die_back': dict(drop_at=12), 'die_front': dict(drop_at=17)}),
     'sabre': dict(clips=sabreur, horse=('throw',),
-                  plan={'attack': dict(times=[0.0, 3 / FPS, 5 / FPS, 7 / FPS, 9 / FPS, 12 / FPS, 17 / FPS, 21 / FPS]),
+                  plan={'attack': dict(hit=9 / FPS, times=[0.0, 3 / FPS, 5 / FPS, 7 / FPS, 9 / FPS, 12 / FPS, 17 / FPS, 21 / FPS]),
                         'throw': dict(times=[0.0, 3 / FPS, 6 / FPS, 8 / FPS, 10 / FPS, 13 / FPS, 17 / FPS], release=10 / FPS, item_gone=10 / FPS),
                         'die_burn': dict(drop_at=4)}),
 }

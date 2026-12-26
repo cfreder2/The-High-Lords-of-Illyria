@@ -1,8 +1,7 @@
 #pragma once
 
 // A squad's name set on a card: whole, or over two lines, or with its small words dropped, and only
-// then cut (the cut never ends on "of", "the" or a stray space). The page's card (game/web/index.html,
-// cardNameLines) does the same steps; keep the two alike.
+// then cut (the cut never ends on "of", "the" or a stray space).
 
 #include <string>
 #include <vector>

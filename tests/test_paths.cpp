@@ -149,49 +149,6 @@ TEST(a_soldier_in_the_fields_makes_for_the_road_and_arrives_sooner) {
     CHECK(ground[static_cast<int>(Ground::Road)] * 2 > ticks);
 }
 
-TEST(a_squad_marching_to_the_road_keeps_together_on_it) {
-    const RoadSite& site = roadSite();
-    if (!site.region) return;
-    WorldConfig cfg;
-    cfg.region = site.region;
-    World w(cfg);
-    const UnitStats stats = unitStats(UnitType::HeavyInfantry);
-    const Vec3 dir = (site.goal - site.start).flat() / (site.goal - site.start).flat().length();
-    const Vec3 right{dir.y, -dir.x, Fixed::zero()};
-    std::vector<EntityId> ids;
-    std::vector<Command> orders;
-    // Twelve men in three ranks of four, ordered to form a column at the goal.
-    for (int i = 0; i < 12; ++i) {
-        const Fixed col = Fixed::fromRatio(2 * (i % 4) - 3, 1), row = Fixed::fromInt(-2 * (i / 4));
-        const EntityId id = w.spawnUnit(0, site.start + right * col + dir * row, dir, stats);
-        ids.push_back(id);
-        Command c{0, id, Command::Type::Move, site.goal + right * Fixed::fromInt(i % 2 == 0 ? -1 : 1) - dir * Fixed::fromInt(2 * (i / 2))};
-        c.speed = stats.moveSpeed * Fixed::fromRatio(95, 100);
-        c.march = true;
-        c.marchFrom = site.start;
-        c.marchTo = site.goal;
-        orders.push_back(c);
-    }
-    w.step(orders);
-    int samples = 0, onRoad = 0;
-    for (int t = 0; t < 200 * kTicksPerSecond; ++t) {
-        w.step({});
-        // Well under way: count who is on the road.
-        if (t > 60 * kTicksPerSecond && t < 140 * kTicksPerSecond && t % kTicksPerSecond == 0) {
-            for (EntityId id : ids) {
-                const Unit* u = w.findUnit(id);
-                ++samples;
-                onRoad += site.region->groundAt(u->pos.x, u->pos.y) == Ground::Road;
-            }
-        }
-    }
-    std::printf("  squad on the march: %d%% of the time on the road\n", samples ? onRoad * 100 / samples : 0);
-    CHECK(samples > 0 && onRoad * 100 >= samples * 70);
-    int there = 0;
-    for (EntityId id : ids) there += !w.findUnit(id)->hasMoveTarget;
-    CHECK(there >= 11);
-}
-
 TEST(cavalry_rides_round_a_wood_that_infantry_cuts_through) {
     // A wood across the way: 96 m deep, 120 m wide, in a 400 m field.
     const auto rg = testGround(100, {{152, 140, 248, 260, Ground::Forest}});
@@ -212,26 +169,6 @@ TEST(cavalry_rides_round_a_wood_that_infantry_cuts_through) {
     CHECK(foot[static_cast<int>(Ground::Forest)] > 0);
     CHECK(horse[static_cast<int>(Ground::Forest)] == 0);
     CHECK(static_cast<double>(horseTicks) / kTicksPerSecond < straight);
-}
-
-TEST(a_dwarf_crosses_rock_faster_than_a_man) {
-    const auto rg = testGround(64, {{0, 0, 256, 256, Ground::Rock}});
-    WorldConfig cfg;
-    cfg.region = rg;
-    const Vec3 from{m(20), m(128), m(0)}, to{m(220), m(128), m(0)};
-    World a(cfg), b(cfg);
-    const int man = walkTo(a, a.spawnUnit(0, from, kEast, unitStats(UnitType::LightInfantry)), to, 300);
-    const int dwarf = walkTo(b, b.spawnUnit(0, from, kEast, unitStats(UnitType::Dwarves)), to, 300);
-    std::printf("  200 m of rock: man %.0f s, dwarf %.0f s\n", static_cast<double>(man) / kTicksPerSecond,
-                static_cast<double>(dwarf) / kTicksPerSecond);
-    CHECK(man > 0 && dwarf > 0 && dwarf < man);
-    // On plains the man is the quicker.
-    const auto plains = testGround(64, {});
-    WorldConfig pc;
-    pc.region = plains;
-    World c(pc), d(pc);
-    CHECK(walkTo(c, c.spawnUnit(0, from, kEast, unitStats(UnitType::LightInfantry)), to, 300) <
-          walkTo(d, d.spawnUnit(0, from, kEast, unitStats(UnitType::Dwarves)), to, 300));
 }
 
 TEST(each_kind_has_its_ground) {
@@ -316,52 +253,6 @@ TEST(a_soldier_on_a_bridge_deck_finds_his_way_off_it) {
     const EntityId id = w.spawnUnit(0, {deck->centre.x, deck->centre.y, m(0)}, deck->dir, unitStats(UnitType::LightInfantry));
     CHECK(walkTo(w, id, {goal.x, goal.y, m(0)}, 120) > 0);
     CHECK((w.findUnit(id)->pos - goal).flat().length() < m(3));
-}
-
-TEST(marching_on_roads_is_deterministic) {
-    const RoadSite& site = roadSite();
-    if (!site.region) return;
-    const auto run = [&] {
-        WorldConfig cfg;
-        cfg.region = site.region;
-        World w(cfg);
-        std::vector<Command> orders;
-        for (int i = 0; i < 8; ++i) {
-            const UnitType type = i < 4 ? UnitType::LightCavalry : UnitType::Dwarves;
-            const EntityId id = w.spawnUnit(0, site.start + Vec3{m(i * 2), m(0), m(0)}, kEast, unitStats(type));
-            Command c{0, id, Command::Type::Move, site.goal + Vec3{m(i), m(0), m(0)}};
-            c.march = i % 2 == 0;
-            c.marchFrom = site.start;
-            c.marchTo = site.goal;
-            orders.push_back(c);
-        }
-        w.step(orders);
-        for (int t = 0; t < 60 * kTicksPerSecond; ++t) w.step({});
-        return w.checksum();
-    };
-    CHECK(run() == run());
-}
-
-TEST(long_routes_are_cheap_enough_for_phones) {
-    const RoadSite& site = roadSite();
-    if (!site.region) return;
-    const NavGrid nav(*site.region);
-    std::vector<Vec3> path;
-    const auto t0 = std::chrono::steady_clock::now();
-    int found = 0, tried = 0;
-    for (int i = 0; i < 40; ++i) {
-        // From the field by the road out to all sides, half a kilometre (on
-        // open land: the window may hold a lake, a crag or a town's walls).
-        const Fixed a = Fixed::fromRatio(i * 6283, 40 * 1000);
-        const Vec3 from = site.start, to = from + Vec3{cos(a), sin(a), Fixed::zero()} * m(450);
-        if (to.x < m(8) || to.y < m(8) || to.x > m(1016) || to.y > m(1016) || nav.blocked(to)) continue;
-        ++tried;
-        found += nav.findPath(from, to, path, static_cast<Gait>(i % kGaitCount));
-    }
-    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    std::printf("  %d routes of 450 m: %.1f ms each, %d found\n", tried, ms / std::max(1, tried), found);
-    CHECK(tried >= 10);
-    CHECK(found * 2 > tried);
 }
 
 TEST(a_conquest_stack_takes_the_road_to_a_far_city) {

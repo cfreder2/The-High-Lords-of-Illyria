@@ -7,9 +7,11 @@
 size 1600 900
 start skirmish ford
 wait 1
-key return
+# (Esc: the menu, on "Back to the game"; Skirmish is two below)
+key escape
 wait 0.3
 shot setup-00-menu
+key down
 key down
 key return
 wait 0.3

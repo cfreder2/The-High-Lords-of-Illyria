@@ -359,7 +359,7 @@ bool World::prizeAt(const Unit& u, Vec3& at) const {
         case Scavenger::Prize::Satchel:
             for (const Projectile& p : projectiles_) {
                 if (p.id != s.prizeRef) continue;
-                if (p.kind != ProjectileKind::Bomb || p.thrown || p.pos.z - surfaceBelow(p.pos.x, p.pos.y, p.pos.z) > kSatchelLow ||
+                if (p.kind != ProjectileKind::Bomb || p.thrown || p.body == Projectile::Body::Keg || p.pos.z - surfaceBelow(p.pos.x, p.pos.y, p.pos.z) > kSatchelLow ||
                     p.vel.lengthSq() > kSatchelSlow * kSatchelSlow)
                     return false;
                 at = p.pos;
@@ -412,7 +412,7 @@ bool World::choosePrize(Unit& u) {
     };
     // Satchels lying still (in the order thrown); a burning one only if it can be reached in time.
     for (const Projectile& p : projectiles_) {
-        if (p.kind != ProjectileKind::Bomb || p.thrown || p.pos.z - surfaceBelow(p.pos.x, p.pos.y, p.pos.z) > kSatchelLow ||
+        if (p.kind != ProjectileKind::Bomb || p.thrown || p.body == Projectile::Body::Keg || p.pos.z - surfaceBelow(p.pos.x, p.pos.y, p.pos.z) > kSatchelLow ||
             p.vel.lengthSq() > kSatchelSlow * kSatchelSlow)
             continue;
         const Fixed run = (p.pos - u.pos).flat().length() - u.stats.radius - kTakeReach;
@@ -897,7 +897,7 @@ void World::takeUp(Unit& u) {
     Fixed bestD = kFetchReach * kFetchReach;
     for (size_t i = 0; i < projectiles_.size(); ++i) {
         const Projectile& p = projectiles_[i];
-        if (p.kind != ProjectileKind::Bomb || p.thrown || p.pos.z - surfaceBelow(p.pos.x, p.pos.y, p.pos.z) > kSatchelLow || p.vel.lengthSq() > kSatchelSlow * kSatchelSlow)
+        if (p.kind != ProjectileKind::Bomb || p.thrown || p.body == Projectile::Body::Keg || p.pos.z - surfaceBelow(p.pos.x, p.pos.y, p.pos.z) > kSatchelLow || p.vel.lengthSq() > kSatchelSlow * kSatchelSlow)
             continue;
         const Fixed d = (p.pos - u.pos).flat().lengthSq();
         if (d < bestD) bestD = d, best = i;

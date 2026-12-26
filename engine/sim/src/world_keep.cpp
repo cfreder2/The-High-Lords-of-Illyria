@@ -191,7 +191,10 @@ void World::keepDoors(const std::vector<size_t>& doors) {
     garrisonSorties(doors);  // (world_sortie.cpp: no foe need be at the doors; an engine in reach is reason enough)
     if (!alert) return;
     recallForward(doors);  // (world_works.cpp)
-    lastStand(doors);
+    // (The ward lost: who is in the keep's yard, or bound for it, is the keep's. They were called back out to the ward's doors as
+    // soon as they had a place there, and sent in again, to and fro in the bailey's doorway.)
+    if (const Rampart* keep = lastStand(doors))
+        std::erase_if(foot, [&](const Keeper& k) { return withinRing(*keep, k.u->pos) || (k.u->hasMoveTarget && withinRing(*keep, k.u->moveTarget)); });
 
     // A door's horseshoe for n men: the places the wall or a house leaves free, the middle rank deepest, the wings bent in toward
     // the doors.
@@ -374,6 +377,7 @@ void World::keepDoors(const std::vector<size_t>& doors) {
             if (best == slots.size()) continue;
             used[best] = 1;
             if (!idle(*u) && !wasSent(u)) continue;
+            if (!nav_->findPath(u->pos, slots[best], scratch, u->stats.gait)) continue;  // (no way there: he walked at the wall between)
             u->routeFrom = u->pos;
             beginMove(*u, slots[best], Fixed::zero(), mid - slots[best]);
             planPath(*u, slots[best]);
@@ -429,12 +433,11 @@ void World::keepDoors(const std::vector<size_t>& doors) {
 
 // ---------------------------------------------------------------- the keep's last stand
 
-void World::lastStand(const std::vector<size_t>& doors) {
+const Rampart* World::lastStand(const std::vector<size_t>& doors) {
     // A capital's outer ward lost (a door of it open or broken, and the foes inside it two to one of the garrison's fighting
     // men there, six at least): the garrison falls back through the bailey's doors, to hold the keep. The doors are opened
     // first, and only once they stand open are the men sent, force-marched, each to a place of his own in ranks behind them
-    // (a way planned against shut doors led every man to the one point at their middle: docs/BALANCE.md). Not yet free of
-    // the jam: most still stop in the open doorway (docs/BALANCE.md, "Not done").
+    // (a way planned against shut doors led every man to the one point at their middle: docs/BALANCE.md).
     const Region& rg = *config_.region;
     const PlayerId holder = gates_[doors.front()].holder;
     const int32_t outer = rg.gates()[doors.front()].ring;
@@ -448,10 +451,10 @@ void World::lastStand(const std::vector<size_t>& doors) {
         for (const Vec3& c : inner.corners) within = within && Gate::inside(ward, c);
         if (within) bailey = j;
     }
-    if (bailey == kNoGate) return;
+    if (bailey == kNoGate) return nullptr;
     bool open = false;
     for (const size_t d : doors) open = open || gates_[d].passable();
-    if (!open) return;
+    if (!open) return nullptr;
     const Gate& bg = rg.gates()[bailey];
     const Rampart& keep = rg.ramparts()[static_cast<size_t>(bg.ring)];
     int32_t foes = 0, mine = 0;
@@ -472,11 +475,12 @@ void World::lastStand(const std::vector<size_t>& doors) {
         if (u.hasMoveTarget && withinRing(keep, u.moveTarget)) return;  // (on his way in already)
         men.push_back(&u);
     });
-    if (foes < 6 || foes < mine * 2 || men.empty()) return;
+    if (foes < 6 || foes < mine * 2) return nullptr;
+    if (men.empty()) return &keep;
     // The doors open to them, and stay open while they come (World::updateGates: the holder's men bound through ask it).
     GateState& st = gates_[bailey];
     if (!st.broken()) st.openUntil = std::max(st.openUntil, tick_ + static_cast<uint32_t>(6 * kTicksPerSecond));
-    if (!st.passable()) return;
+    if (!st.passable()) return &keep;
     const Vec3 mid = (bg.a + bg.b) * Fixed::fromRatio(1, 2);
     const Vec3 along = (bg.b - bg.a).flat() / max(Fixed::fromRatio(1, 10), (bg.b - bg.a).flat().length());
     const Fixed width = (bg.b - bg.a).flat().length();
@@ -490,6 +494,8 @@ void World::lastStand(const std::vector<size_t>& doors) {
         const Fixed lateral = width * (Fixed::fromInt(static_cast<int64_t>(k % kLanes) * 2 + 1) / (kLanes * 2) - Fixed::fromRatio(1, 2)) * Fixed::fromRatio(4, 5);
         Vec3 home = mid - bg.out * (Fixed::fromInt(12) + Fixed::fromInt(static_cast<int64_t>(k / kLanes)) * Fixed::fromRatio(17, 10)) + along * lateral;
         home.z = groundHeight(home.x, home.y);
+        // (No way there from where he stands, in a corner the houses close: he fights on where he is, and does not walk at the wall.)
+        if (std::vector<Vec3> way; !nav_->findPath(u.pos, home, way, u.stats.gait)) continue;
         Command back{u.owner, u.id, Command::Type::Move, home};
         back.force = true;  // (out of the fight he is in, deaf to the foe on the way: the way back is his order)
         applyOrder(u, back);
@@ -498,6 +504,7 @@ void World::lastStand(const std::vector<size_t>& doors) {
         planPath(u, home);  // (planned now the doors stand open: the way runs through them)
         u.stationed = true;
     }
+    return &keep;
 }
 
 // ---------------------------------------------------------------- where a garrison is put

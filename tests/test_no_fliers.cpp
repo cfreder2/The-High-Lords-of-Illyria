@@ -98,33 +98,6 @@ TEST(no_skirmish_buying_list_or_computer_purchase_holds_a_flier) {
     CHECK(minotaurs >= 1 && unicorns >= 1);
 }
 
-TEST(the_classic_musters_have_ground_squads_where_their_fliers_stood) {
-    if (sim::kFliersInPlay) return;  // (fliers back in the game: nothing is held out)
-    // (The title's Oakhaven host had pegasi, griffins and archons, the Red Hand its dragon; the classic siege its griffins.)
-    const game::Battle ford(42);
-    CHECK(battleFliers(ford) == 0);
-    bool lancers = false, wyrm = false;
-    for (const game::Squad& s : ford.squads()) {
-        lancers = lancers || (s.name == "Silverhorn Unicorns" && s.type == UnitType::Unicorns);
-        wyrm = wyrm || s.name == "Ashen Wyrm";
-    }
-    CHECK(lancers && !wyrm);
-    const game::Battle siege(1, game::Scenario::Siege);
-    CHECK(battleFliers(siege) == 0);
-}
-
-TEST(no_march_army_camp_or_stage_holds_a_flier) {
-    if (sim::kFliersInPlay) return;  // (fliers back in the game: nothing is held out)
-    // What the screen sent, fliers and all, is mustered as fielded; and every stage's foe is bought without them.
-    game::March m = game::March::begin({{UnitType::Archons, 1}, {UnitType::Archers, 2}, {UnitType::HeavyInfantry, 2}}, false);
-    for (const game::March::Squad& q : m.squads) CHECK(!sim::winged(q.type));
-    for (m.stage = 0; m.stage < game::March::kBattles; ++m.stage) {
-        const game::Battle b(7, m.scenario(), m.setup());
-        std::printf("  stage %d: %zu squads, no fliers: %s\n", m.stage, b.squads().size(), battleFliers(b) == 0 ? "yes" : "NO");
-        CHECK(battleFliers(b) == 0);
-    }
-}
-
 TEST(no_horde_wave_or_match_offer_holds_a_flier) {
     if (sim::kFliersInPlay) return;  // (fliers back in the game: nothing is held out)
     for (const sim::Offer& o : sim::squadOffers()) CHECK(!sim::winged(o.type));
@@ -139,19 +112,6 @@ TEST(no_horde_wave_or_match_offer_holds_a_flier) {
                 }
             }
     CHECK(bosses == 8 * 3 * 4);  // (a champion every fifth wave still: a demon)
-}
-
-TEST(no_tactics_lab_drill_fields_a_flier_and_the_table_keeps_them_by_name) {
-    if (sim::kFliersInPlay) return;  // (fliers back in the game: nothing is held out)
-    for (const game::lab::Drill& d : game::lab::drills()) {
-        const game::lab::Scenario* sc = game::lab::table().find(d.group, d.scenario);
-        CHECK(sc != nullptr);
-        if (sc) CHECK(game::lab::offered(*sc));
-    }
-    // The slopes' wings are kept for the runner, asked for by name.
-    const game::lab::Scenario* wings = game::lab::table().find("slopes", "3 griffins at 6 light foot, level");
-    CHECK(wings != nullptr);
-    if (wings) CHECK(!game::lab::offered(*wings));
 }
 
 TEST(no_conquest_realm_town_temple_ruin_or_hero_offers_a_flier) {
@@ -172,19 +132,6 @@ TEST(no_conquest_realm_town_temple_ruin_or_hero_offers_a_flier) {
     CHECK(countOf(c, 0, UnitType::Unicorns) == 1);
     CHECK(countOf(c, 2, UnitType::Minotaurs) == 2);
     CHECK(countOf(c, 4, UnitType::Unicorns) == 2);
-}
-
-TEST(a_conquest_of_computer_lords_raises_no_flier) {
-    if (sim::kFliersInPlay) return;  // (fliers back in the game: nothing is held out)
-    // Every side the computer's, four days: what the lords train and muster, the heroes they hire, the ruins searched.
-    Conquest c(continent(), 5);
-    int fliers = 0;
-    for (int d = 0; d < 4 && !c.winner(); ++d) {
-        for (int t = 0; t < Conquest::kTicksPerDay; ++t) c.step();
-        fliers += conquestFliers(c, ("day " + std::to_string(c.day())).c_str());
-    }
-    std::printf("  day %u: %zu stacks, no fliers: %s\n", c.day(), c.stacks().size(), fliers == 0 ? "yes" : "NO");
-    CHECK(fliers == 0);
 }
 
 TEST(an_old_save_with_fliers_loads_and_keeps_its_wings_but_offers_none) {

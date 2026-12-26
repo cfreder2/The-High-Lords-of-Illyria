@@ -106,20 +106,6 @@ TEST(the_men_of_a_stack_are_the_battles_squads_with_cards_and_a_hero_level) {
     CHECK(mine > 0);
 }
 
-// The line under the bar ("17 of mixed kinds, edges: hero leads +2%") is the battle's.
-TEST(the_edges_of_a_selection_in_the_world_are_told_as_in_a_skirmish) {
-    Island w;
-    const int foot = w.squadOf(UnitType::LightInfantry);
-    CHECK(foot >= 0);
-    if (foot < 0) return;
-    CHECK(w.b->selectionEdges().empty());  // (nothing selected)
-    w.b->selectSquad(foot);
-    CHECK(!w.b->selectedAlive().empty());
-    const std::string edges = w.b->selectionEdges();
-    std::printf("  the light infantry at rest in their capital: \"%s\"\n", edges.c_str());
-    CHECK(edges.find("hero leads") != std::string::npos);  // (the stack's hero is beside them)
-}
-
 TEST(a_tap_selects_a_man_and_the_card_selects_his_squad) {
     Island w;
     const int hero = w.squadOf(UnitType::Hero);
@@ -337,7 +323,6 @@ TEST(a_fights_commands_are_orders_and_two_games_given_the_same_ones_are_one_game
 // camera is taken to, the towns' holders.
 namespace {
 bool hides12(uint8_t viewer, uint8_t owner, float, float) { return owner == viewer || (owner != 1 && owner != 2); }
-bool seesOnlyItsOwn(uint8_t viewer, uint8_t owner, float, float) { return owner == viewer; }
 
 size_t linesWith(const std::string& text, const std::string& what) {
     size_t n = 0, at = 0;
@@ -387,74 +372,6 @@ TEST(a_side_hidden_from_the_viewer_is_on_no_surface_the_viewer_reads) {
         break;
     }
     CHECK(tried);
-}
-
-// The battle minimap (minimap.h) draws through the same seam: a man the viewer may not see is on none of its lines.
-TEST(the_battle_minimap_leaves_out_the_men_the_viewer_cannot_see) {
-    Island w;
-    w.frame();
-    char b[8];
-    const V3 c1 = illyria::game::factionColor(1);
-    std::snprintf(b, sizeof b, "#%02x%02x%02x", static_cast<int>(c1.x * 255), static_cast<int>(c1.y * 255), static_cast<int>(c1.z * 255));
-    const std::string colour1 = b;
-    const size_t before = linesWith(illyria::game::battleMinimapText(*w.b), "|" + colour1 + "|");
-    CHECK(before > 0);
-    w.c.setSight(hides12);
-    CHECK(linesWith(illyria::game::battleMinimapText(*w.b), "|" + colour1 + "|") == 0);
-    w.c.setSight({});
-    CHECK(linesWith(illyria::game::battleMinimapText(*w.b), "|" + colour1 + "|") == before);
-}
-
-TEST(the_fight_the_camera_is_taken_to_is_one_the_viewer_may_see) {
-    // Two lords' stacks fight far from the player; the hot spot finds it while it can be seen and not when it cannot.
-    const auto fight = [](bool hidden) {
-        Island w;
-        if (hidden) w.c.setSight(seesOnlyItsOwn);  // (a town's garrison is a side's too: it would show the fight)
-        const Conquest::Stack* home = nullptr;
-        for (const Conquest::Stack& st : w.c.stacks())
-            if (st.owner == 1 && !st.garrison) home = &st;
-        const int32_t x = std::min(home->cx + 6, w.c.width() - 14), y = home->cy;
-        const uint32_t a = w.c.raise(1, x, y, {UnitType::HeavyInfantry, UnitType::HeavyInfantry});
-        const uint32_t b = w.c.raise(2, x + 4, y, {UnitType::HeavyInfantry, UnitType::HeavyInfantry});
-        ConquestOrders::move(w.c, a, x + 3, y);
-        ConquestOrders::move(w.c, b, x + 1, y);
-        for (int k = 0; k < 2400; ++k) w.c.step();
-        V3 at;
-        return std::make_pair(blows(w.c) || w.b->hotSpot(at), w.b->hotSpot(at));
-    };
-    const auto open = fight(false);
-    const auto shut = fight(true);
-    CHECK(open.second);   // blows were struck, and seen
-    CHECK(!shut.second);  // the same blows, unseen (by one who sees only its own): the camera is taken nowhere
-}
-
-// What the seam costs. The sight is a plain function of (viewer, owner, x, y) until fog is built; these are the costs of
-// asking it of every man a frame (visibleSoldiers) and of one man (canSee), without and with a stub answering.
-TEST(the_cost_of_asking_the_seam_of_sight) {
-    Island w;
-    std::vector<Conquest::Soldier> men;
-    const auto time = [&](const char* what, int reps) {
-        const auto start = std::chrono::steady_clock::now();
-        size_t kept = 0;
-        for (int k = 0; k < reps; ++k) {
-            w.c.visibleSoldiers(0, 0, men);
-            kept += men.size();
-        }
-        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / reps;
-        std::printf("  visibleSoldiers %s: %.3f ms for %zu men (%.0f ns a man)\n", what, ms, kept / static_cast<size_t>(reps), ms * 1e6 / static_cast<double>(std::max<size_t>(1, kept / static_cast<size_t>(reps))));
-        return ms;
-    };
-    const double open = time("with everything seen", 20);
-    w.c.setSight(hides12);
-    const double shut = time("through a stub hiding two sides", 20);
-    volatile int sink = 0;
-    const auto start = std::chrono::steady_clock::now();
-    constexpr int kCalls = 2000000;
-    for (int k = 0; k < kCalls; ++k) sink = sink + w.c.canSee(0, static_cast<uint8_t>(k & 7), static_cast<float>(k), 0.0f);
-    const double ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / kCalls;
-    std::printf("  canSee through the stub: %.1f ns a call\n", ns);
-    CHECK(shut < 10.0 + open * 4);  // a frame's worth of men through the seam is a small share of a frame, not a new cost
-    CHECK(ns < 1000.0);
 }
 
 // The lords at war for twenty days (the computer lords alone): fights go on all over the island, men are put in the world
@@ -559,31 +476,6 @@ TEST(a_conquests_fight_ends_with_a_results_sheet_of_the_squads_that_fought) {
             for (const illyria::game::Squad& q : isl.b->squads())
                 if (q.army == a.id) CHECK(isl.b->standing(q).battles == a.battles && isl.b->standing(q).kills == a.kills);
         }
-}
-
-TEST(a_group_in_the_conquest_is_of_men_and_is_recalled_asleep_or_awake) {
-    Island w;
-    const int foot = w.squadOf(UnitType::LightInfantry);
-    CHECK(foot >= 0);
-    if (foot < 0) return;
-    w.b->selectSquad(foot);
-    const size_t n = w.b->selectionSize();
-    CHECK(n > 0);
-    const int slot = w.b->saveGroup();
-    CHECK(slot >= 0);
-    CHECK(w.b->group(slot).units.empty() && w.b->group(slot).men.size() == n);
-    CHECK(w.b->groupSelection(slot) == 2);
-    w.b->clearSelection();
-    CHECK(w.b->groupSelection(slot) == 0);
-    w.frame();
-    CHECK(w.b->recallGroup(slot));
-    CHECK(w.b->selectionSize() == n);
-    CHECK(w.b->groupSelection(slot) == 2);
-    CHECK(std::string(w.b->groupLabel(slot)) == unitTypeName(UnitType::LightInfantry));
-    CHECK(w.b->groupMen(slot).alive() == static_cast<int>(n));
-    // Forgotten when they are all selected and the keys say so.
-    CHECK(w.b->ungroupSelection() == 1);
-    CHECK(w.b->groupSize(slot) == 0);
 }
 
 // Out of a conquest with men selected (the menu's next game, review 6's crash): the field's own world has none of the

@@ -1,0 +1,323 @@
+// Soldiers as 3D models that move (skinned.h), in place of their sprites where Settings' "3D soldiers" is on
+// (Renderer::kSoldiers3d), their type has a model and they are more than a few pixels tall. The sheet's own choice of
+// clip and moment (renderer_sheets.cpp) is the model's too, so both show the same battle.
+//
+// A man's bones are blended on the CPU and laid in a row of one texture (uCellTable), which the vertex shader reads:
+// one instanced draw a type, side and level of detail, in the sun's view as in the camera's.
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "renderer.h"
+
+namespace illyria::game {
+
+namespace {
+constexpr int kRowTexels = skinned::kMaxBones * 3;  // three texels a bone
+constexpr int kMaxMen = 1024;                       // whoever is past them is a sprite; the other rows are for pieces of men
+constexpr int kMaxFalling = 60;                     // bodies falling by themselves at once: the next play their clip
+constexpr int kInstanceFloats = 8;                  // feet (3), facing, row, mark, down, blood
+constexpr GLenum kMaxAnisotropy = 0x84FE;           // EXT_texture_filter_anisotropic
+}  // namespace
+
+Renderer::ModelKind Renderer::soldierModel(int type) {
+    switch (static_cast<sim::UnitType>(type)) {
+        case sim::UnitType::LightInfantry: return ModelKind::LightInfantry;
+        case sim::UnitType::Archers: return ModelKind::Archers;
+        case sim::UnitType::LightCavalry: return ModelKind::LightCavalry;
+        case sim::UnitType::HeavyCavalry: return ModelKind::HeavyCavalry;
+        case sim::UnitType::Giants: return ModelKind::Giants;
+        case sim::UnitType::Minotaurs: return ModelKind::Minotaurs;
+        case sim::UnitType::Hero: return ModelKind::Hero;
+        case sim::UnitType::DwarfGrenadier: return ModelKind::DwarfGrenadier;
+        case sim::UnitType::Journeyman: return ModelKind::Journeyman;
+        case sim::UnitType::Berserker: return ModelKind::Berserker;
+        case sim::UnitType::HeavyInfantry: return ModelKind::HeavyInfantry;
+        case sim::UnitType::Pikemen: return ModelKind::Pikemen;
+        case sim::UnitType::WolfRiders: return ModelKind::WolfRiders;
+        case sim::UnitType::Spiders: return ModelKind::Spiders;
+        case sim::UnitType::Elephants: return ModelKind::Elephants;
+        case sim::UnitType::Unicorns: return ModelKind::Unicorns;
+        case sim::UnitType::Wizards: return ModelKind::Wizards;
+        case sim::UnitType::Devils: return ModelKind::Devils;
+        case sim::UnitType::Demons: return ModelKind::Demons;
+        case sim::UnitType::Undead: return ModelKind::Undead;
+        case sim::UnitType::Warrior: return ModelKind::Warrior;
+        case sim::UnitType::Catapult: return ModelKind::Catapult;
+        case sim::UnitType::Hyena: return ModelKind::Hyena;
+        case sim::UnitType::Dwarves: return ModelKind::Dwarves;
+        case sim::UnitType::Griffins: return ModelKind::Griffins;
+        case sim::UnitType::Pegasi: return ModelKind::Pegasi;
+        case sim::UnitType::Dragons: return ModelKind::Dragons;
+        case sim::UnitType::Archons: return ModelKind::Archons;
+        default: return ModelKind::Ruin;
+    }
+}
+
+bool Renderer::loadSoldier(ModelKind kind, const uint8_t* mesh, size_t meshBytes, const uint8_t* rgba, int width, int height) {
+    if (!rgba || width <= 0 || height <= 0) return false;
+    Soldier s;
+    if (!skinned::parse(mesh, meshBytes, s.model)) return false;
+    for (const skinned::Clip& c : s.model.clips) {
+        sprites::SheetClip k;
+        k.name = c.name, k.first = c.first, k.frames = c.poses, k.seconds = c.seconds, k.loop = c.loop, k.stride = c.stride, k.release = c.lands;
+        s.clips.clips.push_back(std::move(k));
+    }
+    if (!soldierInstances_) glGenBuffers(1, &soldierInstances_);
+    // The pieces he may come to: each part with what hangs from it, and each alone.
+    for (int p = 0; p < skinned::kParts; ++p)
+        if (s.model.parts & skinned::bit(p))
+            for (const uint32_t parts : {skinned::limb(s.model, p), skinned::bit(p)})
+                if (!s.pieces.count(parts)) s.pieces[parts] = skinned::measure(s.model, parts);
+    s.rig = ragdoll::rigOf(s.model);
+    for (skinned::Lod& l : s.model.lods) {
+        SoldierLod g;
+        glGenVertexArrays(1, &g.vao);
+        glGenBuffers(1, &g.vbo);
+        glGenBuffers(1, &g.ibo);
+        glBindVertexArray(g.vao);
+        glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(l.vertices.size()), l.vertices.data(), GL_STATIC_DRAW);
+        const auto at = [](int bytes) { return reinterpret_cast<void*>(static_cast<intptr_t>(bytes)); };
+        for (GLuint i = 0; i < 10; ++i) glEnableVertexAttribArray(i);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, skinned::kVertexBytes, at(0));
+        glVertexAttribPointer(1, 4, GL_BYTE, GL_TRUE, skinned::kVertexBytes, at(12));
+        glVertexAttribPointer(2, 2, GL_UNSIGNED_SHORT, GL_TRUE, skinned::kVertexBytes, at(16));
+        glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_FALSE, skinned::kVertexBytes, at(20));
+        glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, skinned::kVertexBytes, at(24));
+        for (GLuint i = 5; i < 10; ++i) glVertexAttribDivisor(i, 1);  // (pointed at each group as it is drawn)
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.ibo);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(l.indices.size() * 2), l.indices.data(), GL_STATIC_DRAW);
+        glBindVertexArray(0);
+        g.indices = static_cast<GLsizei>(l.indices.size());
+        s.lods.push_back(g);
+        l = {};  // on the GPU now
+    }
+    glActiveTexture(GL_TEXTURE0);
+    glGenTextures(1, &s.tex);
+    glBindTexture(GL_TEXTURE_2D, s.tex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 5);  // coarser, the pictures side by side would run together
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    if (hasExtension("texture_filter_anisotropic")) glTexParameterf(GL_TEXTURE_2D, kMaxAnisotropy, 4.0f);
+    if (!paletteTex_) {
+        glGenTextures(1, &paletteTex_);
+        glBindTexture(GL_TEXTURE_2D, paletteTex_);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, kRowTexels, kMaxRows, 0, GL_RGBA, GL_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    glBindTexture(GL_TEXTURE_2D, 0);
+    std::printf("soldier model %d: %d bones, %d clips, %zu levels, %dx%d\n", static_cast<int>(kind), s.model.bones, static_cast<int>(s.model.clips.size()),
+                s.lods.size(), width, height);
+    soldiers_[static_cast<int>(kind)] = std::move(s);
+    return true;
+}
+
+const Renderer::Soldier* Renderer::soldierFor(int type) {
+    if (!(features_ & kSoldiers3d)) return nullptr;
+    const ModelKind kind = soldierModel(type);
+    if (kind == ModelKind::Ruin) return nullptr;
+    const auto it = soldiers_.find(static_cast<int>(kind));
+    if (it != soldiers_.end()) return &it->second;
+    if (modelRequest_ && modelsRequested_.insert(static_cast<int>(kind)).second) modelRequest_(static_cast<int>(kind));
+    return nullptr;
+}
+
+const sprites::SheetClips* Renderer::modelClipsFor(int type) {
+    const Soldier* s = soldierFor(type);
+    return s && !clipsFor(type) ? &s->clips : nullptr;
+}
+
+void Renderer::beginSoldiers(const Camera& camera, size_t men) {
+    if (soldierMemory_.size() != men) soldierMemory_.resize(men);
+    if (going_.size() != men) going_.resize(men);
+    falling_ = 0;
+    soldierGroups_.clear();
+    soldierRows_ = soldierBones_ = 0;
+    soldierEye_ = camera.eye();
+    soldierPx_ = camera.height() / (2.0f * std::tan(Camera::kFovY / 2));
+}
+
+float* Renderer::newRow(int bones) {
+    soldierBones_ = std::max(soldierBones_, bones);
+    const size_t row = static_cast<size_t>(soldierRows_++), stride = static_cast<size_t>(kRowTexels) * 4;
+    if (palette_.size() < (row + 1) * stride) palette_.resize((row + 1) * stride);
+    return &palette_[row * stride];
+}
+
+// He falls by himself (ragdoll.h) from the pose he was last seen alive in; false: nobody saw it, too many are falling, or
+// the water has him: then his sheet's fall is played.
+bool Renderer::pushDoll(const Soldier& s, const ManView& v, ManPass& pass, float* pose, V3& middle) {
+    const sim::Unit& u = *v.unit;
+    const Battle& battle = pass.battle;
+    float surface = 0, depth = 0;
+    if (u.afloat || s.rig.bodies.empty() || (battle.waterAt(v.pos.x, v.pos.y, surface, depth) && depth > 0.35f)) return false;
+    auto it = dolls_.find(v.index);
+    if (it == dolls_.end()) {
+        const skinned::Memory& m = soldierMemory_[v.index];
+        // A burning man runs his clip's course until he goes down; any other is let go at once.
+        const bool burning = u.death.kind == sim::DeathKind::Charred && s.rig.upright;
+        const uint32_t h = cutPick(u.id);
+        const float dice = static_cast<float>(h % 1000) / 1000, wait = burning ? sprites::kBurnSeconds * (0.4f + 0.3f * dice) : 0.0f;
+        if (!m.seen || v.died > wait + 0.4f || falling_ >= kMaxFalling) return false;
+        if (v.died < wait) return false;
+        std::vector<float> from(static_cast<size_t>(s.model.bones) * skinned::kPoseFloats);
+        skinned::pose(s.model, m, from.data(), poseScratch_);
+        ragdoll::Blow blow;
+        blow.seed = h;
+        blow.way = flat(toV3(u.death.dir)).normalized();
+        blow.going = u.airborne ? toV3(u.vel) : going_[v.index].speed;
+        const float heavy = std::clamp(2.0f / s.model.height, 0.35f, 1.0f), over = std::min(static_cast<float>(u.death.overkill), 24.0f) / 24;
+        float push = 1.6f;
+        switch (u.death.cause) {
+            case sim::DamageType::Blunt: push = 3.2f; break;
+            case sim::DamageType::Cleave: push = 2.6f; break;
+            case sim::DamageType::Slash: push = 2.0f; break;
+            case sim::DamageType::Fire: push = 0.3f; break;
+            default: break;
+        }
+        blow.push = u.airborne ? 0.5f : push * (0.7f + 0.6f * dice + 0.6f * over) * heavy;
+        blow.tone = static_cast<float>((h >> 10) % 1000) / 1000;
+        it = dolls_.emplace(v.index, ragdoll::Doll{}).first;
+        it->second.start(s.rig, from, v.pos, m.yaw, missing(s, u), blow);
+    }
+    ragdoll::Doll& doll = it->second;
+    if (!doll.asleep()) {
+        ++falling_;
+        doll.step(pass.sinceLastDraw, [&](const V3& p) { return battle.floorAt(p); }, v.pos);
+    }
+    doll.pose(pose);
+    middle = doll.middle();
+    return true;
+}
+
+bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, ManPass& pass) {
+    skinned::Memory& m = soldierMemory_[v.index];
+    const Soldier* s = soldierFor(v.type);
+    const int clip = s && shown_.clip ? s->model.find(shown_.clip->name) : -1;
+    const int lod = clip < 0 ? -1 : skinned::lodFor(s->model.height * soldierPx_ / std::max((v.pos - soldierEye_).length(), 0.1f));
+    if (lod < 0 || soldierRows_ >= kMaxMen) {
+        m.seen = false;  // met afresh when he is next a model
+        return false;
+    }
+    const int row = soldierRows_;
+    float* pose = newRow(s->model.bones);
+    ManView body = v;  // where he is drawn
+    float facing = 0;
+    if (v.alive) {
+        dolls_.erase(v.index);
+        // How he is going, for when he is let go.
+        Going& g = going_[v.index];
+        if (const float dt = pass.sinceLastDraw; dt > 0) {
+            const V3 now = m.seen ? (v.pos - g.at) * (1 / dt) : V3{};
+            g.speed = lerp(g.speed, now.length() < 25 ? now : V3{}, m.seen ? std::min(1.0f, dt * 12) : 1.0f);
+        }
+        g.at = v.pos;
+    }
+    if (v.alive || !pushDoll(*s, v, pass, pose, body.pos)) {
+        skinned::advance(m, s->model, clip, shown_.at, yaw, pass.sinceLastDraw);
+        skinned::pose(s->model, m, pose, poseScratch_);
+        facing = m.yaw;
+        if (down > 0) {
+            // Lying on a hillside he lies along it, all of him: the ground's slope over his length, not at each inch of him.
+            const float under = pass.battle.heightAt(v.pos.x, v.pos.y), r = 0.5f * s->model.height, c = std::cos(facing), n = std::sin(facing);
+            if (std::fabs(v.pos.z - under) < 0.5f) {
+                const auto at = [&](float x, float y) { return pass.battle.heightAt(v.pos.x + c * x - n * y, v.pos.y + n * x + c * y); };
+                const V3 slope = V3{-(at(r, 0) - at(-r, 0)) / (2 * r) * down, -(at(0, r) - at(0, -r)) / (2 * r) * down, 1}.normalized();
+                ragdoll::tilt(pose, s->model.bones, slope, ((at(r, 0) + at(-r, 0) + at(0, r) + at(0, -r)) / 4 - under) * 0.5f * down);
+            }
+        }
+    }
+    // Bloodied as he is hurt; the dead by how they died; those that do not bleed (below nought) not at all.
+    float blood = -1;
+    if (const sim::Unit& u = *v.unit; u.stats.bleeds) {
+        const float left = static_cast<float>(u.hp) / static_cast<float>(std::max(1, u.stats.maxHp));
+        blood = v.alive ? std::clamp((0.8f - left) * 0.8f, 0.0f, 0.5f)
+                : u.death.kind == sim::DeathKind::Charred ? 0.0f
+                : u.death.kind == sim::DeathKind::Severed ? 0.95f
+                : u.death.kind == sim::DeathKind::Pierced ? 0.6f
+                : u.death.cause == sim::DamageType::Blunt ? 0.45f : 0.75f;
+    }
+    if (v.alive && lod < 3) pushBodyArrows(*s, pass.battle, body, body.pos, facing, pose, pass.arrows);
+    if (!v.alive && !s->model.cuts.empty()) {
+        pushBodyArrows(*s, pass.battle, body, body.pos, facing, pose, pass.arrows);
+        if (const uint32_t gone = missing(*s, *v.unit)) {
+            const uint32_t keep = s->model.parts & ~gone;
+            if (lod < 2) pushStumps(*s, keep, pose, body.pos, facing, blood < 0, pass.gore);
+            skinned::carve(s->model, keep, pose);
+        }
+    }
+    std::vector<float>& g = soldierGroups_[{static_cast<int>(soldierModel(v.type)), manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
+    g.insert(g.end(), {body.pos.x, body.pos.y, body.pos.z, facing, static_cast<float>(row), mark, 0, blood});
+    return true;
+}
+
+void Renderer::uploadSoldiers() {
+    if (!soldierRows_) return;
+    std::vector<float> all;
+    soldierDraws_.clear();
+    for (const auto& [key, data] : soldierGroups_) {
+        soldierDraws_.push_back({key, all.size() / kInstanceFloats, data.size() / kInstanceFloats});
+        all.insert(all.end(), data.begin(), data.end());
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, soldierInstances_);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(all.size() * 4), all.data(), GL_DYNAMIC_DRAW);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, paletteTex_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    // Only as far along the rows as this frame's largest skeleton goes: a horseman's is twice a footman's.
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, kRowTexels);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, soldierBones_ * 3, soldierRows_, GL_RGBA, GL_FLOAT, palette_.data());
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void Renderer::drawSoldiers(const Camera& camera, double timeSeconds, float gameSeconds, bool shadow) {
+    if (!soldierRows_) return;
+    const Program& p = shadow ? soldierDepth_ : soldier_;
+    setCommon(p, camera, timeSeconds, gameSeconds);
+    glUniform1i(p.cellTable, 8);
+    glActiveTexture(GL_TEXTURE8);
+    glBindTexture(GL_TEXTURE_2D, paletteTex_);
+    if (p.albedo >= 0) glUniform1i(p.albedo, 11);
+    glEnable(GL_CULL_FACE);
+    for (const SoldierDraw& d : soldierDraws_) {
+        const Soldier& s = soldiers_[std::get<0>(d.key)];
+        const int lod = std::get<2>(d.key);
+        // A shadow is an outline: one level coarser does.
+        const SoldierLod& g = s.lods[std::min(static_cast<size_t>(lod + (shadow ? 1 : 0)), s.lods.size() - 1)];
+        if (!shadow) {
+            const float* team = sideColor(std::get<1>(d.key));
+            const V3 cloth = figures::cloth(team);
+            glUniform3f(p.team, team[0], team[1], team[2]);
+            glUniform3f(p.cloth, cloth.x, cloth.y, cloth.z);
+            glUniform1f(p.lod, static_cast<float>(lod));
+            glActiveTexture(GL_TEXTURE11);
+            glBindTexture(GL_TEXTURE_2D, s.tex);
+        }
+        glBindVertexArray(g.vao);
+        glBindBuffer(GL_ARRAY_BUFFER, soldierInstances_);
+        // WebGL 2 has no base instance: point the attributes at this group.
+        constexpr int stride = kInstanceFloats * 4;
+        const auto at = [&](int floats) { return reinterpret_cast<void*>(static_cast<intptr_t>(d.first * stride + floats * 4)); };
+        glVertexAttribPointer(5, 4, GL_FLOAT, GL_FALSE, stride, at(0));
+        glVertexAttribPointer(6, 1, GL_FLOAT, GL_FALSE, stride, at(4));
+        glVertexAttribPointer(7, 1, GL_FLOAT, GL_FALSE, stride, at(5));
+        glVertexAttribPointer(8, 1, GL_FLOAT, GL_FALSE, stride, at(6));
+        glVertexAttribPointer(9, 1, GL_FLOAT, GL_FALSE, stride, at(7));
+        drawElements(GL_TRIANGLES, g.indices, GL_UNSIGNED_SHORT, static_cast<GLsizei>(d.count));
+    }
+    glDisable(GL_CULL_FACE);
+    glBindVertexArray(0);
+    glActiveTexture(GL_TEXTURE0);
+}
+
+}  // namespace illyria::game

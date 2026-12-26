@@ -1,4 +1,5 @@
 #include "illyria/game/battle.h"
+#include "illyria/game/arena.h"
 
 #include <algorithm>
 #include <chrono>
@@ -119,7 +120,14 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     if (town) centre = town->pos;
     if (scenario_ == Scenario::Field) centre = fieldCentre(*continent_);
     bareWalls_ = setup.bareWalls;
-    build(seed, centre);
+    if (scenario_ == Scenario::Field && setup.arena > 0) {
+        arena_ = std::clamp(setup.arena, 1, kArenaCount);
+        const sim::SiteGround ground = arenaGround(arena_);
+        build(seed, arenaCentre(*continent_, arena_), 0, nullptr, &ground);
+        arenaPieces(arena_, *ownWorld_, {sim::Fixed::fromInt(static_cast<int64_t>(kWorldSize) / 2), sim::Fixed::fromInt(static_cast<int64_t>(kWorldSize) / 2), {}});
+    } else {
+        build(seed, centre);
+    }
     if (siege) setUpSiege(*town, setup);
     else if (scenario_ == Scenario::Field) setUpField(setup);
     else setUpFord(setup);
@@ -537,9 +545,10 @@ void Battle::muster(sim::PlayerId owner, const std::vector<Buy>& army, V3 anchor
 
 void Battle::setUpField(const SkirmishSetup& setup) {
     // Open ground: the two armies a bowshot apart (kFieldGapM), facing.
-    const float cx = kWorldSize / 2, cy = kWorldSize / 2;
-    muster(kPlayer, playerBuys(setup, true), {cx - kFieldGapM / 2, cy, 0}, {1, 0, 0}, true, false, &setup.roster, true);
-    muster(kEnemy, foeBuys(setup, false, kFieldEngines, setup.hard ? kOpenHardPursePct : 100), {cx + kFieldGapM / 2, cy, 0}, {-1, 0, 0}, false, false, nullptr, true);
+    // (An arena's hosts form up beyond its set pieces.)
+    const float cx = kWorldSize / 2, cy = kWorldSize / 2, half = arena_ > 0 ? arenaInfo(arena_).halfGapM : kFieldGapM / 2;
+    muster(kPlayer, playerBuys(setup, true), {cx - half, cy, 0}, {1, 0, 0}, true, false, &setup.roster, true);
+    muster(kEnemy, foeBuys(setup, false, kFieldEngines, setup.hard ? kOpenHardPursePct : 100), {cx + half, cy, 0}, {-1, 0, 0}, false, false, nullptr, true);
     foeName_ = "other host";
 }
 
@@ -969,7 +978,9 @@ void Battle::beforeWorldStep() {
         if (i < slots_.size()) slots_[i] = {};
         if (i < foreign_.size()) foreign_[i] = 0;
         std::erase_if(smouldering_, [&](const Smoulder& s) { return s.unit == units[i].id; });
+        std::erase_if(spurting_, [&](const Smoulder& s) { return s.unit == units[i].id; });
         if (i < unitChar_.size()) unitChar_[i] = 0;
+        if (i < lodged_.size()) lodged_[i].clear();
         if (i < aflameUntil_.size()) aflameUntil_[i] = 0;
     }
     for (size_t i = 0; i < units.size(); ++i) prevUnitPos_[i] = toV3(units[i].pos);
@@ -1008,9 +1019,11 @@ void Battle::forgetMen() {
     for (size_t i = 0; i < n; ++i) prevUnitPos_[i] = toV3(world_->units()[i].pos), seenGen_[i] = world_->generation(world_->units()[i].id);
     readied_.clear();
     smouldering_.clear();
+    spurting_.clear();
     smokers_.clear();
     burntSeen_ = 0;
     unitChar_.clear();
+    lodged_.clear();
     aflameUntil_.clear();
     bleeders_.clear();
     rings_.clear();
@@ -1022,7 +1035,10 @@ void Battle::step() {
     beforeWorldStep();
     // A match gathers every seat's orders and plays the computer's (mode.h).
     if (mode_) mode_->beforeStep(*this, pending_);
-    else if (!aiHeld_ && world_->tick() % kAiIntervalTicks == 0) runEnemyAi();
+    else if (!aiHeld_ && world_->tick() % kAiIntervalTicks == 0) {
+        runEnemyAi();
+        if (!world_->traps().empty()) aiKeepSprings(kEnemy);
+    }
     // (the orders may have raised men: their places and ticks are kept too)
     growUnits();
     readied_.resize(world_->units().size());
@@ -1087,6 +1103,7 @@ void Battle::collectEvents() {
 
     applyImpacts(world_->impacts(), *world_, V3{0, 0, 0}, true);
     stepWater();
+    presentPieces();
 
     // Trails: fireballs burn, a Molotov's rag flames at the bottle's neck,
     // a satchel's fuse fizzes once something has lit it (laid, it lies quiet).
@@ -1124,6 +1141,15 @@ void Battle::collectEvents() {
 // off a gate, craters and flames. `source` is the world that reported them (the battle's own, or the
 // conquest's, whose men fight on the same ground), `shift` its places in this battle's coordinates;
 // `own`: they are this battle's men, whose hits and deaths are kept for the pictures (hitTick_, deathTick_).
+void Battle::lodge(size_t index, const sim::Unit& u, const V3& at, const V3& dir, uint32_t tick) {
+    if (lodged_.size() <= index) lodged_.resize(index + 1);
+    std::vector<Lodged>& in = lodged_[index];
+    if (in.size() >= kMaxLodged) return;
+    const V3 f = toV3(u.facing);
+    const float height = std::max(static_cast<float>(u.stats.height.toDouble()), 0.1f);
+    in.push_back({tick, V3{dir.x * f.x + dir.y * f.y, -dir.x * f.y + dir.y * f.x, dir.z}, std::clamp((at.z - static_cast<float>(u.pos.z.toDouble())) / height, 0.12f, 0.95f)});
+}
+
 void Battle::applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim::World& source, V3 shift, bool own) {
     const uint32_t tick = world_->tick();
     const auto rnd = [&] { return unit01(fxSeed_ = mix(fxSeed_, tick)); };
@@ -1242,6 +1268,7 @@ void Battle::applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim
                 }
                 break;
             }
+            case K::Bolt: presentBolt(pos); break;
             case K::Struck: {
                 // A boulder against stone, timber or a tree: chips and dust thrown back off it.
                 const int chips = 6 + static_cast<int>(std::min(1.0f, static_cast<float>(e.radius.toDouble()) / 100.0f) * 22);
@@ -1266,6 +1293,7 @@ void Battle::applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim
                     const size_t index = e.hitUnit - 1;
                     if (e.killed) deathTick_[index] = tick;
                     else hitTick_[index] = tick;
+                    if (e.projectile != sim::kNoEntity && e.arrow) lodge(index, victim, pos, dir, tick);
                 }
                 const V3 body = toV3(victim.pos) + shift;
                 const float scale = static_cast<float>(victim.stats.height.toDouble()) / 1.8f;
@@ -1365,6 +1393,17 @@ void Battle::updateParticles(float seconds) {
                 p.pos += p.vel * seconds;
                 p.size += seconds * (p.kind == Particle::Kind::Steam ? 0.6f : 1.2f);
                 break;
+            case Particle::Kind::Blood: {
+                p.vel.z -= kGravity * seconds;
+                p.pos += p.vel * seconds;
+                const float g = heightAt(p.pos.x, p.pos.y);
+                if (p.pos.z < g && p.age < p.life) {
+                    // It leaves a drop where it comes down, the bigger ones a splash.
+                    if (p.seed < 0.45f) addMark(GroundMark::Kind::Blood, {p.pos.x, p.pos.y, g}, p.seed * 40.0f, 0.10f + p.size * (1.2f + 3.0f * p.seed), static_cast<uint32_t>(p.seed * 65536.0f));
+                    p.age = p.life;
+                }
+                break;
+            }
             case Particle::Kind::Spray:
                 p.vel.z -= kGravity * seconds;
                 p.pos += p.vel * seconds;
@@ -1478,6 +1517,7 @@ void Battle::runEnemyAi() {
         }
         return goal;
     };
+    if (!world_->traps().empty()) aiSpring(kEnemy);
     if (aiBreakOff()) return;  // a siege it has lost: it marches off, and the day is the keepers'
     // A town it besieges, once a way in is open and nobody holds the ground: its foot go to the pole (battle_capture.h).
     const bool toPole = capture_.active() && !capture_.neutral() && capture_.attacker() == kEnemy && capture_.defendersIn() == 0 && [&] {

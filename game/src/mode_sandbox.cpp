@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "illyria/game/arena.h"
 #include "illyria/game/battle.h"
 
 namespace illyria::game {
@@ -12,7 +13,25 @@ SandboxMode& SandboxMode::start(Battle& b, const SandboxOptions& o) {
     auto owned = std::make_unique<SandboxMode>(o);
     SandboxMode& m = *owned;
     b.setMode(std::move(owned));
-    const V3 mid{Battle::kWorldSize / 2, Battle::kWorldSize / 2, 0};
+    V3 mid{Battle::kWorldSize / 2, Battle::kWorldSize / 2, 0};
+    b.setArena(o.arena);
+    if (o.arena > 0) {
+        const sim::Fixed half = sim::Fixed::fromInt(static_cast<int64_t>(Battle::kWorldSize) / 2);
+        arenaPieces(o.arena, b.mutableWorld(), {half, half, sim::Fixed::zero()});
+        b.setZone(mid, 150, kZonePctPerSecond);
+        b.setLocalSide(0);
+        // Two small hosts, far enough back to choose their ground.
+        const float gap = arenaInfo(o.arena).halfGapM;
+        for (int side : {0, 1}) {
+            const float s = side == 0 ? -1.0f : 1.0f;
+            m.spawn(b, sim::UnitType::HeavyInfantry, static_cast<sim::PlayerId>(side), 24, mid + V3{s * gap, s * 14, 0});
+            m.spawn(b, sim::UnitType::LightInfantry, static_cast<sim::PlayerId>(side), 24, mid + V3{s * gap, -s * 14, 0});
+            m.spawn(b, sim::UnitType::Archers, static_cast<sim::PlayerId>(side), 16, mid + V3{s * (gap + 16), 0, 0});
+        }
+        return m;
+    }
+    // On dry ground: a place whose middle is a lake or a cliff is played beside it.
+    mid = b.clearSpot(sim::UnitType::HeavyInfantry, 48, mid, {1, 0, 0}, 240);
     b.setZone(mid, static_cast<float>(o.radiusM), kZonePctPerSecond);
     b.setLocalSide(0);
     m.spawn(b, sim::UnitType::HeavyInfantry, 0, 12, mid + V3{-18, 0, 0});
@@ -42,6 +61,59 @@ int SandboxMode::spawn(Battle& b, sim::UnitType type, sim::PlayerId side, int co
     const int q = b.addSquad(name, side, type, count, at, facing);
     if (tuned_.count(static_cast<int>(type))) b.mutableWorld().retune(static_cast<uint8_t>(type), tuned_.at(static_cast<int>(type)));
     return q;
+}
+
+bool SandboxMode::cast(Battle& b, const std::string& what, V3 at, V3 dir) {
+    sim::World& w = b.mutableWorld();
+    dir = V3{dir.x, dir.y, 0}.length() > 0.01f ? V3{dir.x, dir.y, 0}.normalized() : V3{1, 0, 0};
+    const auto fx = [](float v) { return sim::Fixed::fromRatio(static_cast<int64_t>(v * 1000), 1000); };
+    const auto place = [&](V3 p, float up) { return sim::Vec3{fx(p.x), fx(p.y), fx(b.heightAt(p.x, p.y) + up)}; };
+    const auto way = [&](float speed, float down = 0) { return sim::Vec3{fx(dir.x * speed), fx(dir.y * speed), fx(-down)}; };
+    using Body = sim::Projectile::Body;
+    using K = sim::Trap::Kind;
+    const sim::PlayerId nobody = sim::GateState::kNoHolder;
+    const V3 side{-dir.y, dir.x, 0};
+    if (what == "boulder") {
+        // Out of the sky from behind you, to come down where you point and go on.
+        w.launchBody(Body::Giant, nobody, place(at - dir * 14.0f, 22), way(13, 8));
+    } else if (what == "logs") {
+        for (int k = 0; k < 4; ++k) {
+            w.launchBody(Body::Log, nobody, place(at - dir * (static_cast<float>(k) * 3.0f), 0.4f), way(15));
+        }
+    } else if (what == "meteor") {
+        w.callMeteor(place(at, 0));
+    } else if (what == "lightning") {
+        w.callLightning(place(at, 0));
+    } else if (what == "whirlwind") {
+        w.callWhirl(place(at, 0), way(4));
+    } else if (what == "shove") {
+        w.shove(place(at, 0), sim::Fixed::fromInt(14), sim::Fixed::fromInt(15));
+    } else if (what == "keg") {
+        w.placeKeg(place(at, 0));
+    } else if (what == "kegs") {
+        for (int k = 0; k < 7; ++k) w.placeKeg(place(at + side * (static_cast<float>(k % 3 - 1) * 1.1f) + dir * (static_cast<float>(k / 3) * 1.1f), 0));
+    } else if (what == "rockslide" || what == "logpile" || what == "kegrack" || what == "stone" || what == "giant") {
+        sim::Trap t;
+        t.kind = what == "rockslide" ? K::Rocks : what == "logpile" ? K::Logs : what == "kegrack" ? K::Kegs : what == "stone" ? K::Column : K::Giant;
+        t.count = what == "kegrack" ? 5 : 6;
+        t.height = sim::Fixed::fromInt(12);
+        t.pos = place(at, 0);
+        t.dir = way(1);
+        w.placeTrap(t);
+    } else if (what == "spring") {
+        size_t best = w.traps().size();
+        float d = 12;
+        for (size_t i = 0; i < w.traps().size(); ++i) {
+            const V3 p = toV3(w.traps()[i].pos);
+            const float gap = V3{p.x - at.x, p.y - at.y, 0}.length();
+            if (w.traps()[i].ready() && gap < d) d = gap, best = i;
+        }
+        if (best == w.traps().size()) return false;
+        w.springTrap(best);
+    } else {
+        return false;
+    }
+    return true;
 }
 
 namespace {
@@ -99,6 +171,8 @@ void SandboxMode::beforeStep(Battle& b, std::vector<sim::Command>&) {
     // The player's own orders are already in the list; the sides told to
     // fight think every couple of seconds, as the computer's seats do.
     if (b.world().tick() % SeatedMode::kThinkTicks != 0) return;
+    for (int side = 0; side < kSides; ++side)
+        if (fights_[static_cast<size_t>(side)] && !b.world().traps().empty()) b.aiSpring(static_cast<sim::PlayerId>(side));
     for (size_t q = 0; q < b.squads().size(); ++q) {
         const Squad& s = b.squads()[q];
         if (!fights_[s.owner & 3] || b.aliveCount(s) == 0) continue;
@@ -107,10 +181,12 @@ void SandboxMode::beforeStep(Battle& b, std::vector<sim::Command>&) {
         const V3 goal = foe != sim::kNoEntity ? toV3(b.world().findUnit(foe)->pos) : b.zoneCentre();
         b.aiFight(q, goal, c, 2 * static_cast<float>(opt_.radiusM));
     }
+    for (int side = 0; side < kSides; ++side)
+        if (fights_[static_cast<size_t>(side)] && !b.world().traps().empty()) b.aiKeepSprings(static_cast<sim::PlayerId>(side));
 }
 
 std::string SandboxMode::hudJson(const Battle& b) const {
-    std::string s = "{\"mode\":\"sandbox\",\"place\":\"" + opt_.place + "\",\"side\":" + std::to_string(b.localSide()) +
+    std::string s = "{\"mode\":\"sandbox\",\"place\":\"" + opt_.place + "\",\"arena\":" + std::to_string(opt_.arena) + ",\"side\":" + std::to_string(b.localSide()) +
                     ",\"radius\":" + std::to_string(opt_.radiusM) + ",\"fights\":[";
     for (int i = 0; i < kSides; ++i) s += (i ? "," : "") + std::string(fights_[static_cast<size_t>(i)] ? "1" : "0");
     s += "],\"sides\":[";

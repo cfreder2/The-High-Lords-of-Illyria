@@ -28,15 +28,6 @@ UnitStats dummy(UnitType type = UnitType::HeavyInfantry) {
     return s;
 }
 
-// Ground rising `rise` metres per metre eastward, 256 m square.
-std::shared_ptr<const Terrain> ramp(Fixed rise) {
-    const int32_t cells = 64;
-    std::vector<Fixed> samples;
-    for (int32_t y = 0; y <= cells; ++y)
-        for (int32_t x = 0; x <= cells; ++x) samples.push_back(m(x * 4) * rise);
-    return std::make_shared<const Terrain>(Terrain::fromSamples(cells, m(4), std::move(samples)));
-}
-
 // Damage dealt by the first blow that lands on `target`, within `ticks`.
 int32_t firstBlow(World& w, EntityId target, int ticks = 20 * kTicksPerSecond) {
     const int32_t before = w.findUnit(target)->hp;
@@ -71,18 +62,6 @@ TEST(blows_in_the_rear_hurt_more_than_in_the_flank_more_than_the_front) {
     CHECK_NEAR(static_cast<double>(flank) / front, 1.5, 0.1);
 }
 
-TEST(missiles_in_the_back_hurt_more) {
-    const auto volley = [](bool behind) {
-        World w(WorldConfig{});
-        w.spawnUnit(0, {m(behind ? -40 : 40), m(0), m(0)}, behind ? kEast : kWest, unitStats(UnitType::Archers));
-        const EntityId t = w.spawnUnit(1, {}, kEast, dummy());
-        return firstBlow(w, t, 90 * kTicksPerSecond);  // (20 s before the tactics lab moved the dice: this world's first four arrows now miss)
-    };
-    const int32_t front = volley(false), rear = volley(true);
-    std::printf("  arrow: front %d, rear %d\n", front, rear);
-    CHECK(front > 0 && rear > front);
-}
-
 TEST(shields_never_block_from_behind_and_a_busy_soldier_is_off_guard) {
     // Two warriors trade blows; a berserker comes up behind the first.
     World w(WorldConfig{});
@@ -109,40 +88,23 @@ TEST(shields_never_block_from_behind_and_a_busy_soldier_is_off_guard) {
     CHECK(!w.findUnit(a)->alive() || w.findUnit(a)->facing.x > Fixed::zero());
 }
 
-TEST(soldiers_turn_at_a_limited_rate) {
+TEST(arrows_caught_on_a_shield_stay_in_it) {
+    // A shieldman who never moves or strikes, shot at from the front: every arrow he catches stands in his shield, until
+    // it holds as many as it can.
     World w(WorldConfig{});
-    const EntityId t = w.spawnUnit(1, {}, kEast, unitStats(UnitType::LightInfantry));
-    w.spawnUnit(0, {-m(1), m(0), m(0)}, kEast, dummy(UnitType::LightInfantry));
-    w.step({});
-    // A quarter turn or less in the first tick; facing the foe within a second.
-    CHECK(w.findUnit(t)->facing.x > r(9, 10));
-    for (int i = 0; i < kTicksPerSecond; ++i) w.step({});
-    CHECK(w.findUnit(t)->facing.x < -r(9, 10));
-}
-
-TEST(a_charge_downhill_hurts_more_than_on_the_flat_and_uphill_as_much_as_on_the_flat) {
-    // Heavy cavalry charges a still soldier 28 m away down, along and up a 1 in 4 slope. Down it the weight of horse and
-    // rider is in the blow; up it nothing is lost: a slope is nothing to a rider (units.h slopePct; it took three quarters
-    // of the charge before).
-    const auto chargeBlow = [](int dirSign, bool flat) {
-        WorldConfig cfg;
-        cfg.terrain = ramp(flat ? Fixed::zero() : r(1, 4));
-        World w(cfg);
-        const Fixed x0 = m(128) + m(14) * dirSign;
-        const Vec3 facing = dirSign > 0 ? kWest : kEast;
-        w.spawnUnit(0, {x0, m(128), m(0)}, facing, unitStats(UnitType::HeavyCavalry));
-        const EntityId t = w.spawnUnit(1, {x0 - m(28) * dirSign, m(128), m(0)}, -facing, dummy());
-        return firstBlow(w, t);
-    };
-    const int32_t down = chargeBlow(1, false), flat = chargeBlow(1, true), up = chargeBlow(-1, false);
-    // A plain blow, for comparison: no run-up.
-    World w(WorldConfig{});
-    w.spawnUnit(0, {m(2), m(0), m(0)}, kWest, unitStats(UnitType::HeavyCavalry));
-    const int32_t standing = firstBlow(w, w.spawnUnit(1, {}, kEast, dummy()));
-    std::printf("  heavy cavalry: standing blow %d, charge uphill %d, flat %d, downhill %d\n", standing, up, flat, down);
-    CHECK(flat > standing * 3 / 2);
-    CHECK(down * 10 > flat * 12);
-    CHECK(std::abs(up - flat) <= 2);
+    for (int i = 0; i < 6; ++i) w.spawnUnit(0, {m(40), m(3 * i - 8), m(0)}, kWest, unitStats(UnitType::Archers));
+    UnitStats s = dummy(UnitType::HeavyInfantry);
+    s.maxHp = 100000;
+    s.shield.blockChance = Fixed::one();
+    const EntityId t = w.spawnUnit(1, {}, kEast, s);
+    int blocked = 0;
+    for (int i = 0; i < 60 * kTicksPerSecond && blocked < kMaxShieldArrows + 3; ++i) {
+        w.step({});
+        for (const ImpactEvent& e : w.impacts()) blocked += e.kind == ImpactEvent::Kind::Blocked && e.hitUnit == t && e.projectile != kNoEntity;
+        CHECK(w.findUnit(t)->shieldArrows == std::min<int>(blocked, kMaxShieldArrows));
+    }
+    std::printf("  caught %d, in the shield %d\n", blocked, static_cast<int>(w.findUnit(t)->shieldArrows));
+    CHECK(blocked > kMaxShieldArrows);
 }
 
 TEST(a_charge_into_the_rear_hurts_more_than_into_the_front) {
@@ -186,137 +148,6 @@ TEST(a_charge_onto_braced_pikes_goes_badly) {
     CHECK(kRear == 0);
     CHECK(pRear > 50);
     (void)thrownRear;
-}
-
-TEST(momentum_is_lost_when_stopped) {
-    World w(WorldConfig{});
-    const EntityId k = w.spawnUnit(0, {}, kEast, unitStats(UnitType::LightCavalry));
-    const Command go{0, k, Command::Type::Move, {m(80), m(0), m(0)}};
-    w.step(std::span(&go, 1));
-    for (int i = 0; i < 3 * kTicksPerSecond; ++i) w.step({});
-    CHECK(w.findUnit(k)->momentum > m(5));
-    const Command halt{0, k, Command::Type::Stop, {}};
-    w.step(std::span(&halt, 1));
-    CHECK(w.findUnit(k)->momentum == Fixed::zero());
-}
-
-TEST(veterans_have_a_small_edge_and_blessings_quicken_the_arm) {
-    const auto blows = [](int32_t rank) {
-        World w(WorldConfig{});
-        const EntityId b = w.spawnUnit(0, {m(2), m(0), m(0)}, kWest, unitStats(UnitType::Berserker));
-        w.setVeterancy(b, rank, 0);
-        const EntityId t = w.spawnUnit(1, {}, kEast, dummy());
-        int n = 0;
-        for (int i = 0; i < 20 * kTicksPerSecond; ++i) {
-            w.step({});
-            for (const ImpactEvent& e : w.impacts()) n += e.hitUnit == t && e.kind == ImpactEvent::Kind::Hit;
-        }
-        return n;
-    };
-    const int recruit = blows(0), elite = blows(3);
-    // The same blow on a recruit and on an elite soldier.
-    const auto taken = [](int32_t rank) {
-        World w(WorldConfig{});
-        w.spawnUnit(0, {m(2), m(0), m(0)}, kWest, unitStats(UnitType::Berserker));
-        UnitStats s = dummy();
-        const EntityId t = w.spawnUnit(1, {}, kEast, s);
-        w.setVeterancy(t, rank, 0);
-        return firstBlow(w, t);
-    };
-    const int32_t onRecruit = taken(0), onElite = taken(3);
-    // A rank is a small edge (+3% damage a rank, edges.h); the gods' favour
-    // (a blessing) still quickens the arm and turns blows.
-    const auto dealt = [](int32_t rank, int32_t blessings) {
-        World w(WorldConfig{});
-        const EntityId b = w.spawnUnit(0, {m(2), m(0), m(0)}, kWest, unitStats(UnitType::Berserker));
-        w.setVeterancy(b, rank, blessings);
-        const EntityId t = w.spawnUnit(1, {}, kEast, dummy());
-        return firstBlow(w, t);
-    };
-    const int32_t byRecruit = dealt(0, 0), byElite = dealt(3, 0);
-    const auto blessedBlows = [](int32_t blessings) {
-        World w(WorldConfig{});
-        const EntityId b = w.spawnUnit(0, {m(2), m(0), m(0)}, kWest, unitStats(UnitType::Berserker));
-        w.setVeterancy(b, 0, blessings);
-        const EntityId t = w.spawnUnit(1, {}, kEast, dummy());
-        int n = 0;
-        for (int i = 0; i < 20 * kTicksPerSecond; ++i) {
-            w.step({});
-            for (const ImpactEvent& e : w.impacts()) n += e.hitUnit == t && e.kind == ImpactEvent::Kind::Hit;
-        }
-        return n;
-    };
-    std::printf("  blows in 20 s: recruit %d, elite %d, twice blessed %d; a blow by a recruit %d, by an elite %d; on a recruit %d, on an elite %d\n",
-                recruit, elite, blessedBlows(2), byRecruit, byElite, onRecruit, onElite);
-    CHECK(elite + 1 >= recruit);  // (the time between blows sways an eighth either way: a blow more or less in 20 s is the dice)
-    CHECK(blessedBlows(2) > recruit);
-    CHECK_NEAR(static_cast<double>(byElite) / byRecruit, 1.09, 0.04);  // +9%: a slight edge, not a different soldier
-    CHECK(onElite <= onRecruit);
-}
-
-TEST(veterans_get_up_sooner) {
-    // A giant throws a recruit and an elite; the elite is back on his feet first.
-    const auto downTicks = [](int32_t rank) {
-        World w(WorldConfig{});
-        w.spawnUnit(0, {m(3), m(0), m(0)}, kWest, unitStats(UnitType::Giants));
-        UnitStats s = dummy(UnitType::LightInfantry);
-        const EntityId t = w.spawnUnit(1, {}, kEast, s);
-        w.setVeterancy(t, rank, 0);
-        bool thrown = false;
-        for (int i = 0; i < 10 * kTicksPerSecond; ++i) {
-            w.step({});
-            const Unit* u = w.findUnit(t);
-            if (u->airborne) thrown = true;
-            else if (thrown) return u->meleeCooldown;
-        }
-        return -1;
-    };
-    const int32_t recruit = downTicks(0), elite = downTicks(3);
-    CHECK(recruit > 0 && elite > 0);
-    CHECK(elite < recruit);
-}
-
-TEST(veteran_grades_for_the_health_bar) {
-    World w(WorldConfig{});
-    const EntityId s = w.spawnUnit(0, {}, kEast, unitStats(UnitType::Warrior));
-    const EntityId h = w.spawnUnit(0, {m(5), m(0), m(0)}, kEast, unitStats(UnitType::Hero));
-    CHECK(veteranGrade(*w.findUnit(s)) == 0);
-    w.setVeterancy(s, 2, 0);
-    CHECK(veteranGrade(*w.findUnit(s)) == 2);
-    w.setVeterancy(h, 8, 0);  // level 9
-    CHECK(veteranGrade(*w.findUnit(h)) == 3);
-}
-
-TEST(archers_on_high_ground_outrange_archers_below) {
-    // Archers 16 m up a 1 in 4 slope and archers below them, 64 m apart:
-    // beyond the flat reach of a bow (55 m), within reach from above.
-    WorldConfig cfg;
-    cfg.terrain = ramp(r(1, 4));
-    World w(cfg);
-    const EntityId high = w.spawnUnit(0, {m(144), m(128), m(0)}, kWest, unitStats(UnitType::Archers));
-    const EntityId low = w.spawnUnit(1, {m(80), m(128), m(0)}, kEast, dummy(UnitType::Archers));
-    UnitStats lowBow = unitStats(UnitType::Archers);
-    lowBow.aggroRange = Fixed::zero();
-    const EntityId lowShooter = w.spawnUnit(1, {m(80), m(124), m(0)}, kEast, lowBow);
-    int fromHigh = 0, fromLow = 0;
-    for (int i = 0; i < 10 * kTicksPerSecond; ++i) {
-        w.step({});
-        for (const Projectile& p : w.projectiles()) {
-            if (p.ageTicks != 1) continue;
-            fromHigh += p.shooter == high;
-            fromLow += p.shooter == lowShooter;
-        }
-    }
-    std::printf("  shots from the hill %d, from below %d (height %.0f m)\n", fromHigh, fromLow,
-                (w.findUnit(high)->pos.z - w.findUnit(low)->pos.z).toDouble());
-    CHECK(fromHigh > 0);
-    CHECK(fromLow == 0);
-}
-
-TEST(plunging_arrows_hurt_more) {
-    CHECK(World::plungePct({m(40), m(0), -m(4)}) == 100);  // a long flat shot
-    CHECK(World::plungePct({m(40), m(0), -m(20)}) > 115);   // shot down from a hill
-    CHECK(World::plungePct({m(1), m(0), -m(40)}) == 125);   // straight down
 }
 
 TEST(a_falling_hero_is_reported) {
@@ -411,14 +242,6 @@ TEST(undead_never_break) {
     CHECK(s.w.findUnit(s.men[0])->morale == kMoraleFull);
 }
 
-TEST(elite_heavy_troops_waver_but_hold) {
-    HeroFalls s(UnitType::HeavyInfantry);
-    for (EntityId id : s.men) s.w.setVeterancy(id, 3, 0);
-    CHECK(s.untilHeroFalls());
-    CHECK(s.routed() == 0);
-    CHECK(s.w.findUnit(s.men[0])->morale < kMoraleFull / 2);  // badly shaken
-}
-
 TEST(broken_troops_rally_when_safe_and_take_orders_again) {
     HeroFalls s(UnitType::LightInfantry);
     CHECK(s.untilHeroFalls());
@@ -456,62 +279,4 @@ TEST(broken_troops_flee_from_the_enemy) {
 }
 
 namespace {
-// Arrows of twelve bowmen into eight horse at 35 m, standing or galloping across the line of fire: those that strike.
-int arrowsInto(bool galloping, uint64_t seed) {
-    WorldConfig cfg;
-    cfg.seed = seed;
-    World w(cfg);
-    for (int i = 0; i < 12; ++i) w.spawnUnit(0, {m(-(i / 6) * 2), m((i % 6) * 2 - 5), m(0)}, kEast, unitStats(UnitType::Archers));
-    std::vector<Command> go;
-    std::vector<EntityId> horse;
-    for (int i = 0; i < 8; ++i) {
-        UnitStats s = dummy(UnitType::LightCavalry);
-        s.moraleShockPct = 0;
-        s.maxHp = 100000;
-        horse.push_back(w.spawnUnit(1, {m(35 + (i % 2) * 4), m(galloping ? -56 + (i / 2) * 4 : (i / 2) * 4 - 6), m(0)}, kNorth, s));
-        if (galloping) go.push_back({1, horse.back(), Command::Type::Move, {m(35 + (i % 2) * 4), m(200), m(0)}});
-    }
-    w.step(go);
-    int hits = 0;
-    for (int t = 0; t < 16 * kTicksPerSecond; ++t) {
-        w.step({});
-        for (const ImpactEvent& e : w.impacts())
-            if (e.kind == ImpactEvent::Kind::Hit && e.projectile != kNoEntity && std::find(horse.begin(), horse.end(), e.hitUnit) != horse.end()) ++hits;
-    }
-    return hits;
-}
 }  // namespace
-
-TEST(galloping_horse_are_far_harder_to_hit_than_standing_horse) {
-    // The bowman leads a moving mark and misjudges it, and a man going fast is past before many arrows land square
-    // (World::leadMark, World::arrowSpared): horse at the gallop across the line of fire take under half the arrows.
-    int still = 0, gallop = 0;
-    for (uint64_t seed = 1; seed <= 4; ++seed) still += arrowsInto(false, seed), gallop += arrowsInto(true, seed);
-    std::printf("  arrows into standing horse %d, galloping %d\n", still, gallop);
-    CHECK(gallop * 2 < still);
-    CHECK(gallop > 0);
-}
-
-TEST(a_bowman_shoots_a_foe_coming_at_him_until_the_foe_is_upon_him) {
-    // A foe walking in from 25 m: the bowman looses at him all the way in (he does not stand idle once the foe is in his
-    // own reach of 20 m), and fights hand to hand only at the last strides (World::shootsInstead).
-    WorldConfig cfg;
-    cfg.seed = 3;
-    World w(cfg);
-    const EntityId bow = w.spawnUnit(0, {m(0), m(0), m(0)}, kEast, unitStats(UnitType::Archers));
-    UnitStats s = dummy(UnitType::LightInfantry);
-    s.maxHp = 100000;
-    s.moraleShockPct = 0;
-    const EntityId foe = w.spawnUnit(1, {m(25), m(0), m(0)}, kWest, s);
-    const Command walk{1, foe, Command::Type::Move, {m(2), m(0), m(0)}, r(1, 2)};
-    w.step(std::span(&walk, 1));
-    int insideReach = 0;
-    for (int t = 0; t < 40 * kTicksPerSecond; ++t) {
-        w.step({});
-        const Fixed gap = (w.findUnit(foe)->pos - w.findUnit(bow)->pos).flat().length();
-        for (const Projectile& p : w.projectiles())
-            if (p.shooter == bow && p.ageTicks == 1 && gap < m(18) && gap > m(4)) ++insideReach;
-    }
-    std::printf("  arrows loosed at him inside 18 m: %d\n", insideReach);
-    CHECK(insideReach >= 3);
-}

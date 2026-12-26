@@ -183,11 +183,12 @@ void boxRiver(Continent::River& rv) {
 // and the gate: men who walked down a ramp stood at its foot for good, and a squad sent in at a broken gate could
 // not reach the ramps. This is that closure on the same grid, from the castle's own geometry; while a ramp's foot
 // (the open cell nearest it, as a route starts from) is not reached from the courtyard, the house nearest the way
-// between them is taken down, as many as it takes.
+// between them is taken down, as many as it takes; and then the same for any other ground within the walls.
 void unsealCastle(Continent::Castle& k) {
     using Castle = Continent::Castle;
     if (k.rings.empty() || k.houses.empty() || k.ramps.empty()) return;
     constexpr int64_t kCell = 4;
+    constexpr size_t kPocketCells = 4;  // the least ground worth a house
     const auto cellOf = [&](Fixed v) { return (v / m(kCell)).floorToInt(); };
     Fixed lo[2] = {m(1000000), m(1000000)}, hi[2] = {-m(1000000), -m(1000000)};
     for (const Vec3& q : k.rings.front().corners) {
@@ -322,7 +323,55 @@ void unsealCastle(Continent::Castle& k) {
             cutRamp = ri;
             break;
         }
-        if (!cut) return;
+        if (!cut) {
+            // Every ramp is reached. Any other ground inside the walls that is not (a yard behind a row of houses): the house in the
+            // gap between it and the rest is taken down too. Men sent there, or driven there in a fight, walked at the houses.
+            const std::vector<Vec3>& walls = k.rings.front().corners;
+            const auto within = [&](const Vec3& p) {
+                bool in = false;
+                for (size_t i = 0, j = walls.size() - 1; i < walls.size(); j = i++) {
+                    const Vec3 &a = walls[i], &b = walls[j];
+                    if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + (b.x - a.x) * ((p.y - a.y) / (b.y - a.y))) in = !in;
+                }
+                return in;
+            };
+            std::vector<uint8_t> seen = reached;
+            size_t house = k.houses.size();
+            for (int64_t cy = y0; cy < y0 + ny && house == k.houses.size(); ++cy)
+                for (int64_t cx = x0; cx < x0 + nx && house == k.houses.size(); ++cx) {
+                    if (closed[at(cx, cy)] || seen[at(cx, cy)] || !within(middle(cx, cy)) || (middle(cx, cy) - k.keep).flat().length() < k.keepHalf) continue;
+                    std::vector<std::pair<int64_t, int64_t>> pocket{{cx, cy}};
+                    seen[at(cx, cy)] = 1;
+                    bool outside = false;
+                    for (size_t i = 0; i < pocket.size(); ++i) {
+                        const auto [px, py] = pocket[i];
+                        outside = outside || !within(middle(px, py));
+                        for (int64_t dy = -1; dy <= 1; ++dy)
+                            for (int64_t dx = -1; dx <= 1; ++dx) {
+                                const int64_t X = px + dx, Y = py + dy;
+                                if ((dx == 0 && dy == 0) || !inGrid(X, Y) || closed[at(X, Y)] || seen[at(X, Y)]) continue;
+                                if (dx != 0 && dy != 0 && (closed[at(px + dx, py)] || closed[at(px, py + dy)])) continue;
+                                seen[at(X, Y)] = 1;
+                                pocket.push_back({X, Y});
+                            }
+                    }
+                    if (outside || pocket.size() < kPocketCells) continue;
+                    // The house that stands nearest both sides of the gap: least way from the pocket to it and from it to the rest.
+                    Fixed best = m(24);
+                    for (size_t h = 0; h < k.houses.size(); ++h) {
+                        Fixed there = m(1000), here = m(1000);
+                        for (const auto& [px, py] : pocket) there = min(there, (middle(px, py) - k.houses[h].pos).flat().length());
+                        if (there >= best) continue;
+                        for (int64_t gy = cellOf(k.houses[h].pos.y) - 6; gy <= cellOf(k.houses[h].pos.y) + 6; ++gy)
+                            for (int64_t gx = cellOf(k.houses[h].pos.x) - 6; gx <= cellOf(k.houses[h].pos.x) + 6; ++gx)
+                                if (inGrid(gx, gy) && reached[at(gx, gy)] && within(middle(gx, gy))) here = min(here, (middle(gx, gy) - k.houses[h].pos).flat().length());
+                        if (there + here < best) best = there + here, house = h;
+                    }
+                }
+            if (house == k.houses.size()) return;
+            k.houses.erase(k.houses.begin() + static_cast<std::ptrdiff_t>(house));
+            continue;
+        }
         size_t nearest = 0;
         Fixed nearestD = m(1000000);
         for (size_t i = 0; i < k.houses.size(); ++i) {

@@ -1,0 +1,57 @@
+# Light infantry as sprites and as 3D models (the \ key): the same men, the same moment, close, at a squad's distance and
+# in a fight; then every way they fall.
+#
+#   Illyria --play tools/playtest/soldiers-3d.txt --play-out out/soldiers-3d
+
+size 1600 900
+start sandbox
+wait 1
+sandbox fight 0 0
+sandbox fight 1 0
+sandbox squad 0 0 24 0 -14
+sandbox squad 1 0 24 0 14
+wait_ticks 30
+key p
+camera 512 500 5 0.6
+wait 4
+shot close-sprites
+key shift down
+key backslash
+key shift up
+wait 3
+shot close-3d
+camera 512 505 26 0.6
+wait 2
+shot squad-3d
+key shift down
+key backslash
+key shift up
+wait 3
+shot squad-sprites
+stats
+key shift down
+key backslash
+key shift up
+key p
+sandbox fight 0 1
+sandbox fight 1 1
+wait_ticks 240
+shot fight-3d-1
+wait_ticks 60
+shot fight-3d-2
+wait_ticks 60
+shot fight-3d-3
+stats
+start skirmish field
+wait 1
+deaths spawn 330 520
+wait_ticks 20
+camera 333 517 9 1.57
+wait 3
+shot grid-3d
+deaths fell
+wait_ticks 12
+shot falling-3d
+wait_ticks 90
+shot dead-3d
+quit

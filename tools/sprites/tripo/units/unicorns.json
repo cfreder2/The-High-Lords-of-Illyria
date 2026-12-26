@@ -1,0 +1,13 @@
+{
+ "unit": "unicorns",
+ "mount": {
+  "body": "white_unicorn",
+  "length_m": 2.5,
+  "heading_deg": 0,
+  "fights": "horn"
+ },
+ "height_m": 2.3,
+ "scale": 1.5,
+ "exposure": 1.0,
+ "team_hue": 0.62
+}

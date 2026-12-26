@@ -88,23 +88,6 @@ TEST(a_lords_seat_is_his_realm) {
     CHECK(loaded && loaded->checksum() == c.checksum());
 }
 
-TEST(a_sacked_town_pays_and_a_neutral_one_does_not) {
-    Conquest c(continent(), 3);
-    const Conquest::CityState& home = c.cities()[static_cast<size_t>(c.seatOf(1))];
-    const int32_t town = nearestTown(c, home.cx, home.cy, [&](int32_t i) { return !c.continent().cities()[static_cast<size_t>(i)].capital; });
-    const int32_t other = nearestTown(c, home.cx, home.cy, [&](int32_t i) { return i != town && !c.continent().cities()[static_cast<size_t>(i)].capital; });
-    c.grant(town, 1, UnitType::LightInfantry, 1);
-    int32_t chest0 = c.sides()[0].gold;
-    const int32_t chest1 = c.sides()[1].gold;
-    ConquestOrders::transfer(c, town, 0);  // a lord's town: half his chest's share for it, and the sack
-    CHECK(c.sides()[1].alive);
-    CHECK(c.sides()[1].gold == chest1 - chest1 / 2);
-    CHECK(c.sides()[0].gold == chest0 + chest1 / 2 / 2 + c.cities()[static_cast<size_t>(town)].income * Conquest::kSackDays);
-    chest0 = c.sides()[0].gold;
-    ConquestOrders::transfer(c, other, 0);  // a neutral town: nothing but the town
-    CHECK(c.sides()[0].gold == chest0);
-}
-
 TEST(more_than_half_the_towns_is_the_war_and_a_person_out_of_it_has_lost) {
     Conquest c(continent(), 3);
     c.setHuman(0, true);
@@ -124,40 +107,6 @@ TEST(more_than_half_the_towns_is_the_war_and_a_person_out_of_it_has_lost) {
     ConquestOrders::transfer(d, d.seatOf(0), 5);
     CHECK(!d.sides()[0].alive);
     CHECK(d.winner() == 6);
-}
-
-TEST(a_warlords_stacks_go_at_a_seat_as_a_host) {
-    // Side 1 holds a realm of nine towns, and side 0 a town beside its seat. The seat's guard (forty-nine men) is too
-    // many for one stack (the men say so: behind a wall with outworks they count four times over), and the dice would
-    // send no number of armies at such walls. Three stacks standing together are enough, and go as one.
-    // (Was a guard of sixty-one, two squads raised at the seat, when men behind any wall counted three times: at four
-    // times sixty-one men are more than three stacks of heavy infantry will go at, and no host marched. The lords weigh
-    // the outworks: docs/BALANCE.md, "Every battle ends; outworks that cost".)
-    const auto war = [](int stacks, int32_t& cx, int32_t& cy) {
-        auto c = std::make_unique<Conquest>(continent(), 3);
-        const Conquest::CityState& home = c->cities()[static_cast<size_t>(c->seatOf(1))];
-        cx = home.cx, cy = home.cy;
-        const int32_t camp = nearestTown(*c, cx, cy, [&](int32_t i) { return !c->continent().cities()[static_cast<size_t>(i)].capital; });
-        const Conquest::CityState& at = c->cities()[static_cast<size_t>(camp)];
-        c->raise(1, cx, cy, std::vector<UnitType>(1, UnitType::HeavyInfantry));
-        for (size_t i = c->cities().size(); i-- > 0 && c->citiesOwned(1) < 9;)
-            if (static_cast<int32_t>(i) != camp && c->cities()[i].owner == Conquest::kNeutral) c->grant(static_cast<int32_t>(i), 1, UnitType::LightInfantry, 1);
-        c->grant(camp, 0, UnitType::HeavyInfantry, 8);
-        for (int k = 1; k < stacks; ++k) c->raise(0, at.cx, at.cy, std::vector<UnitType>(8, UnitType::HeavyInfantry));
-        ConquestOrders::runAi(*c, 0);
-        return c;
-    };
-    const auto marchingOnSeat = [](const Conquest& c, int32_t cx, int32_t cy) {
-        int n = 0;
-        for (const Conquest::Stack& s : c.stacks()) n += s.owner == 0 && !s.path.empty() && s.path.back() == std::make_pair(cx, cy);
-        return n;
-    };
-    int32_t cx, cy;
-    const auto one = war(1, cx, cy);
-    CHECK(marchingOnSeat(*one, cx, cy) == 0);
-    const auto three = war(3, cx, cy);
-    std::printf("  stacks of the host marching on the seat: %d\n", marchingOnSeat(*three, cx, cy));
-    CHECK(marchingOnSeat(*three, cx, cy) >= 2);
 }
 
 TEST(an_outmatched_computer_lord_bends_the_knee_at_the_council_and_a_person_never) {

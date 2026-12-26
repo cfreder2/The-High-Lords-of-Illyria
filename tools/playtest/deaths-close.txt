@@ -1,0 +1,100 @@
+# Every type's death, each close to (docs/DEATH_AUDIT.md, "In 3D"): 28 pictures in unit type order.
+# `deaths cut` may be blast, shot, fell or burn instead.
+#
+#   Illyria --play tools/playtest/deaths-close.txt --play-out out/deaths-close
+
+size 640 480
+start skirmish field
+wait 1
+deaths spawn 345 470
+wait_ticks 20
+camera 375 455 45 1.57
+wait 4
+deaths cut
+wait_ticks 95
+key p
+camera 345 470 7 1.57
+wait 0.35
+shot 00
+camera 355 470 7 1.57
+wait 0.35
+shot 01
+camera 365 470 7 1.57
+wait 0.35
+shot 02
+camera 375 470 7 1.57
+wait 0.35
+shot 03
+camera 385 470 7 1.57
+wait 0.35
+shot 04
+camera 395 470 7 1.57
+wait 0.35
+shot 05
+camera 405 470 7 1.57
+wait 0.35
+shot 06
+camera 345 460 7 1.57
+wait 0.35
+shot 07
+camera 355 460 15 1.57
+wait 0.35
+shot 08
+camera 365 460 7 1.57
+wait 0.35
+shot 09
+camera 375 460 7 1.57
+wait 0.35
+shot 10
+camera 385 460 7 1.57
+wait 0.35
+shot 11
+camera 395 460 7 1.57
+wait 0.35
+shot 12
+camera 405 460 7 1.57
+wait 0.35
+shot 13
+camera 345 450 7 1.57
+wait 0.35
+shot 14
+camera 355 450 7 1.57
+wait 0.35
+shot 15
+camera 365 450 7 1.57
+wait 0.35
+shot 16
+camera 375 450 7 1.57
+wait 0.35
+shot 17
+camera 385 450 15 1.57
+wait 0.35
+shot 18
+camera 395 450 7 1.57
+wait 0.35
+shot 19
+camera 405 450 7 1.57
+wait 0.35
+shot 20
+camera 345 440 15 1.57
+wait 0.35
+shot 21
+camera 355 440 7 1.57
+wait 0.35
+shot 22
+camera 365 440 7 1.57
+wait 0.35
+shot 23
+camera 375 440 7 1.57
+wait 0.35
+shot 24
+camera 385 440 7 1.57
+wait 0.35
+shot 25
+camera 395 440 7 1.57
+wait 0.35
+shot 26
+camera 405 440 7 1.57
+wait 0.35
+shot 27
+quit

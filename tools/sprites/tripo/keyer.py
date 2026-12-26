@@ -35,12 +35,13 @@ class Rig:
         self.Wi = self.W.inverted()
         self.k = self.W.to_scale()[0]
         self.rest()
-        self.rest_rot = {pb.name[len(B):]: self.rot(pb.name[len(B):]) for pb in self.P}
-        self.rest_head = {pb.name[len(B):]: self.head(pb.name[len(B):]) for pb in self.P}
+        self.rest_rot = {pb.name[len(B):]: self.rot(pb.name[len(B):]) for pb in self.P if pb.name.startswith(B)}
+        self.rest_head = {pb.name[len(B):]: self.head(pb.name[len(B):]) for pb in self.P if pb.name.startswith(B)}
         L = lambda a, b: (self.rest_head[b] - self.rest_head[a]).length
         self.lengths = {s: (L(s + 'Arm', s + 'ForeArm'), L(s + 'ForeArm', s + 'Hand'),
                             L(s + 'UpLeg', s + 'Leg'), L(s + 'Leg', s + 'Foot')) for s in ('Left', 'Right')}
         self.sword = self.shield = None
+        self.toes = {'Left': 0.0, 'Right': 0.0}   # degrees his toes are turned out as modelled, if that is to be taken off him
         self.fist_depth = 0.03 * self.rest_head['Hips'].z / 1.04
 
     def gear(self, sword=None, shield=None):
@@ -129,6 +130,14 @@ class Rig:
         """From the wrist to the middle of the closed hand, as the hand is now."""
         return self.fist(side) - self.head(side + 'Hand')
 
+    def open_hand(self, side):
+        """The fingers as they lie at rest on the hand, to be closed afresh."""
+        for f in ('Index', 'Middle', 'Ring', 'Pinky', 'Thumb'):
+            for k in (1, 2, 3):
+                name = '%sHand%s%d' % (side, f, k)
+                if B + name in self.P:
+                    self.set_rot(name, self.rot(side + 'Hand') @ (self.rest_rot[side + 'Hand'].inverted() @ self.rest_rot[name]))
+
     def curl(self, side, deg):
         """Close the hand: every finger joint bent `deg` toward the palm (a fist at about 60), the thumb half as far."""
         n = self.palm(side)
@@ -179,7 +188,7 @@ class Rig:
         self.set_rot('RightHand', (F1 @ F0.inverted()).to_quaternion() @ q)
         self.settle_wrist('Right')
 
-    def settle_wrist(self, side, limit=65.0):
+    def settle_wrist(self, side, limit=78.0):
         """A hand turned to aim a weapon, made a hand an arm could hold so: the twist about the forearm's own line is
         given to the forearm (it rolls: that is what forearms do), and what bend remains past `limit` degrees is
         taken off (the weapon then points a little short of where the pose asked)."""
@@ -199,8 +208,8 @@ class Rig:
         self.set_rot(hand, straight.slerp(want, limit / bend) if bend > limit else want)
 
     def strap_shield(self):
-        """Strap the shield ACROSS the left forearm (rest pose): the forearm crosses its upper third, the face
-        perpendicular to the forearm, its top along forearm x face. With the forearm level the shield hangs upright."""
+        """Strap the shield ACROSS the left forearm (rest pose), its back flat on the sleeve, the face perpendicular to the
+        forearm, its top along forearm x face. With the forearm level the shield hangs upright."""
         self.rest()
         ob = self.shield
         co = [v.co for v in ob.data.vertices]
@@ -208,6 +217,7 @@ class Rig:
         H = max(range(3), key=lambda i: dims[i]); D = min(range(3), key=lambda i: dims[i]); Wd = 3 - H - D
         mid = [c for c in co if abs(c[H]) < 0.08 and abs(c[Wd]) < 0.08]
         front = 1.0 if max(c[D] for c in mid) > -min(c[D] for c in mid) else -1.0
+        front = getattr(self, 'shield_outside', None) or front   # (a handle deeper than the boss fools the guess)
         elbow, wrist = self.head('LeftForeArm'), self.head('LeftHand')
         along = (wrist - elbow).normalized()
         out = Y - along * Y.dot(along); out.normalize()
@@ -218,11 +228,54 @@ class Rig:
         sy = Vector([0, 0, 0]); sy[H] = 1.0
         sz = Vector([0, 0, 0]); sz[D] = front
         source = Matrix((sx, sy, sz)).transposed()
-        h = dims[H]
-        centre = (elbow + wrist) / 2 + out * 0.09 - up * (h * (0.5 - 0.32))
-        ob.matrix_world = Matrix.Translation(centre) @ (target @ source.inverted()).to_4x4()
+        turn = target @ source.inverted()
+        # Flat against the arm: the nearest of its back, where the forearm and fist lie on it, just touches the sleeve. A tall
+        # shield hangs from its upper third; a round one is held at its middle, the fist a little past it.
+        h, L = dims[H], (wrist - elbow).length
+        tall = h > 1.12 * dims[Wd]
+        fist = (self.fist('Left') - elbow).dot(along)
+        drop = h * (0.5 - 0.32) if tall else 0.0
+        middle = elbow + along * (L * 0.5 if tall else 0.72 * fist) - up * drop
+        thick = self.sleeve(elbow, along, out, L) if getattr(self, 'skin', None) is not None else 0.05
+        back = []
+        for c in co:
+            p = turn @ c + middle - elbow
+            if -0.15 * L < p.dot(along) < fist + 0.04 and abs(p.dot(up)) < 0.05:
+                back.append(p.dot(out))
+        back.sort()
+        near = back[len(back) // 50] if back else -0.05
+        centre = middle + out * (thick - 0.006 - near)
+        ob.matrix_world = Matrix.Translation(centre) @ turn.to_4x4()
         self.update()
         self.shield_face_local = self.rot('LeftForeArm').inverted() @ out
+        # Where the arm lies on it, for the straps (gear3d.straps).
+        self.shield_arm = dict(elbow=elbow, along=along, out=out, up=up, long=L, thick=thick, fist=self.fist('Left'))
+
+    def sleeve(self, elbow, along, out, L):
+        """How far the forearm's own skin stands out from its bone on the shield's side."""
+        me, mw = self.skin.data, self.skin.matrix_world
+        g = self.skin.vertex_groups.get(B + 'LeftForeArm')
+        far = []
+        for v in me.vertices:
+            if any(x.group == g.index and x.weight > 0.6 for x in v.groups):
+                p = mw @ v.co - elbow
+                if 0.25 * L < p.dot(along) < 0.95 * L:
+                    far.append(p.dot(out))
+        far.sort()
+        return far[int(len(far) * 0.93)] if far else 0.05
+
+    def sleeve_round(self, c, along, out, up):
+        """The forearm's half width (across the shield) and its depth on the inside, at c."""
+        me, mw = self.skin.data, self.skin.matrix_world
+        g = {self.skin.vertex_groups[B + n].index for n in ('LeftForeArm', 'LeftHand') if B + n in self.skin.vertex_groups}
+        w, d = [], []
+        for v in me.vertices:
+            if any(x.group in g and x.weight > 0.4 for x in v.groups):
+                p = mw @ v.co - c
+                if abs(p.dot(along)) < 0.025:
+                    w.append(abs(p.dot(up)))
+                    d.append(-p.dot(out))
+        return (max(w), max(max(d), 0.02)) if w else (0.05, 0.05)
 
     def face_shield(self, d):
         """Roll the left forearm about itself so the shield faces as near to world direction d as it can."""
@@ -263,22 +316,45 @@ class Rig:
         self.legs(p['feet'], p.get('free', 0.0), {s: knee_dir(p, s) for s in ('Left', 'Right')})
         return self.snapshot(), p
 
+    def ankle(self, side, spot):
+        """Where the ankle is for a foot at spot (x, y, toe yaw, lift, pitch): rolled up on the ball of the foot (pitch +) or
+        back on the heel (-), it is raised as the foot turns about that."""
+        fx, fy, fyaw = spot[:3]
+        lift = spot[3] if len(spot) > 3 else 0.0
+        at = Vector((fx, fy, self.rest_head[side + 'Foot'].z + lift))
+        pitch = spot[4] if len(spot) > 4 else 0.0
+        if abs(pitch) > 0.05:
+            rest = self.rest_head[side + 'Foot']
+            ball = self.rest_head[side + 'ToeBase'] - rest
+            long = math.hypot(ball.x, ball.y)
+            r = Vector((long, 0.0, ball.z)) if pitch > 0 else Vector((-0.35 * long, 0.0, -rest.z))
+            q = yaw(fyaw)
+            at += q @ (r - Quaternion(Y, math.radians(pitch)) @ r)
+        return at
+
     def legs(self, feet, free=0.0, knee=None):
         """Solve both legs to put each ankle at its spot (x, y, toe yaw, lift), the knee bending toward its
         direction, the foot flat and turned by its yaw; `free` (0..1) lets the foot hang off the shin instead,
         for a man lying down."""
         for side in ('Left', 'Right'):
-            fx, fy, fyaw = feet[side][:3]
-            lift = feet[side][3] if len(feet[side]) > 3 else 0.0
-            ankle = Vector((fx, fy, self.rest_head[side + 'Foot'].z + lift))
+            fyaw = feet[side][2]
+            pitch = feet[side][4] if len(feet[side]) > 4 else 0.0
+            ankle = self.ankle(side, feet[side])
             bend = knee[side] if knee else yaw(fyaw) @ X * 0.6 + Z * 0.5
             la, lb = self.lengths[side][2:]
             self.two_bone(side + 'UpLeg', side + 'Leg', side + 'Foot', ankle, ankle + bend, la, lb)
-            flat = yaw(fyaw) @ self.rest_rot[side + 'Foot']
+            level = yaw(fyaw - self.toes[side])
+            # (About his own left-right line, whichever way the toes were modelled.)
+            over = Quaternion(yaw(fyaw) @ Y, math.radians(pitch))
+            flat = over @ level @ self.rest_rot[side + 'Foot']
             if free > 0:
                 hang = self.rot(side + 'Leg') @ (self.rest_rot[side + 'Leg'].inverted() @ self.rest_rot[side + 'Foot'])
                 flat = flat.slerp(hang, free)
             self.set_rot(side + 'Foot', flat)
+            if pitch > 0.05 and B + side + 'ToeBase' in self.P:
+                lift = feet[side][3] if len(feet[side]) > 3 else 0.0
+                bent = pitch * max(0.0, 1 - lift / (0.03 * self.rest_head['Hips'].z))     # the toes stay down while the ball is
+                self.set_rot(side + 'ToeBase', Quaternion(yaw(fyaw) @ Y, math.radians(pitch - bent)) @ level @ self.rest_rot[side + 'ToeBase'])
 
     def snapshot(self):
         return {pb.name: (pb.location.copy(), pb.rotation_quaternion.copy()) for pb in self.P}

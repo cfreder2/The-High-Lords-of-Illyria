@@ -1,0 +1,72 @@
+# The keys a player reaches for first: Esc and the menu's safe first row, the Controls page and a key moved on it, Space,
+# Enter, the clean picture, the help.
+size 1600 900
+start sandbox
+sandbox squad 1 0 24 0 14
+sandbox squad 1 1 24 0 -14
+sandbox fight 0 1
+sandbox fight 1 1
+wait 3
+key space
+wait 0.4
+shot 01-paused
+key space
+wait 3
+key return
+wait 1
+shot 02-fight
+key backslash
+wait 0.5
+shot 03-clean
+key escape
+wait 0.3
+key slash
+wait 0.3
+shot 04-help
+key escape
+key escape
+wait 0.3
+shot 05-menu
+# Quit once: it asks, and the game is still there.
+key up
+key return
+wait 0.3
+shot 06-quit-asks
+key up
+key return
+wait 0.3
+shot 07-controls
+# The first key under the seven settings is "Camera forward": given F, "Zoom out" takes W in exchange.
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key return
+wait 0.2
+shot 08-press-a-key
+key f
+wait 0.2
+shot 09-swapped
+key escape
+key escape
+wait 0.3
+shot 10-back
+# Away to another window and back: it waits, and goes on.
+focus away
+wait 0.3
+shot 11-away
+focus back
+wait 0.3
+shot 12-returned
+key alt down
+key return
+key alt up
+wait 2
+shot 13-full-screen
+key alt down
+key return
+key alt up
+wait 2

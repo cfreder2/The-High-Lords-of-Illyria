@@ -268,31 +268,6 @@
     note({ ...c, line: line.id, text: line.text, mode });
   }
 
-  // The ⚙ panel's controls.
-  function bind() {
-    const on = document.getElementById("voiceOn");
-    const vol = document.getElementById("voiceVolume");
-    const sp = document.getElementById("voiceSpeech");
-    if (!on || !vol || !sp) return;
-    const show = () => {
-      on.checked = settings.on;
-      vol.value = Math.round(settings.volume * 100);
-      vol.disabled = sp.disabled = !settings.on;
-      sp.checked = settings.speech;
-    };
-    on.onchange = () => {
-      settings.on = on.checked;
-      if (!settings.on && window.speechSynthesis) speechSynthesis.cancel();
-      if (settings.on) unlock();
-      applyVolume(); save(); show();
-    };
-    vol.oninput = () => { settings.volume = +vol.value / 100; applyVolume(); save(); };
-    sp.onchange = () => { settings.speech = sp.checked; if (!sp.checked && window.speechSynthesis) speechSynthesis.cancel(); save(); };
-    show();
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
-  else bind();
-
   if (settings.on) loadManifest();
 
   // The sound test page: one line of a voice, by its index (loads that voice first).

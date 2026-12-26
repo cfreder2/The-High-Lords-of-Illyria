@@ -1,0 +1,81 @@
+{
+ "unit": "griffins",
+ "mount": {
+  "body": "eagle_griffin",
+  "length_m": 3.0,
+  "heading_deg": 0,
+  "fights": "claw",
+  "mirror": {
+   "pairs": {
+    "tripo::Spine_3": "shoulder_L",
+    "tripo::0_Right_Limb_0": "tripo::2_Left_Limb_0",
+    "tripo::0_Right_Limb_1": "tripo::2_Left_Limb_1",
+    "tripo::0_Right_Limb_2": "tripo::2_Left_Limb_2",
+    "tripo::0_Right_Limb_3": "tripo::2_Left_Limb_3",
+    "bone_20": "tripo::0_Left_Limb_0",
+    "tripo::1_Right_Limb_0": "tripo::0_Left_Limb_1",
+    "tripo::1_Right_Limb_1": "tripo::0_Left_Limb_2",
+    "tripo::1_Right_Limb_2": "tripo::0_Left_Limb_3",
+    "tripo::1_Right_Limb_3": "tripo::0_Left_Limb_4"
+   },
+   "drop": [
+    "bone_12",
+    "bone_13",
+    "bone_30",
+    "bone_31",
+    "bone_32",
+    "bone_33",
+    "tripo::1_Left_Limb_0",
+    "bone_35",
+    "bone_36",
+    "bone_37",
+    "bone_38",
+    "bone_39"
+   ]
+  }
+ },
+ "wings": {
+  "beat_s": 0.8,
+  "outside": 0.145,
+  "above": 0.14,
+  "on": "tripo::Spine_2",
+  "fold": [
+   [
+    -4,
+    40,
+    0
+   ],
+   [
+    -6,
+    30,
+    0
+   ],
+   [
+    0,
+    14,
+    0
+   ]
+  ],
+  "fly": [
+   [
+    14,
+    14,
+    60
+   ],
+   [
+    26,
+    4,
+    4
+   ],
+   [
+    22,
+    2,
+    2
+   ]
+  ]
+ },
+ "height_m": 2.3,
+ "scale": 1.5,
+ "exposure": 1.0,
+ "team_hue": 0.62
+}

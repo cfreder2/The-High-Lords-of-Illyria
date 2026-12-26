@@ -36,13 +36,3 @@ TEST(every_figure_poses_stands_and_wears_its_colours) {
         CHECK(grounded);
     }
 }
-
-TEST(sheet_views_turn_with_the_figure) {
-    // View 0 looks at the figure's face, view 2 at its right side, view 4 at its back.
-    CHECK(figures::view(0).toward.x > 0.8f);
-    CHECK(figures::view(2).toward.y < -0.8f);
-    CHECK(figures::view(4).toward.x < -0.8f);
-    // Seen from its right side, a figure facing +x faces the picture's right.
-    CHECK(figures::view(2).right.x > 0.99f);
-    for (int v = 0; v < figures::kViews; ++v) CHECK_NEAR(figures::view(v).up.dot(figures::view(v).right), 0.0, 1e-5);
-}

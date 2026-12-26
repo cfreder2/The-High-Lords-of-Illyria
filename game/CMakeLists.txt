@@ -18,6 +18,7 @@ add_library(illyria_game
     src/mode_ctf.cpp
     src/mode_koth.cpp
     src/mode_koth_sites.cpp
+    src/arenas.cpp
     src/mode_sandbox.cpp
     src/mode_setup.cpp
     src/voice.cpp
@@ -75,7 +76,7 @@ target_link_libraries(illyria_game PUBLIC illyria_sim)
 # the renderer, previewed by tools/spritesheet and checked by the tests; and
 # the renderer's other pure parts (close-up sheets, sheets' own clips, what a
 # soldier is seen doing).
-add_library(illyria_figures render/figures.cpp render/closeup.cpp render/sprite_clips.cpp render/unit_deeds.cpp)
+add_library(illyria_figures render/figures.cpp render/closeup.cpp render/sprite_clips.cpp render/skinned.cpp render/ragdoll.cpp render/unit_deeds.cpp)
 target_include_directories(illyria_figures PUBLIC render)
 target_link_libraries(illyria_figures PUBLIC illyria_game)
 target_compile_options(illyria_figures PRIVATE -Wno-conversion)
@@ -101,8 +102,13 @@ if(EMSCRIPTEN OR ILLYRIA_BUILD_APP)
         render/renderer_flags.cpp
         render/renderer_map.cpp
         render/renderer_gibs.cpp
+        render/renderer_traps.cpp
         render/renderer_water.cpp
+        render/renderer_sky.cpp
         render/renderer_models.cpp
+        render/renderer_soldiers.cpp
+        render/renderer_gore.cpp
+        render/renderer_arrows.cpp
         render/renderer_trees.cpp
         render/renderer_fire.cpp
         render/renderer_post.cpp

@@ -356,6 +356,17 @@ void Conquest::seat(Stack& s) {
         const size_t gate = world_->gateOfTown(continent_.cities()[static_cast<size_t>(cityAt(s.cx, s.cy))].pos - origin);
         if (gate != World::kNoGate) {
             std::vector<UnitStats> kinds;
+            // (The stacks already standing in the town have their posts: they are counted first, so that a second stack is
+            // given the next ones and is not stood on the same.)
+            for (const Stack& o : stacks_) {
+                if (&o == &s || o.owner != s.owner || o.boat || !o.path.empty() || o.cx != s.cx || o.cy != s.cy) continue;
+                for (const Army& a : o.armies) {
+                    const UnitStats stats = statsOf(a);
+                    for (const Man& m : a.men)
+                        if (m.alive() && m.unit && stats.flyAltitude == Fixed::zero()) kinds.push_back(stats);
+                }
+            }
+            postAt = kinds.size();
             for (const Army& a : s.armies) {
                 const UnitStats stats = statsOf(a);
                 for (const Man& m : a.men)
@@ -367,6 +378,20 @@ void Conquest::seat(Stack& s) {
         }
     }
     std::vector<Vec3> taken;
+    if (postAt > 0) {
+        // (The share of the posts turns with the numbers: where the others really stand is asked too.)
+        for (const Stack& o : stacks_)
+            if (&o != &s && o.cx == s.cx && o.cy == s.cy)
+                for (const Army& a : o.armies)
+                    for (const Man& m : a.men)
+                        if (const Unit* u = m.unit ? world_->findUnit(m.unit) : nullptr; u && u->alive()) taken.push_back(u->pos);
+    }
+    const size_t others = taken.size();  // (the men of the other stacks there; a stack alone in its town takes its posts as they are)
+    const auto free = [&](const Vec3& p) {
+        for (size_t q0 = 0; q0 < others; ++q0)
+            if (const Vec3& q = taken[q0]; (p - q).flat().lengthSq() < Fixed::one() && abs(p.z - q.z) < Fixed::fromInt(2)) return false;
+        return true;
+    };
     // Where a man may stand: on open ground (not in water, a house, a wall or a tree), inside the walls
     // if it is a garrison's, and clear of the others. His slot if it fits, else the nearest place that does.
     const auto fits = [&](const Vec3& p) {
@@ -399,13 +424,16 @@ void Conquest::seat(Stack& s) {
                 // Where a save or a landing says he stands: exactly there.
                 at = Vec3{fromMm(m.ax) - origin.x, fromMm(m.ay) - origin.y, Fixed::zero()};
                 fx = m.fx, fy = m.fy;
-            } else if (postAt < posts.size() && stats.flyAltitude == Fixed::zero()) {
+            } else if (postAt < posts.size() && stats.flyAltitude == Fixed::zero() && free(posts[postAt].pos)) {
                 // His station: exactly there (on the millimetre the conquest keeps him at), facing as it says.
                 const World::GarrisonPost& post = posts[postAt++];
                 at = Vec3{fromMm(toMm(post.pos.x + origin.x)) - origin.x, fromMm(toMm(post.pos.y + origin.y)) - origin.y, post.pos.z};
                 fx = toMm(post.face.x);
                 fy = toMm(post.face.y);
+                if (others > 0) taken.push_back(at);
             } else {
+                // (His slot in the stack's block; a post another stack's man stands at is passed over.)
+                if (postAt < posts.size() && stats.flyAltitude == Fixed::zero()) ++postAt;
                 int32_t dx, dy;
                 slotToWorld(slot, s.hx, s.hy, dx, dy);
                 at = place(Vec3{fromMm(int64_t{bx} + dx) - origin.x, fromMm(int64_t{by} + dy) - origin.y, Fixed::zero()});

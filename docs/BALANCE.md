@@ -379,16 +379,15 @@ put bowmen, when to fall back). Measured with `tests/test_works.cpp`, `tests/tes
 | Abatis, three stones from 100 m (`works-abatis.txt`) | one 5 m run cleared, the horse's way open there |
 | Palisade (`a_palisade_bars_horse...`) | horse kept off it; foot over in 25 s for 40 m |
 | Fire arrows at a palisade | 3 arrows, one run alight in 20 s; it spread: 4 of 4 runs down in 110 s |
-| Barricade (`outworks_in_battle_a_battered_gate_gets_a_barricade...`) | up (900) behind the doors 5 to 9 m in; a giant kept out; six foot hack 124 off it in 20 s |
+| Barricade (`outworks_in_battle_a_battered_gate_gets_a_barricade...`) | up (900) behind the doors 5 to 9 m in; a giant kept out; since 2026-12-25 (a hand's blow a half on timber, not a quarter; the way through it open to the planner) twelve heavy foot fell it whole in 25 s (157 s, nine of the twelve having marched round the castle), six in 38 s, four giants in 32 s |
 | A fall | 8 m: 41 hit points |
 
 What this does to the siege: the road train before a fortified capital is shot at from its first tick and must beat the
 ballistas (two engines do, in about a minute) before it can batter; a train left bare before a castle with horse is lost
 to one sortie; the engines' escort (the World's own rule) is what keeps them. **Not measured:** whole sieges (`capital-keep.txt`,
 the computer's Conquest sieges) before and after; the computer lord does not yet weigh outworks or ballistas when it
-chooses a siege. **Not done:** wall padding; a filled place in a ditch (fascines); the keep's last stand still jams in
-the bailey's open doorway (19 of 24 sent, 1 in after 45 s: the men are sent once the doors stand open, force-marched,
-to their own places, and still stop in the passage); the tower-engine picture at 165 m on Grathmaw's ground (the land
+chooses a siege. **Not done:** wall padding; a filled place in a ditch (fascines); (the keep's last stand no longer jams in
+the bailey's doorway, 2026-12-25: the men were being called back out to the outer doors' posts as they arrived); the tower-engine picture at 165 m on Grathmaw's ground (the land
 rises south-west of it, so the ballista's reach shrinks; the level-ground test stands for it).
 
 ## Fire is bought (2026-11-15)

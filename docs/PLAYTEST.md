@@ -76,8 +76,11 @@ One command a line. `#` starts a comment. Names are lower case. Numbers are plai
 | `wait SECONDS` | wall-clock time. Consecutive waits do not drift: the time a `shot` takes is part of the wait before it. |
 | `wait_ticks N` | N simulation ticks (30 a second) of the game, however fast or slow the machine. In a Conquest the tick starts again from 0 each day (3600 ticks); the wait counts across that. Gives up after a long wall time if the game is paused (and says so); ends at once when the battle is over (it steps no more). |
 | `speed N` | the game's pace: 0.25, 0.5, 1, 2, 4 (Conquest: 1, 2, 4, 8). As the `-` and `=` keys. |
+| `focus away` / `focus back` | the window loses the keyboard, or has it again, as when the player switches to another program. |
+| `mood N` / `mood place` | the sky and weather the battle is seen under, and nothing else about it: 0 clear noon, 1 golden evening, 2 misty dawn, 3 storm, 4 snowfall, 5 moonlit night; `place` (the default) is the one the battlefield's place on the continent gives it, always the same there (the Conquest: clear noon). Prints `mood N name`. For pictures to compare, name it. |
 | `camera X Y DISTANCE YAW` | puts the camera there, in battle metres, as `--camera`. A shortcut: a player would pan with the keys. |
 | `deaths spawn X Y` | the death demo: one soldier of every unit type, of your side, in a grid from (X, Y) in battle metres: seven to a row eastward, the rows 10 m apart southward, in unit type order. |
+| `deaths one TYPE X Y` | one soldier of unit type number TYPE (0-27, in unit type order) alone at (X, Y); the later stages kill only him. |
 | `deaths foes X Y` | the same grid of the foe's side (the other team colour), beside yours if you like; the later stages fell both. |
 | `deaths melee X Y` | a fight to watch where it stands: two lines of foot, yours and a foe's, four metres apart either side of (X, Y), a few horse behind each to ride in. They fight at once, with no order (in a ford: `ford-water.txt`). |
 | `deaths blast\|fell\|burn\|cut\|shot` | kills every one of them still standing that way, by a blow the simulation deals as a weapon's (`World::testBlow`; a satchel for `blast`): torn apart, felled whole, burned, a limb or the head cut off, shot. For looking at what each type leaves on the ground (docs/DEATH_AUDIT.md). |
@@ -93,11 +96,12 @@ One command a line. `#` starts a comment. Names are lower case. Numbers are plai
 | `works sortie` | your riders out at the nearest engine of the foe's (as a right-click on it with them selected orders: `Command::Sortie`). |
 | `works count` | prints one line: each kind of work standing and in all, those burning, the tower engines' bolts, the riders out on a sortie (and the first's mark), the timber lying and flying, and every catapult (side:hp@x,y, `*` burning). |
 | `start koth [site N] [teams 2-4] [watch] [seed N]` | King of the Hill (docs/GAME_DESIGN.md §4.5.2) on site N of `kothSites` (0 Oakhaven Ford, 1 Hill, 2 Mere, 3 Ruin, 4 Vale, 5 Bridge, 6 Glade; without it a fair site at random), for so many teams (2 unless said; a site that does not take that many does not start), you on blue at seat 0 and the computer on the rest; `watch` gives blue to the computer too (a match to watch: `camera 512 512 170 0.6` is over the flag). |
-| `start sandbox [place N]` | the sandbox: an open field of the continent's (place N of the match places; without it the first recommended), a squad of heavy infantry a side in its middle. |
+| `start sandbox [place N \| arena KEY]` | the sandbox: an open field of the continent's (place N of the match places; without it the first recommended), a squad of heavy infantry a side in its middle. `arena` opens a battlefield with set pieces instead, two small hosts on it: `pass`, `loggers`, `mill`, `stones`, `bridge`, `bowl` (docs/GAME_DESIGN.md §4.1.5). |
 | `sandbox squad SIDE TYPE N DX DY` | sets down a squad of N of unit type number TYPE (0 light infantry, 1 heavy, 2 archers, 3 pikes, 4 light cavalry, 5 heavy cavalry, 22 grenadiers, 27 hyena-folk: `illyria_sandbox_types`) for SIDE (0 yours) DX, DY metres from the field's middle, facing the nearest foe; prints its card index and where it stands in battle metres (for `camera`). |
 | `sandbox fight SIDE 0\|1` | whether that side fights on its own (the computer's handling); 0: it stands until ordered (its men still shoot and fight what comes). Set pieces: `~/Desktop/orders-pass/scripts`. |
+| `sandbox cast WHAT DX DY [DIRX DIRY]` | a power or a set piece DX, DY metres from the middle, going toward DIRX, DIRY (else along x): `boulder`, `logs`, `meteor`, `lightning`, `whirlwind`, `shove`, `keg`, `kegs`, `rockslide`, `logpile`, `kegrack`, `giant`, `stone`, or `spring` (sets off the piece nearest there). |
 | `lab menu` \| `lab list` \| `lab drill N [side 0\|1] [watch]` | the Tactics Lab: the title menu opened; its list opened; or drill N of the list (from 1) set out and waiting for Enter, with the side commanded (the drill's own unless said) or both sides played by script. The list and the result card take keys: up, down, left, right, return, w, s, n, escape. |
-| `print TEXT` | prints `play: TEXT` to stdout, to mark a place. |
+| `print TEXT` | prints `play: TEXT` to stdout, to mark a place, and puts it in the window's title. |
 | `quit` | ends the run. |
 
 Key names: `a`-`z`, `0`-`9`, `space`, `tab`, `return` (begins a battle waiting on its deployment, fights a finished one again, else opens the menu), `escape`, `backspace`, `backtick` (or `` ` ``: plan
@@ -168,6 +172,14 @@ Under `tools/playtest/`. Each starts its own game and ends with `quit`.
 | `ford-water.txt` | the water: a melee set in the Ford seen close and from the middle distance (rings, wakes, spray, the blood going downstream), then the dead of every type felled in the river above it, floating down, grounding and sinking (docs/DEATH_AUDIT.md, "In the water"). |
 | `ford-water-bench.txt` | the same melee held close, for timing what the water's rings and blood cost: run it with `--novsync --ratio 1 --cycle 255,255h8192` (the renderer's "wake" part hidden every other 80 frames). |
 | `deaths.txt` | the death demo: every unit type on open grass, blown apart, shots close up of the pieces flying and lying (change one word for the other deaths). |
+| `arrows.txt` | archers shooting at foot and horse who stand and take it, close to: the arrows in the men, in their shields, in the ground and in the dead. |
+| `menus.txt` | every page of the main menu, one picture each. |
+| `soldiers-3d.txt` | light infantry as sprites and as 3D models (the `\` key; Settings, "3D soldiers"): the same men close and at a squad's distance, then a fight and a fall in 3D. |
+| `soldiers-3d-bench.txt` | 400 light infantry in view, for timing the two: `--novsync --ratio 1 --cycle 255,511`. |
+| `soldiers-3d-mixed.txt` | the same with a mixed host, horse and giants among them. |
+| `deaths-show.txt` | to watch, not for pictures: each type in turn, close to, shot, cut, blown apart, burned and felled one after another (about nine minutes; the window's title says which). |
+| `deaths-close.txt` | one death of every type, each close to: cut as it stands; change `deaths cut` to `blast`, `shot`, `fell` or `burn` for the others. |
+| `soldiers-3d-kinds.txt` | the pikes, warriors, wizards, hyena-folk, monsters, beasts and catapults as 3D models: close, two kinds of view each, and in a fight. |
 | `boulder-level.txt`, `boulder-line.txt`, `boulder-downhill.txt`, `boulder-uphill.txt`, `boulder-ford.txt`, `boulder-own.txt` | the boulder demo on the open ground skirmish: a stone thrown at a file of sixteen on the level, at a rank across its way, down a hillside, up it, at a bank before the ford, and through your own men behind the foe; a frame every five ticks at quarter speed from just before it comes down, then the toll (`boulder count`) and a close look at where it lies. Figures in docs/BALANCE.md, "The boulder". |
 | `boulder-gate.txt` | a village's siege: the catapults selected and a ground attack aimed before the gate (the forecast ring and roll line under the pointer), the order given, and the stones that land short rolling into the doors. |
 | `outworks-look.txt` | Grathmaw's outworks close: the ditch and bank, the palisade, the abatis, the watchtowers with their bowmen. |
@@ -178,6 +190,7 @@ Under `tools/playtest/`. Each starts its own game and ends with `quit`.
 | `works-barricade.txt` | stones on the road door and the barricade behind it; the door down and the army sent in. |
 | `conquest.txt` | Conquest: the capital, a stack, a march to the nearest neutral town, speed 4, a shot every 20 s for three game minutes. |
 | `march.txt` | The March: the first battle with no orders, its results sheet, the camp with the purse spent, the village set out. |
+| `set-pieces.txt` | a tour of the six battlefields with set pieces, each sprung on a crowd: about two minutes |
 | `satchel-trap.txt` | Oakhaven Ford with bought armies (300 gold a side), as a person would play the trap: in the deployment pause the pair's charges are laid in a line of five across the isle (T, Shift+click; a click in the ford is refused), they hold their fire and go down to the bank; when the Red Hand's foot stand on the isle the pair is told to detonate (L, click a charge). The log's `event=` carries "Ambush: N down" (20 as committed). |
 | `satchel-trap-guarded.txt` | the same, the pikes told to guard the pair first (their card, comma, the dwarves' card): "Guarding Dwarven Grenadiers" in the log, the trap, and later "call for help: hunted". |
 | `satchel-ai-gate.txt` | a village's siege with bought armies, you outside: the keepers' dwarf mines the ground inside his gate. Nothing is ordered; two shots. |

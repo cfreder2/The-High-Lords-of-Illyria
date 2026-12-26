@@ -1281,6 +1281,12 @@ void Battle::tap(const Camera& camera, float x, float y, float pixelScale, bool 
         swingGate(pick.index);
         return;
     }
+    // A set piece standing ready, or a powder keg: a man goes to work it.
+    if (selecting && (pick.kind == K::Piece || pick.kind == K::Keg) && (mode == OrderMode::Normal || mode == OrderMode::Attack)) {
+        orderMode_ = OrderMode::Normal;
+        orderSpring(pick);
+        return;
+    }
     if (selecting && mode != OrderMode::Normal && pick.kind != K::None) {
         // (A lay with Shift held is queued behind the last, and the mode stays for the next of the line.)
         if (!(mode == OrderMode::LaySatchel && additive)) orderMode_ = OrderMode::Normal;
@@ -1327,6 +1333,8 @@ void Battle::tap(const Camera& camera, float x, float y, float pixelScale, bool 
             case K::Wall:
             case K::Work:
             case K::Obstacle: orderAttackObject(pick); return;
+            case K::Piece:
+            case K::Keg:
             case K::Ground: orderAttackGround(pick.at); return;
             case K::None: return;
         }
@@ -1392,6 +1400,8 @@ void Battle::tap(const Camera& camera, float x, float y, float pixelScale, bool 
             if (workIsFoes(pick.index)) orderAttackObject(pick);
             else orderMove(toV3(world_->works()[static_cast<size_t>(pick.index)].def.a));
             return;
+        case K::Piece:
+        case K::Keg:
         case K::Wall:
         case K::Obstacle:
         case K::Ground:

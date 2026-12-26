@@ -3,6 +3,7 @@
  "body": "medieval_knight_18bdecb9",
  "height_m": 2.35,
  "style": "hero",
+ "pace": 2.8,
  "clear": false,
  "cape": 0.16,
  "items": [

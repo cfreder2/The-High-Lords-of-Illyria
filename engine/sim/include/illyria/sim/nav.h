@@ -71,7 +71,8 @@ public:
     void openGate(size_t gate, bool forGood = true);
     void shutGate(size_t gate);
     // Bars (docs/GAME_DESIGN.md, "Outworks and timber"): a ditch's cut and a standing palisade or abatis bar horse and wheels
-    // (kBarMounted) and slow foot (kBarSlow: three times the time); a barricade or a watchtower's legs bar everyone (kBarAll).
+    // (kBarMounted) and slow foot (kBarSlow: three times the time); a watchtower's legs bar everyone (kBarAll); a barricade or a causeway's
+    // barrier slows the planner only (kBarSlow): the work itself stops its foes, who hack it down.
     // The ditches are the region's; the World sets the works' as they stand and fall.
     static constexpr uint8_t kBarMounted = 1, kBarAll = 2, kBarSlow = 4;
     static bool mountedGait(Gait g) { return g == Gait::Horse || g == Gait::Wolf || g == Gait::Wheeled; }

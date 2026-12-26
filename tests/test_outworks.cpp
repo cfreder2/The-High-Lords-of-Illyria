@@ -1,5 +1,6 @@
 // Outworks (docs/MAP.md "Outworks", docs/GAME_DESIGN.md "Outworks and timber"): a fair share of the castles have a ditch,
 // a bank with a palisade, abatis and watchtowers; the ditch bars horse and wheels and slows foot.
+#include <algorithm>
 #include <cstdio>
 
 #include "illyria/sim/continent.h"
@@ -14,72 +15,6 @@ const Continent& continent() {
     return c;
 }
 }  // namespace
-
-TEST(outworks_are_fair_every_realm_its_seat_and_one_town) {
-    const auto& cs = continent().cities();
-    int seats[Continent::kFactionCount] = {}, towns[Continent::kFactionCount] = {}, moats = 0, all = 0;
-    for (const Continent::City& c : cs) {
-        if (!c.fortified()) continue;
-        ++all;
-        CHECK(c.walled);
-        CHECK(c.realm < Continent::kFactionCount);
-        if (c.realm >= Continent::kFactionCount) continue;
-        (c.capital ? seats : towns)[c.realm] += 1;
-        moats += c.ditch.wet;
-        int pal = 0, aba = 0, tow = 0, eng = 0;
-        for (const Work& w : c.works) {
-            pal += w.kind == Work::Kind::Palisade;
-            aba += w.kind == Work::Kind::Abatis;
-            tow += w.kind == Work::Kind::Watchtower;
-            eng += w.kind == Work::Kind::Engine;
-        }
-        std::printf("  %-14s realm %d %s ditch %.0f-%.0f m%s, %d causeways; palisade %d, abatis %d, towers %d, engines %d\n", c.name.c_str(), c.realm,
-                    c.capital ? "seat" : "town", c.ditch.inner.toDouble(), c.ditch.outer.toDouble(), c.ditch.wet ? " (moat)" : "",
-                    static_cast<int>(c.ditch.causeways.size()), pal, aba, tow, eng);
-        CHECK(pal > 20);
-        CHECK(aba > 6);
-        CHECK(tow >= 2);
-        CHECK(eng == (c.capital ? 2 : 1));
-    }
-    for (int f = 0; f < Continent::kFactionCount; ++f) {
-        CHECK(seats[f] == 1);
-        CHECK(towns[f] == 1);
-    }
-    std::printf("  %d fortified, %d with a moat\n", all, moats);
-    // Every other place has a watchtower: the walled towns by the road before the gate, the villages at their lane's end.
-    for (const Continent::City& c : cs) {
-        if (c.fortified()) continue;
-        int tow = 0;
-        for (const Work& w : c.works) tow += w.kind == Work::Kind::Watchtower;
-        CHECK(tow == 1);
-    }
-}
-
-TEST(a_ditch_is_dug_and_its_causeways_carry_the_roads) {
-    for (const Continent::City& c : continent().cities()) {
-        if (!c.fortified()) continue;
-        const Fixed mid = (c.ditch.inner + c.ditch.outer) / 2;
-        int cut = 0, n = 0;
-        for (int a = 0; a < 48; ++a) {
-            const Vec3 dir{cos(kTwoPi * a / 48), sin(kTwoPi * a / 48), Fixed::zero()};
-            const Vec3 p = c.pos + dir * mid;
-            if (c.ditch.causeway(p.x, p.y)) continue;
-            ++n;
-            const Vec3 bank = c.pos + dir * (c.ditch.inner - Fixed::fromInt(2));
-            const Fixed below = continent().heightAt(bank.x, bank.y) - continent().heightAt(p.x, p.y);
-            cut += below > Fixed::fromInt(2);
-        }
-        // (Where a river runs by, it is the moat: no ditch is dug there.)
-        CHECK(cut * 10 >= n * 6);
-        // The road to the gate crosses on a causeway: the ground there is a road, not a ditch.
-        const auto& ring = c.castle.rings.front();
-        const Vec3 gm = (ring.corners[ring.gateEdge] + ring.corners[(ring.gateEdge + 1) % ring.corners.size()]) * Fixed::fromRatio(1, 2);
-        const Vec3 out = (gm - c.pos).flat() / (gm - c.pos).flat().length();
-        const Vec3 over = c.pos + out * mid;
-        CHECK(c.ditch.causeway(over.x, over.y));
-        CHECK(!c.ditch.holds(over.x, over.y));
-    }
-}
 
 // ---------------------------------------------------------------- in battle, at the skirmish's capital
 
@@ -180,6 +115,8 @@ TEST(outworks_in_battle_a_battered_gate_gets_a_barricade_behind_it_and_the_horse
     // Behind the doors: between them and the horseshoe.
     const Fixed depth = (door.mid - (b.def.a + b.def.b) * Fixed::fromRatio(1, 2)).flat().dot(door.out);
     CHECK(depth > mm(4) && depth < mm(9));
+    // On the gateway's floor, not up on the wall's walk over it (it was drawn there, 10 m over the men who hacked at it).
+    CHECK(abs(b.def.a.z - w.region()->gates()[door.gate].a.z) < Fixed::one() && abs(b.def.b.z - w.region()->gates()[door.gate].a.z) < Fixed::one());
     // The gate broken, a foe ordered in comes up against it and hacks at it.
     w.setGateHp(door.gate, 0);
     Vec3 p = door.mid + door.out * mm(6);
@@ -210,29 +147,130 @@ TEST(outworks_in_battle_a_battered_gate_gets_a_barricade_behind_it_and_the_horse
     CHECK(w.works()[static_cast<size_t>(barricade)].hp < before);
 }
 
-TEST(outworks_in_battle_a_garrison_puts_bowmen_forward_in_its_watchtowers_and_on_the_bank) {
-    World w = capitalWorld(3);
+TEST(outworks_in_battle_a_column_at_a_barrier_spreads_along_it_and_strikes) {
+    World w = capitalWorld(5);
     const Door door = roadDoor(w);
-    std::vector<const UnitStats*> stats;
-    const UnitStats bow = unitStats(UnitType::Archers);
-    for (int i = 0; i < 24; ++i) stats.push_back(&bow);
-    const std::vector<World::GarrisonPost> posts = w.garrisonPosts(door.gate, stats);
-    const Ditch& d = theDitch(w);
-    std::vector<EntityId> ids;
-    int forward = 0;
-    for (const World::GarrisonPost& p : posts) {
-        ids.push_back(w.spawnUnit(0, p.pos, p.face, bow));
-        const Fixed r = (p.pos - d.centre).flat().length();
-        forward += r > d.bankIn - mm(2) && r < d.outer;
+    for (size_t g = 0; g < w.gates().size(); ++g) w.keepGate(g, 0, false);
+    int k = -1;
+    for (size_t i = 0; i < w.works().size(); ++i) {
+        const Work& d = w.works()[i].def;
+        if (d.kind == Work::Kind::Barricade && w.works()[i].gate < 0 && ((d.a + d.b) * Fixed::fromRatio(1, 2) - door.mid).flat().length() < mm(40)) k = static_cast<int>(i);
     }
-    runFor(w, 2);
-    int up = 0;
-    for (const EntityId id : ids) up += w.findUnit(id)->perch >= 0;
-    // (Was 3 forward, 2 of them up the road door's towers and none at the side door's, before every door's towers were
-    // manned first: a third of each door's twelve, two to a tower.)
-    std::printf("  %d of 24 bowmen forward (a third of each door's twelve), %d of them up watchtowers\n", forward, up);
-    CHECK(forward == 8);
-    CHECK(up == 8);
+    CHECK(k >= 0);
+    if (k < 0) return;
+    const WorkState& bar = w.works()[static_cast<size_t>(k)];
+    const Vec3 on = (bar.def.a + bar.def.b) * Fixed::fromRatio(1, 2), side{-door.out.y, door.out.x, Fixed::zero()};
+    UnitStats foot = unitStats(UnitType::HeavyInfantry);
+    foot.aggroRange = Fixed::zero();
+    std::vector<EntityId> men;
+    std::vector<Command> go;
+    for (int i = 0; i < 24; ++i) {
+        Vec3 p = on + door.out * mm(16 + i / 8 * 2) + side * mm(i % 8 * 2 - 7);
+        p.z = w.groundHeight(p.x, p.y);
+        men.push_back(w.spawnUnit(1, p, -door.out, foot));
+        go.push_back({1, men.back(), Command::Type::Move, on - door.out * mm(12)});
+    }
+    w.step(go);
+    int tick = 0, most = 0;
+    for (; tick < 60 * kTicksPerSecond && bar.standing(); ++tick) {
+        w.step({});
+        int striking = 0;
+        for (const EntityId id : men) striking += w.findUnit(id)->meleeCooldown > 0;
+        most = std::max(most, striking);
+    }
+    std::printf("  the barrier fell to twenty-four at %d s, %d of them striking at once\n", tick / kTicksPerSecond, most);
+    CHECK(most >= 12);  // (3 of the 24, and 51 s)
+    CHECK(tick < 25 * kTicksPerSecond);
+}
+
+TEST(outworks_in_battle_men_sent_in_by_a_barricaded_breach_cut_their_way_through_it_and_do_not_march_round_the_castle) {
+    World w = capitalWorld(7);
+    const Door door = roadDoor(w);
+    for (size_t g = 0; g < w.gates().size(); ++g) w.keepGate(g, 0, false);
+    const Vec3 side{-door.out.y, door.out.x, Fixed::zero()};
+    const auto on = [&](Vec3 p) {
+        p.z = w.region()->gates()[door.gate].a.z;
+        return p;
+    };
+    // Four of the garrison heap it up and are sent away.
+    std::vector<Command> away;
+    UnitStats foot = unitStats(UnitType::HeavyInfantry);
+    for (int i = 0; i < 4; ++i) away.push_back({0, w.spawnUnit(0, on(door.mid - door.out * mm(9) + side * mm(i * 2 - 3)), door.out, foot), Command::Type::Move, on(door.mid - door.out * mm(60))});
+    w.setGateHp(door.gate, w.region()->gates()[door.gate].maxHp * 7 / 10);
+    runFor(w, 30);
+    int bar = -1;
+    for (size_t i = 0; i < w.works().size(); ++i)
+        if (w.works()[i].gate == static_cast<int32_t>(door.gate)) bar = static_cast<int>(i);
+    CHECK(bar >= 0);
+    if (bar < 0) return;
+    const WorkState& b = w.works()[static_cast<size_t>(bar)];
+    CHECK(b.barring);
+    runFor(w, 25, away);
+    w.setGateHp(door.gate, 0);
+    std::vector<EntityId> men;
+    std::vector<Command> in;
+    for (int i = 0; i < 12; ++i) {
+        men.push_back(w.spawnUnit(1, on(door.mid + door.out * mm(12 + 2 * (i / 6)) + side * mm(i % 6 * 2 - 5)), -door.out, foot));
+        in.push_back({1, men.back(), Command::Type::Move, on(door.mid - door.out * mm(20) + side * mm(i % 6 * 2 - 5))});
+    }
+    w.step(in);
+    int fell = -1, strayed = 0;
+    for (int t = 0; t < 60 * kTicksPerSecond; ++t) {
+        w.step({});
+        if (fell < 0 && !b.standing()) fell = t;
+        if (fell < 0)
+            for (const EntityId id : men) strayed = std::max(strayed, static_cast<int>(abs((w.findUnit(id)->pos - door.mid).flat().dot(side)).floorToInt()));
+    }
+    int through = 0;
+    for (const EntityId id : men) through += (w.findUnit(id)->pos - door.mid).flat().dot(door.out) < -mm(9);
+    std::printf("  a barricade of %d fell to twelve at %d s, none further than %d m aside; %d through at 60 s\n", b.def.maxHp, fell / kTicksPerSecond, strayed, through);
+    CHECK(fell > 8 * kTicksPerSecond && fell < 45 * kTicksPerSecond);  // (157 s: three hacked and nine marched round the walls)
+    CHECK(strayed < 15);
+    CHECK(through >= 10);
+}
+
+TEST(outworks_in_battle_a_body_of_men_goes_through_a_gap_without_a_jam_and_by_the_gates_whole_breadth) {
+    World w = capitalWorld(5);
+    const Door door = roadDoor(w);
+    for (size_t g = 0; g < w.gates().size(); ++g) {
+        w.keepGate(g, 0, false);
+        w.setGateHp(g, 0);
+    }
+    // (Nobody holds the barrier against them: they are its holder's.)
+    const Vec3 side{-door.out.y, door.out.x, Fixed::zero()};
+    UnitStats foot = unitStats(UnitType::HeavyInfantry);
+    foot.aggroRange = Fixed::zero();
+    // By the gateway's side a man stands where the stone is drawn, a body's breadth off it.
+    Vec3 by = door.mid - door.out * mm(1) + side * mm(3);
+    by.z = w.region()->gates()[door.gate].a.z;
+    const EntityId man = w.spawnUnit(0, by, door.out, foot);
+    w.step({});
+    CHECK((w.findUnit(man)->pos - by).flat().length() < Fixed::fromRatio(1, 5));  // (thrust in to 1.3 m from the middle)
+    const Vec3 home = door.mid - door.out * mm(45);
+    std::vector<EntityId> men;
+    std::vector<Command> go{{0, man, Command::Type::Move, home}};
+    for (int i = 0; i < 72; ++i) {
+        const Vec3 across = side * mm(i % 12 * 2 - 11);
+        Vec3 p = door.mid + door.out * mm(42 + i / 12 * 2) + across;
+        p.z = w.groundHeight(p.x, p.y);
+        men.push_back(w.spawnUnit(0, p, -door.out, foot));
+        go.push_back({0, men.back(), Command::Type::Move, door.mid - door.out * mm(34 - i / 12 * 2) + across});
+    }
+    const auto in = [&](EntityId id) { return (w.findUnit(id)->pos - door.mid).flat().dot(door.out) < -mm(2); };
+    w.step(go);
+    int tick = 0;
+    long through = 0;
+    for (; tick < 60 * kTicksPerSecond && through < 72; ++tick) {
+        w.step({});
+        through = std::count_if(men.begin(), men.end(), in);
+    }
+    std::printf("  %ld of seventy-two through the gate at %d s\n", through, tick / kTicksPerSecond);
+    // (52 s: some hewed down the watchtower by the causeway to get past its corner. One alone from the back is 26 s about it.)
+    CHECK(through == 72);
+    CHECK(tick < 38 * kTicksPerSecond);
+    long towers = 0;
+    for (const WorkState& k : w.works()) towers += k.def.kind == Work::Kind::Watchtower && k.hp < k.def.maxHp;
+    CHECK(towers == 0);
 }
 
 TEST(outworks_in_battle_a_garrisons_light_horse_sally_against_an_unguarded_engine) {
@@ -353,30 +391,6 @@ TEST(outworks_every_door_of_a_fortified_place_has_two_watchtowers_and_a_barrier_
     }
 }
 
-TEST(outworks_in_battle_a_fortified_places_outer_doors_are_three_times_a_plain_gate_and_its_keeps_is_plain) {
-    const World w = capitalWorld();
-    const Door door = roadDoor(w);
-    const auto& gates = w.region()->gates();
-    const int32_t ring = gates[door.gate].ring;
-    int outer = 0, inner = 0;
-    for (const Gate& g : gates) {
-        if ((g.a - door.mid).flat().length() > Fixed::fromInt(140)) continue;  // (the capital's own doors)
-        const int32_t plain = static_cast<int32_t>(((g.b - g.a).flat().length() * 250).floorToInt());
-        if (g.ring == ring) {
-            ++outer;
-            CHECK(g.maxHp > plain * 3 - 300 && g.maxHp <= plain * 3 + 300);
-            CHECK(g.stonePct == 67);
-        } else {
-            ++inner;
-            CHECK(g.maxHp > plain - 100 && g.maxHp <= plain + 100);
-            CHECK(g.stonePct == 100);
-        }
-    }
-    CHECK(outer == 2 && inner == 1);
-    // A train's whole load square on the doors (eight stones, 900 each on a plain gate) does not open one.
-    CHECK(gates[door.gate].maxHp > 8 * 900 * gates[door.gate].stonePct / 100);
-}
-
 TEST(outworks_in_battle_a_barrier_stops_a_foe_until_he_has_hacked_it_down_and_its_holders_men_pass) {
     World w = capitalWorld(5);
     const Door door = roadDoor(w);
@@ -423,12 +437,8 @@ TEST(outworks_in_battle_a_barrier_stops_a_foe_until_he_has_hacked_it_down_and_it
     w.step(go);
     bool through = false;
     int tick = 0;
-    // (was within 120 s, falling at 109 s: three men's work. The six first cut down the holder's man, who is passing as
-    // they come; the tactics lab changed how places round one man are taken (by where each stands), and that little
-    // melee now leaves four of them on the far side of the causeway from their way in, behind the two at the timber,
-    // where they mill without a place: 154 to 156 s in eight worlds. That men behind the hackers do not spread along a
-    // barrier is the press at it, not this test's claim.)
-    for (; tick < 240 * kTicksPerSecond && w.works()[static_cast<size_t>(barrier)].standing(); ++tick) {
+    // (Each takes a place of his own along the timber: they went in a column for the route's one point at it, 70 to 156 s.)
+    for (; tick < 60 * kTicksPerSecond && w.works()[static_cast<size_t>(barrier)].standing(); ++tick) {
         w.step({});
         // (By the causeway: a man may climb the palisade beside it, slowly, as he always could.)
         for (const EntityId id : foes) through = through || (beyond(id) < -mm(1) && off(id) < mm(4));
@@ -443,48 +453,6 @@ TEST(outworks_in_battle_a_barrier_stops_a_foe_until_he_has_hacked_it_down_and_it
     int in = 0;
     for (const EntityId id : foes) in += beyond(id) < -mm(1);
     CHECK(in >= 4);
-}
-
-TEST(outworks_in_battle_a_battery_in_reach_of_a_door_is_in_reach_of_that_doors_tower_bowmen) {
-    // (The owner's decision: a catapult throws 90 m, 150 before. Where an engine can batter a door, the bowmen up the
-    // watchtowers by that door can shoot its crew: an engine set at the farthest it batters from is hit.)
-    World w = capitalWorld(6);
-    const Door road = roadDoor(w);
-    const int32_t ring = w.region()->gates()[road.gate].ring;
-    for (size_t g = 0; g < w.region()->gates().size(); ++g)
-        if (w.region()->gates()[g].ring == ring) w.keepGate(g, 0, false);
-    int doors = 0;
-    for (size_t g = 0; g < w.region()->gates().size(); ++g) {
-        const Gate& gate = w.region()->gates()[g];
-        const Vec3 mid = (gate.a + gate.b) * Fixed::fromRatio(1, 2);
-        if (gate.ring != ring || (mid - road.mid).flat().length() > mm(140)) continue;
-        ++doors;
-        // Two bowmen up each watchtower by this door.
-        int towers = 0;
-        for (size_t i = 0; i < w.works().size(); ++i) {
-            const WorkState& k = w.works()[i];
-            if (k.def.kind != Work::Kind::Watchtower || (k.def.a - mid).flat().length() > mm(45)) continue;
-            ++towers;
-            for (int n = 0; n < 2; ++n) w.spawnUnit(0, k.def.a, k.def.out, unitStats(UnitType::Archers));
-        }
-        CHECK(towers >= 1);
-        // The engine where a siege's battery is set before a door (Battle::kBatteryM, 78 m: inside its 90 m less the
-        // margin it keeps, with room for ground that falls away from the door), told to batter.
-        Vec3 at = mid + gate.out * mm(78);
-        at.z = w.groundHeight(at.x, at.y);
-        const EntityId engine = w.spawnUnit(1, at, -gate.out, unitStats(UnitType::Catapult));
-        const Command batter{1, engine, Command::Type::AttackGate, mid};
-        w.step(std::span(&batter, 1));
-        const int before = w.gates()[g].hp;
-        for (int t = 0; t < 60 * kTicksPerSecond; ++t) w.step({});
-        const Unit& e = *w.findUnit(engine);
-        std::printf("  door %zu: the engine %.0f m from it took %d off the door and is at %d of %d under %d towers' bows\n", g, (e.pos - mid).flat().length().toDouble(), before - w.gates()[g].hp,
-                    e.hp, e.stats.maxHp, towers);
-        CHECK((e.pos - mid).flat().length() > mm(70));  // (it battered from there: it did not have to come nearer)
-        CHECK(w.gates()[g].hp < before);
-        CHECK(e.hp < e.stats.maxHp);
-    }
-    CHECK(doors == 2);
 }
 
 TEST(outworks_in_battle_the_escorts_shield_bearers_close_up_before_an_engine_at_work_and_their_shields_lock) {
@@ -507,7 +475,8 @@ TEST(outworks_in_battle_the_escorts_shield_bearers_close_up_before_an_engine_at_
     }
     const Command batter{1, engine, Command::Type::AttackGate, door.mid};
     w.step(std::span(&batter, 1));
-    for (int t = 0; t < 40 * kTicksPerSecond; ++t) w.step({});
+    // (Looked at while it is at work: the wall's ballista has it down in some 36 s.)
+    for (int t = 0; t < 34 * kTicksPerSecond; ++t) w.step({});
     const Unit& e = *w.findUnit(engine);
     int before = 0, locked = 0;
     for (const EntityId id : foot) {

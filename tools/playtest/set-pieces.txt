@@ -1,0 +1,63 @@
+# A tour of the battlefields with set pieces, each sprung on a crowd: about two minutes.
+#
+#   Illyria --play tools/playtest/set-pieces.txt
+
+size 1600 900
+
+start sandbox arena stones
+sandbox squad 1 1 40 -12 0
+sandbox squad 1 0 40 -12 25
+camera 500 512 60 0.5
+wait 2
+sandbox cast spring -12 -52 0 1
+wait 13
+
+start sandbox arena mill
+sandbox squad 1 1 40 0 0
+sandbox squad 1 0 40 -20 0
+camera 505 512 55 0.4
+wait 2
+sandbox cast lightning -6 3
+wait 8
+sandbox squad 1 1 40 30 0
+camera 540 512 60 0.4
+sandbox cast whirlwind 28 0 1 0
+wait 9
+
+start sandbox arena pass
+sandbox squad 1 1 40 26 0
+sandbox squad 1 0 40 0 0
+camera 530 512 55 0.5
+wait 2
+sandbox cast spring 26 37
+sandbox cast spring 0 38
+wait 7
+sandbox cast meteor 26 0
+wait 7
+
+start sandbox arena loggers
+sandbox squad 1 1 40 46 0
+sandbox squad 1 0 40 40 14
+camera 540 512 60 0.5
+wait 2
+sandbox cast spring 20 0
+sandbox cast logs 14 6 1 0
+wait 9
+
+start sandbox arena bowl
+sandbox squad 1 1 40 0 0
+sandbox squad 1 0 40 0 12
+camera 512 512 80 0.5
+wait 2
+sandbox cast spring -46 0
+sandbox cast spring 46 0
+wait 10
+
+start sandbox arena bridge
+sandbox squad 1 1 40 0 -30
+camera 512 505 70 0.5
+wait 2
+sandbox cast kegs 4 -30
+sandbox cast lightning 4 -30
+wait 8
+quit

@@ -30,10 +30,10 @@ constexpr int32_t kClimbTicks = 3 * kTicksPerSecond;
 // A man bound for a tower climbs once his feet are this near its foot.
 constexpr Fixed kFootReach = Fixed::fromInt(4);
 // What breaks timber: a boulder's blow (its energy, 100 from the air) this many times over; a blast's damage at its
-// middle by kind (percent); a hand's blow as a gate takes it (a quarter).
+// middle by kind (percent); a hand's blow (a half: twice what iron-bound doors take).
 constexpr int32_t kStoneOnTimber = 3;
 constexpr int32_t kBlastStonePct = 200, kBlastBombPct = 400, kBlastFireballPct = 100;
-constexpr int32_t kBlowDivisor = 4;
+constexpr int32_t kBlowDivisor = 2;
 // Fire: hit points a second, how long before it spreads, the chance a second it does (in 8ths), how near, and a man beside it.
 constexpr int32_t kBurnPerSec = 12, kSpreadAfter = 8 * kTicksPerSecond, kSpreadEighths = 3, kBurnMan = 3;
 constexpr Fixed kSpreadReach = Fixed::fromInt(2), kBurnBeside = Fixed::fromRatio(3, 5);
@@ -89,11 +89,24 @@ Fixed outside(const Box& b, const Vec3& p, Fixed grow) {
     const Fixed along = abs(d.dot(b.u)) - b.hu - grow, across = abs(d.dot(b.n)) - b.hn - grow;
     return max(along, across);
 }
-// A barrier: a barricade of the outworks (across a causeway at the palisade's line), not one thrown up behind a gate. Its
-// holder's men lift the bar and pass; nobody else does while it stands (World::workBars).
-bool barrier(const WorkState& w) { return w.def.kind == Work::Kind::Barricade && w.gate < 0 && w.def.ring >= 0; }
+// A barrier: a barricade across a way in, one of the outworks' (over a causeway at the palisade's line) or one thrown up
+// behind a gate. Its holder's men lift the bar and pass; nobody else does while it stands (World::workBars).
+bool barrier(const WorkState& w) { return w.def.kind == Work::Kind::Barricade && w.def.ring >= 0; }
+// How near a barrier across his way a man leaves the route for a place of his own along it.
+constexpr Fixed kPressRange = Fixed::fromInt(6);
+// How near one that has fallen a man bound through it plans his way anew.
+constexpr Fixed kReplanRange = Fixed::fromInt(40);
+// Whether the way from a to b runs through a box.
+bool crosses(const Box& b, const Vec3& from, const Vec3& to) {
+    const Vec3 p = (from - b.c).flat(), q = (to - b.c).flat();
+    const Fixed pn = p.dot(b.n), qn = q.dot(b.n), pu = p.dot(b.u), qu = q.dot(b.u);
+    if ((abs(pn) <= b.hn && abs(pu) <= b.hu) || (abs(qn) <= b.hn && abs(qu) <= b.hu)) return true;
+    if ((pn > Fixed::zero()) == (qn > Fixed::zero())) return false;
+    return abs(pu + (qu - pu) * (pn / (pn - qn))) <= b.hu;
+}
 // The bars a standing work puts on the nav grid (NavGrid::kBar*). (A barrier is a way for its holder, so the grid, which
-// knows no sides, has it slow and open: who is stopped at it is stopped by the work itself, and hacks at it.)
+// knows no sides, has it slow and open: who is stopped at it is stopped by the work itself, and hacks at it. One behind a
+// gate shut the grid once, and men sent in by the breach marched round the castle for another door.)
 uint8_t barsOf(const WorkState& w) {
     if (!w.standing() || !w.barring) return 0;
     switch (w.def.kind) {
@@ -322,6 +335,25 @@ bool World::workBars(const Unit& u, Fixed x, Fixed y) const {
     return false;
 }
 
+bool World::roundTower(const Unit& u, const Vec3& next, Vec3& way) const {
+    for (const uint32_t k : worksNear(workGrid_, next.x, next.y, u.stats.radius)) {
+        const WorkState& w = works_[k];
+        if (w.def.kind != Work::Kind::Watchtower || barsOf(w) == 0) continue;
+        const Box b = boxOf(w.def);
+        if (outside(b, next, u.stats.radius) > Fixed::zero()) continue;
+        // Along the face he is at, toward his way.
+        const Vec3 rel = (u.pos - b.c).flat();
+        const Fixed a = rel.dot(b.u), c = rel.dot(b.n);
+        const bool onEnd = abs(a) - b.hu > abs(c) - b.hn;
+        const Vec3 face = onEnd ? b.n : b.u;
+        Fixed toward = face.dot(u.facing);
+        if (abs(toward) < Fixed::fromRatio(1, 5)) toward = onEnd ? c : a;  // (square on to it: by the nearer corner, and keeps to it)
+        way = face * (toward < Fixed::zero() ? -Fixed::one() : Fixed::one());
+        return true;
+    }
+    return false;
+}
+
 int32_t World::workPacePct(const Unit& u) const {
     if (works_.empty() || NavGrid::mountedGait(u.stats.gait)) return 100;
     for (const uint32_t k : worksNear(workGrid_, u.pos.x, u.pos.y, u.stats.radius)) {
@@ -355,6 +387,7 @@ void World::damageWork(size_t i, int32_t amount, const Vec3& at, const Vec3& dir
 
 void World::breakWork(size_t i, const Vec3& dir, Fixed strength) {
     WorkState& w = works_[i];
+    const bool opened = w.barring && barrier(w);
     if (w.barring) barWorkCells(i, false);
     w.hp = 0;
     w.fire = 0;
@@ -376,6 +409,17 @@ void World::breakWork(size_t i, const Vec3& dir, Fixed strength) {
         const Fixed sx = rng_.nextSigned(), sy = rng_.nextSigned();
         u.vel = dir * (Fixed::fromInt(2) + strength / 3) + Vec3{sx, sy, Fixed::zero()} + up(Fixed::fromInt(2));
         u.airborne = true;
+    }
+    if (!opened || !nav_) return;
+    // A way in opened: whoever is bound through it goes on from where he stands. (Their route's old points were behind the men
+    // spread along it, and two dozen shoved back to them, against one another, for twenty seconds.)
+    pathCache_.clear();
+    for (Unit& u : units_) {
+        if (!u.alive() || u.inAir() || !u.hasMoveTarget || u.pathIndex >= u.path.size() || (u.pos - b.c).flat().lengthSq() > kReplanRange * kReplanRange) continue;
+        bool through = false;
+        Vec3 leg = u.pos;
+        for (size_t k = u.pathIndex; k < u.path.size() && !through; leg = u.path[k++]) through = crosses(b, leg, u.path[k]);
+        if (through) planPath(u, u.moveTarget);
     }
 }
 
@@ -643,6 +687,9 @@ bool World::hackWork(Unit& u) {
         for (const uint32_t j : worksNear(workGrid_, ahead.x, ahead.y, far)) {
             const WorkState& w = works_[j];
             if (!w.standing() || !((barsOf(w) & NavGrid::kBarAll) || barrier(w)) || w.def.kind == Work::Kind::Engine) continue;
+            // (A watchtower is gone round, not through: World::walk. A man whose shoulder met the corner of one beside a causeway
+            // stopped to hew the whole of it down, forty seconds, while his fellows went by.)
+            if (w.def.kind == Work::Kind::Watchtower) continue;
             const PlayerId holder = workHolder(j);
             if (holder == u.owner) continue;
             // Across his next strides, anywhere along them (a man the press has pushed up against it looks past it: the
@@ -655,6 +702,30 @@ bool World::hackWork(Unit& u) {
             break;
         }
     }
+    // A barrier across his route within the next strides of it, whichever way the next turn lies: he takes a place of his own along
+    // its face. (All went for the route's one point at it, and of twenty-four men in a column there three struck.)
+    bool press = false;
+    if (u.hasMoveTarget) {
+        for (const uint32_t j : worksNear(workGrid_, u.pos.x, u.pos.y, kPressRange)) {
+            const WorkState& w = works_[j];
+            if (!w.standing() || !w.barring || !barrier(w) || workHolder(j) == u.owner) continue;
+            const Box bx = boxOf(w.def);
+            if (outside(bx, u.pos, Fixed::zero()) > kPressRange) continue;
+            Vec3 from = u.pos;
+            Fixed left = kPressRange * 2;
+            for (size_t i = u.pathIndex; !press && left > Fixed::zero(); ++i) {
+                const bool last = i >= u.path.size();
+                const Vec3 to = last ? u.moveTarget : u.path[i];
+                press = crosses(bx, from, to);
+                left -= (to - from).flat().length();
+                from = to;
+                if (last) break;
+            }
+            if (!press) continue;
+            k = static_cast<int32_t>(j);
+            break;
+        }
+    }
     const bool inWay = k >= 0 && k != u.attackWork;
     if (k < 0) k = u.attackWork;
     if (k < 0) return false;
@@ -662,6 +733,16 @@ bool World::hackWork(Unit& u) {
     const Box b = boxOf(w.def);
     const Fixed gap = outside(b, u.pos, Fixed::zero()) - u.stats.radius;
     if (gap > u.stats.melee.reach + Fixed::fromRatio(1, 2)) {
+        if (press) {
+            // Up to his place at its face: the men of a squad (their ids run on) side by side along it.
+            const Fixed span = max(b.hu - (w.gate >= 0 ? kBarricadeWider + Fixed::one() : Fixed::one()), Fixed::zero());
+            const int64_t places = std::max<int64_t>(1, (span * 2 / (u.stats.radius * 2 + Fixed::fromRatio(1, 10))).floorToInt() + 1);
+            const Fixed lat = places > 1 ? span * 2 * Fixed::fromInt(static_cast<int64_t>(u.id) % places) / Fixed::fromInt(places - 1) - span : Fixed::zero();
+            const Fixed side = (u.pos - b.c).flat().dot(b.n) >= Fixed::zero() ? Fixed::one() : -Fixed::one();
+            walk(u, b.c + b.u * lat + b.n * (side * (b.hn + u.stats.radius + Fixed::fromRatio(1, 5))));
+            u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
+            return true;
+        }
         if (inWay) return false;  // (not at it yet: his walk goes on)
         // Near it: straight up to it (the nav's cells are coarser than a stake, and a barricade's close the gateway it is in).
         if (u.attackWork >= 0 && gap < Fixed::fromInt(16) && (nav_ == nullptr || nav_->clearLine(u.pos, b.c + (u.pos - b.c).flat() * Fixed::fromRatio(1, 2), Gait::Foot) || gap < Fixed::fromInt(5))) {
@@ -687,7 +768,10 @@ bool World::hackWork(Unit& u) {
             if (w.gate >= 0 && config_.region) {
                 const Gate& g = config_.region->gates()[static_cast<size_t>(w.gate)];
                 const bool in = Gate::inside(config_.region->ramparts()[static_cast<size_t>(g.ring)], u.pos);
-                side = (b.n.dot(g.out) >= Fixed::zero()) != in ? Fixed::one() : -Fixed::one();
+                // (In the gateway already: the face before him. The passage counts as inside the walls, and men in it were sent
+                // round the castle to the barricade's other side.)
+                const bool passage = abs(rel.dot(b.u)) < b.hu && abs(rel.dot(b.n)) < Fixed::fromInt(10);
+                if (!passage) side = (b.n.dot(g.out) >= Fixed::zero()) != in ? Fixed::one() : -Fixed::one();
             }
             Vec3 face = b.c + b.u * lat + b.n * (side * (b.hn + max(u.stats.radius, Fixed::fromInt(2)) + Fixed::one()));
             // (Out of the cells it bars, or the way there is no way.)
@@ -889,8 +973,8 @@ void World::raiseBarricades() {
             const Fixed half = (gate.b - gate.a).flat().length() / 2 + kBarricadeWider;
             w.a = at - along * half;
             w.b = at + along * half;
-            w.a.z = groundHeight(w.a.x, w.a.y);
-            w.b.z = groundHeight(w.b.x, w.b.y);
+            // (On the gateway's floor: the wall's walk and its towers' tops are over it, and are the ground looked at from above.)
+            w.a.z = w.b.z = standingHeight(at.x, at.y, gate.a.z);
             w.halfThick = Fixed::fromRatio(9, 10);
             w.height = Fixed::fromRatio(9, 5);
             w.out = gate.out;

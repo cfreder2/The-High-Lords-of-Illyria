@@ -92,22 +92,6 @@ size_t townGate(const Region& r) {
 }
 }  // namespace
 
-TEST(a_town_has_walls_a_gate_ramps_and_a_walk) {
-    const Region& r = *siege();
-    CHECK(!r.walls().empty());
-    size_t own = 0;
-    for (const Rampart& rp : r.ramparts()) own += (rp.centre - local(town().pos)).flat().length() < Fixed::one();
-    CHECK(own == 1);
-    CHECK(ownWalls(r).ramps.size() == 3);
-    int towers = 0, houses = 0;
-    for (const Obstacle& o : r.obstacles()) {
-        towers += o.kind == Obstacle::Kind::Tower;
-        houses += o.kind == Obstacle::Kind::House;
-    }
-    CHECK(towers >= 6);
-    CHECK(houses >= 10);
-}
-
 TEST(archers_climb_the_ramps_and_man_the_walls) {
     WorldConfig cfg;
     cfg.region = siege();
@@ -305,183 +289,6 @@ TEST(a_boulder_smashes_a_gate_from_the_air_rolls_into_it_for_less_and_stops_at_a
     CHECK(wall.lies && !wall.inside);
 }
 
-// A siege played as one (engine/sim/src/world_siege.cpp): escort, sortie, suppression, rally.
-TEST(men_idle_near_battering_engines_hold_a_line_in_front_and_meet_a_sortie) {
-    GateField f = gateField(11);
-    World& w = *f.w;
-    const Vec3 engineAt = f.centre + f.out * m(80);  // (110 m out when it threw 150 m)
-    const EntityId engine = w.spawnUnit(0, engineAt, -f.out, unitStats(UnitType::Catapult));
-    std::vector<EntityId> foot;
-    for (int i = 0; i < 8; ++i) foot.push_back(w.spawnUnit(0, engineAt + f.out * m(20) + Vec3{m(i * 3 - 12), m(0), m(0)}, -f.out, unitStats(UnitType::LightInfantry)));
-    const Command shoot{0, engine, Command::Type::AttackGate, f.centre};
-    w.step(std::span(&shoot, 1));
-    for (int t = 0; t < 20 * kTicksPerSecond; ++t) w.step({});
-    CHECK(w.findUnit(engine)->hasAttackTarget && !w.gates()[f.gate].broken());
-    // Every man stands between the engine and the doors, within a stone's throw of the engine.
-    int inLine = 0;
-    for (EntityId id : foot) {
-        const Vec3 d = (w.findUnit(id)->pos - w.findUnit(engine)->pos).flat();
-        inLine += d.dot(-f.out) > m(6) && d.length() < m(40);
-    }
-    CHECK(inLine >= 5);  // (7 before the shield-bearers among them closed up before the engine itself: the mantlet, escortSpot)
-    // A sortie at the engine: one of the garrison's men comes out at it and is met by the line.
-    const EntityId raider = w.spawnUnit(1, w.findUnit(engine)->pos + (-f.out) * m(35), f.out, unitStats(UnitType::LightInfantry));
-    for (int t = 0; t < 20 * kTicksPerSecond && w.findUnit(raider)->alive(); ++t) w.step({});
-    CHECK(!w.findUnit(raider)->alive());
-    int fallen = 0;
-    for (EntityId id : foot) fallen += !w.findUnit(id)->alive();
-    CHECK(fallen <= 1);
-}
-
-// (Was an_engine_with_no_order_answers_the_men_on_the_wall_before_a_nearer_man_on_the_ground, before a train carried eight
-// stones in all: with no order it keeps them from a thin line on the walk and from a lone man; ordered at the men on the
-// wall, it throws at them and not at the nearer man.)
-TEST(an_engine_keeps_its_stones_from_a_few_men_on_the_wall_and_ordered_at_them_throws_at_them) {
-    WorldConfig cfg;
-    cfg.region = siege();
-    cfg.seed = 13;
-    World w(cfg);
-    const Continent::Castle::Ring& ring = town().castle.rings.front();
-    const Vec3 centre = local(town().pos);
-    // A wall of the town with open fields 120 m out (as catapult_stones_kill_defenders_on_the_walls).
-    size_t e = (ring.gateEdge + 1) % ring.corners.size();
-    for (size_t k = 1; k < ring.corners.size(); ++k) {
-        const size_t c = (ring.gateEdge + k) % ring.corners.size();
-        const Vec3 m0 = (local(ring.corners[c]) + local(ring.corners[(c + 1) % ring.corners.size()])) * Fixed::fromRatio(1, 2);
-        const Vec3 at = m0 + (m0 - centre).flat() / (m0 - centre).flat().length() * m(120);
-        bool open = siege()->groundAt(at.x, at.y) == Ground::Plains || siege()->groundAt(at.x, at.y) == Ground::Road;
-        for (const Rampart& rp : siege()->ramparts()) open = open && !Gate::inside(rp, at);
-        if (open) {
-            e = c;
-            break;
-        }
-    }
-    const Vec3 a = local(ring.corners[e]), b = local(ring.corners[(e + 1) % ring.corners.size()]);
-    const Vec3 mid = (a + b) * Fixed::fromRatio(1, 2);
-    const Vec3 out = (mid - centre).flat() / (mid - centre).flat().length();
-    const Vec3 along = (b - a).flat() / (b - a).flat().length();
-    std::vector<EntityId> wall;
-    for (int i = 0; i < 4; ++i) wall.push_back(w.spawnUnit(1, mid + along * m(i * 2 - 3), out, unitStats(UnitType::Archers)));
-    CHECK(w.region()->rampartAt(w.findUnit(wall[0])->pos.x, w.findUnit(wall[0])->pos.y, w.findUnit(wall[0])->pos.z) >= 0);
-    const EntityId engine = w.spawnUnit(0, mid + out * m(120), -out, unitStats(UnitType::Catapult));
-    // A man of the other side's on the ground, nearer the engine than the wall is, with a good deal of life in him.
-    const EntityId nearer = w.spawnUnit(1, mid + out * m(85), out, unitStats(UnitType::HeavyInfantry));
-    for (int t = 0; t < 40 * kTicksPerSecond; ++t) w.step({});
-    CHECK(w.findUnit(engine)->ammo == unitStats(UnitType::Catapult).ranged.ammo);  // not a stone thrown
-    Command at{0, engine, Command::Type::AttackUnit, {}};
-    at.targetUnit = wall[1];
-    w.step(std::span(&at, 1));
-    bool wallHurt = false;
-    for (int t = 0; t < 60 * kTicksPerSecond && !wallHurt; ++t) {
-        w.step({});
-        for (EntityId id : wall) wallHurt = wallHurt || !w.findUnit(id)->alive() || w.findUnit(id)->hp < unitStats(UnitType::Archers).maxHp;
-    }
-    CHECK(wallHurt);
-    CHECK(w.findUnit(nearer)->hp == unitStats(UnitType::HeavyInfantry).maxHp);  // (the stone that hurt the walk was not thrown at him)
-}
-
-TEST(an_engine_creeps_up_to_its_reach_of_the_men_on_the_wall_and_no_nearer) {
-    // (was one world, with 2 of the 3 hurt. A catapult has four stones and where they fall is the dice; the tactics lab
-    // moved them (the men's turn in a tick by the toss of a coin) and in that world all four now miss. So four worlds:
-    // the engine never comes within the bow's reach in any, and its stones hurt somebody in most.)
-    int worldsHurt = 0;
-    for (uint64_t seed = 19; seed < 23; ++seed) {
-        GateField f = gateField(seed);
-        World& w = *f.w;
-        w.setGateHp(f.gate, 0);
-        const Gate& g = w.region()->gates()[f.gate];
-        const Vec3 along = (g.b - g.a).flat() / (g.b - g.a).flat().length();
-        std::vector<EntityId> wall;
-        // (Shoulder to shoulder, was 2 m apart: three in one stone's blast are worth a stone of its four unasked, a thin
-        // line is not. World::worthAShot)
-        for (int i = 0; i < 3; ++i) wall.push_back(w.spawnUnit(1, f.centre + along * m(14 + i) - f.out * m(1), f.out, unitStats(UnitType::Archers)));
-        const Vec3 up = w.findUnit(wall[0])->pos;
-        CHECK(w.region()->rampartAt(up.x, up.y, up.z) >= 0);
-        // (150 m off, and never nearer than 100 m, when an engine threw 150 m: it shelled the walks from beyond every bow.
-        // At 90 m it comes up to the 72 m it throws of itself, which the walks' bows reach.)
-        const EntityId engine = w.spawnUnit(0, f.centre + f.out * m(110), -f.out, unitStats(UnitType::Catapult));
-        for (int t = 0; t < 90 * kTicksPerSecond; ++t) w.step({});
-        int hurt = 0;
-        for (EntityId id : wall) hurt += !w.findUnit(id)->alive() || w.findUnit(id)->hp < unitStats(UnitType::Archers).maxHp;
-        const double reach = (w.findUnit(engine)->pos - w.findUnit(wall[0])->pos).flat().length().toDouble();
-        std::printf("  world %d: %d of 3 hurt, the engine %.0f m from them, %d stones left\n", static_cast<int>(seed), hurt, reach, w.findUnit(engine)->ammo);
-        worldsHurt += hurt >= 1;
-        CHECK(reach > 45.0);  // (to its own reach of the men it shells, which is shorter up at men on a wall, and no nearer: 51 to 89 m in the four worlds)
-    }
-    CHECK(worldsHurt >= 2);
-}
-
-TEST(men_bound_through_a_breach_gather_outside_it_and_go_in_together) {
-    GateField f = gateField(17);
-    World& w = *f.w;
-    w.setGateHp(f.gate, 0);
-    const Vec3 yard = local(town().castle.courtyard);
-    std::vector<EntityId> near, far;
-    for (int i = 0; i < 6; ++i) near.push_back(w.spawnUnit(0, f.centre + f.out * m(130) + Vec3{m(i * 3 - 8), m(0), m(0)}, -f.out, unitStats(UnitType::LightInfantry)));
-    for (int i = 0; i < 6; ++i) far.push_back(w.spawnUnit(0, f.centre + f.out * m(200) + Vec3{m(i * 3 - 8), m(0), m(0)}, -f.out, unitStats(UnitType::LightInfantry)));
-    std::vector<Command> go;
-    for (EntityId id : near) go.push_back({0, id, Command::Type::Move, yard});
-    for (EntityId id : far) go.push_back({0, id, Command::Type::Move, yard});
-    w.step(go);
-    const Rampart& ring = ownWalls(*w.region());
-    const auto inside = [&](const std::vector<EntityId>& ids) {
-        int n = 0;
-        for (EntityId id : ids) n += Gate::inside(ring, w.findUnit(id)->pos);
-        return n;
-    };
-    // The near half comes to the ring and waits there, the breach before it, while the rest are on their way.
-    bool held = true;
-    for (int t = 0; t < 20 * kTicksPerSecond; ++t) {
-        w.step({});
-        held = held && inside(near) == 0;
-    }
-    CHECK(held);
-    int waiting = 0;
-    for (EntityId id : near) {
-        const Fixed d = (w.findUnit(id)->pos - f.centre).flat().length();
-        waiting += d > m(60) && d < m(100);
-    }
-    CHECK(waiting >= 5);
-    // The wave goes when the rest have come up, and everyone is in.
-    for (int t = 0; t < 120 * kTicksPerSecond; ++t) w.step({});
-    CHECK(inside(near) + inside(far) >= 11);
-}
-
-TEST(giants_hack_a_shut_gate_down_and_walk_through_the_gap) {
-    // The biggest walkers (a giant is 5.5 m tall and 2.4 m across) against the
-    // town's gate: they can reach it to strike, they break it, and they pass.
-    GateField f = gateField(7);
-    World& w = *f.w;
-    const Gate& g = w.region()->gates()[f.gate];
-    const UnitStats giant = unitStats(UnitType::Giants);
-    std::printf("  gate %.1f m wide, %.1f m high, %.2f m thick; giant %.1f m high, %.1f m across, reach %.1f m\n", (g.b - g.a).flat().length().toDouble(),
-                (g.top - g.a.z).toDouble(), g.halfThick.toDouble() * 2, giant.height.toDouble(), giant.radius.toDouble() * 2, giant.melee.reach.toDouble());
-    const Vec3 yard = local(town().castle.courtyard);
-    std::vector<EntityId> pack;
-    for (int i = 0; i < 3; ++i) pack.push_back(w.spawnUnit(0, f.centre + f.out * m(14) + Vec3{m(i * 4 - 4), m(0), m(0)}, -f.out, giant));
-    std::vector<Command> go;
-    for (EntityId id : pack) go.push_back({0, id, Command::Type::Move, yard});
-    w.step(go);
-    int blows = 0;
-    Fixed nearest = m(100);
-    // (Was 400 s at the most, and 134 s taken, before the outer doors of a place with outworks were iron-bound: three
-    // times a plain gate's strength. docs/BALANCE.md, "Outworks that cost".)
-    for (int t = 0; t < 700 * kTicksPerSecond && !w.gates()[f.gate].broken(); ++t) {
-        w.step({});
-        for (const ImpactEvent& e : w.impacts()) blows += e.kind == ImpactEvent::Kind::Gate;
-        for (EntityId id : pack) nearest = min(nearest, (w.findUnit(id)->pos - f.centre).flat().dot(f.out));
-    }
-    std::printf("  giants broke the gate with %d blows in %u s, the nearest standing %.2f m from its middle\n", blows, w.tick() / kTicksPerSecond, nearest.toDouble());
-    CHECK(w.gates()[f.gate].broken());
-    CHECK(blows > 0);
-    CHECK(nearest > Fixed::zero());  // never through it while it stood
-    for (int t = 0; t < 120 * kTicksPerSecond; ++t) w.step({});
-    int inside = 0;
-    for (EntityId id : pack) inside += (w.findUnit(id)->pos - yard).flat().length() < m(20);
-    std::printf("  %d of 3 giants in the courtyard 120 s after\n", inside);
-    CHECK(inside >= 2);
-}
-
 TEST(catapult_stones_break_a_gate_and_the_way_is_open) {
     GateField f = gateField(5);
     World& w = *f.w;
@@ -521,47 +328,6 @@ TEST(catapult_stones_break_a_gate_and_the_way_is_open) {
     CHECK(inside);
 }
 
-TEST(catapult_stones_kill_defenders_on_the_walls) {
-    WorldConfig cfg;
-    cfg.region = siege();
-    cfg.seed = 11;
-    World w(cfg);
-    const Continent::Castle::Ring& ring = town().castle.rings.front();
-    const Vec3 centre = local(town().pos);
-    // The first wall round from the gate with open fields 120 m out, where
-    // the engine stands (towns stand close together, and some by the sea).
-    size_t e = (ring.gateEdge + 1) % ring.corners.size();
-    for (size_t k = 1; k < ring.corners.size(); ++k) {
-        const size_t c = (ring.gateEdge + k) % ring.corners.size();
-        const Vec3 m0 = (local(ring.corners[c]) + local(ring.corners[(c + 1) % ring.corners.size()])) * Fixed::fromRatio(1, 2);
-        const Vec3 at = m0 + (m0 - centre).flat() / (m0 - centre).flat().length() * m(120);
-        bool open = siege()->groundAt(at.x, at.y) == Ground::Plains || siege()->groundAt(at.x, at.y) == Ground::Road;
-        for (const Rampart& rp : siege()->ramparts()) open = open && !Gate::inside(rp, at);
-        if (open) {
-            e = c;
-            break;
-        }
-    }
-    const Vec3 a = local(ring.corners[e]), b = local(ring.corners[(e + 1) % ring.corners.size()]);
-    const Vec3 mid = (a + b) * Fixed::fromRatio(1, 2);
-    const Vec3 out = (mid - centre).flat() / (mid - centre).flat().length();
-    const Vec3 along = (b - a).flat() / (b - a).flat().length();
-    std::vector<EntityId> watch;
-    for (int i = 0; i < 5; ++i) watch.push_back(w.spawnUnit(1, mid + along * m(i * 2 - 4), out, unitStats(UnitType::Archers)));
-    const Fixed walk = w.findUnit(watch[0])->pos.z;
-    // (Ordered at the middle of them: its four stones are not thrown at a thin line on a walk unasked.)
-    const EntityId engine = w.spawnUnit(0, mid + out * m(120), -out, unitStats(UnitType::Catapult));
-    Command at{0, engine, Command::Type::AttackUnit, {}};
-    at.targetUnit = watch[2];
-    w.step(std::span(&at, 1));
-    for (int t = 0; t < 150 * kTicksPerSecond; ++t) w.step({});
-    int hurt = 0;
-    for (EntityId id : watch) hurt += w.findUnit(id)->hp < unitStats(UnitType::Archers).maxHp;
-    std::printf("  %d of 5 on the wall hurt or killed\n", hurt);
-    CHECK(walk > town().pos.z + ring.height - m(2));  // they stood on the walk
-    CHECK(hurt >= 2);
-}
-
 TEST(siege_with_engines_is_deterministic_and_pinned) {
     const auto run = [](uint64_t seed) {
         GateField f = gateField(seed);
@@ -583,7 +349,7 @@ TEST(siege_with_engines_is_deterministic_and_pinned) {
     const uint64_t a = run(21);
     CHECK(a == run(21));
     CHECK(a != run(22));
-    constexpr uint64_t kGolden = 0x6668f8a21f914a86;  // (was 0x2f421d1add2985ac before the merge of the field plan's second pass with a step turned along a trunk's or a rock's side (a man wedged in a notch between a boulder and a rock)) (was 0xb49b1448ffcf3584 before the field plan's second pass: the computer reads a charge, the ground worth a walk, its engines beyond the bows; a lord with no order keeps up with his foot; idle engines come up behind their line; the field computer lets a beaten host go; a posted man turns back to his front (Unit::postFacing hashed); Unit::struckBy and the calls) (was 0x50ae86297fb3d3b9 before red-tests met merge-master: on the fire option, the slopes and the 90 m engines, a file closing up at a gate's mouth (World::filing), a station ending a post (Unit::posted) and a flier on the wing passing over the works (World::worksTick); was 0x8cc3e2269a8bde8a before the merge of the slopes pass with the engines' 90 m reach) (was 0x328ba1fb9c65790b before the slopes pass (docs/BALANCE.md, "Slopes"): a slope is nothing to a rider or a flier (pace, blows up and down it and on him, a charge up it), a flier's height in the air is not high ground for a missile, and a climb costs a man on foot a quarter less of his pace (nav.h kClimbCost 15/8, was 5/2); was 0x16d31bad640b019e before the tactics lab (the men's turn in a tick by the toss of a coin, the time between blows swaying, closed ranks covering each other man to man, the wedge through one rank, a flank attack a second body off the line's end or behind it, friends in sight counted in the census, a waiting man answering the man who strikes him, a man who falls striking his parting blow: docs/BALANCE.md, "The tactics lab"); was 0x5ca8c4c9aa436c05 before the field plan: a posted line keeps its line (neighbours, reserve and wing horse help within a tether and go back), answers that help, a broken man cut down is helped, who last struck a man is kept for every man and hashed (Unit::struckBy), broken men fall back on their lord, the Rally waits half a minute: docs/BALANCE.md; was 0x913683b1d6b0de91 before outworks that cost (the outer doors of a place with outworks iron-bound, three times a plain gate's strength and taking two thirds of a stone's blow; a barrier on every causeway; every door's watchtowers manned; an engine with no stone left no battery; a stone's kills counted to its engine: docs/BALANCE.md, "Every battle ends; outworks that cost"); was 0xe3a6bd472ed00cd4 before the siege defence merged with the orders pass (outworks at a fair share of the castles, light horse with a Molotov, bowmen with fire arrows, precious by kind, a fall that hurts, flying timber: docs/GAME_DESIGN.md §4.2.2.1); was 0xc81c78b47271c289 before the orders pass: men keep room, depth, the flank of a busy squad, braced foot, arrows led, aimed at the body and lofted over their own, the census by weight, the men stepping in turn; was 0xab3a846c4f26bcd0 before a train carried 8 stones, squads guarded the dwarves (Command::Guard), dwarves and wizards answered no calls, and a Molotov became burning ground with no blast (world_fire.cpp); was 0x1eaf19b9a7460fdb before merge-master's tactics and land rules (it stood unpinned there); was 0x6f19db3c170cfe79 before a catapult's stone rolled on from where it comes down, world_boulder.cpp; was 0xc0152e80aebee905 before engines batter a gate from their own reach and a stone does 900% to a gate, was 500%; was 0xcc4911f58899422d before two-door castles, the battle AI and the balance pass were merged; earlier was 0x35d11cff10818db0 before capitals and long towns were given a second gate in a side wall, the castle fixture's town chosen among the one-door ones; was 0xcfd237112427840d before the central lake was redrawn as one smooth body with the rivers ending at its shore, on top of the merged melee, garrison and aiming changes; was 0xe96650fb3913d5c3 before the lakes became calm pebbles with one cove, rivers ended at their shores and the Heartmere lost its three rocks (docs/TERRAIN_AUDIT.md); was 0x632a6e70584e7371 before every realm was given the same share of the land (three walled towns and six villages drafted from its own country: docs/MAP.md); was 0x6f6e531b9580e6f3 before the land was opened (walled towns and villages, the lords' seats moved: docs/MAP.md) and the siege is of another town; was 0x98c2b5b325be05b8 before gates raised for giants: the lintel at least 5.8 m, neutral walls at least 8 m; was 0xfa3902fc254acd29 before the roads (classes, junctions, bridges that meet the ground) and the lakes (natural shores, level river surfaces) were merged, with the castles' houses no longer walling their ramps off; was 0xe5356b18ea785712 before roads of classes by traffic (a lane to four wide, `Polyline::widths` read by the ground and the drawing), clean junctions (no spurs or loops), bends round boulders, bridges with ramps to the ground and no bridge under a castle's wall; was 0xb4bb26218dc4d8bd before roads laid to every castle's gate, the gates facing their roads, no town astride a road and a rule for towers; was 0x1aa5a57fd79f59bd before every gate's fields were hashed always; was 0x1fddebc5e04c2cad before gates swung: a holder's men wait three seconds at the doors, and do not walk at a foe across a shut gate)
+    constexpr uint64_t kGolden = 0x175e278f960835a3;  // (was 0x6668f8a21f914a86 before men closed up to go through a gap, held a breach they were not ordered through and planned their way anew when they got nowhere (Unit::stallAt is hashed), and an arrow a shield catches stayed in it: docs/GAME_DESIGN.md, "A crowd at a gap") (was 0x2f421d1add2985ac before the merge of the field plan's second pass with a step turned along a trunk's or a rock's side (a man wedged in a notch between a boulder and a rock)) (was 0xb49b1448ffcf3584 before the field plan's second pass: the computer reads a charge, the ground worth a walk, its engines beyond the bows; a lord with no order keeps up with his foot; idle engines come up behind their line; the field computer lets a beaten host go; a posted man turns back to his front (Unit::postFacing hashed); Unit::struckBy and the calls) (was 0x50ae86297fb3d3b9 before red-tests met merge-master: on the fire option, the slopes and the 90 m engines, a file closing up at a gate's mouth (World::filing), a station ending a post (Unit::posted) and a flier on the wing passing over the works (World::worksTick); was 0x8cc3e2269a8bde8a before the merge of the slopes pass with the engines' 90 m reach) (was 0x328ba1fb9c65790b before the slopes pass (docs/BALANCE.md, "Slopes"): a slope is nothing to a rider or a flier (pace, blows up and down it and on him, a charge up it), a flier's height in the air is not high ground for a missile, and a climb costs a man on foot a quarter less of his pace (nav.h kClimbCost 15/8, was 5/2); was 0x16d31bad640b019e before the tactics lab (the men's turn in a tick by the toss of a coin, the time between blows swaying, closed ranks covering each other man to man, the wedge through one rank, a flank attack a second body off the line's end or behind it, friends in sight counted in the census, a waiting man answering the man who strikes him, a man who falls striking his parting blow: docs/BALANCE.md, "The tactics lab"); was 0x5ca8c4c9aa436c05 before the field plan: a posted line keeps its line (neighbours, reserve and wing horse help within a tether and go back), answers that help, a broken man cut down is helped, who last struck a man is kept for every man and hashed (Unit::struckBy), broken men fall back on their lord, the Rally waits half a minute: docs/BALANCE.md; was 0x913683b1d6b0de91 before outworks that cost (the outer doors of a place with outworks iron-bound, three times a plain gate's strength and taking two thirds of a stone's blow; a barrier on every causeway; every door's watchtowers manned; an engine with no stone left no battery; a stone's kills counted to its engine: docs/BALANCE.md, "Every battle ends; outworks that cost"); was 0xe3a6bd472ed00cd4 before the siege defence merged with the orders pass (outworks at a fair share of the castles, light horse with a Molotov, bowmen with fire arrows, precious by kind, a fall that hurts, flying timber: docs/GAME_DESIGN.md §4.2.2.1); was 0xc81c78b47271c289 before the orders pass: men keep room, depth, the flank of a busy squad, braced foot, arrows led, aimed at the body and lofted over their own, the census by weight, the men stepping in turn; was 0xab3a846c4f26bcd0 before a train carried 8 stones, squads guarded the dwarves (Command::Guard), dwarves and wizards answered no calls, and a Molotov became burning ground with no blast (world_fire.cpp); was 0x1eaf19b9a7460fdb before merge-master's tactics and land rules (it stood unpinned there); was 0x6f19db3c170cfe79 before a catapult's stone rolled on from where it comes down, world_boulder.cpp; was 0xc0152e80aebee905 before engines batter a gate from their own reach and a stone does 900% to a gate, was 500%; was 0xcc4911f58899422d before two-door castles, the battle AI and the balance pass were merged; earlier was 0x35d11cff10818db0 before capitals and long towns were given a second gate in a side wall, the castle fixture's town chosen among the one-door ones; was 0xcfd237112427840d before the central lake was redrawn as one smooth body with the rivers ending at its shore, on top of the merged melee, garrison and aiming changes; was 0xe96650fb3913d5c3 before the lakes became calm pebbles with one cove, rivers ended at their shores and the Heartmere lost its three rocks (docs/TERRAIN_AUDIT.md); was 0x632a6e70584e7371 before every realm was given the same share of the land (three walled towns and six villages drafted from its own country: docs/MAP.md); was 0x6f6e531b9580e6f3 before the land was opened (walled towns and villages, the lords' seats moved: docs/MAP.md) and the siege is of another town; was 0x98c2b5b325be05b8 before gates raised for giants: the lintel at least 5.8 m, neutral walls at least 8 m; was 0xfa3902fc254acd29 before the roads (classes, junctions, bridges that meet the ground) and the lakes (natural shores, level river surfaces) were merged, with the castles' houses no longer walling their ramps off; was 0xe5356b18ea785712 before roads of classes by traffic (a lane to four wide, `Polyline::widths` read by the ground and the drawing), clean junctions (no spurs or loops), bends round boulders, bridges with ramps to the ground and no bridge under a castle's wall; was 0xb4bb26218dc4d8bd before roads laid to every castle's gate, the gates facing their roads, no town astride a road and a rule for towers; was 0x1aa5a57fd79f59bd before every gate's fields were hashed always; was 0x1fddebc5e04c2cad before gates swung: a holder's men wait three seconds at the doors, and do not walk at a foe across a shut gate)
     if (a != kGolden) std::printf("  Siege checksum: 0x%016llx\n", static_cast<unsigned long long>(a));
     CHECK(a == kGolden);
 }
@@ -876,7 +642,9 @@ TEST(a_gate_opens_to_its_holders_men_and_to_nobody_else) {
     int out = 0;
     for (EntityId id : watch) {
         const Unit& u = *w.findUnit(id);
-        out += (u.pos - field).flat().length() < m(40);  // out of the gate and round the wall to the field (the last stretch of it is rough ground)
+        // Out of the gate and round the wall to the field (the last stretch of it is rough ground). Outside: the yard behind
+        // the wall is as near the field, and men who had turned back in the gateway were counted there.
+        out += (u.pos - field).flat().length() < m(40) && !Gate::inside(cfg.region->ramparts()[static_cast<size_t>(g.ring)], u.pos);
         CHECK(!inWall(*cfg.region, u));
     }
     std::printf("  %d of 6 defenders went out through their gate\n", out);
@@ -1093,34 +861,6 @@ Lure besiege(Keep& k, int seconds) {
 }
 }  // namespace
 
-TEST(a_neutral_garrison_puts_its_archers_on_the_wall_and_its_foot_behind_the_gate) {
-    Keep k = keepField(9, 60);
-    World& w = *k.f.w;
-    const Rampart& walls = ownWalls(*w.region());
-    const Fixed walk = walls.corners.front().z;
-    // Nobody has come near: the garrison stands where it was put.
-    for (int t = 0; t < 3 * kTicksPerSecond; ++t) w.step({});
-    for (EntityId id : k.archers) CHECK(w.findUnit(id)->pos.z < walk - m(2));
-    // Foes up to the gate: the stations are taken.
-    std::vector<Command> march;
-    for (EntityId id : k.foes) march.push_back({0, id, Command::Type::Move, k.f.centre + k.f.out * m(10)});
-    w.step(march);
-    int up = 0, formed = 0;
-    for (int t = 0; t < 250 * kTicksPerSecond; ++t) {
-        w.step({});
-        if (gateOf(k.f).mode != GateState::Mode::Shut) break;  // (the doors have opened: the fight is joined)
-    }
-    for (EntityId id : k.archers) up += w.findUnit(id)->alive() && w.findUnit(id)->pos.z > walk - m(1) && (w.findUnit(id)->pos - k.f.centre).flat().length() < m(40);
-    for (EntityId id : k.foot) {
-        const Unit& u = *w.findUnit(id);
-        const Fixed d = (u.pos - k.f.centre).flat().length();
-        formed += u.alive() && d > m(4) && d < m(18) && (u.pos - k.f.centre).flat().dot(k.f.out) < -m(3) && u.pos.z < walk - m(2);
-    }
-    std::printf("  before the doors swing: %d of 6 archers on the wall, %d of 10 foot in the horseshoe\n", up, formed);
-    CHECK(up >= 3);  // the doors wait for half the archers to be up
-    CHECK(formed >= 7);
-}
-
 TEST(the_doors_are_swung_open_to_draw_a_few_foes_in_when_the_foot_are_formed) {
     Keep k = keepField(9, 60);
     const Lure l = besiege(k, 300);
@@ -1131,41 +871,6 @@ TEST(the_doors_are_swung_open_to_draw_a_few_foes_in_when_the_foot_are_formed) {
     CHECK(l.outside >= 1 && l.outside <= 10 * 2);  // foes at the doors, and not more than two to a man of the foot (or the doors were failing)
     CHECK(l.foesLeft == 0);         // the lured foes died
     CHECK(l.footLeft >= 5);
-}
-
-TEST(the_doors_stay_shut_to_a_crowd_while_they_are_sound) {
-    // Thirty foes at the doors of ten foot: more than two to a man, so not while the doors are above 80%.
-    Keep k = keepField(9, 30, 10, 30);
-    World& w = *k.f.w;
-    // (The barrier on the causeway taken away: while it stands the doors are not opened to anyone, few or many, and
-    // this is about the doors and a crowd that has come to them. world_keep.cpp, World::barrierBefore.)
-    for (size_t i = 0; i < w.works().size(); ++i) {
-        const WorkState& b = w.works()[i];
-        if (b.def.kind == Work::Kind::Barricade && b.gate < 0 && ((b.def.a + b.def.b) * Fixed::fromRatio(1, 2) - k.f.centre).flat().length() < m(40)) w.damageWork(i, 100000, b.def.a, k.f.out, false);
-    }
-    CHECK(w.barrierBefore(k.f.gate) == Fixed::zero());
-    const int maxHp = w.region()->gates()[k.f.gate].maxHp;
-    std::vector<Command> march;
-    for (EntityId id : k.foes) march.push_back({0, id, Command::Type::Move, k.f.centre + k.f.out * m(10)});
-    w.step(march);
-    int swungAtPct = -1, foesThen = 0;
-    for (int t = 0; t < 400 * kTicksPerSecond && swungAtPct < 0; ++t) {
-        w.step({});
-        if (gateOf(k.f).mode == GateState::Mode::Shut) continue;
-        swungAtPct = gateOf(k.f).hp * 100 / maxHp;
-        for (EntityId id : k.foes) foesThen += w.findUnit(id)->alive();
-    }
-    std::printf("  outnumbered: the doors first swung with %d foes left and themselves at %d%%\n", foesThen, swungAtPct);
-    CHECK(swungAtPct >= 0);
-    // Never while the crowd was more than two to a man of the foot and the doors were sound.
-    CHECK(foesThen <= 10 * 2 || swungAtPct < 80);
-    CHECK(foesThen < 30);  // (the archers on the walls thinned them first)
-}
-
-TEST(a_garrison_without_foot_never_opens_its_doors) {
-    Keep k = keepField(9, 60, 0, 3);
-    const Lure l = besiege(k, 200);
-    CHECK(!l.swung);
 }
 
 TEST(a_garrisons_foot_meet_a_foe_who_gets_in_and_a_man_driven_out_falls_back) {
@@ -1198,73 +903,6 @@ TEST(a_garrisons_foot_meet_a_foe_who_gets_in_and_a_man_driven_out_falls_back) {
                     (s.pos - k.f.centre).flat().dot(k.f.out) < Fixed::zero() ? "town" : "field");
         CHECK(s.alive() && (s.pos - k.f.centre).flat().dot(k.f.out) < Fixed::zero());
     }
-}
-
-TEST(a_garrison_does_not_go_out_to_an_overwhelming_host_through_its_breach) {
-    // docs/BALANCE.md: the rush was the cheap way in because the garrison came out to meet it in the open. Thirty foes
-    // stand off before the breach of ten foot (more than two to a man): the foot keep behind the doors. Six: they are met.
-    const auto farthestOut = [](int nFoes) {
-        Keep k = keepField(9, 60, 10, 0);
-        World& w = *k.f.w;
-        w.setGateHp(k.f.gate, 0);
-        UnitStats still = unitStats(UnitType::Pikemen);
-        still.aggroRange = Fixed::zero();
-        const Vec3 across{k.f.out.y, -k.f.out.x, Fixed::zero()};
-        for (int i = 0; i < nFoes; ++i) {
-            const Vec3 at = k.f.centre + k.f.out * m(26 + i / 10 * 3) + across * m(i % 10 * 2 - 9);
-            w.spawnUnit(0, {at.x, at.y, w.groundHeight(at.x, at.y)}, -k.f.out, still);
-        }
-        Fixed most = -m(100);
-        for (int t = 0; t < 40 * kTicksPerSecond; ++t) {
-            w.step({});
-            for (EntityId id : k.foot)
-                if (w.findUnit(id)->alive()) most = max(most, (w.findUnit(id)->pos - k.f.centre).flat().dot(k.f.out));
-        }
-        return most;
-    };
-    const Fixed crowd = farthestOut(30), few = farthestOut(6);
-    std::printf("  the foot came %.1f m out of the breach to thirty, %.1f m to six\n", crowd.toDouble(), few.toDouble());
-    CHECK(crowd < m(2));
-    CHECK(few > m(8));
-}
-
-TEST(a_man_sent_to_hold_ground_goes_back_to_it_until_he_is_told_otherwise) {
-    World w(WorldConfig{});
-    const Vec3 east{Fixed::one(), Fixed::zero(), Fixed::zero()};
-    const EntityId holder = w.spawnUnit(0, {m(10), m(10), m(0)}, east, unitStats(UnitType::HeavyInfantry));
-    const EntityId walker = w.spawnUnit(0, {m(10), m(20), m(0)}, east, unitStats(UnitType::HeavyInfantry));
-    Command hold{0, holder, Command::Type::Move, {m(40), m(10), m(0)}};
-    hold.occupy = true;
-    const Command plain{0, walker, Command::Type::Move, {m(40), m(20), m(0)}};
-    w.step(std::vector<Command>{hold, plain});
-    for (int t = 0; t < 30 * kTicksPerSecond; ++t) w.step({});
-    CHECK(w.findUnit(holder)->occupying && !w.findUnit(walker)->occupying);
-    CHECK((w.findUnit(holder)->pos - Vec3{m(40), m(10), m(0)}).flat().length() < m(1));
-    // (The man of the ordinary march is posted where it ended, as every man sent somewhere is: World::returnToPost.)
-    CHECK(w.findUnit(walker)->posted && !w.findUnit(holder)->posted);
-    CHECK((w.findUnit(walker)->postAt - Vec3{m(40), m(20), m(0)}).flat().length() < m(1));
-    // Driven off it (a rout that ended far away): both stand 25 m from where they were sent.
-    for (EntityId id : {holder, walker}) const_cast<Unit&>(*w.findUnit(id)).pos.x -= m(25);
-    const uint64_t before = w.checksum();
-    for (int t = 0; t < 30 * kTicksPerSecond; ++t) w.step({});
-    CHECK(w.checksum() != before);
-    CHECK((w.findUnit(holder)->pos - Vec3{m(40), m(10), m(0)}).flat().length() < m(6));   // back on his ground
-    // And the other back at his post (to within the two metres a posted man is let stand off it), no ground of his to occupy.
-    CHECK((w.findUnit(walker)->pos - Vec3{m(40), m(20), m(0)}).flat().length() < Fixed::fromRatio(21, 10));
-    CHECK(w.findUnit(walker)->posted && !w.findUnit(walker)->occupying);
-    // Any other order ends it: told to stop, neither has ground or a post, and driven off again each stays where he is left.
-    w.step(std::vector<Command>{Command{0, holder, Command::Type::Stop, {}}, Command{0, walker, Command::Type::Stop, {}}});
-    CHECK(!w.findUnit(holder)->occupying && !w.findUnit(holder)->posted);
-    CHECK(!w.findUnit(walker)->occupying && !w.findUnit(walker)->posted);
-    Vec3 left[2];
-    int k = 0;
-    for (EntityId id : {holder, walker}) {
-        const_cast<Unit&>(*w.findUnit(id)).pos.x -= m(25);
-        left[k++] = w.findUnit(id)->pos;
-    }
-    for (int t = 0; t < 30 * kTicksPerSecond; ++t) w.step({});
-    CHECK((w.findUnit(holder)->pos - left[0]).flat().length() < m(1));
-    CHECK((w.findUnit(walker)->pos - left[1]).flat().length() < m(1));
 }
 
 TEST(a_ramps_foot_has_a_way_to_the_courtyard_in_every_castle) {

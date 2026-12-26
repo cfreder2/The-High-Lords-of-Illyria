@@ -188,6 +188,7 @@ void Renderer::drawBoards(const std::vector<MeshBatch*>& batches, const Camera& 
     glActiveTexture(GL_TEXTURE0);
     glUniform4fv(p.cell, 16, boardCells_.data());
     glUniform3fv(p.board, 16, boardSizes_.data());
+    if (p.oaks >= 0) glUniform1f(p.oaks, static_cast<float>(pines_.size()));
     for (MeshBatch* b : batches) {
         if (b->count == 0) continue;
         glUniform1f(p.lod, b->lod);

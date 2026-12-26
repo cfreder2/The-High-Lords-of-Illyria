@@ -6,6 +6,7 @@
 #include "api.h"
 #include "../app/platform.h"
 #include "json.h"
+#include "keymap.h"
 
 namespace illyria::native {
 
@@ -109,7 +110,7 @@ void Input::pointer(int type, const SDL_Event& e, float x, float y, int button) 
 }
 
 void Input::sendCameraKeys(bool shift) {
-    int across = 0, ahead = 0, turn = 0, zoom = 0;
+    int across = edgeX_, ahead = edgeY_, turn = 0, zoom = 0;
     for (SDL_Scancode code : held_) {
         bool panned = false;
         for (const Pan& p : kPan) {
@@ -154,11 +155,59 @@ void Input::stepPace(int by) {
     size_t at = 0;
     for (size_t i = 0; i < 5; ++i)
         if (std::abs(kPaces[i] - pace) < std::abs(kPaces[at] - pace)) at = i;
-    illyria_set_pace(kPaces[std::clamp(static_cast<int>(at) + by, 0, 4)]);
+    static const char* const kNames[] = {"Quarter speed", "Half speed", "Normal speed", "Double speed", "Four times speed"};
+    const int to = std::clamp(static_cast<int>(at) + by, 0, 4);
+    illyria_set_pace(kPaces[to]);
+    hud_.say(kNames[to]);
+}
+
+void Input::letGo() {
+    if (button_) illyria_pointer(3, 1, 0, 0, 0, platform::nowMs());  // (a box or a facing in hand is dropped, not given)
+    button_ = 0;
+    captured_ = false;
+    if (rallyHeld_) illyria_rally_aim(0);
+    rallyHeld_ = false;
+    illyria_set_shift(0);
+    illyria_set_keys(0, 0);
+    held_.clear();
+    edgeX_ = edgeY_ = 0;
+    sendCameraKeys(false);
+}
+
+void Input::frame(SDL_Window* window) {
+    const bool menu = hud_.menuOpen();
+    if (menu && !wasMenu_) {
+        letGo();
+        SDL_SetCursor(SDL_GetDefaultCursor());
+    }
+    wasMenu_ = menu;
+    const SDL_WindowFlags flags = SDL_GetWindowFlags(window);
+    const bool edges = (flags & SDL_WINDOW_FULLSCREEN) && (flags & SDL_WINDOW_INPUT_FOCUS) && controls().edgeScroll && hud_.playing() && !menu;
+    if (edges != grabbed_) {
+        grabbed_ = edges;
+        SDL_SetWindowMouseGrab(window, edges);  // (on two screens the pointer would run off onto the other)
+    }
+    int x = 0, y = 0;
+    if (edges && !button_ && !captured_) {
+        float mx = 0, my = 0;
+        int w = 0, h = 0;
+        SDL_GetMouseState(&mx, &my);
+        SDL_GetWindowSize(window, &w, &h);
+        constexpr float kEdge = 2;
+        x = mx <= kEdge ? -1 : mx >= static_cast<float>(w) - 1 - kEdge ? 1 : 0;
+        y = my <= kEdge ? 1 : my >= static_cast<float>(h) - 1 - kEdge ? -1 : 0;
+    }
+    if (x != edgeX_ || y != edgeY_) {
+        edgeX_ = x, edgeY_ = y;
+        sendCameraKeys((SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
+    }
 }
 
 void Input::key(const SDL_KeyboardEvent& k) {
-    const SDL_Scancode c = k.scancode;
+    const SDL_Scancode pressed = k.scancode;
+    // On the menu's pages a key is itself; in play it is whatever the player has given it to do (keymap.h).
+    const bool itself = k.down && (hud_.menuOpen() || hud_.labResultOpen());
+    const SDL_Scancode c = itself ? pressed : static_cast<SDL_Scancode>(keyMap().meaning(pressed));
     const bool shift = (k.mod & SDL_KMOD_SHIFT) != 0;
     const bool ctrl = (k.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0, alt = (k.mod & SDL_KMOD_ALT) != 0;
 
@@ -178,6 +227,14 @@ void Input::key(const SDL_KeyboardEvent& k) {
         return;
     }
 
+    if (hud_.bindingKey()) {
+        if (!k.repeat) hud_.bindKey(pressed);
+        return;
+    }
+    if ((pressed == SDL_SCANCODE_RETURN || pressed == SDL_SCANCODE_KP_ENTER) && alt) {
+        if (!k.repeat) hud_.toggleFullScreen();
+        return;
+    }
     if (hud_.menuOpen()) {
         if (k.repeat && c != SDL_SCANCODE_UP && c != SDL_SCANCODE_DOWN) return;
         switch (c) {
@@ -217,7 +274,7 @@ void Input::key(const SDL_KeyboardEvent& k) {
     if (c == SDL_SCANCODE_LCTRL || c == SDL_SCANCODE_RCTRL || c == SDL_SCANCODE_LGUI || c == SDL_SCANCODE_RGUI || c == SDL_SCANCODE_LALT ||
         c == SDL_SCANCODE_RALT)
         modifiers(k.mod);
-    if (isCameraKey(c) && !ctrl && !alt) {
+    if (isCameraKey(c) && !ctrl) {  // (with Alt too: the view moves while a force march is being given)
         held_.insert(c);
         sendCameraKeys(shift);
         return;
@@ -228,14 +285,15 @@ void Input::key(const SDL_KeyboardEvent& k) {
     }
     if (k.repeat) return;
     if (c == SDL_SCANCODE_RETURN || c == SDL_SCANCODE_KP_ENTER) {
-        // A battle waiting on its deployment begins; one that is over is fought again (a march's: on to its camp); else the menu.
+        // A battle waiting on its deployment begins; one that is over is fought again (a march's: on to its camp); in a
+        // fight, the camera goes to where it is fiercest.
         if (hud_.deploying()) illyria_begin_battle();
         else if (hud_.resultOpen()) hud_.afterBattle(Hud::After::Again);
-        else hud_.openMenu();
+        else if (!illyria_hot_spot()) hud_.say("No fighting to see yet");
         return;
     }
-    if (hud_.resultOpen() && (c == SDL_SCANCODE_C || c == SDL_SCANCODE_ESCAPE) && !ctrl && !alt) {
-        hud_.afterBattle(c == SDL_SCANCODE_C ? Hud::After::ChangeArmy : Hud::After::Menu);
+    if (hud_.resultOpen() && (pressed == SDL_SCANCODE_C || pressed == SDL_SCANCODE_ESCAPE) && !ctrl && !alt) {
+        hud_.afterBattle(pressed == SDL_SCANCODE_C ? Hud::After::ChangeArmy : Hud::After::Menu);
         return;
     }
     if (c == SDL_SCANCODE_SLASH) {
@@ -244,26 +302,44 @@ void Input::key(const SDL_KeyboardEvent& k) {
     }
     if (const int d = digitOf(c); d >= 0) {
         if (keypad(c) || shift) pickFormation(d);
-        else if (alt || ctrl) illyria_group(1, d);
+        else if (alt || ctrl) {
+            Json st;
+            Json::parse(illyria_hud(), st);
+            if (st.num("selCount") > 0) illyria_group(1, d), hud_.say("Group " + std::to_string(d) + " made");
+            else hud_.say("Select soldiers first");
+        }
         else if (illyria_group(0, d) >= 0) {
             const Uint64 now = SDL_GetTicks();
             if (lastGroup_ == d && now - lastGroupMs_ < 450) illyria_focus_selection();
             lastGroup_ = d;
             lastGroupMs_ = now;
+        } else {
+            hud_.say("No group " + std::to_string(d) + " yet: Alt + " + std::to_string(d) + " makes it");
         }
         return;
     }
     if (c == SDL_SCANCODE_A && ctrl && !alt) {
-        illyria_select_on_screen();
+        if (shift) illyria_select_all();
+        else illyria_select_on_screen();
         return;
     }
     if (ctrl || alt) return;  // (the system's shortcuts)
     switch (c) {
         case SDL_SCANCODE_X: illyria_scatter(); break;
         case SDL_SCANCODE_Z: setMode(orderMode_ == 1 ? 0 : 1); break;
-        case SDL_SCANCODE_G: illyria_group(2, 0); break;
+        case SDL_SCANCODE_G: {
+            Json st;
+            Json::parse(illyria_hud(), st);
+            const int slot = st.num("selCount") > 0 ? illyria_group(2, 0) : -2;
+            hud_.say(slot == -2 ? "Select soldiers first" : slot < 0 ? "All ten groups are in use" : "Group " + std::to_string(slot) + " made");
+            break;
+        }
         case SDL_SCANCODE_V: setMode(orderMode_ == 2 ? 0 : 2); break;
         case SDL_SCANCODE_M: hud_.toggleMinimap(); break;  // the map in the corner
+        case SDL_SCANCODE_BACKSLASH:  // the screen's text away, for a clean picture; with Shift, soldiers as 3D models or as sprites
+            if (shift) illyria_toggle_soldiers3d();
+            else hud_.toggleHud();
+            break;
         case SDL_SCANCODE_I: hud_.toggleStats(); break;    // the developer line: frame rate and where the frame went
         case SDL_SCANCODE_T: illyria_special(); break;   // a grenadier's next tap lays a satchel (Shift+tap: a line); the hyena-folk raid
         case SDL_SCANCODE_L: illyria_detonate(); break;  // the next tap is the satchel to set off
@@ -276,29 +352,43 @@ void Input::key(const SDL_KeyboardEvent& k) {
             rallyHeld_ = true;
             illyria_rally_aim(1);
             break;
-        case SDL_SCANCODE_J: illyria_next_idle(); break;  // the next squad standing idle
+        case SDL_SCANCODE_J:  // the next squad standing idle
+            if (!illyria_next_idle()) hud_.say("No squad is idle");
+            break;
         case SDL_SCANCODE_COMMA: illyria_guard(); break;  // the next click is the squad of yours to guard
         case SDL_SCANCODE_SEMICOLON: illyria_take(); break;     // hyena-folk: the next click is the satchel to take up
         case SDL_SCANCODE_APOSTROPHE: illyria_light(); break;   // a satchel carrier: the next click is whom he runs at, fuse lit
-        case SDL_SCANCODE_PERIOD: illyria_answer_call(); break;  // to a call for help, the nearest free squad picked
+        case SDL_SCANCODE_PERIOD:  // to a call for help, the nearest free squad picked
+            if (!illyria_answer_call()) hud_.say("Nobody is calling for help");
+            break;
         case SDL_SCANCODE_O: illyria_gate(shift ? 1 : 0); break;
         case SDL_SCANCODE_C: illyria_focus_selection(); break;
-        case SDL_SCANCODE_U: illyria_ungroup(); break;
+        case SDL_SCANCODE_U: hud_.say(illyria_ungroup() ? "Group broken up" : "No whole group is selected"); break;
         case SDL_SCANCODE_H: illyria_select_heroes(); break;
         case SDL_SCANCODE_GRAVE: illyria_plan(0); break;      // ` : planning on; again releases what is held
         case SDL_SCANCODE_BACKSPACE: illyria_plan(2); break;  // drops what is held and leaves planning
         case SDL_SCANCODE_TAB: illyria_cycle_group(shift ? -1 : 1); break;  // the next group of units (Shift: the previous)
         case SDL_SCANCODE_ESCAPE:
-            // Cancels an order mode in hand; else pauses the game and brings up the menu (Esc again: back).
+            // Puts away what is up or in hand (the help, a tool, a clean picture, an order mode); else pauses the game and
+            // brings up the menu (Esc again: back).
+            if (hud_.helpOpen()) {
+                hud_.toggleHelp();
+                break;
+            }
+            if (hud_.sandboxPutAway()) break;
+            if (hud_.hudHidden()) {
+                hud_.toggleHud();
+                break;
+            }
             if (orderMode_ || illyria_order_mode()) setMode(0);
             else hud_.openMenu();
             break;
-        case SDL_SCANCODE_SPACE: illyria_stop(); break;  // the march stops: the selection halts
-        case SDL_SCANCODE_P: {
-            Json camp;
-            Json::parse(illyria_conquest_state(), camp);
-            if (camp.find("day")) illyria_conquest_pause();
-            else illyria_toggle_pause();
+        case SDL_SCANCODE_SPACE: case SDL_SCANCODE_P: {  // the key everyone reaches for when the fight gets away from them
+            const bool on = !hud_.paused();
+            hud_.setPaused(on);
+            awayPaused_ = false;
+            if (!on) hud_.say("Fight on");
+            else if (hud_.hudHidden()) hud_.say("Paused");
             break;
         }
         case SDL_SCANCODE_MINUS: case SDL_SCANCODE_KP_MINUS: stepPace(-1); break;
@@ -311,25 +401,49 @@ void Input::handle(const SDL_Event& e) {
     switch (e.type) {
         case SDL_EVENT_MOUSE_BUTTON_DOWN: {
             if (e.button.which == SDL_TOUCH_MOUSEID) break;
+            if (e.button.button > SDL_BUTTON_RIGHT) {  // a side button: a key, if the player has given it something to do
+                const int key = kMouseKey + e.button.button;
+                if (!hud_.bindingKey() && keyMap().meaning(key) == key) break;
+                SDL_KeyboardEvent k{};
+                k.scancode = static_cast<SDL_Scancode>(key);
+                k.mod = SDL_GetModState();
+                k.down = true;
+                this->key(k);
+                break;
+            }
+            if (button_ || captured_) break;  // (one button at a time: a second would end the first one's drag)
             if (hud_.click(e.button.x, e.button.y, e.button.button == SDL_BUTTON_LEFT)) {
                 captured_ = true;
                 break;
             }
             if (hud_.menuOpen()) break;
             modifiers(SDL_GetModState());
+            button_ = e.button.button;
             pointer(0, e, e.button.x, e.button.y, e.button.button - 1);
             break;
         }
         case SDL_EVENT_MOUSE_BUTTON_UP: {
-            if (captured_) {
-                captured_ = false;
+            if (e.button.button > SDL_BUTTON_RIGHT) {
+                const int key = kMouseKey + e.button.button;
+                if (keyMap().meaning(key) == key) break;
+                SDL_KeyboardEvent k{};
+                k.scancode = static_cast<SDL_Scancode>(key);
+                k.mod = SDL_GetModState();
+                this->key(k);
                 break;
             }
-            if (hud_.menuOpen()) break;
+            if (captured_) {
+                captured_ = false;
+                hud_.release();
+                break;
+            }
+            if (e.button.button != button_) break;
+            button_ = 0;
             pointer(2, e, e.button.x, e.button.y, e.button.button - 1);
             break;
         }
         case SDL_EVENT_MOUSE_MOTION: {
+            if (hud_.menuOpen()) hud_.setPointer(e.motion.x, e.motion.y);
             if (captured_) {
                 hud_.drag(e.motion.x, e.motion.y);  // (a press on the minimap goes on steering the camera)
                 break;
@@ -342,16 +456,22 @@ void Input::handle(const SDL_Event& e) {
             break;
         }
         case SDL_EVENT_MOUSE_WHEEL: {
-            if (hud_.menuOpen()) break;
             const float x = e.wheel.mouse_x, y = e.wheel.mouse_y;
-            if (hud_.wheel(x, y, e.wheel.y)) break;  // (over a strip of cards with pages: the wheel turns them)
+            if (hud_.wheel(x, y, e.wheel.y) || hud_.menuOpen()) break;  // (over a strip of cards with pages, or a list: the wheel turns them)
             const Uint64 now = SDL_GetTicks();
             // A mouse's wheel zooms; a trackpad's two-finger swipe pans (the page tells them apart the same way: whole notches or not).
             const bool fine = e.wheel.x != 0 || std::abs(e.wheel.y - std::round(e.wheel.y)) > 1e-3f;
             if (fine || now - wheelMs_ > 300) trackpad_ = fine;
             wheelMs_ = now;
+            // (A mouse whose wheel scrolls smoothly looks like a trackpad: the Controls page says which it is.)
+            if (controls().wheel == ControlSettings::Zoom) trackpad_ = false;
+            else if (controls().wheel == ControlSettings::Pan) trackpad_ = true;
             if (trackpad_) illyria_scroll(e.wheel.x * 10.0f, -e.wheel.y * 10.0f, x, y);
-            else illyria_wheel(-e.wheel.y * 100.0f, x, y);
+            else {
+                // Rolled away from you is nearer, whichever way the system scrolls its pages.
+                const float away = e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
+                illyria_wheel((controls().wheelReversed ? away : -away) * 100.0f * ControlSettings::speedOf(controls().zoomSpeed), x, y);
+            }
             break;
         }
         case SDL_EVENT_PINCH_UPDATE: {
@@ -363,9 +483,16 @@ void Input::handle(const SDL_Event& e) {
         }
         case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: key(e.key); break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
-            illyria_set_shift(0);
-            held_.clear();
-            sendCameraKeys(false);
+            letGo();
+            // The battle waits while the player is in another window (the chat, the recorder), and goes on when they are back.
+            if (controls().pauseAway && !unattended_ && hud_.playing() && !hud_.menuOpen() && !hud_.deploying() && !hud_.resultOpen() && !hud_.paused()) {
+                hud_.setPaused(true);
+                awayPaused_ = true;
+            }
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            if (awayPaused_ && !hud_.menuOpen()) hud_.setPaused(false);
+            awayPaused_ = false;
             break;
         default: break;
     }

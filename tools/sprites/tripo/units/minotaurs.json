@@ -3,6 +3,7 @@
  "body": "minotaur_fd1c8499",
  "height_m": 3.0,
  "style": "minotaur",
+ "pace": 3.0,
  "scale": 1.5,
  "hunch": 8,
  "clear_m": 0.12,
@@ -18,7 +19,7 @@
    "grip": [
     0.5,
     0.5,
-    0.07
+    0.28
    ]
   }
  ],

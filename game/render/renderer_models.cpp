@@ -16,6 +16,7 @@ namespace {
 // counts, bounds, then 20-byte vertices and 16-bit indices.
 constexpr size_t kHeader = 4 + 3 * 4 + 6 * 4, kVertexBytes = 20;
 constexpr GLenum kMaxAnisotropy = 0x84FE;  // EXT_texture_filter_anisotropic
+}  // namespace
 
 // Whether the context lists an extension. (glGetString(GL_EXTENSIONS) is an error in a core profile: the names are read one at a time.)
 bool hasExtension(const char* name) {
@@ -28,6 +29,7 @@ bool hasExtension(const char* name) {
     return false;
 }
 
+namespace {
 uint32_t readU32(const uint8_t* p) {
     uint32_t v;
     std::memcpy(&v, p, 4);
@@ -36,6 +38,7 @@ uint32_t readU32(const uint8_t* p) {
 }  // namespace
 
 bool Renderer::loadModel(ModelKind kind, const uint8_t* mesh, size_t meshBytes, const uint8_t* rgba, int width, int height) {
+    if (kind > ModelKind::Ruin && kind < ModelKind::Count) return loadSoldier(kind, mesh, meshBytes, rgba, width, height);
     if (kind != ModelKind::Ruin || !mesh || !rgba || width <= 0 || height <= 0) return false;
     if (meshBytes < kHeader || std::memcmp(mesh, "IMDL", 4) != 0 || readU32(mesh + 4) != 1) return false;
     const uint32_t vertices = readU32(mesh + 8), indices = readU32(mesh + 12);

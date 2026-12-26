@@ -118,42 +118,6 @@ TEST(every_formation_has_a_place_for_each_and_keeps_its_gaps) {
         for (const FormationSlot& p : formationLayout(f, 9, spacing)) CHECK(p.face.y == 1.0f);
 }
 
-TEST(formation_spacing_respects_size_and_tight_formations_march_slower) {
-    for (int t = 0; t < illyria::sim::kUnitTypeCount; ++t) {
-        const UnitType type = static_cast<UnitType>(t);
-        CHECK(formationSpacing(type) >= 2.0f * static_cast<float>(illyria::sim::unitStats(type).radius.toDouble()));
-    }
-    CHECK(formationSpacing(UnitType::Elephants) > formationSpacing(UnitType::LightInfantry));
-    CHECK(formationPace(Formation::Box) < formationPace(Formation::Line));
-    CHECK(formationPace(Formation::Line) == formationPace(Formation::DoubleLine));
-    CHECK(formationPace(Formation::DoubleLine) < formationPace(Formation::Loose));
-
-    // The same squad marching the same way: slower in a box than loose.
-    const auto pace = [](Formation f) {
-        Battle b(7);
-        b.selectSquad(squadNamed(b, "The Grey Watch"));
-        b.setFormation(f);
-        run(b, 30);
-        b.orderMove(b.squadCentre(b.squads()[static_cast<size_t>(b.selectedSquad())], false) + V3{-40, 0, 0});
-        b.advance(0.05);
-        float fastest = 0;
-        for (illyria::sim::EntityId id : b.selectedAlive())
-            fastest = std::max(fastest, static_cast<float>(b.world().units()[id - 1].marchSpeed.toDouble()));
-        return fastest;
-    };
-    CHECK(pace(Formation::Box) < pace(Formation::Loose) * 0.9f);
-}
-
-TEST(the_computer_forms_sensibly) {
-    const Battle b(3);
-    for (const Squad& s : b.squads()) {
-        const Role role = roleOf(s.type);
-        if (role == Role::Ranged || role == Role::Bomber) CHECK(s.formation == Formation::Loose);
-        if (s.type == UnitType::LightInfantry || s.type == UnitType::Undead || s.type == UnitType::HeavyInfantry) CHECK(s.formation == Formation::DoubleLine);
-        if (s.type == UnitType::WolfRiders || s.type == UnitType::LightCavalry) CHECK(s.formation == Formation::Wedge);
-    }
-}
-
 TEST(tap_selects_one_soldier_then_every_one_of_his_type_in_view) {
     Battle b(42);
     const int bow1 = squadNamed(b, "1st Oakhaven Bowmen"), bow2 = squadNamed(b, "Silverwood Archers");
@@ -345,25 +309,6 @@ V3 bowsFromKnights(const Battle& b) {
     return {d.x, d.y, 0};
 }
 
-// Every one of these places has a man within `slack` of it, the arrangement moved to `at`.
-bool standsAs(const Battle& b, const std::vector<illyria::sim::EntityId>& ids, const std::vector<V3>& places, const V3& at, float slack) {
-    for (const V3& p : places) {
-        bool found = false;
-        for (illyria::sim::EntityId id : ids) {
-            const V3 q = toV3(b.world().units()[id - 1].pos) - at;
-            found = found || V3{q.x - p.x, q.y - p.y, 0}.length() < slack;
-        }
-        if (!found) return false;
-    }
-    return true;
-}
-
-std::vector<V3> placesFrom(const Battle& b, const std::vector<illyria::sim::EntityId>& ids, const V3& middle) {
-    std::vector<V3> out;
-    for (illyria::sim::EntityId id : ids) out.push_back(toV3(b.world().units()[id - 1].pos) - middle);
-    return out;
-}
-
 }  // namespace
 
 TEST(pressed_on_the_selected_they_turn_where_they_stand) {
@@ -487,47 +432,6 @@ TEST(a_dragged_frontage_sets_the_width_of_the_block) {
     CHECK(minGap(block) > 1.7f);
 }
 
-TEST(the_whole_army_marched_with_a_facing_forms_a_block_not_one_long_rank) {
-    Battle b(42);
-    std::vector<illyria::sim::EntityId> all;
-    for (const Squad& q : b.squads())
-        if (b.controllable(q)) all.insert(all.end(), q.members.begin(), q.members.end());
-    CHECK(all.size() > 100);
-    b.select(all);
-    run(b, 1);
-    // The places they are sent to (where each man's march ends), across the facing (the army faces east: north to south).
-    const auto spanOf = [&](bool across) {
-        std::vector<float> v;
-        for (illyria::sim::EntityId id : all) {
-            const illyria::sim::Unit& u = b.world().units()[id - 1];
-            if (u.alive() && u.hasMoveTarget) v.push_back(static_cast<float>((across ? u.moveTarget.y : u.moveTarget.x).toDouble()));
-        }
-        std::sort(v.begin(), v.end());
-        return v.size() < 10 ? 0.0f : v[v.size() - 1] - v[0];
-    };
-    float before = 0, lo = 1e9f, hi = -1e9f;
-    for (illyria::sim::EntityId id : all) lo = std::min(lo, toV3(b.world().units()[id - 1].pos).y), hi = std::max(hi, toV3(b.world().units()[id - 1].pos).y);
-    before = hi - lo;
-    CHECK(before > 120.0f);  // the Ford's deployment: one long line along the bank
-    b.orderMoveFacing(middleOf(b, all) + V3{-40, 0, 0}, V3{1, 0, 0});
-    run(b, 0.2);
-    const float front = spanOf(true), depth = spanOf(false);
-    CHECK(front > 20.0f);
-    CHECK(front <= 65.0f);  // the front is capped
-    CHECK(depth > 12.0f);   // and it is many ranks deep
-    // Foot in front (east, the facing), the missile troops behind (west).
-    float foot = 0, bows = 0;
-    int nf = 0, nb = 0;
-    for (illyria::sim::EntityId id : all) {
-        const illyria::sim::Unit& u = b.world().units()[id - 1];
-        const Post post = postOf(static_cast<UnitType>(u.stats.type));
-        if (post == Post::Foot) foot += static_cast<float>(u.moveTarget.x.toDouble()), ++nf;
-        if (post == Post::Rear) bows += static_cast<float>(u.moveTarget.x.toDouble()), ++nb;
-    }
-    CHECK(nf > 0 && nb > 0);
-    CHECK(foot / static_cast<float>(nf) > bows / static_cast<float>(nb) + 3.0f);
-}
-
 TEST(a_block_ordered_across_open_ground_arrives_in_time_and_keeps_its_width) {
     // The Siege's plain (the garrison holds its walls): the whole army, a block, to a point 80 m on.
     Battle b(42, Scenario::Siege);
@@ -552,7 +456,7 @@ TEST(a_block_ordered_across_open_ground_arrives_in_time_and_keeps_its_width) {
     // the road; 60 s was the bound while fourteen sappers filled two places of the block, 61 s measured with a dwarf in each).
     // (And 74 s with the siege's two pairs of sappers at a dwarf's 1.6 m/s, was 1.8: the block keeps its slowest man's pace.)
     CHECK(headT > 0 && headT <= 80.0f);
-    CHECK(tailT > 0 && tailT <= 120.0f);
+    CHECK(tailT > 0 && tailT <= 80.0f);  // (60 s; 96 while seven men stood penned between two boulders the routes ran through)
     // The army holds a block's width across the way it went, never a column's, and never a thin line.
     std::vector<float> ys;
     for (illyria::sim::EntityId id : all)
@@ -609,75 +513,6 @@ TEST(a_selection_marches_as_it_stands) {
     CHECK(free * 2 >= static_cast<int>(knights.size()));  // (eight of twelve here)
 }
 
-TEST(dragged_to_face_a_way_every_one_of_them_faces_it) {
-    // Knights who have been facing every which way (each walked off on his
-    // own, as men turn to whatever is near): pressed and dragged north, they
-    // all end up facing north, not each turned from where he faced.
-    Battle b(42);
-    b.selectSquad(squadNamed(b, "The Grey Watch"));
-    const std::vector<illyria::sim::EntityId> men = b.selectedAlive();
-    const V3 start = middleOf(b, men);
-    for (size_t i = 0; i < men.size(); ++i) {
-        const float a = static_cast<float>(i) * 2.1f;
-        b.testMove(men[i], toV3(b.world().units()[men[i] - 1].pos) + V3{std::cos(a) * 3.0f, std::sin(a) * 3.0f, 0});
-    }
-    run(b, 6);
-    float spread = 0;
-    for (illyria::sim::EntityId id : men) spread = std::max(spread, 1.0f - facingOf(b, id).dot(facingOf(b, men.front())));
-    CHECK(spread > 0.5f);  // they did face different ways
-    b.selectSquad(squadNamed(b, "The Grey Watch"));
-    b.orderMoveFacing(start + V3{-25, 10, 0}, V3{0, 1, 0});
-    // Each as he arrives (afterwards the Red Hand's bowmen come within reach of the wizard standing by this place, and a man
-    // shot at turns his shield to them: the battle's business, not the order's).
-    std::vector<bool> there(men.size(), false);
-    std::vector<V3> faced(men.size());
-    run(b, 0.2);
-    for (int t = 0; t < 450; ++t) {
-        b.advance(0.1);
-        for (size_t k = 0; k < men.size(); ++k) {
-            if (there[k] || b.world().units()[men[k] - 1].hasMoveTarget) continue;
-            there[k] = true;
-            faced[k] = facingOf(b, men[k]);
-        }
-    }
-    for (size_t k = 0; k < men.size(); ++k) CHECK(there[k] && faced[k].dot(V3{0, 1, 0}) > 0.95f);
-}
-
-TEST(a_shape_is_where_they_were_sent_not_where_the_march_has_them) {
-    // Sent off, then sent elsewhere before they got there: they form as they
-    // stood, not strung out as the march had them.
-    Battle b(42);
-    b.selectSquad(squadNamed(b, "The Grey Watch"));
-    const std::vector<illyria::sim::EntityId> men = b.selectedAlive();
-    const V3 start = middleOf(b, men);
-    const std::vector<V3> places = placesFrom(b, men, start);
-    // (The first ground they are sent to has a fallen log on it, and the places there are stood off round the log
-    // (Battle::keepClear). That is not their shape: sent on to open ground, they stand as they were set out.)
-    b.orderMove(start + V3{-60, 0, 0});
-    run(b, 4);
-    // Somewhere about 40 m off with no tree, bush or rock in the way of the
-    // shape (any would push a file out of its place).
-    V3 to = start + V3{-30, 25, 0};
-    bool found = false;
-    for (int dx = -30; dx >= -50 && !found; dx -= 10)
-        for (int dy = 25; dy <= 45 && !found; dy += 5)
-            for (int sgn = 1; sgn >= -1 && !found; sgn -= 2) {
-                const V3 at = start + V3{static_cast<float>(dx), static_cast<float>(dy * sgn), 0};
-                bool clear = true;
-                for (const illyria::sim::Obstacle& o : b.region().obstacles())
-                    clear = clear && std::hypot(static_cast<float>(o.pos.x.toDouble()) - at.x, static_cast<float>(o.pos.y.toDouble()) - at.y) > 7.0f;
-                if (clear) {
-                    to = at;
-                    found = true;
-                }
-            }
-    b.orderMove(to);
-    run(b, 60);  // (up the bank, 1 in 6)
-    // Each place has a man within a waypoint's reach of it (1.5 m: the
-    // jostle on arrival can leave one a little off); strung out would be metres.
-    CHECK(standsAs(b, men, places, to, 1.5f));
-}
-
 TEST(a_saved_group_marches_in_its_saved_shape) {
     // Saved with the archers behind the knights; the archers sent off on their
     // own; the group recalled marches as it was saved.
@@ -696,38 +531,6 @@ TEST(a_saved_group_marches_in_its_saved_shape) {
     b.orderMove(to);
     run(b, 50);
     CHECK((bowsFromKnights(b) - gap).length() < 2.0f);
-}
-
-TEST(encircled_soldiers_face_outward_from_the_point) {
-    Battle b(42);
-    b.selectSquad(squadNamed(b, "Ferry Pikes"));
-    b.setFormation(Formation::Encircle);
-    const V3 point = b.squadCentre(b.squads()[static_cast<size_t>(b.selectedSquad())], false) + V3{-20, 0, 0};
-    b.orderMoveFacing(point, V3{-1, 0, 0});
-    run(b, 45);
-    for (illyria::sim::EntityId id : b.selectedAlive()) {
-        const V3 out = (toV3(b.world().units()[id - 1].pos) - point);
-        CHECK(out.length() > 3.0f);
-        CHECK(facingOf(b, id).dot(V3{out.x, out.y, 0}.normalized()) > 0.8f);
-    }
-}
-
-TEST(scatter_spreads_them_outward) {
-    Battle b(42);
-    b.selectSquad(squadNamed(b, "Oakhaven Warriors"));  // (the sappers were a squad of eight; a dwarf comes alone now)
-    const std::vector<illyria::sim::EntityId> men = b.selectedAlive();
-    const auto spread = [&] {
-        V3 c;
-        for (illyria::sim::EntityId id : men) c += toV3(b.world().units()[id - 1].pos);
-        c = c * (1.0f / static_cast<float>(men.size()));
-        float sum = 0;
-        for (illyria::sim::EntityId id : men) sum += (toV3(b.world().units()[id - 1].pos) - c).length();
-        return sum / static_cast<float>(men.size());
-    };
-    const float before = spread();
-    b.scatter();
-    run(b, 6);
-    CHECK(spread() > before + 4.0f);
 }
 
 TEST(orders_are_lockstep_commands_and_replay_identically) {

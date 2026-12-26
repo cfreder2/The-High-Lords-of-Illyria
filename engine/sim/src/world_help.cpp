@@ -328,6 +328,25 @@ void World::answerCall(Unit& u, const Unit& caller, bool flank) {
             if ((toMe.dot(axis) > Fixed::zero() && far < kFoeNear) || (wing - u.pos).flat().lengthSq() < Fixed::fromInt(36)) spot = u.pos;
         }
     }
+    // Not in through a foe's walls, unless the man who calls is in there on an order. (A caller in the mouth of a breach drew
+    // in the next squad, that one's calls the next, and a host given no order at all took a village three times in four.)
+    if (config_.region) {
+        const bool sent = caller.posted || caller.occupying || (caller.hasMoveTarget && caller.helping == kNoEntity) || (caller.targetUnit != kNoEntity && !caller.targetChosen);
+        const auto& gs = config_.region->gates();
+        for (size_t i = 0; i < gs.size() && i < gates_.size(); ++i) {
+            if (gates_[i].holder == u.owner || gates_[i].holder == GateState::kNoHolder || gs[i].side) continue;
+            const Rampart& ring = config_.region->ramparts()[static_cast<size_t>(gs[i].ring)];
+            if (!Gate::inside(ring, spot) || Gate::inside(ring, u.pos) || (sent && Gate::inside(ring, caller.pos))) continue;
+            if (u.helping != kNoEntity) {
+                u.hasMoveTarget = false;
+                u.path.clear();
+                u.pathIndex = 0;
+            }
+            u.helping = kNoEntity;
+            u.helpSince = 0;
+            return;
+        }
+    }
     u.helping = caller.id;
     u.helpFlank = flank;
     if (u.helpSince == 0) u.helpSince = tick_ + 1;

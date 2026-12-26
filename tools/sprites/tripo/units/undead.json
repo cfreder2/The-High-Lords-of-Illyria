@@ -1,0 +1,14 @@
+{
+ "unit": "undead",
+ "body": "skeleton_warrior",
+ "height_m": 2.0,
+ "style": "hero",
+ "pace": 1.8,
+ "clear": false,
+ "items": [
+  {"name": "sword", "model": "rusty_dagger_7dd9389d", "hand": "Right", "hold": "grip", "size_m": 0.95, "grip": [0.5, 0.5, 0.12]},
+  {"name": "shield", "model": "rusty_blue_shield_93a152d4", "hold": "strap", "outside": -1, "size_m": 0.8, "team": true}
+ ],
+ "exposure": 1.0,
+ "team_hue": 0.62
+}

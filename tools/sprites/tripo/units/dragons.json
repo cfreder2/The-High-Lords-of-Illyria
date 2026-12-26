@@ -1,0 +1,21 @@
+{
+ "unit": "dragons",
+ "mount": {
+  "body": "green_dragon",
+  "length_m": 8.2,
+  "heading_deg": 0,
+  "fights": "breath"
+ },
+ "wings": {
+  "beat_s": 1.05,
+  "beat": [
+   36,
+   18,
+   14
+  ]
+ },
+ "height_m": 4.6,
+ "scale": 1.5,
+ "exposure": 1.0,
+ "team_hue": 0.62
+}

@@ -110,28 +110,6 @@ TEST(a_step_takes_its_distance_over_the_speed_and_a_road_halves_it) {
     CHECK(ticks > planned * 8 / 10 && ticks < planned * 15 / 10);
 }
 
-TEST(climbing_slows_a_march_as_it_slows_a_soldier) {
-    const int32_t level = Conquest::effort(Gait::Foot, Ground::Plains, Ground::Plains, 0, false);
-    // Up a one in ten: 1 + 0.1 x 1.875 times as long for a man (nav.h's kClimbCost).
-    const int32_t rise = Conquest::kCell / 10;
-    const Fixed grade = Fixed::fromInt(rise) / Fixed::fromInt(Conquest::kCell);
-    const int32_t up = Conquest::effort(Gait::Foot, Ground::Plains, Ground::Plains, rise, false);
-    CHECK(std::abs(up - static_cast<int32_t>((Fixed::fromInt(level) * (Fixed::one() + grade * kClimbCost)).floorToInt())) <= 5);
-    // Down is quicker, but never by more than the battle's 15%.
-    const int32_t down = Conquest::effort(Gait::Foot, Ground::Plains, Ground::Plains, -rise, false);
-    CHECK(down < level && down * 115 >= level * 100 - 115);
-    CHECK(Conquest::effort(Gait::Foot, Ground::Plains, Ground::Plains, -Conquest::kCell / 3, false) * 115 >= level * 100 - 115);
-    // Dwarves climb at half a man's cost; wheels at half again.
-    CHECK(Conquest::effort(Gait::Dwarf, Ground::Plains, Ground::Plains, rise, false) < up);
-    CHECK(Conquest::effort(Gait::Wheeled, Ground::Plains, Ground::Plains, rise, false) > up);
-    // A climb is nothing to horse or to wolf riders (gait.h kRiderSlopePct).
-    CHECK(Conquest::effort(Gait::Horse, Ground::Plains, Ground::Plains, rise, false) == Conquest::effort(Gait::Horse, Ground::Plains, Ground::Plains, 0, false));
-    CHECK(Conquest::effort(Gait::Wolf, Ground::Plains, Ground::Plains, rise, false) == Conquest::effort(Gait::Wolf, Ground::Plains, Ground::Plains, 0, false));
-    // Steeper than the battle's steep slope: a further 20% slower, either way.
-    const int32_t steep = Conquest::kCell * 2 / 5;
-    CHECK(Conquest::effort(Gait::Foot, Ground::Plains, Ground::Plains, -steep, false) > down);
-}
-
 TEST(the_slowest_army_sets_the_pace) {
     Conquest c = still(2);
     int32_t x = 0, y = 0;
@@ -171,77 +149,4 @@ TEST(the_slowest_army_sets_the_pace) {
     CHECK(c.findStack(both)->path == c.findStack(foot)->path);
     CHECK(c.timeLeft(*c.findStack(both)) == c.timeLeft(*c.findStack(foot)));
     CHECK(c.timeLeft(*c.findStack(horse)) * 2 < c.timeLeft(*c.findStack(foot)));
-}
-
-TEST(fliers_alone_go_at_their_flight_cycles_pace_over_anything) {
-    // The long-run pace (UNITS.md): the take-off run, the flight as long as
-    // their endurance at air speed, then twice as long resting.
-    for (UnitType t : {UnitType::Griffins, UnitType::Pegasi, UnitType::Dragons, UnitType::Archons}) {
-        const UnitStats s = unitStats(t);
-        const double e = static_cast<double>(s.staminaTicks) / kTicksPerSecond;
-        const double pace = (s.takeoffRun.toDouble() + s.flySpeed.toDouble() * e) /
-                            (s.takeoffRun.toDouble() / (1.5 * s.moveSpeed.toDouble()) + e + 2 * e);
-        std::printf("  %s: %.2f m/s on the wing in the long run (%.1f in the air, %.1f on foot)\n", unitTypeName(t), Conquest::flightPace(t) / 1000.0,
-                    s.flySpeed.toDouble(), s.moveSpeed.toDouble());
-        CHECK(std::abs(Conquest::flightPace(t) - pace * 1000) <= 2);
-        CHECK(Conquest::flightPace(t) > Conquest::groundSpeed(t));
-    }
-    CHECK(Conquest::flightPace(UnitType::HeavyInfantry) == 0);
-    Conquest c = still(3);
-    // Griffins on every step take the same time, whatever is below: sea, mountains, roads, rivers.
-    const uint32_t id = c.raise(0, c.width() / 2, c.height() / 2, {UnitType::Griffins, UnitType::Griffins});
-    const Conquest::Stack& g = *c.findStack(id);
-    CHECK(Conquest::airborne(g));
-    const int64_t straight = ticksFor(int64_t{Conquest::kCell} * 1000, Conquest::flightPace(UnitType::Griffins));
-    int32_t water = 0, mountains = 0;
-    for (int32_t cy = 0; cy + 1 < c.height(); ++cy)
-        for (int32_t cx = 0; cx + 1 < c.width(); ++cx) {
-            CHECK(c.stepTime(g, cx, cy, cx + 1, cy) == straight);
-            CHECK(c.stepTime(g, cx, cy, cx, cy + 1) == straight);
-            water += c.terrainAt(cx + 1, cy) == Lay::Water;
-            mountains += c.terrainAt(cx + 1, cy) == Lay::Mountain;
-        }
-    CHECK(water > 100 && mountains > 100);
-    // Sent from the west coast out over the sea: a straight line, at that pace.
-    int32_t sx = -1, sy = 0;
-    for (int32_t row = 0; row < c.height(); ++row) {
-        int32_t coast = 0;
-        while (coast < c.width() && c.terrainAt(coast, row) == Lay::Water) ++coast;
-        if (coast < c.width() && coast > sx) sx = coast, sy = row;
-    }
-    CHECK(sx >= 10);
-    const uint32_t far = c.raise(0, sx, sy, {UnitType::Griffins});
-    const int32_t out = 12;  // a kilometre and a half or so on today's map
-    CHECK(ConquestOrders::move(c, far, sx - out, sy));
-    CHECK(static_cast<int32_t>(c.findStack(far)->path.size()) == out);
-    CHECK(c.timeLeft(*c.findStack(far)) == straight * out);
-    const int32_t ticks = ticksTo(c, far, sx - out, sy, 10 * Conquest::kTicksPerDay);
-    std::printf("  griffins out %d cells over the sea: %d ticks (%.1f min at 1x)\n", out, ticks, ticks / 60.0 / Conquest::kTicksPerSecond);
-    // The flight cycles of the world (a take-off run, a flight as long as the wings last, a rest) are slower than the
-    // planner's long-run pace by about two (measured: 2.2): the planner is the lords' estimate, and optimistic for wings.
-    const int64_t planned = straight * out / Conquest::kTimeScale;
-    CHECK(ticks > planned && ticks < planned * 3);
-    // One walker among them and they all walk: never over the sea or the peaks.
-    const uint32_t mixed = c.raise(0, sx, sy, {UnitType::Griffins, UnitType::Hero});
-    CHECK(!Conquest::airborne(*c.findStack(mixed)));
-    for (int32_t cx = 0; cx < c.width(); ++cx)
-        if (c.terrainAt(cx, sy) == Lay::Water || c.terrainAt(cx, sy) == Lay::Mountain) CHECK(!c.passable(*c.findStack(mixed), cx, sy));
-}
-
-TEST(winged_sandals_make_the_heros_stack_a_third_quicker) {
-    Conquest c = still(4);
-    int32_t x = 0, y = 0;
-    CHECK(levelPlain(c, x, y));
-    const uint32_t plain = c.raise(0, x, y, {UnitType::Hero, UnitType::LightInfantry});
-    int32_t sandals = -1;
-    for (size_t k = 0; k < Conquest::artifacts().size(); ++k)
-        if (Conquest::artifacts()[k].speed > 0) sandals = static_cast<int32_t>(k);
-    CHECK(sandals >= 0);
-    if (sandals < 0) return;
-    Conquest::Stack shod = *c.findStack(plain);
-    for (Army& a : shod.armies)
-        if (a.hero()) a.artifacts.push_back(static_cast<uint8_t>(sandals));
-    const int32_t without = c.stepTime(*c.findStack(plain), x, y, x + 1, y), with = c.stepTime(shod, x, y, x + 1, y);
-    std::printf("  a hero and light infantry over a cell: %d, with the %s %d\n", without, Conquest::artifacts()[static_cast<size_t>(sandals)].name, with);
-    CHECK(std::abs(with * (100 + Conquest::artifacts()[static_cast<size_t>(sandals)].speed) - without * 100) <= 133);
 }

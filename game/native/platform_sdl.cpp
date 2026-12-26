@@ -456,6 +456,7 @@ int runApp(int argc, char** argv) {
     }
     gHud = &hud;
     native::Input input(hud);
+    if (opt.bench > 0 || opt.profile > 0 || opt.quitFrame || !opt.shot.empty()) input.setUnattended();
 #ifdef ILLYRIA_DEV_HOOKS
     std::unique_ptr<native::play::Runner> player;
     if (playing) {
@@ -517,7 +518,9 @@ int runApp(int argc, char** argv) {
     while (running) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_EVENT_QUIT) running = false;
+            if (e.type == SDL_EVENT_QUIT) {
+                if (hud.mayQuit()) running = false;
+            }
 #ifdef ILLYRIA_DEV_HOOKS
             else if (player && native::play::Runner::isRealInput(e)) continue;  // (the script is the only player)
 #endif
@@ -547,6 +550,7 @@ int runApp(int argc, char** argv) {
 #ifdef ILLYRIA_DEV_HOOKS
         if (player && !player->step()) running = false;
 #endif
+        input.frame(window);
         native::pumpAssets();
         hud.tick();
         if (frame == 1 && (opt.ratio > 0 || opt.preset >= 0)) illyria_set_graphics(opt.preset > 2 ? opt.preset : illyria_graphics_preset(opt.preset >= 0 ? opt.preset : 2), opt.ratio > 0 ? opt.ratio : 3.0);

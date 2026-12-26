@@ -1,5 +1,20 @@
 # The browser build: produces illyria.js + illyria.wasm next to index.html.
-add_executable(illyria_web platform_web.cpp)
+# The HUD, the menus and the input are the desktop's (game/native), drawn into the same canvas. They speak of SDL's keys and
+# events: only its headers are used here (the release the desktop links), and the few calls they make are sdl_web.cpp's.
+include(FetchContent)
+FetchContent_Declare(SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG release-3.4.20
+    GIT_SHALLOW TRUE
+    SOURCE_SUBDIR include)  # (a folder with no CMakeLists.txt: fetched, not built)
+FetchContent_MakeAvailable(SDL3)
+
+set(ILLYRIA_NATIVE "${CMAKE_CURRENT_SOURCE_DIR}/../native")
+add_executable(illyria_web platform_web.cpp sdl_web.cpp store_web.cpp audio_web.cpp
+    ${ILLYRIA_NATIVE}/input.cpp ${ILLYRIA_NATIVE}/keymap.cpp ${ILLYRIA_NATIVE}/overlay.cpp ${ILLYRIA_NATIVE}/widgets.cpp
+    ${ILLYRIA_NATIVE}/hud.cpp ${ILLYRIA_NATIVE}/hud_menu.cpp ${ILLYRIA_NATIVE}/hud_controls.cpp ${ILLYRIA_NATIVE}/hud_war.cpp
+    ${ILLYRIA_NATIVE}/hud_horde.cpp ${ILLYRIA_NATIVE}/hud_koth.cpp ${ILLYRIA_NATIVE}/hud_sandbox.cpp)
+target_include_directories(illyria_web SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include")
 set_target_properties(illyria_web PROPERTIES OUTPUT_NAME illyria SUFFIX ".js")
 target_link_libraries(illyria_web PRIVATE illyria_runtime)
 target_compile_options(illyria_web PRIVATE -Wno-conversion)
@@ -8,8 +23,8 @@ target_link_options(illyria_web PRIVATE
     -sMAX_WEBGL_VERSION=2
     -sALLOW_MEMORY_GROWTH=1
     -sENVIRONMENT=web
-    "-sEXPORTED_FUNCTIONS=['_main','_illyria_version','_illyria_pointer','_illyria_wheel','_illyria_select_squad','_illyria_focus_squad','_illyria_stop','_illyria_charge','_illyria_hot_spot','_illyria_toggle_pause','_illyria_cycle_formation','_illyria_cycle_speed','_illyria_restart','_illyria_fast_forward','_illyria_set_camera','_illyria_finish_detail','_illyria_overview','_illyria_set_graphics','_illyria_graphics_preset','_illyria_hud','_illyria_labels','_malloc','_free']"
-    "-sEXPORTED_RUNTIME_METHODS=['cwrap','ccall','UTF8ToString','stringToUTF8','lengthBytesUTF8']"
+    "-sEXPORTED_FUNCTIONS=['_main','_malloc','_free']"
+    "-sEXPORTED_RUNTIME_METHODS=['UTF8ToString','stringToNewUTF8']"
 )
 
 # Assemble a deployable site in <build>/site.
@@ -20,12 +35,6 @@ configure_file(icon.svg "${ILLYRIA_SITE_DIR}/icon.svg" COPYONLY)
 configure_file(voice.js "${ILLYRIA_SITE_DIR}/voice.js" COPYONLY)
 configure_file(audio.js "${ILLYRIA_SITE_DIR}/audio.js" COPYONLY)
 configure_file(sfx.js "${ILLYRIA_SITE_DIR}/sfx.js" COPYONLY)
-configure_file(palette.js "${ILLYRIA_SITE_DIR}/palette.js" COPYONLY)
-configure_file(title.js "${ILLYRIA_SITE_DIR}/title.js" COPYONLY)
-configure_file(title.css "${ILLYRIA_SITE_DIR}/title.css" COPYONLY)
-configure_file(modes.js "${ILLYRIA_SITE_DIR}/modes.js" COPYONLY)
-configure_file(sandbox.js "${ILLYRIA_SITE_DIR}/sandbox.js" COPYONLY)
-configure_file(lab.js "${ILLYRIA_SITE_DIR}/lab.js" COPYONLY)
 configure_file(sfx-test.html "${ILLYRIA_SITE_DIR}/sfx-test.html" @ONLY)
 # The old address of the sound test page sends you on to it.
 configure_file(sfx-test/index.html "${ILLYRIA_SITE_DIR}/sfx-test/index.html" COPYONLY)

@@ -195,6 +195,7 @@ int Renderer::clipFrame(int type, sprites::Clip c, int i) {
 }
 
 const sprites::SheetClips* Renderer::clipsFor(int type) const {
+    if (modelClips_) return modelClips_;
     // The sheet drawn with (sheetFor): the close-up one when held.
     const Sheet* sh = nullptr;
     if (const auto c = closeups_.find(type); c != closeups_.end() && c->second.tex) sh = &c->second;
@@ -282,7 +283,8 @@ int Renderer::playedFrame(int type, sim::EntityId id, float gameSeconds, float* 
             played_.erase(it);
             return -1;
         }
-        return c->first + c->frameAt(t, len, p.loop);
+        shown_ = {c, c->first + c->frameAt(t, len, p.loop), through * len};
+        return shown_.frame;
     }
     const int fixed = fixedClip(p.clip);
     if (fixed < 0) {
@@ -326,7 +328,8 @@ int Renderer::deathFrame(int type, const sim::Unit& u, float secondsDead, float*
             const float seconds = fallSeconds(*c);
             const float t = u.airborne ? seconds / 3 : secondsDead;
             if (down) *down = u.airborne ? 0.0f : downAt(clip, secondsDead / seconds);
-            return c->first + c->frameAt(t, seconds, false);
+            shown_ = {c, c->first + c->frameAt(t, seconds, false), t};
+            return shown_.frame;
         }
     }
     const float seconds = clip == sprites::Clip::DieBurn ? sprites::kBurnSeconds : sprites::kDieSeconds;
@@ -374,8 +377,12 @@ int Renderer::listedFrame(const Battle& battle, size_t i, const sprites::SheetCl
         d.toThrow = striking ? sprites::secondsToRelease(s.timer, alpha, tps) : -1.0f;
         d.sinceThrow = m.throwAt >= 0 ? gameSeconds - m.throwAt : -1.0f;
         if (attackTick != UINT32_MAX && attackTick == m.claimed) d.attackFrom = m.claimedBy;
-    } else if (const sprites::SheetClip* a = clips.play("attack");
-               a && a->release >= 0 && u.stats.ranged.muzzleSpeed > sim::Fixed::zero()) {
+    } else if (const sprites::SheetClip* a = clips.play("attack"); a && a->release >= 0 && u.stats.ranged.muzzleSpeed <= sim::Fixed::zero()) {
+        // Hand to hand: he winds up as his arm is ready again, and the blow lands in the tick the sim strikes it.
+        const uint32_t left = deeds::ticksToBlow(battle, i);
+        const float toBlow = left == UINT32_MAX ? -1.0f : std::max(0.0f, (static_cast<float>(left) - alpha) / tps);
+        sprites::observeBlow(m, d, a->release, toBlow, attackTick);
+    } else if (a && a->release >= 0) {
         // Missile troops: the draw in the last `release` seconds before his shot,
         // which comes in the tick both his reload and his draw at this mark are
         // done (sim::World::readyToLoose); a mark he did not hold last tick is drawn afresh.
@@ -392,7 +399,8 @@ int Renderer::listedFrame(const Battle& battle, size_t i, const sprites::SheetCl
             m.engagedTick = UINT32_MAX;  // worked out afresh at his next draw
         }
     }
-    return sprites::chooseFrame(clips, d, m).frame;
+    shown_ = sprites::chooseFrame(clips, d, m);
+    return shown_.frame;
 }
 
 float Renderer::deathSeconds(int type, const sim::Unit& u) const {
@@ -435,7 +443,7 @@ void Renderer::updateCloseups(const Battle& battle, const Camera& camera) {
         float sx = 0, sy = 0;
         if (!camera.project(p + V3{0, 0, 1}, sx, sy) || sx < 0 || sy < 0 || sx > camera.width() || sy > camera.height()) continue;
         const auto sh = sheets_.find(type);
-        if (sh == sheets_.end() || !sh->second.tex) continue;
+        if (sh == sheets_.end() || !sh->second.tex || soldierFor(type)) continue;  // (a model bears any closeness)
         const auto listed = closeupListed_.find(type);
         const float best = listed != closeupListed_.end() ? std::max(listed->second.ppm, sh->second.ppm) : sh->second.ppm;
         limit = std::max(limit, closeup::minDistanceFor(camera.distance(), closeup::pxPerMetre(screen, Camera::kFovY, d), best));
@@ -451,7 +459,7 @@ void Renderer::updateCloseups(const Battle& battle, const Camera& camera) {
         n.type = type;
         n.pxPerMetre = closeup::pxPerMetre(screen, Camera::kFovY, d);
         n.sheetPpm = sh->second.ppm;
-        n.available = listed != closeupListed_.end();
+        n.available = listed != closeupListed_.end() && !soldierFor(type);  // (a model close up needs no picture)
         n.loaded = held != closeups_.end() && held->second.tex;
         n.texels = n.available ? listed->second.texels : 0;
         needs.push_back(n);
@@ -518,6 +526,12 @@ bool Renderer::readSheet(int type, std::vector<uint8_t>& rgba, int& width, int& 
 namespace illyria::game {
 float Renderer::blowSeconds(int type) const {
     float len = figures::attackSeconds(static_cast<sim::UnitType>(type));
+    // (His model winds up beforehand: the blow is there as it is struck. 0 would be "not told".)
+    if (features_ & kSoldiers3d) {
+        const auto it = soldiers_.find(static_cast<int>(soldierModel(type)));
+        if (it != soldiers_.end())
+            if (const sprites::SheetClip* c = it->second.clips.find("attack"); c && c->release >= 0) return 0.02f;
+    }
     if (const sprites::SheetClips* clips = clipsFor(type))
         if (const sprites::SheetClip* c = clips->find("attack")) len = c->length(len);
     return len * 0.5f;

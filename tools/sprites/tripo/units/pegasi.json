@@ -1,0 +1,53 @@
+{
+ "unit": "pegasi",
+ "mount": {
+  "body": "white_pegasus",
+  "length_m": 2.6,
+  "heading_deg": 0
+ },
+ "body": "medieval_knight_70d8bebe",
+ "rider_height_m": 2.0,
+ "height_m": 2.9,
+ "scale": 1.5,
+ "items": [
+  {
+   "name": "lance",
+   "model": "medieval_spear_238c39e5",
+   "hand": "Right",
+   "hold": "grip",
+   "size_m": 3.2,
+   "grip": [
+    0.5,
+    0.5,
+    0.15
+   ],
+   "team": true,
+   "couched": true
+  },
+  {
+   "name": "shield",
+   "model": "medieval_shield_09ab60e2",
+   "hold": "strap",
+   "outside": -1,
+   "size_m": 0.9,
+   "team": true
+  }
+ ],
+ "exposure": 1.0,
+ "team_hue": 0.62,
+ "frames": {
+  "idle": 6,
+  "walk": 8,
+  "run": 8,
+  "attack": 8,
+  "flinch": 3,
+  "die_back": 6,
+  "die_front": 6,
+  "die_crumple": 6,
+  "die_burn": 8,
+  "celebrate": 8
+ },
+ "wings": {
+  "beat_s": 0.75
+ }
+}

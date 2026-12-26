@@ -35,8 +35,8 @@
   const GIB_CHAIN = { head: ["mount_head", "chunk"], torso: ["chunk"], arm: ["wing", "mount_leg", "leg", "chunk"], leg: ["mount_leg", "chunk"], chunk: [],
     weapon: ["chunk"], shield: ["chunk"], mount_head: ["head", "chunk"], mount_leg: ["leg", "chunk"], wing: ["arm", "chunk"] };
   const FACINGS = ["front", "front-right", "right", "back-right", "back", "back-left", "left", "front-left"];
-  // The palette (game/src/palette.cpp; game/web/palette.js is read over it when it can be reached).
-  let SWATCHES = [["White", "#f2f2ea"], ["Gold", "#eabf26"], ["Red", "#cc261e"], ["Orange", "#ea7a1e"], ["Green", "#28993d"], ["Brown", "#99663d"],
+  // The palette (game/src/palette.cpp).
+  const SWATCHES = [["White", "#f2f2ea"], ["Gold", "#eabf26"], ["Red", "#cc261e"], ["Orange", "#ea7a1e"], ["Green", "#28993d"], ["Brown", "#99663d"],
     ["Blue", "#335bd1"], ["Black", "#191919"], ["Purple", "#7f38b2"], ["Pink", "#f47fb7"], ["Teal", "#199e9e"], ["Maroon", "#721933"]];
   const SEATS = [6, 2, 1, 4, 5, 3, 0, 7];  // a skirmish's teams: Blue, Red, Gold, Green ... (factions.h kSkirmishSeats)
 
@@ -912,14 +912,6 @@ void main() {
     state.base = found.base;
     state.index = found.index;
     state.indexHd = await fetch(state.base + "index_hd.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-    // The game's own palette, when the page can reach it.
-    await new Promise((done) => {
-      const s = document.createElement("script");
-      s.src = state.base + "../palette.js";
-      s.onload = s.onerror = done;
-      document.head.append(s);
-    });
-    if (window.IllyriaPalette && window.IllyriaPalette.swatches) SWATCHES = window.IllyriaPalette.swatches;
     state.team = SWATCHES[6][1].toLowerCase();
     const types = Object.keys(state.index).map(Number).sort((a, b) => a - b);
     state.units = await Promise.all(types.map(async (t) => {

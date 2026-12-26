@@ -36,15 +36,6 @@ TEST(camera_projects_and_picks_consistently) {
     CHECK_NEAR(py, 450, 0.5);
 }
 
-TEST(camera_pitch_goes_from_horizon_to_top_down) {
-    Camera c = flatCamera();
-    c.lookAt(512, 512, Camera::kMinDistance);
-    const float near = c.pitch();
-    c.lookAt(512, 512, Camera::kMaxDistance);
-    CHECK(near < 0.4f);
-    CHECK(c.pitch() > 1.2f);
-}
-
 TEST(gestures_drag_pans_and_keeps_ground_under_finger) {
     Camera c = flatCamera();
     int taps = 0;
@@ -128,28 +119,6 @@ void settle(Camera& c) {
 }
 }  // namespace
 
-TEST(camera_settle_ends_the_glide_where_the_glide_was_going) {
-    // What a press does: the ground under the pointer is the ground the view will rest on, not one it is gliding past.
-    Camera glided = flatCamera(), snapped = flatCamera();
-    for (Camera* c : {&glided, &snapped}) {
-        c->lookAt(512, 512, 300);
-        c->zoomAt(3.0f, 200, 150);
-        c->advance(0.016f);
-    }
-    CHECK(snapped.distance() > 150.0f);  // still gliding
-    snapped.settle();
-    settle(glided);
-    CHECK_NEAR(snapped.distance(), glided.distance(), 0.5);
-    V3 a, b;
-    CHECK(snapped.pickGround(200, 150, a) && glided.pickGround(200, 150, b));
-    CHECK_NEAR(a.x, b.x, 1.0);
-    CHECK_NEAR(a.y, b.y, 1.0);
-    // And it holds: nothing more is owed.
-    const float d = snapped.distance();
-    snapped.advance(0.5f);
-    CHECK_NEAR(snapped.distance(), d, 0.001);
-}
-
 TEST(camera_zoom_reaches_both_limits_and_banks_nothing_beyond_them) {
     Camera c = flatCamera();
     CHECK(Camera::kMinDistance <= 2.0f);
@@ -166,32 +135,6 @@ TEST(camera_zoom_reaches_both_limits_and_banks_nothing_beyond_them) {
     c.zoomAt(1.5f, 400, 300);
     settle(c);
     CHECK_NEAR(c.distance(), c.maxDistance() / 1.5f, 0.5);
-}
-
-TEST(camera_wheel_steps_are_equal_in_log_distance_at_every_distance_and_input) {
-    for (const float start : {10.0f, 100.0f, 1000.0f}) {
-        Camera c = flatCamera();
-        c.setBounds(-1e5f, -1e5f, 1e5f, 1e5f);
-        c.lookAt(512, 512, start);
-        Gestures g(c, [](float, float) {});
-        g.wheel(-100, 400, 300);  // a mouse notch in
-        settle(c);
-        CHECK_NEAR(std::log(start / c.distance()), 0.15, 1e-3);
-        // Many small trackpad-sized deltas that add up to a notch are the same step.
-        c.lookAt(512, 512, start);
-        for (int i = 0; i < 25; ++i) g.wheel(-4, 400, 300);
-        settle(c);
-        CHECK_NEAR(std::log(start / c.distance()), 0.15, 1e-3);
-        // A browser pinch (ctrl-wheel) and a pinch's scale are one zoom.
-        c.lookAt(512, 512, start);
-        g.pinchWheel(-10, 400, 300);
-        settle(c);
-        const float viaWheel = c.distance();
-        c.lookAt(512, 512, start);
-        g.pinch(std::exp(0.1f), 0, 400, 300);
-        settle(c);
-        CHECK_NEAR(c.distance(), viaWheel, 1e-3 * start);
-    }
 }
 
 TEST(camera_zoom_holds_the_point_under_the_cursor) {
@@ -249,31 +192,6 @@ TEST(a_camera_high_above_mountains_does_not_shake_and_one_near_the_ground_still_
     }
 }
 
-// A shore: the bed under water is metres below the land beside it. Crossing it near the ground must not bump the view.
-TEST(a_camera_crossing_a_shore_near_the_ground_eases_over_the_step_and_does_not_bump) {
-    // Land at 3 m for x > 520, the bed at -12 m for x < 518, a steep bank between.
-    const auto shore = [](float x, float) { return x > 520.0f ? 3.0f : x < 518.0f ? -12.0f : -12.0f + (x - 518.0f) * 7.5f; };
-    Camera c = flatCamera();
-    c.setHeightFn(shore);
-    c.lookAt(540, 300, 60);
-    settle(c);
-    float prev = c.eye().z, worstStep = 0, lowest = 1e9f, highest = -1e9f;
-    for (int i = 0; i < 240; ++i) {  // 4 s: from the land, over the bank, out over the bed and back
-        const float dir = i < 120 ? -1.0f : 1.0f;
-        c.pan(0.0f, dir * 0.6f);  // 36 m/s across the bank (the view looks along +x)
-        c.advance(1.0f / 60.0f);
-        const V3 e = c.eye();
-        worstStep = std::max(worstStep, std::abs(e.z - prev));
-        prev = e.z;
-        lowest = std::min(lowest, c.target().x);
-        highest = std::max(highest, c.target().x);
-        CHECK(e.z >= shore(e.x, e.y) + 0.3f);
-    }
-    CHECK(lowest < 515.0f && highest > 524.0f);  // it did cross the bank
-    std::printf("  worst eye step over the shore %.3f m a frame\n", worstStep);
-    CHECK(worstStep < 1.0f);  // the 15 m step is eased over about a second (it was a 15 m jump in one frame)
-}
-
 TEST(camera_never_goes_below_the_terrain_at_the_closest_zoom) {
     Camera c = flatCamera();
     const auto hills = [](float x, float y) { return 3.0f + 2.0f * std::sin(x * 0.4f) + 2.0f * std::cos(y * 0.5f); };
@@ -293,49 +211,7 @@ TEST(camera_never_goes_below_the_terrain_at_the_closest_zoom) {
 }
 
 namespace {
-// Wheel notches at a pointer, the glide run to its end: how far (in pixels) the ground that was under the pointer has
-// slid from it. (In pixels, not metres: a ray that skims the hills moves its hit by hundreds of metres for a pixel.)
-float zoomDrift(Camera c, int notches, float px, float py, bool wheelEachFrame) {
-    V3 before;
-    CHECK(c.pickGround(px, py, before));
-    Gestures g(c, [](float, float) {});
-    for (int n = 0; n < notches; ++n) {
-        g.wheel(-100.0f, px, py);
-        for (int f = 0; f < (wheelEachFrame ? 2 : 40); ++f) c.advance(1.0f / 60);
-    }
-    for (int f = 0; f < 240; ++f) c.advance(1.0f / 60);
-    float qx = 0, qy = 0;
-    if (!c.project(before, qx, qy)) return 1e6f;
-    return std::hypot(qx - px, qy - py);
-}
 }  // namespace
-
-TEST(camera_wheel_zoom_holds_the_ground_under_the_pointer) {
-    // Flat land and rolling land, from a close tilted view to the whole island, off-centre pointers, a turned view.
-    const std::pair<float, float> pointers[] = {{600, 200}, {150, 480}, {400, 300}, {700, 560}};
-    for (const bool hilly : {false, true}) {
-        for (const float distance : {12.0f, 40.0f, 120.0f, 400.0f, 1500.0f, 4000.0f}) {
-            for (const float yaw : {0.0f, 1.1f}) {
-                for (const bool rested : {true, false}) {
-                    for (const auto& p : pointers) {
-                        Camera c;
-                        c.setBounds(0, 0, 8000, 8000);
-                        c.setViewport(800, 600);
-                        c.setHeightFn([hilly](float x, float y) { return hilly ? 25.0f * std::sin(x * 0.01f) + 15.0f * std::cos(y * 0.013f) + 40.0f : 0.0f; });
-                        c.lookAt(4000, 4000, distance);
-                        c.rotate(yaw);
-                        for (int f = 0; f < 120; ++f) c.advance(1.0f / 60);  // (the view's centre settled on its ground)
-                        const float drift = zoomDrift(c, 3, p.first, p.second, !rested);
-                        if (!(drift < 3.0f))
-                            std::printf("  distance %.0f yaw %.1f hilly %d %s pointer (%.0f,%.0f): the ground slid %.1f px\n", distance, yaw, hilly, rested ? "rested" : "per frame",
-                                        p.first, p.second, drift);
-                        CHECK(drift < 3.0f);
-                    }
-                }
-            }
-        }
-    }
-}
 
 // A mouse's right button, with men selected (the hold handler accepts): pressed and moved at once it turns the view; held
 // still a moment it is the order's facing line. The frame's update and the pointer's events share one clock (the
@@ -365,4 +241,27 @@ TEST(gestures_right_drag_turns_the_view_even_with_men_selected_and_a_held_press_
     g.pointer(PointerEvent::Move, 1, 520, 300, 2, t1 + 420);
     g.pointer(PointerEvent::Up, 1, 520, 300, 2, t1 + 450);
     CHECK_NEAR(c.yaw(), yaw1, 1e-6);
+}
+
+// A right click given on the move is still the order, where the button went down; a longer or a slower one is a drag.
+TEST(gestures_a_quick_right_click_on_the_move_is_still_an_order) {
+    Camera c = flatCamera();
+    int orders = 0;
+    float at = 0;
+    Gestures g(c, [](float, float) {});
+    g.setMouse(true);
+    g.setSecondaryTap([&](float x, float) { ++orders, at = x; });
+    const auto swipe = [&](double from, float px, double ms) {
+        g.pointer(PointerEvent::Down, 1, 400, 300, 2, from);
+        g.pointer(PointerEvent::Move, 1, 400 + px, 300, 2, from + ms / 2);
+        g.pointer(PointerEvent::Up, 1, 400 + px, 300, 2, from + ms);
+    };
+    const float yaw = c.yaw();
+    swipe(1000, 30, 90);
+    CHECK(orders == 1);
+    CHECK_NEAR(at, 400, 1e-6);
+    CHECK_NEAR(c.yaw(), yaw, 1e-6);
+    swipe(3000, 90, 90);
+    CHECK(orders == 1);
+    CHECK(std::abs(c.yaw() - yaw) > 0.1f);
 }

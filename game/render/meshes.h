@@ -36,6 +36,10 @@ Mesh bush();
 Mesh rock();
 // A catapult's boulder: a rough ball of granite about its own middle, radius about 0.5 (lumps and flats, no two faces alike).
 Mesh boulder();
+// A powder keg standing on end about its own middle, 1 high and about 0.8 across: staves bulging between iron hoops.
+Mesh keg();
+// A felled trunk about its own middle: along x from -1 to 1, radius 1 (scaled to its length and girth), sawn ends.
+Mesh trunk();
 Mesh house();
 // A standing stone: a shaft of radius 1, its foot flaring to kPillarFoot (an
 // obstacle's radius is its foot's, so it is drawn scaled by 1 / kPillarFoot).

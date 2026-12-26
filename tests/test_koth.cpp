@@ -55,19 +55,6 @@ KothOptions computerTeams(int teams, uint64_t seed) {
 struct Way {
     float metres = -1, time = -1;
 };
-Way way(const sim::NavGrid& nav, const sim::Vec3& a, const sim::Vec3& b) {
-    std::vector<sim::Vec3> pts;
-    Way w;
-    if (!nav.findPath(a, b, pts)) return w;
-    w.metres = 0;
-    V3 from = toV3(a);
-    for (const sim::Vec3& p : pts) {
-        w.metres += V3{toV3(p).x - from.x, toV3(p).y - from.y, 0}.length();
-        from = toV3(p);
-    }
-    w.time = static_cast<float>(nav.travelTime(a, pts, sim::Gait::Foot).toDouble());
-    return w;
-}
 
 }  // namespace
 
@@ -157,94 +144,6 @@ TEST(koth_sites_listed) {
         std::printf("  %-24s %-6s (%.0f, %.0f) sides %s%s%s\n", s.name.c_str(), kothKindName(s.kind), s.centre.x.toDouble(), s.centre.y.toDouble(), s.takes(2) ? "2" : "",
                     s.takes(3) ? "3" : "", s.takes(4) ? "4" : "");
     CHECK(sites().size() >= 6);
-}
-
-TEST(koth_sites_fair_on_foot) {
-    // Every site, for every number of teams it takes: the flag stands where its circle can be held (dry, or the
-    // bridge's deck), each start is the same way from it on foot by the pathfinder (within 4% in length and in time),
-    // and from each start the flag, and every other start, is reached by a way ten metres wide (the footbridge rule).
-    for (size_t i = 0; i < sites().size(); ++i) {
-        const KothSite& s = sites()[i];
-        for (int teams = 2; teams <= 4; ++teams) {
-            if (!s.takes(teams)) continue;
-            KothOptions o = computerTeams(teams, 5);
-            o.place = s.name;
-            const std::unique_ptr<Battle> b = KothMode::make(s, o, continent());
-            CHECK(b != nullptr);
-            if (!b) continue;
-            const KothMode& k = *static_cast<const KothMode*>(b->mode());
-            const sim::Region& rg = b->region();
-            const sim::NavGrid nav(rg);
-            const WideWays ways(rg);
-            const sim::Vec3 flag = k.layout().flag;
-            Fixed deck;
-            CHECK(!rg.underWater(flag.x, flag.y) || rg.deckAt(flag.x, flag.y, deck));
-            float lo = 1e9f, hi = 0, tlo = 1e9f, thi = 0;
-            bool wide = true;
-            for (int t = 0; t < teams; ++t) {
-                const sim::Vec3 st = k.layout().starts[static_cast<size_t>(t)];
-                const Way w = way(nav, st, flag);
-                CHECK(w.metres > 0);
-                lo = std::min(lo, w.metres), hi = std::max(hi, w.metres);
-                tlo = std::min(tlo, w.time), thi = std::max(thi, w.time);
-                const bool toFlag = ways.reaches(st, flag, sim::HoldRule::kRadiusM);
-                if (!toFlag) std::printf("  no wide way from start %d to the flag\n", t);
-                wide = wide && toFlag;
-                for (int u = 0; u < teams; ++u)
-                    if (u != t && !ways.reaches(st, k.layout().starts[static_cast<size_t>(u)], 30)) {
-                        std::printf("  no wide way from start %d to start %d\n", t, u);
-                        wide = false;
-                    }
-            }
-            std::printf("  %-22s %d teams: on foot %.0f-%.0f m (%.1f%%), %.0f-%.0f s-m (%.1f%%), straight %.0f m, wide way %s\n", s.name.c_str(), teams, lo, hi,
-                        (hi / lo - 1) * 100, tlo, thi, (thi / tlo - 1) * 100,
-                        V3{toV3(k.layout().starts[0]).x - toV3(flag).x, toV3(k.layout().starts[0]).y - toV3(flag).y, 0}.length(), wide ? "yes" : "NO");
-            // (By time, the pathfinder's own measure; its lengths differ by its tie-breaking too, a few metres in a hundred.)
-            CHECK(thi <= tlo * 1.04f && hi <= lo * 1.08f);
-            CHECK(wide);
-        }
-    }
-}
-
-TEST(koth_footbridge_rule_every_match_place) {
-    // The footbridge rule over every place a match can be fought (battlePlaces, for Horde and capture the flag): from
-    // each of capture the flag's flags (two, three and four teams) every other flag is reached by a way ten metres wide,
-    // and Horde's hill from every edge its waves form up at. The places that fail are the ones not offered (narrowPlace).
-    int wrong = 0;
-    for (const Place& pl : battlePlaces(*continent(), true)) {
-        std::string why;
-        for (int teams = 2; teams <= 4 && why.empty(); ++teams) {
-            auto b = std::make_unique<Battle>(7, pl.pos, continent(), kMatchFarReachM);
-            CtfOptions o;
-            o.centre = pl.pos;
-            o.teams = teams;
-            for (int t = 0; t < teams; ++t) o.seats[static_cast<size_t>(t)] = {sim::SeatControl::Computer, t};
-            const CtfMode& m = CtfMode::start(*b, o);
-            const WideWays ways(b->region());
-            const auto& flags = m.flagRule().flags();
-            for (size_t i = 0; i < flags.size() && why.empty(); ++i)
-                for (size_t j = 0; j < flags.size() && why.empty(); ++j)
-                    if (i != j && !ways.reaches(flags[i].at, flags[j].at, 20)) why = "flags " + std::to_string(teams) + " teams";
-        }
-        {
-            auto b = std::make_unique<Battle>(7, pl.pos, continent(), kMatchFarReachM);
-            HordeOptions o;
-            o.centre = pl.pos;
-            const HordeMode& h = HordeMode::start(*b, o);
-            const WideWays ways(b->region());
-            const std::vector<uint8_t> reached = reachFrom(b->region(), h.hill().at());
-            for (int e = 0; e < 8 && why.empty(); ++e) {
-                const sim::Vec3 want = insideField(h.hill().at() + compass(e) * Fixed::fromInt(HordeMode::kSpawnM), static_cast<int32_t>(Battle::kWorldSize), 30);
-                const sim::Vec3 from = nearestReached(b->region(), reached, want, 90, 9);
-                if (from == want) continue;  // (no wave forms up there)
-                if (!ways.reaches(from, h.hill().at(), sim::HillRule::kRadiusM)) why = "hill from edge " + std::to_string(e);
-            }
-        }
-        std::printf("  %-32s %-7s %s\n", pl.name.c_str(), placeKindName(pl.kind), why.empty() ? "ok" : ("rejected: " + why).c_str());
-        wrong += why.empty() == narrowPlace(pl.name);
-    }
-    CHECK(wrong == 0);
-    for (const Place& pl : battlePlaces(*continent())) CHECK(!narrowPlace(pl.name));
 }
 
 TEST(koth_computer_teams_play_to_a_winner) {

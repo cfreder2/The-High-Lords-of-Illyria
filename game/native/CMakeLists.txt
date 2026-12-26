@@ -55,8 +55,16 @@ set(ILLYRIA_APP_SOURCES
     platform_sdl.cpp
     input.cpp
     overlay.cpp
+    widgets.cpp
+    store.cpp
     hud.cpp
+    hud_menu.cpp
+    hud_war.cpp
+    hud_horde.cpp
     hud_koth.cpp
+    hud_sandbox.cpp
+    hud_controls.cpp
+    keymap.cpp
     audio.cpp
     assets.cpp
 )
@@ -87,10 +95,12 @@ endif()
 target_compile_definitions(illyria_app PRIVATE ILLYRIA_VERSION="${ILLYRIA_VERSION}" ILLYRIA_SOURCE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/../web")
 
 # The same files the browser fetches: sprite sheets, models, sound effects, voices (game/web/CMakeLists.txt).
-add_custom_command(TARGET illyria_app POST_BUILD
+# Its own target, not a step after linking: a model or a sound made anew goes in though no code changed.
+add_custom_target(illyria_app_assets
     COMMAND ${CMAKE_COMMAND} -E make_directory "${ILLYRIA_ASSET_DIR}"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../web/sprites" "${ILLYRIA_ASSET_DIR}/sprites"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../web/models" "${ILLYRIA_ASSET_DIR}/models"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../web/sfx" "${ILLYRIA_ASSET_DIR}/sfx"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../web/voice" "${ILLYRIA_ASSET_DIR}/voice"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../web/sprites" "${ILLYRIA_ASSET_DIR}/sprites"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../web/models" "${ILLYRIA_ASSET_DIR}/models"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../web/sfx" "${ILLYRIA_ASSET_DIR}/sfx"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../web/voice" "${ILLYRIA_ASSET_DIR}/voice"
 )
+add_dependencies(illyria_app illyria_app_assets)

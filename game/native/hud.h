@@ -1,9 +1,9 @@
 #pragma once
 
-// The desktop's HUD and start menu, drawn by the shell over the frame (overlay.h) from the same state
-// the page's HUD reads: illyria_hud, illyria_conquest_state, illyria_labels, illyria_drag_box. It is small: the
-// status line, the squad cards, the conquest's banners and the start menu (which lord, which computer
-// lords, skirmish or conquest) with the sound's four volumes. The town's screen is here; the manual is the page's, not here yet.
+// The HUD and every menu, drawn by the engine over the frame (overlay.h, widgets.h) on the desktop and in the browser alike,
+// from the game's state: illyria_hud, illyria_conquest_state, illyria_labels, illyria_mode_hud. The menu's pages are hud_menu.cpp
+// (the list, the Conquest, the Skirmish, the Preferences), hud_controls.cpp, hud_koth.cpp and hud_horde.cpp; over a fight,
+// hud.cpp (the status line, the squad cards, the town's screen, the results), hud_war.cpp and hud_sandbox.cpp.
 // The HUD's own sounds (a click for a press it takes, a page turned for a sheet laid down) are played from here.
 
 #include <string>
@@ -31,7 +31,9 @@ public:
     bool start(const std::string& mode, const std::string& options);  // illyria_start_mode, with the busy notice
     void startSaved();  // carry on the saved conquest
     bool menuOpen() const { return menu_; }
-    void setPointer(float x, float y) { pointerX_ = x, pointerY_ = y; }
+    void setPointer(float x, float y) { pointerMoved_ = pointerMoved_ || x != pointerX_ || y != pointerY_, pointerX_ = x, pointerY_ = y; }
+    bool fightLive() const;  // a battle or a war in play, not yet over
+    void release() { slide_ = -1; }  // the press it took is let go
     bool helpOpen() const { return help_; }
     void toggleHelp();
 
@@ -42,7 +44,7 @@ public:
     void draw(Overlay& o, float w, float h);
     // A click at (x, y) points: true if the HUD took it (a card, a banner, a menu row).
     bool click(float x, float y, bool left = true);
-    // The wheel over a strip of cards too long for one page turns its page (true: taken).
+    // The wheel over a strip of cards too long for one page, or a list too long for its box, turns it (true: taken).
     bool wheel(float x, float y, float notches);
     // The start and the end of a battle (illyria_hud: deploy, result). Enter begins a battle waiting on its deployment;
     // with the results up, Enter fights it again, C changes the army and Esc is the menu.
@@ -52,11 +54,11 @@ public:
     void afterBattle(After what);
     void menuKey(Key k);
     void menuDigit(int digit);  // 1-8 toggle a computer lord
-    void menuToggleDifficulty() { hard_ = !hard_; }
+    void menuToggleDifficulty() { if (conquestPage_) hard_ = !hard_; }
     void menuCycleColour(int by);  // C in the menu: the next colour of the palette (Shift: the last)
     // The minimap (M): the map in the corner, from the engine's lines (minimap.h); a press on it takes the camera there.
     void toggleMinimap();
-    bool drag(float x, float y);  // a press that began on the minimap, moved
+    bool drag(float x, float y);  // a press that began on the minimap (or on a volume of the menu), moved
     void setMinimapLand(const uint8_t* rgba, int w, int h);  // platform::minimapLand
     // The Tactics Lab (game/include/illyria/game/mode_lab.h): its list on the menu, a drill begun, and what the keys on
     // its result card do. `side`: the side commanded (0 or 1), or kLabOwn for the drill's own.
@@ -70,6 +72,23 @@ public:
     void labAfter(LabAfter what);
     // King of the Hill (game/include/illyria/game/mode_koth.h; hud_koth.cpp): its setup on the menu, and its hold beside the minimap.
     void kothOpen();
+    // The sandbox (game/include/illyria/game/mode_sandbox.h; hud_sandbox.cpp): its panel over the field, and a press on the
+    // field while a power, a thing or a squad is in hand (true: taken). Esc or a right click puts it away.
+    bool sandboxPress(float x, float y, bool left);
+    bool sandboxPutAway();
+    // The Controls page (hud_controls.cpp): the mouse, the camera, and which key does what.
+    void controlsOpen();
+    bool bindingKey() const { return menu_ && controlsPage_ && binding_ >= 0; }  // the page waits for a key
+    void bindKey(int key);
+    void toggleFullScreen();
+    void toggleHud();  // the screen's text and cards away, for a clean picture; again: back
+    bool hudHidden() const { return hidden_; }
+    void say(std::string line);  // a short line over the field, gone in two seconds: what a key just did
+    // Whether a fight is under way that leaving would lose, and the question put before it is: true when it may close.
+    bool mayQuit();
+    bool playing() const { return playing_; }
+    bool paused() const;
+    void setPaused(bool on);
     void saveConquest();  // the conquest being played, to the file
     void tick();           // once a frame, before drawing: a start asked for, now begun
 
@@ -79,13 +98,54 @@ private:
         int what;  // a menu row, or a card (-1 - squad), or a banner (1000 + stack)
     };
     void drawMenu(Overlay& o, float w, float h);
+    // A page's frame: the backdrop, a panel of pw x ph in the middle of the sheet with its title (`above`: room kept over it).
+    // One too big for the window is made smaller with everything on it. Returns where the panel is.
+    Rect page(Overlay& o, float w, float h, float pw, float ph, const std::string& title, float above = 0);
+    void zoomTo(Overlay& o, float zoom) { menuZoom_ = zoom, o.setView(zoom); }
+    void pageButton(Overlay& o, float x, float y, float w, const std::string& label, int what, bool lit = false, bool off = false);
+    void listRow(Overlay& o, float x, float y, float w, float h, const std::string& name, const std::string& right, bool on, bool off, int what, float size = 14);
+    // A page's row of a name and a value between two arrows; hits: `row`, and `less` / `more` on the arrows.
+    void dialRow(Overlay& o, float x, float y, float w, float h, float valueX, const std::string& name, const std::string& value, bool on, int row, int less, int more);
+    bool over(float x, float y, float w, float h) const;  // the pointer, if it was the last to speak (not a key), is on this of the page
+    void drawSwatches(Overlay& o, float x, float y, float w, int across);
+    void pickSwatch(int i);
+    bool menuRowShown(int row) const;
+    void leavePages();
+    void menuPress(Key k);
+    int pageUp() const;
+    // The Conquest's page: who leads, who is against him, how hard, the colour, and the three wars kept here.
+    void drawConquestPage(Overlay& o, float w, float h);
+    void conquestOpen();
+    void conquestKey(Key k);
+    void conquestClick(int what);
+    void conquestBegin(bool load);
+    void leadAs(int lord);
+    std::string slotPath(int slot, bool about = false) const;
+    bool slotUsed(int slot) const;
+    std::string slotAbout(int slot) const;
+    // The Preferences: the volumes, the graphics; kept as they are changed, put back by Cancel.
+    void drawSettings(Overlay& o, float w, float h);
+    void settingsOpen();
+    void settingsClose(bool keep);
+    void settingsKey(Key k);
+    void settingsClick(int what, float x);
+    void settingsAct(int row, int by);
+    void slideTo(float x);
+    void setVolume(int row, float v);
+    bool boxOn(int bit) const;
+    int detail() const;  // 0 low, 1 medium, 2 high, 3 the player's own
+    void applyGraphics();
+    static bool fullScreenNow();
+    void loadSettings(const std::string& text);
+    std::string settingsText() const;
     // The Skirmish screen: the map, which side, the purse, the difficulty, the squads bought at the Conquest's prices, the colour.
     void drawSkirmish(Overlay& o, float w, float h);
     void skirmishOpen();
     void skirmishKey(Key k);
+    void skirmishClick(int what);
     void skirmishStep(int row, int by);  // Left / Right on a row (or a click on its arrows)
     void skirmishFill();                 // buy the purse's army as a lord would (the starting point to change)
-    // The March (march.h): its camp between battles and its end, on parchment; the keys and presses on it.
+    // The March (march.h): its camp between battles and its end; the keys and presses on it.
     void drawMarch(Overlay& o, float w, float h);
     void marchKey(Key k);
     void marchAct(int what);
@@ -94,20 +154,19 @@ private:
     int skirmishSpent() const;
     int skirmishRows() const { return 4 + static_cast<int>(offers_.size()) + 2; }  // map, side, gold, difficulty, each squad, start, back
     void townAction(int what);  // a press on the open town's screen
-    void drawTown(Overlay& o, const Json& city, int gold, float w);  // the open town on parchment
+    void drawTown(Overlay& o, const Json& city, int gold, float w, float h);  // the open town's sheet
     void drawMinimap(Overlay& o, float w, float h);
     void drawResult(Overlay& o, const Json& hud, float w, float h);  // the results sheet, when the fight has stopped
     void lookAt(float x, float y);
     void saveSettings() const;
-    void volumeStep(int row, int by);  // a row of the menu's Sound block (master, effects, voices, ambience), a tenth
     std::string chosenColour() const;  // "#rrggbb" for the engine, "" when each lord keeps his own
     void activate(int row);
-    bool loadSave(std::string& text) const;
+    bool loadSave(int slot, std::string& text) const;
 
     // The Tactics Lab: the list, and the card over a drill (its set-up, its count, its result).
     void labKey(Key k);
     void drawLabList(Overlay& o, float w, float h);
-    void drawLabPlay(Overlay& o, const Json& lab, const Json& hud, float w, float h);
+    void drawLabPlay(Overlay& o, const Json& lab, const Json& hud, float w);
     struct LabDrill {
         std::string name, shows, you, foe, men;
         int side = 0;
@@ -135,6 +194,68 @@ private:
     bool kothPage_ = false, kothAlly_ = false;
     int kothRow_ = 0, kothSite_ = -1, kothTeams_ = 2, kothColour_ = 0, kothStart_ = 0, kothPoints_ = 1, kothTime_ = 0, kothHold_ = 0;
     unsigned kothSeed_ = 1;
+
+    // Horde (game/include/illyria/game/mode_horde.h; hud_horde.cpp): its setup, and over a match the wave, the hill and,
+    // between waves, the reinforcements. drawModeEnd: how a match of either mode ended, and again or the menu.
+    void hordeOpen();
+    void hordeKey(Key k);
+    void hordeClick(int what);
+    void hordeStep(int row, int by);
+    void hordeStart();
+    void drawHordePage(Overlay& o, float w, float h);
+    void drawHordePlay(Overlay& o, const Json& mode, float w, float h);
+    void hordePlayClick(int what);
+    void drawModeEnd(Overlay& o, const Json& mode, float w, float h);
+    struct Place {
+        int i;
+        std::string name, kind;
+        bool recommended;
+    };
+    std::vector<Place> places_;
+    bool hordePage_ = false;
+    int hordeRow_ = 0, hordePlace_ = 0, hordeSkill_ = 1, hordeWaves_ = 1, hordeAllies_ = 0, hordeSeat_ = 0;
+    std::string modeWas_;  // the mode begun last, with pendingOptions_ as it was begun: "again"
+
+    // The Conquest's war over the island (hud_war.cpp): the news, a hero for hire, and what the armies selected can do.
+    void drawWar(Overlay& o, const Json& camp, float w, float h, float floor);
+    void warClick(int what);
+    std::string newsShown_, disband_;  // the news as it was put away; the armies Disband was pressed for once
+    uint64_t disbandMs_ = 0;
+
+    static constexpr int kSkShown = 14;  // rows of the Skirmish page's army on show
+    int skScroll_ = 0;
+    float skListX_ = 0, skListY_ = 0, skListW_ = 0, skListH_ = 0;
+    bool conquestPage_ = false, settingsPage_ = false, fromSettings_ = false;
+    int cqRow_ = 0, slot_ = 0, slotPick_ = 0;
+    int setRow_ = 0, slide_ = -1;  // slide_: the volume whose knob is held
+    float slideX_ = 0, slideW_ = 1;
+    int gfx_ = 0x1FF;  // Renderer::kHigh, as the renderer starts
+    bool gfxFull_ = true, gfxFollow_ = true;
+    std::string settingsWere_;
+    float menuZoom_ = 1, winW_ = 1, winH_ = 1;
+    int hoverRow_ = -1;
+    bool pointerMoved_ = false;
+
+    static constexpr int kControlsHit = 8000;  // (+ the row: hud_controls.cpp)
+    void drawControls(Overlay& o, float w, float h);
+    void drawSaid(Overlay& o, float w, float h);
+    void controlsKey(Key k);
+    void controlsStep(int row, int by);
+    void controlsAct(int row);
+    void controlsClose();
+    void applyControls();
+    bool controlsPage_ = false, hidden_ = false;
+    int ctRow_ = 0, binding_ = -1;
+    int sure_ = -1;  // the menu's row that asked "sure?": chosen again, it goes ahead
+    std::string said_;
+    uint64_t saidMs_ = 0;
+    void drawSandbox(Overlay& o, const Json& mode, float w, float h);
+    void sandboxClick(int what);
+    bool sbOn_ = false, sbFights_[4] = {};
+    int sbHand_ = -1;  // what is in hand: a row of the panel's list, kSbSquad, or nothing (-1)
+    int sbType_ = 1, sbSide_ = 1, sbCount_ = 2, sbArena_ = 1, sbAt_ = 0, sbSky_ = -1, sbPace_ = 2, sbLead_ = 0;
+    float sbX_ = 0, sbY_ = 0, sbW_ = 0, sbH_ = 0;
+    std::vector<std::pair<int, std::string>> sbTypes_;
 
     std::string savePath_, marchPath_, perf_;
     bool marchPage_ = false, skMarch_ = false;  // the March's camp is up; the Skirmish screen is buying a march's army

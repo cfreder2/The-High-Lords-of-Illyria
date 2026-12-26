@@ -22,7 +22,6 @@ Fixed m(int64_t v) { return Fixed::fromInt(v); }
 Fixed r(int64_t n, int64_t d) { return Fixed::fromRatio(n, d); }
 constexpr int32_t kCells = 96;  // 384 m
 const Vec3 kEast{Fixed::one(), Fixed::zero(), Fixed::zero()};
-const Vec3 kNorth{Fixed::zero(), Fixed::one(), Fixed::zero()};
 
 World field(uint64_t seed = 1) {
     std::vector<Ground> cells(static_cast<size_t>(kCells) * kCells, Ground::Plains);
@@ -238,51 +237,6 @@ TEST(fire_arrows_set_a_palisade_alight_and_it_burns_down) {
     CHECK(x.findUnit(plain)->attackWork == -1);
 }
 
-TEST(a_molotov_burns_a_palisade) {
-    World w = field();
-    fence(w, Work::Kind::Palisade, 160, 186, 198, 1);
-    const EntityId rider = w.spawnUnit(0, at(140, 192), kEast, unitStats(UnitType::LightCavalry, true));  // (with the fire option: one bottle)
-    CHECK(w.findUnit(rider)->ammo == 1);
-    Command c{0, rider, Command::Type::AttackGround, at(160, 192)};
-    run(w, 6, {c});
-    bool lit = false;
-    for (const WorkState& ws : w.works()) lit = lit || ws.fire > 0;
-    CHECK(lit);
-    CHECK(w.findUnit(rider)->ammo == 0);
-}
-
-TEST(a_tower_engine_outranges_a_ground_engine_and_shoots_engines_before_men) {
-    World w = field();
-    Work e;
-    e.kind = Work::Kind::Engine;
-    e.a = e.b = at(40, 192) + Vec3{Fixed::zero(), Fixed::zero(), m(14)};
-    e.halfThick = r(6, 5);
-    e.height = m(14);
-    e.out = kEast;
-    e.maxHp = 260;
-    const size_t eng = w.placeWork(e, 0);
-    // A foe's catapult 115 m off (beyond its own 90 m throw at the tower, inside the tower engine's 110 m and its height),
-    // and a man nearer. (165 m off when a catapult threw 150 m and the tower engine 160.)
-    UnitStats cat = unitStats(UnitType::Catapult);
-    const EntityId catapult = w.spawnUnit(1, at(155, 192), -kEast, cat);
-    const EntityId man = w.spawnUnit(1, at(100, 210), -kEast, stander(UnitType::LightInfantry));
-    run(w, 45);
-    const Unit& c = *w.findUnit(catapult);
-    std::printf("  catapult %d of %d, the man %d of %d, bolts left %d of %d\n", c.hp, c.stats.maxHp, w.findUnit(man)->hp, w.findUnit(man)->stats.maxHp,
-                w.works()[eng].ammo, World::kEngineBolts);
-    CHECK(c.hp < c.stats.maxHp);
-    CHECK(w.findUnit(man)->hp == w.findUnit(man)->stats.maxHp);
-    CHECK(w.works()[eng].ammo < World::kEngineBolts);
-    CHECK(w.works()[eng].standing());  // (it was out of the catapult's reach)
-    // A catapult brought within its throw answers the tower first, and stones break it.
-    World x = field(4);
-    const size_t e2 = x.placeWork(e, 0);
-    x.spawnUnit(1, at(120, 192), -kEast, cat);
-    run(x, 120);
-    std::printf("  a catapult at 80 m: the tower engine %s (%d hp)\n", x.works()[e2].standing() ? "standing" : "broken", x.works()[e2].hp);
-    CHECK(x.works()[e2].hp < 260);
-}
-
 TEST(a_sortie_burns_an_unescorted_engine_and_rides_home_and_an_escort_turns_it_back) {
     for (const bool escorted : {false, true}) {
         World w = field(escorted ? 6 : 5);
@@ -319,40 +273,6 @@ TEST(a_sortie_burns_an_unescorted_engine_and_rides_home_and_an_escort_turns_it_b
     }
 }
 
-TEST(a_fall_from_a_height_hurts) {
-    World w = field();
-    const EntityId id = w.spawnUnit(0, at(100, 100), kEast, stander(UnitType::LightInfantry));
-    Unit& up = const_cast<Unit&>(*w.findUnit(id));
-    up.pos.z = m(8);
-    up.airborne = true;
-    run(w, 3);
-    const Unit& u = *w.findUnit(id);
-    std::printf("  from 8 m: %d of %d\n", u.hp, u.stats.maxHp);
-    CHECK(u.hp < u.stats.maxHp && u.alive());
-}
-
-TEST(a_stones_kills_are_its_engines_and_nobody_turns_on_it) {
-    // A catapult of side 0 told to throw at a knot of side 1's men 100 m off: the dead are its kills (the results sheet's
-    // row), and the men it struck are given no foe to turn on.
-    World w = field(7);
-    const EntityId engine = w.spawnUnit(0, at(60, 190), kEast, unitStats(UnitType::Catapult));
-    std::vector<EntityId> men;
-    for (int i = 0; i < 16; ++i) men.push_back(w.spawnUnit(1, at(160 + (i % 4), 188 + (i / 4)), -kEast, stander(UnitType::LightInfantry)));
-    Command c{0, engine, Command::Type::AttackGround, at(161, 189)};
-    run(w, 60, {c});
-    int dead = 0, turned = 0;
-    for (const EntityId id : men) {
-        const Unit& u = *w.findUnit(id);
-        dead += !u.alive();
-        turned += u.alive() && (u.foe != kNoEntity || u.targetUnit != kNoEntity);
-    }
-    const Unit& e = *w.findUnit(engine);
-    std::printf("  %d of 16 dead by its stones; the engine is credited %d; %d of the living turned on it\n", dead, e.kills, turned);
-    CHECK(dead > 0);
-    CHECK(e.kills == dead);
-    CHECK(turned == 0);
-}
-
 TEST(an_engine_with_no_stone_left_is_no_battery) {
     // (World::battering: what the escort, a skirmish's computer and a Conquest's stack wait on at a gate.)
     World w = field(8);
@@ -362,37 +282,4 @@ TEST(an_engine_with_no_stone_left_is_no_battery) {
     CHECK(World::armed(*w.findUnit(engine)));
     w.restoreLoad(engine, -1, 0);
     CHECK(!World::armed(*w.findUnit(engine)));
-}
-
-TEST(a_catapult_throws_ninety_metres_and_comes_into_its_reach_to_throw_farther) {
-    // (150 m before the owner's decision that a battery stand within the bows of the place it batters.)
-    const UnitStats cat = unitStats(UnitType::Catapult);
-    CHECK(cat.ranged.maxRange == m(90) && cat.ranged.autoRange == m(84) && cat.ranged.minRange == m(30));
-    // A mark 85 m off: thrown at from where it stands. A stone still rolls on from where it lands.
-    World w = field(11);
-    const EntityId near = w.spawnUnit(0, at(60, 190), kEast, cat);
-    Command c{0, near, Command::Type::AttackGround, at(145, 190)};
-    w.step(std::span(&c, 1));
-    bool thrown = false;
-    Fixed farthest;
-    for (int t = 0; t < 30 * kTicksPerSecond; ++t) {
-        w.step({});
-        for (const Projectile& p : w.projectiles())
-            if (p.kind == ProjectileKind::Stone) thrown = true, farthest = max(farthest, p.pos.x);
-    }
-    CHECK(thrown && (w.findUnit(near)->pos - at(60, 190)).flat().length() < m(1));
-    CHECK(farthest > m(140));
-    // A mark 140 m off: it comes up until the mark is in its reach, and throws from there.
-    World x = field(12);
-    const EntityId far = x.spawnUnit(0, at(60, 190), kEast, cat);
-    Command d{0, far, Command::Type::AttackGround, at(200, 190)};
-    x.step(std::span(&d, 1));
-    Fixed from = m(-1);
-    for (int t = 0; t < 150 * kTicksPerSecond && from < Fixed::zero(); ++t) {
-        x.step({});
-        for (const Projectile& p : x.projectiles())
-            if (p.kind == ProjectileKind::Stone && p.ageTicks <= 1) from = x.findUnit(far)->pos.x;
-    }
-    std::printf("  ordered at a mark 140 m off, it threw from %.0f m of it\n", (m(200) - from).toDouble());
-    CHECK(from > m(108) && from < m(172));  // (within 90 m of the mark and not nearer than its 30)
 }

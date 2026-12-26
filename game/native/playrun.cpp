@@ -88,7 +88,7 @@ void Runner::perf(double fps, double loopMs, double cpuMs, double gpuMs) {
 bool Runner::isRealInput(const SDL_Event& e) {
     switch (e.type) {
         case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: case SDL_EVENT_MOUSE_MOTION: case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        case SDL_EVENT_MOUSE_BUTTON_UP: case SDL_EVENT_MOUSE_WHEEL: case SDL_EVENT_PINCH_UPDATE: case SDL_EVENT_WINDOW_FOCUS_LOST:
+        case SDL_EVENT_MOUSE_BUTTON_UP: case SDL_EVENT_MOUSE_WHEEL: case SDL_EVENT_PINCH_UPDATE: case SDL_EVENT_WINDOW_FOCUS_LOST: case SDL_EVENT_WINDOW_FOCUS_GAINED:
             return true;
         default: return false;
     }
@@ -240,7 +240,7 @@ void Runner::execute(const Command& c) {
                 hud_.start("conquest", buf);
             } else if (c.text.rfind("skirmish ", 0) == 0) {
                 const std::string map = c.text.substr(9);
-                const int scenario = map == "ford" ? 0 : map == "siege" ? 1 : map == "capital" ? 2 : 3;
+                const int scenario = map == "ford" ? 0 : map == "siege" ? 1 : map == "capital" ? 2 : 3 + arenaNumber(map);
                 std::snprintf(buf, sizeof buf, "{\"scenario\":%d,\"budget\":%d,\"defend\":%d,\"hard\":%d,\"deploy\":%d}", scenario, c.budget, c.defend ? 1 : 0, c.easy ? 0 : 1,
                               c.deploy ? 1 : 0);
                 hud_.start("skirmish", buf);
@@ -255,6 +255,8 @@ void Runner::execute(const Command& c) {
                 for (int t = 1; t < c.teams; ++t) seats += ",\"computer\"", teams += "," + std::to_string(t);
                 std::snprintf(buf, sizeof buf, "{\"site\":%d,\"teams\":%d,\"seats\":[%s],\"seatTeams\":[%s],\"local\":0,\"seed\":%d}", c.site, c.teams, seats.c_str(), teams.c_str(), c.seed);
                 hud_.start("koth", buf);
+            } else if (c.text == "sandbox" && c.arena > 0) {
+                hud_.start(c.text, "{\"arena\":" + std::to_string(c.arena) + "}");
             } else {
                 hud_.start(c.text, c.place >= 0 ? "{\"place\":" + std::to_string(c.place) + "}" : std::string("{}"));
             }
@@ -325,6 +327,10 @@ void Runner::execute(const Command& c) {
                 std::printf("%s\n", illyria_tree_demo(static_cast<float>(c.a), static_cast<float>(c.b), static_cast<float>(c.c), c.text == "trees" ? 1 : 0)), std::fflush(stdout);
                 break;
             }
+            if (c.text == "one") {
+                std::printf("%s\n", illyria_death_demo(100 + static_cast<int>(c.c), static_cast<float>(c.a), static_cast<float>(c.b))), std::fflush(stdout);
+                break;
+            }
             const char* kinds[] = {"spawn", "blast", "fell", "burn", "cut", "shot", "melee", "foes", "satchel", "charge", "bottle", "fire"};
             for (int k = 0; k < 12; ++k)
                 if (c.text == kinds[k]) std::printf("%s\n", illyria_death_demo(k, static_cast<float>(c.a), static_cast<float>(c.b))), std::fflush(stdout);
@@ -344,7 +350,9 @@ void Runner::execute(const Command& c) {
             break;
         case Op::Sandbox:
             if (c.text == "squad") std::printf("%s\n", illyria_sandbox_place(static_cast<int>(c.b), static_cast<int>(c.a), static_cast<int>(c.c), static_cast<float>(c.d), static_cast<float>(c.seconds)));
-            else illyria_sandbox_fight(static_cast<int>(c.a), static_cast<int>(c.b));
+            else if (c.text == "cast") {
+                if (!illyria_sandbox_cast_at(c.word.c_str(), static_cast<float>(c.a), static_cast<float>(c.b), static_cast<float>(c.c), static_cast<float>(c.d))) std::printf("sandbox: no cast of %s\n", c.word.c_str());
+            } else illyria_sandbox_fight(static_cast<int>(c.a), static_cast<int>(c.b));
             std::fflush(stdout);
             break;
         case Op::Cards: cards(); break;
@@ -368,8 +376,18 @@ void Runner::execute(const Command& c) {
                 illyria_set_pace(static_cast<float>(c.a));
             }
             break;
+        case Op::Focus: {
+            SDL_Event e{};
+            e.type = c.a != 0 ? SDL_EVENT_WINDOW_FOCUS_GAINED : SDL_EVENT_WINDOW_FOCUS_LOST;
+            send(e);
+            break;
+        }
+        case Op::Mood: std::printf("%s\n", illyria_mood(static_cast<int>(c.a))); break;
         case Op::Camera: illyria_set_camera(static_cast<float>(c.a), static_cast<float>(c.b), static_cast<float>(c.c), static_cast<float>(c.d)); break;
-        case Op::Print: std::printf("play: %s\n", c.text.c_str()), std::fflush(stdout); break;
+        case Op::Print:
+            std::printf("play: %s\n", c.text.c_str()), std::fflush(stdout);
+            SDL_SetWindowTitle(window_, c.text.c_str());  // (for whoever is watching)
+            break;
         case Op::Quit: finish(0, "quit"); break;
     }
 }

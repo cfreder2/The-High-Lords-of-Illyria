@@ -3,6 +3,7 @@
  "body": "medieval_knight_12677901",
  "height_m": 2.0,
  "style": "spearman",
+ "pace": 2.4,
  "clear": false,
  "items": [
   {
@@ -10,17 +11,20 @@
    "model": "spear_9b7e1888",
    "hand": "Right",
    "hold": "grip",
-   "size_m": 2.3,
+   "size_m": 2.4,
+   "spear": {"shaft": 0.0185},
    "grip": [
     0.5,
     0.5,
-    0.42
+    0.38
    ]
   },
   {
    "name": "shield",
    "model": "blue_round_shield_e8e93cdf",
    "hold": "strap",
+   "outside": -1,
+   "plain_back": true,
    "size_m": 0.85,
    "team": true
   }

@@ -47,17 +47,20 @@ OWNERS = []   # of the last tree built: per face, (body, a vertex of it), to say
 
 
 def skin_tree(bodies):
+    """The skin of them all as they stand in this frame; wings (wings3d.py) are left out: here they are not where they will be."""
     dg = bpy.context.evaluated_depsgraph_get()
     verts, polys = [], []
     del OWNERS[:]
-    for ob in bodies:
-        ev = ob.evaluated_get(dg)
+    for body in bodies:
+        ev = body.evaluated_get(dg)
         me = ev.to_mesh()
-        mw = ev.matrix_world
+        m = ev.matrix_world
         base = len(verts)
-        verts.extend(mw @ v.co for v in me.vertices)
-        polys.extend(tuple(base + i for i in p.vertices) for p in me.polygons)
-        OWNERS.extend((ob, p.vertices[0]) for p in me.polygons)
+        wing = body.data.attributes['wing'].data if 'wing' in body.data.attributes and len(body.data.vertices) == len(me.vertices) else None
+        verts.extend(m @ v.co for v in me.vertices)
+        faces = [p for p in me.polygons if wing is None or wing[p.vertices[0]].value < 0.5]
+        polys.extend(tuple(base + i for i in p.vertices) for p in faces)
+        OWNERS.extend((body, p.vertices[0]) for p in faces)
         ev.to_mesh_clear()
     return BVHTree.FromPolygons(verts, polys, epsilon=0.0)
 
@@ -143,7 +146,7 @@ class Held:
             # A second hand on it: its fist lies on the thing.
             self.second = min((p - fo).length for p in self.pts) < 0.07 * k
             if self.second:
-                self.spheres.append((fo, 0.15 * k))
+                self.spheres.append((fo, 0.19 * k))
                 self.other = other
 
     def worst(self, tree, turn=None):
@@ -241,7 +244,12 @@ def apply_turn(rig, held, v, frame):
         pb.keyframe_insert('location', frame=frame)
 
 
-def settle(rig, bodies, items, act, scene, fix=True, until=None, log=print):
+def eased(turns, frames, loop):
+    from motion import soften
+    return soften(turns, frames, loop, math.radians(75))
+
+
+def settle(rig, bodies, items, act, scene, fix=True, until=None, loop=False):
     """Checks every frame of the action (up to `until`: item name -> the last frame it is in the hand); turns clear
     what penetrates. Returns one row per held thing."""
     arm = rig.arm
@@ -284,47 +292,32 @@ def settle(rig, bodies, items, act, scene, fix=True, until=None, log=print):
             t = turns[id(h)]
             if not t:
                 continue
-            # Widened (each frame takes the largest turn within two frames of it), then smoothed: no pop.
-            wide = {}
-            for f in frames:
-                near = [t[g] for g in range(f - 2, f + 3) if g in t]
-                if near:
-                    wide[f] = max(near, key=lambda v: v.length)
-            smooth = {}
-            for f in frames:
-                acc, wsum = Vector(), 0.0
-                for g, w in ((f - 2, 1), (f - 1, 2), (f, 3), (f + 1, 2), (f + 2, 1)):
-                    if a <= g <= b:
-                        acc += wide.get(g, Vector()) * w
-                        wsum += w
-                v = acc / wsum
-                if f in t and v.length < t[f].length:
-                    v = t[f]          # never less than the frame itself needed
-                if v.length > 1e-4:
-                    smooth[f] = v
+            smooth = eased(t, frames, loop)
             for f, v in smooth.items():
                 at(f)
                 apply_turn(rig, h, v, f)
-        # Again, every frame; what still penetrates is turned on its own frame (no neighbours: a last resort), up to
-        # three times over (a turn that frees the blade from his thigh may put the pommel in his belly).
-        for _ in range(3):
-            left = 0
+        # Again, what still penetrates (a turn that frees the blade from his thigh may put the pommel in his belly), as
+        # smoothly; and at the last, only frames that are still deep, each on its own.
+        for go in range(5):
+            more = {id(h): {} for h in held}
             for f in frames:
                 tree = at(f)
                 for h in held:
                     if not inhand(h, f):
                         continue
                     deep, bad = h.worst(tree)
-                    if bad and not h.hangs:
+                    after[id(h)][f] = deep
+                    if bad and not h.hangs and go < 4:
                         q, deg = h.way_clear(tree, bad)
                         if q is not None:
-                            apply_turn(rig, h, rotvec(q), f)
-                            tree = at(f)
-                            deep, bad = h.worst(tree)
-                    after[id(h)][f] = deep
-                    left += bool(bad)
-            if not left:
+                            more[id(h)][f] = rotvec(q)
+            if go == 4 or not any(more.values()):
                 break
+            for h in held:
+                t = more[id(h)]
+                for f, v in (eased(t, frames, loop) if go < 3 else t).items():
+                    at(f)
+                    apply_turn(rig, h, v, f)
     def where(h, f):
         """Which bones' skin the thing is in at frame f, most points first."""
         tree = at(f)

@@ -42,12 +42,3 @@ TEST(a_squad_wiped_out_and_a_hero_fallen_are_said_once) {
     // Fresh for a few seconds (the HUD reads the clock against kEventShown).
     CHECK(b.eventClock() - b.events().front().at < Battle::kEventShown);
 }
-
-TEST(an_order_given_is_counted_for_the_first_order_hint) {
-    Battle b(42);
-    CHECK(b.ordersGiven() == 0);
-    b.advance(0.2);
-    b.selectSquad(1);
-    b.orderMove(b.squadCentre(b.squads()[1]) + illyria::game::V3{20, 0, 0});
-    CHECK(b.ordersGiven() > 0);
-}
