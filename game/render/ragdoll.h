@@ -47,6 +47,7 @@ struct Blow {
     float push = 0;     // metres a second at the height of his chest
     float tone = 0;     // 0 a sack .. 1 stiff as a board for his first moments
     uint32_t seed = 0;
+    bool lives = false; // thrown, not killed: he keeps close to where the simulation has him, for he is to get up there
 };
 
 class Doll {
@@ -83,6 +84,7 @@ private:
         V3 px;                 // before the step
         Quat pq;
         V3 normal{0, 0, 1};    // the ground's under it
+        bool hit = false;      // on it, this step
     };
     void substep(float h, const Floor& floor, const V3& toward);
     std::vector<Body> bodies_;
@@ -93,8 +95,15 @@ private:
     V3 feet_, along_;          // where he stood, and which way he faced
     float age_ = 0, still_ = 0, tone_ = 0, scale_ = 1, barrel_ = 0;
     int mount_ = -1;
-    bool asleep_ = false;
+    bool asleep_ = false, lives_ = false, touched_ = false;
+    V3 last_, pace_;           // where the simulation last had him, and how fast that goes: the living keep up with it
+    float landed_ = 0;         // his age when he was last clear of the ground: he only comes to rest on it
 };
+
+// A man getting up: `t` 0 as he lay (`lying`: his bones by the world's axes from `from`) .. 1 as he stands (`standing`: model
+// space, facing yaw, feet at `feet`), by way of his hands and knees if he goes on two legs. Whatever of him is lowest is on
+// the ground all the while. `out`: his bones by the world's axes from `feet`.
+void rise(const Rig& rig, const float* lying, const V3& from, const float* standing, const V3& feet, float yaw, float t, const Floor& floor, float* out);
 
 // Turns a pose bodily so that what lay on level ground lies on ground with this normal, `lift` higher.
 void tilt(float* pose, int bones, const V3& normal, float lift);

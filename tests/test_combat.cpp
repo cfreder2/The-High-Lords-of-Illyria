@@ -280,3 +280,40 @@ TEST(broken_troops_flee_from_the_enemy) {
 
 namespace {
 }  // namespace
+
+TEST(men_a_giant_or_an_elephant_throws_are_winded_and_get_up_to_fight) {
+    for (const UnitType beast : {UnitType::Giants, UnitType::Elephants}) {
+        World w(WorldConfig{});
+        UnitStats big = unitStats(beast);
+        big.moraleShockPct = 0, big.maxHp = 3000;  // (they stand their ground)
+        for (int i = 0; i < 4; ++i) w.spawnUnit(0, {m(12), m(5 * i - 8), m(0)}, kWest, big);
+        UnitStats foot = unitStats(UnitType::HeavyInfantry);
+        foot.moraleShockPct = 0, foot.maxHp = 600;  // (and men who live through it)
+        std::vector<EntityId> men;
+        for (int i = 0; i < 24; ++i) men.push_back(w.spawnUnit(1, {m(-(i / 8) * 2), m(2 * (i % 8) - 7), m(0)}, kEast, foot));
+        int thrown = 0, rose = 0, fought = 0, longest = 0;
+        std::vector<int> state(men.size()), lay(men.size());
+        for (int t = 0; t < 60 * kTicksPerSecond; ++t) {
+            w.step({});
+            for (size_t i = 0; i < men.size(); ++i) {
+                const Unit& u = *w.findUnit(men[i]);
+                if (!u.alive()) { state[i] = 0; continue; }
+                if (u.tumbling && state[i] != 1) state[i] = 1, ++thrown;
+                if (u.down > 0) {
+                    CHECK(!u.engaged);
+                    lay[i] = state[i] == 2 ? lay[i] + 1 : 1, state[i] = 2;
+                    longest = std::max(longest, lay[i]);
+                } else if (state[i] == 2) state[i] = 3, ++rose;
+                bool close = u.engaged;  // (elephants ride off to come again: a man who has gone up to one is back in it)
+                for (int k = 0; k < 4; ++k) close = close || (w.units()[static_cast<size_t>(k)].pos - u.pos).flat().length() < m(6);
+                if (state[i] == 3 && close) state[i] = 0, ++fought;
+            }
+        }
+        std::printf("  %s: %d thrown alive, %d got up, %d of them back at the foe; down %.1f s at most\n", beast == UnitType::Giants ? "giants" : "elephants", thrown, rose, fought,
+                    static_cast<double>(longest) / kTicksPerSecond);
+        CHECK(thrown > 0);
+        CHECK(rose > 0);
+        CHECK(fought * 4 >= rose * 3);  // (all but those thrown again on their way back)
+        CHECK(longest <= 3 * kTicksPerSecond);
+    }
+}

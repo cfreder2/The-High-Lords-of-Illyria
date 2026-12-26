@@ -406,7 +406,7 @@ void World::updateWhirls() {
             const bool high = u.pos.z > w.pos.z + m(11);
             const Vec3 want = across(out) * m(11) + out * (high ? m(9) : -m(3)) + up(high ? m(2) : m(7)) + w.vel;
             u.vel += (want - u.vel) * r(1, 5);
-            u.airborne = true;
+            u.airborne = u.tumbling = true;
             if (u.alive() && (tick_ + u.id) % 20 == 0) damage(u, 4, nullptr, {DamageType::Blunt, across(out), u.pos + up(u.stats.height / 2)});
         }
         for (Projectile& p : projectiles_) {

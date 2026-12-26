@@ -183,6 +183,15 @@ bool Renderer::pushDoll(const Soldier& s, const ManView& v, ManPass& pass, float
     float surface = 0, depth = 0;
     if (u.afloat || s.rig.bodies.empty() || (battle.waterAt(v.pos.x, v.pos.y, surface, depth) && depth > 0.35f)) return false;
     auto it = dolls_.find(v.index);
+    if (const auto up = rising_.find(v.index); up != rising_.end()) {
+        // Struck down again before he was up: from there.
+        ragdoll::Blow blow;
+        blow.seed = cutPick(u.id), blow.way = flat(toV3(u.death.dir)).normalized(), blow.push = 1.2f;
+        if (u.airborne) blow.going = toV3(u.vel);
+        dolls_[v.index].start(s.rig, up->second.pose, up->second.at, 0, missing(s, u), blow);
+        it = dolls_.find(v.index);
+        rising_.erase(up);
+    }
     if (it == dolls_.end()) {
         const skinned::Memory& m = soldierMemory_[v.index];
         // A burning man runs his clip's course until he goes down; any other is let go at once.
@@ -221,6 +230,59 @@ bool Renderer::pushDoll(const Soldier& s, const ManView& v, ManPass& pass, float
     return true;
 }
 
+// Thrown but alive (sim::Unit::tumbling, down): he falls as the dead do, lies where he comes down, and gets up again from the
+// way he lies. False: he is on his feet, or is to be drawn as if he were.
+bool Renderer::pushThrown(const Soldier& s, const ManView& v, ManPass& pass, float* pose, V3& middle) {
+    const sim::Unit& u = *v.unit;
+    const Battle& battle = pass.battle;
+    const skinned::Memory& m = soldierMemory_[v.index];
+    auto it = dolls_.find(v.index);
+    const bool flying = u.airborne && u.tumbling;
+    if (!flying && (u.down <= 0 || it == dolls_.end())) {
+        dolls_.erase(v.index), rising_.erase(v.index), winded_.erase(v.index);
+        return false;
+    }
+    const auto floor = [&](const V3& p) { return battle.floorAt(p); };
+    const auto up = rising_.find(v.index);
+    if (flying && (it == dolls_.end() || winded_.count(v.index))) {
+        if ((it == dolls_.end() && !m.seen) || falling_ >= kMaxFalling || s.rig.bodies.empty()) return false;
+        ragdoll::Blow blow;
+        blow.seed = cutPick(u.id) + battle.world().tick();
+        blow.going = toV3(u.vel), blow.way = flat(blow.going).normalized(), blow.lives = true;
+        blow.push = std::min(1.5f + 0.35f * flat(blow.going).length(), 5.0f) * std::clamp(2.0f / s.model.height, 0.35f, 1.0f);
+        blow.tone = 0.3f;
+        std::vector<float> from(static_cast<size_t>(s.model.bones) * skinned::kPoseFloats);
+        V3 at = v.pos;
+        float yaw = 0;
+        if (up != rising_.end()) from = up->second.pose, at = up->second.at;
+        else if (it != dolls_.end()) it->second.pose(from.data()), at = it->second.middle();
+        else skinned::pose(s.model, m, from.data(), poseScratch_), yaw = m.yaw;
+        rising_.erase(v.index), winded_.erase(v.index);
+        dolls_[v.index].start(s.rig, from, at, yaw, 0, blow);
+        it = dolls_.find(v.index);
+    }
+    ragdoll::Doll& doll = it->second;
+    if (!flying) winded_.insert(v.index);
+    const float left = static_cast<float>(u.down) - battle.alpha();
+    if (flying || left > sim::Unit::kRiseTicks) {
+        if (!doll.asleep()) {
+            ++falling_;
+            doll.step(pass.sinceLastDraw, floor, v.pos);
+        }
+        doll.pose(pose);
+        middle = doll.middle();
+        return true;
+    }
+    Rising& r = rising_[v.index];
+    std::vector<float> lying(static_cast<size_t>(s.model.bones) * skinned::kPoseFloats), standing(lying.size());
+    doll.pose(lying.data());
+    skinned::pose(s.model, m, standing.data(), poseScratch_);
+    ragdoll::rise(s.rig, lying.data(), doll.middle(), standing.data(), v.pos, m.yaw, 1 - std::max(0.0f, left) / sim::Unit::kRiseTicks, floor, pose);
+    r.pose.assign(pose, pose + lying.size()), r.at = v.pos;
+    middle = v.pos;
+    return true;
+}
+
 bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, ManPass& pass) {
     skinned::Memory& m = soldierMemory_[v.index];
     const Soldier* s = soldierFor(v.type);
@@ -235,7 +297,6 @@ bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, 
     ManView body = v;  // where he is drawn
     float facing = 0;
     if (v.alive) {
-        dolls_.erase(v.index);
         // How he is going, for when he is let go.
         Going& g = going_[v.index];
         if (const float dt = pass.sinceLastDraw; dt > 0) {
@@ -244,7 +305,10 @@ bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, 
         }
         g.at = v.pos;
     }
-    if (v.alive || !pushDoll(*s, v, pass, pose, body.pos)) {
+    // (A thrown man is let go in the pose he was last seen in; on the ground he is already coming to the one he will stand in.)
+    const bool thrown = v.alive && pushThrown(*s, v, pass, pose, body.pos);
+    if (thrown && v.unit->down > 0) skinned::advance(m, s->model, clip, shown_.at, yaw, pass.sinceLastDraw);
+    if (!thrown && (v.alive || !pushDoll(*s, v, pass, pose, body.pos))) {
         skinned::advance(m, s->model, clip, shown_.at, yaw, pass.sinceLastDraw);
         skinned::pose(s->model, m, pose, poseScratch_);
         facing = m.yaw;

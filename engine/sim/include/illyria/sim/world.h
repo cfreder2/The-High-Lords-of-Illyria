@@ -432,6 +432,11 @@ struct Unit {
     Vec3 vel;     // only while thrown through the air
     Vec3 stride;  // how far he went over the ground last tick (flat; nothing while thrown): a shooter leads him by it
     bool airborne = false;  // thrown by a blow or blast (not flying)
+    // Thrown so hard that he has no say in it (World::knock): he goes over and over, and lands on his back. Then `down`
+    // ticks on the ground before he is up and fighting again, the last kRiseTicks of them spent getting to his feet.
+    bool tumbling = false;
+    int32_t down = 0;
+    static constexpr int32_t kRiseTicks = kTicksPerSecond;
     bool engaged = false;   // fought in melee this tick
     // The enemy it is trading blows with: it keeps to that one while in reach,
     // so anyone else coming at its flank or rear finds it off guard.
@@ -615,6 +620,7 @@ struct Unit {
     // again, ends it. (A posted man goes back to his post: returnToPost.)
     bool rallyBack = false;
     Vec3 brokeAt;
+    bool tossed = false;  // ... or where a blow threw him from (tumbling): up again he goes back there, whoever holds the ground
     // A blast thrower holding his fire for a friend in the way (world_aoe.cpp): ticks held so far in this wait, and the
     // tick he last held. Both rest at zero once he fires (or is left alone for a while).
     int32_t aoeHeld = 0;
@@ -656,6 +662,7 @@ struct Unit {
     // (`alive()`: morale, orders, gates, satchels, matches, targets, sight) needs not: a removed man is hp 0 and is no one
     // of them, and deaths are only ever told of men who died in the world.
     bool present() const { return !removed; }
+    bool offHisFeet() const { return tumbling || down > 0; }
     bool inAir() const { return airborne || flight == Flight::Flying || flight == Flight::Landing; }
 };
 
@@ -2030,6 +2037,7 @@ private:
     int32_t veteranSteps(const Unit& u) const;
     int32_t attackTicks(const Unit& u, int32_t baseTicks) const;
     int32_t recoverTicks(const Unit& u) const;
+    int32_t downTicks(const Unit& u) const;  // how long a man thrown hard is on the ground, his getting up and all
     int32_t defendedDamage(const Unit& u, int32_t amount) const;
     // Morale (world_morale.cpp): shocks from this tick's deaths, the census of
     // friends and foes, recovery, breaking and rallying; and a broken unit's flight.
@@ -2173,6 +2181,7 @@ private:
     void resolveDeath(Unit& victim, const Blow& blow, int32_t overkill, const Unit* killer);
     bool shieldBlocks(const Unit& target, const Vec3& incomingDir, Fixed chanceScale);
     void knock(Unit& target, const Vec3& dir, Fixed impulse);
+    void knockOutOfFight(Unit& target, const Vec3& dir, Fixed impulse);  // by a blow hand to hand: he will be back (Unit::tossed)
     void updateProjectiles();
     // Integrates a bouncing body; returns true once it has come to rest.
     bool bounce(Projectile& p, Fixed restitution, Fixed friction);

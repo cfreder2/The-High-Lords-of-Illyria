@@ -2655,6 +2655,8 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
             clipMemory_[i] = {};
             soldierMemory_[i] = {};
             dolls_.erase(i);
+            rising_.erase(i);
+            winded_.erase(i);
             if (i < adrift_.size()) adrift_[i] = {};
         }
         ManView v;

@@ -87,6 +87,8 @@ constexpr Fixed kRankBlockBonus = Fixed::fromRatio(3, 100);
 constexpr Fixed kMaxObstacleExtent = Fixed::fromInt(7);
 // Bodies thrown by explosions and blows.
 constexpr Fixed kLiftFraction = Fixed::fromRatio(7, 10);
+// Thrown this fast (m/s) a man is off his feet: a giant's club, an elephant, a horse at the gallop, a blast.
+constexpr Fixed kTumbleSpeed = Fixed::fromInt(4);
 constexpr Fixed kGroundFriction = Fixed::fromRatio(11, 20);
 constexpr Fixed kRestSpeed = Fixed::fromRatio(6, 5);
 constexpr Fixed kDebrisRestitution = Fixed::fromRatio(1, 4);
@@ -378,7 +380,9 @@ void World::removeUnit(EntityId id) {
     u->targetUnit = kNoEntity;
     u->foe = kNoEntity;
     u->engaged = false;
-    u->airborne = false;  // (nothing of his is stepped any more)
+    u->airborne = u->tumbling = false;  // (nothing of his is stepped any more)
+    u->down = 0;
+    u->tossed = false;
     u->flight = Unit::Flight::Grounded;
     u->vel = Vec3{};
     u->routed = false;
@@ -1669,6 +1673,16 @@ void World::updateUnit(Unit& u) {
     u.engaged = false;
     const EntityId lastFoe = u.foe;
     u.foe = kNoEntity;
+    // Thrown and winded: on the ground, then getting up; his orders wait for him.
+    if (u.down > 0) {
+        --u.down;
+        u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
+        // (He was carried off his road: a new one from where he lies.)
+        if (u.down == 0 && u.hasMoveTarget && nav_) planPath(u, u.moveTarget);
+        // With nothing else to do, back to the fight he was thrown out of.
+        if (u.down == 0) u.tossed = u.rallyBack = u.tossed && !u.routed && !u.posted && !u.stationed && !u.occupying && u.guard == kNoEntity && !hasOrder(u);
+        return;
+    }
     // On a watchtower, at a work, on a sortie (world_works.cpp, world_sortie.cpp).
     if (worksTick(u)) return;
 
@@ -1682,7 +1696,7 @@ void World::updateUnit(Unit& u) {
 
     // In burning ground with no order taking him through it: out of it first (world_fire.cpp).
     if (u.fireAway && (hasOrder(u) || u.routed)) u.fireAway = false;
-    if (u.rallyBack && (hasOrder(u) || u.routed || u.posted)) u.rallyBack = false;
+    if (u.rallyBack && (hasOrder(u) || u.routed || u.posted)) u.rallyBack = u.tossed = false;
     if (!fireCells_.empty() && leaveFire(u)) {
         u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
         return;
@@ -2230,7 +2244,7 @@ void World::updateAirborne(Unit& u) {
     // Living fliers catch themselves once they start to fall.
     if (u.alive() && u.stats.flyAltitude > Fixed::zero() && u.vel.z < Fixed::zero()) {
         u.vel = {};
-        u.airborne = false;
+        u.airborne = u.tumbling = false;
         return;
     }
     const Fixed ground = standingHeight(u.pos.x, u.pos.y, u.pos.z);
@@ -2254,7 +2268,13 @@ void World::updateAirborne(Unit& u) {
     if (u.alive()) {
         u.reloadRemaining = std::max(u.reloadRemaining, recoverTicks(u));
         u.meleeCooldown = std::max(u.meleeCooldown, recoverTicks(u));
+        if (u.tumbling && u.stats.gait != Gait::Wheeled) {
+            u.down = downTicks(u);
+            u.engaged = false;
+            u.foe = kNoEntity;
+        }
     }
+    u.tumbling = false;
 }
 
 void World::buildBroad() {
@@ -2324,7 +2344,7 @@ Unit* World::nearestEnemy(const Unit& u, Fixed range) {
 }
 
 bool World::shieldBlocks(const Unit& target, const Vec3& incomingDir, Fixed chanceScale) {
-    if (target.stats.shield.blockChance == Fixed::zero() || !target.alive() || target.airborne) return false;
+    if (target.stats.shield.blockChance == Fixed::zero() || !target.alive() || target.airborne || target.offHisFeet()) return false;
     const Vec3 in = incomingDir.flat();
     const Fixed len = in.length();
     if (len == Fixed::zero()) return false;
@@ -2340,6 +2360,14 @@ void World::knock(Unit& target, const Vec3& dir, Fixed impulse) {
     if (v <= Fixed::one()) return;
     target.vel += dir * v + up(v * kLiftFraction);
     target.airborne = true;
+    if (v < kTumbleSpeed) return;
+    target.tumbling = true;
+}
+
+void World::knockOutOfFight(Unit& target, const Vec3& dir, Fixed impulse) {
+    // (Not a man blown out of a bombardment: he has no fight there to go back to.)
+    knock(target, dir, impulse);
+    if (target.tumbling && target.alive() && !target.tossed && !target.routed && !target.rallyBack) target.tossed = true, target.brokeAt = target.pos;
 }
 
 bool World::tryHeal(Unit& u) {
@@ -3295,6 +3323,10 @@ uint64_t World::checksum() const {
         hashVec(h, u.facing);
         hashVec(h, u.vel);
         h.addU64(u.airborne);
+        if (u.offHisFeet()) {  // (only then, so battles without hash as before)
+            h.addU64(u.tumbling);
+            h.addI64(u.down);
+        }
         h.addU64(u.engaged);
         h.addU64(u.foe);
         h.addI64(u.momentum.raw);
@@ -3390,6 +3422,7 @@ uint64_t World::checksum() const {
         if (u.routed || u.rallyBack) {
             h.addU64(u.rallyBack ? 0xBAC2 : 0xBAC1);
             hashVec(h, u.brokeAt);
+            if (u.tossed) h.addU64(0x7055);
         }
         // The works and sorties (world_works.cpp, world_sortie.cpp): only once a man has them, so battles without hash as before.
         if (u.stats.fireArrows > 0) h.addI64(u.fireArrows);

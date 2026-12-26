@@ -413,10 +413,18 @@ private:
         V3 at, speed;
     };
     std::unordered_map<size_t, ragdoll::Doll> dolls_;
+    // The living who are getting up (sim::Unit::down), as they were last drawn: by the world's axes, from a place in it.
+    struct Rising {
+        std::vector<float> pose;
+        V3 at;
+    };
+    std::unordered_map<size_t, Rising> rising_;
+    std::set<size_t> winded_;  // ... and who has come down and lies there: thrown again, he is let go afresh
     std::vector<Going> going_;
     int falling_ = 0;
     const Battle* ground_ = nullptr;  // this frame's, for what lies on it
     bool pushDoll(const Soldier& s, const ManView& v, ManPass& pass, float* pose, V3& middle);
+    bool pushThrown(const Soldier& s, const ManView& v, ManPass& pass, float* pose, V3& middle);
     std::vector<skinned::Memory> soldierMemory_;  // by the man's place in the world, as clipMemory_
     std::vector<float> palette_, poseScratch_;    // a row of bones a man
     GLuint paletteTex_ = 0, soldierInstances_ = 0;

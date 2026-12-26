@@ -62,6 +62,8 @@ constexpr Fixed kChargeSpeedShare = Fixed::fromRatio(3, 5);
 // gallop on the flat: 5.5 x 4 x 1.2 = 26 on top of its blow), and the throw.
 constexpr Fixed kChargeDamage = Fixed::fromRatio(6, 5);
 constexpr Fixed kChargeKnock = Fixed::fromRatio(1, 3);
+// ... never faster than this (m/s), as a giant's club throws: an elephant at the run does not send a man out of the battle.
+constexpr Fixed kChargeThrowMost = Fixed::fromInt(12);
 // (What a charge does to the nerve of the man ridden down, by where it lands: chargeShock, world_tactics.cpp.)
 // Braced pikes: their blow on the horse that runs onto them, in percent, and what it does to the rider's nerve.
 constexpr int32_t kBracedPct = 150, kBracedShock = 250;
@@ -93,6 +95,8 @@ constexpr int32_t kChargeUphillPctPerGrade = 250, kChargeUphillPctMin = -75;
 constexpr int32_t kVetQuickPct = 7, kVetRecoverPct = 15, kVetDefencePct = 6, kVetMaxSteps = 5;
 // Ticks a thrown soldier needs to get back up (a recruit).
 constexpr int32_t kRecoverTicks = kTicksPerSecond * 2 / 3;
+// ... and how long one thrown hard lies winded before he starts to (a recruit).
+constexpr int32_t kWindedTicks = kTicksPerSecond;
 // Missiles reach a metre farther for each metre the shooter stands above the
 // target (up to half again), and fall short by as much shooting up (a quarter at most).
 constexpr Fixed kHeightRangePerMetre = Fixed::one();
@@ -144,6 +148,8 @@ bool World::readyToLoose(Unit& u) {
     }
     return u.reloadRemaining == 0;
 }
+
+int32_t World::downTicks(const Unit& u) const { return Unit::kRiseTicks + kWindedTicks * (100 - kVetRecoverPct * veteranSteps(u)) / 100; }
 
 int32_t World::recoverTicks(const Unit& u) const { return kRecoverTicks * (100 - kVetRecoverPct * veteranSteps(u)) / 100; }
 
@@ -493,7 +499,7 @@ void World::fight(Unit& u, Unit& enemy) {
 void World::partingBlow(Unit& u) {
     // Two blows that fall in one tick both land: the man cut down a moment before his own turn still strikes, if his blow
     // was due and his foe is where he was fighting him. (Else whoever is first in the tick's order wins every even trade.)
-    if (u.meleeCooldown > 1 || u.foe == kNoEntity || u.stats.melee.damage <= 0) return;
+    if (u.meleeCooldown > 1 || u.offHisFeet() || u.foe == kNoEntity || u.stats.melee.damage <= 0) return;
     Unit* enemy = mutableUnit(u.foe);
     if (enemy == nullptr || !enemy->alive() || enemy->inAir() || enemy->owner == u.owner) return;
     const Vec3 delta = (enemy->pos - u.pos).flat();
@@ -557,23 +563,24 @@ void World::landBlow(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz
     // turned to meet it) is the flank attack proper.
     if (HitSide aside; takenAside(enemy, u, dir, aside)) flankedInMelee(enemy, aside, true);
     else if (side != HitSide::Front && busyAside) flankedInMelee(enemy, behind ? HitSide::Rear : HitSide::Flank, false);
-    if (m.knockback > Fixed::zero()) {
+    // (A man already on the ground is trodden into it, not thrown again.)
+    if (m.knockback > Fixed::zero() && (killed || enemy.down == 0)) {
         const Fixed downhill = dist > Fixed::zero() ? clamp(-dz / dist, Fixed::zero(), Fixed::fromRatio(1, 2)) : Fixed::zero();
-        knock(enemy, dir, m.knockback * (Fixed::one() + downhill));
+        knockOutOfFight(enemy, dir, m.knockback * (Fixed::one() + downhill));
     }
     impacts_.push_back({ImpactEvent::Kind::Hit, at, dir, kNoEntity, enemy.id, killed, {}, -1, m.damageType});
 }
 
 bool World::bracedFoot(const Unit& u) const {
     // On foot, standing (not on the march), in closed ranks that hold (formed, a tight formation), on firm ground.
-    return !u.stats.mounted && u.stats.melee.damage > 0 && formed(u) && formationRule(u.formation).tight && footing(u) == Footing::Firm &&
+    return !u.stats.mounted && u.stats.melee.damage > 0 && !u.offHisFeet() && formed(u) && formationRule(u.formation).tight && footing(u) == Footing::Firm &&
            (!u.hasMoveTarget || u.engageFoe != kNoEntity) && u.stride.lengthSq() * 4 < Fixed::fromRatio(1, 100);
 }
 
 bool World::standsToHorse(const Unit& u) const {
     // Closed foot standing formed, or pikes in order on firm ground and not on the march (as charge() takes them): men who
     // meet horse on their points and shields. In a melee they are still such: the ranks that stood.
-    if (u.stats.mounted || u.stats.melee.damage <= 0 || !u.alive() || u.inAir() || u.routed) return false;
+    if (u.stats.mounted || u.stats.melee.damage <= 0 || !u.alive() || u.inAir() || u.offHisFeet() || u.routed) return false;
     if (bracedFoot(u)) return true;
     const bool standing = !u.hasMoveTarget || u.engageFoe != kNoEntity;
     if (u.stats.melee.bonusVsMountedPct > 0 && u.disorder == 0 && footing(u) == Footing::Firm && standing) return true;
@@ -616,7 +623,7 @@ void World::charge(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) 
     // Braced pikes, met head on: the charge runs onto their points.
     const MeleeWeapon& pike = enemy.stats.melee;
     // (Not pikes out of order, nor in water, mud or woods: no brace without firm ground and closed ranks.)
-    if (side == HitSide::Front && pike.bonusVsMountedPct > 0 && pike.damage > 0 && !enemy.inAir() && enemy.disorder == 0 && footing(enemy) == Footing::Firm &&
+    if (side == HitSide::Front && pike.bonusVsMountedPct > 0 && pike.damage > 0 && !enemy.inAir() && !enemy.offHisFeet() && enemy.disorder == 0 && footing(enemy) == Footing::Firm &&
         (!enemy.hasMoveTarget || enemy.engageFoe != kNoEntity)) {
         // The horse's own weight is what drives it on: the whole of the impact, and the pike's blow half again. The
         // charge is stopped cold (thrown back, his nerve shaken), and the pikeman takes nothing.
@@ -656,7 +663,8 @@ void World::charge(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) 
     const int32_t amount = (blow + (blocked ? impact / 2 : impact)) * sidePct(side, false) / 100 * formPct / 100;
     const bool killed = damage(enemy, amount, &u, {u.stats.melee.damageType, dir, at});
     chargeShock(enemy, side, busy && behind);
-    knock(enemy, dir, weight * kChargeKnock * (blocked ? Fixed::fromRatio(1, 2) : Fixed::one()) + u.stats.melee.knockback);
+    if (killed || enemy.down == 0)
+        knockOutOfFight(enemy, dir, min(weight * kChargeKnock * (blocked ? Fixed::fromRatio(1, 2) : Fixed::one()) + u.stats.melee.knockback, kChargeThrowMost * enemy.stats.mass));
     impacts_.push_back({blocked ? ImpactEvent::Kind::Blocked : ImpactEvent::Kind::Hit, at, dir, kNoEntity, enemy.id, killed, {}, -1,
                         u.stats.melee.damageType});
 }
