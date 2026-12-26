@@ -29,10 +29,6 @@ wait 0.3
 shot 05-menu
 # Quit once: it asks, and the game is still there.
 key up
-key up
-key up
-key up
-key up
 key return
 wait 0.3
 shot 06-quit-asks

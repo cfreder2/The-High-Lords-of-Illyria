@@ -108,6 +108,7 @@ if(EMSCRIPTEN OR ILLYRIA_BUILD_APP)
         render/renderer_models.cpp
         render/renderer_soldiers.cpp
         render/renderer_gore.cpp
+        render/renderer_arrows.cpp
         render/renderer_trees.cpp
         render/renderer_fire.cpp
         render/renderer_post.cpp

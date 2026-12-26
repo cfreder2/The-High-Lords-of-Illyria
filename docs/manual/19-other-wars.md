@@ -6,9 +6,9 @@
 — Lord Aldric, to the Grey Watch
 :::
 
-The title screen offers these things to play. All are fought on the same continent, with the same soldiers and the same rules of battle as the rest of this book: facing, charges, morale, the arrows that miss.
+The main menu offers these things to play. All are fought on the same continent, with the same soldiers and the same rules of battle as the rest of this book: facing, charges, morale, the arrows that miss.
 
-| On the title screen | What it is | How it ends |
+| On the menu | What it is | How it ends |
 |---|---|---|
 | **Conquest** (and **Continue**, when a war is saved) | The war for all Illyria: chapters [](#continent) to [](#lords). You choose which of the eight lords you are, which of the other seven are in the war (any, from none to all), and whether they play *Easy* or *Hard*; three save slots | By conquest (chapter [](#victory)). With no lord against you it is a free game with no end |
 | **Skirmish** | One set battle, fought out in full: **Oakhaven Ford** or **The siege** | The enemy destroyed, or the courtyard taken; or your army destroyed |
@@ -73,13 +73,13 @@ You **win** when your flag reaches the top of the pole in the courtyard (chapter
 
 ## Starting a match {#starting-a-match}
 
-Choose **Horde** or **King of the Hill** on the title screen. A panel rises from the bottom of the screen, over the land:
+Choose **Horde** or **King of the Hill** on the main menu. A page opens:
 
-- **Where to fight.** Horde: a list of places read from the continent itself: its eight most prominent hills, each at least 400 m from the next ("Hill above Northgate"), and the hills, terraces and gorges made by hand; its fords and bridges; its passes; its ruins and temples. All stand at least 150 m clear of every town and village. The recommended ones, starred, come first: the two best hills, the best ford, the best pass and the best ruin. Tap one and the camera flies over it, high enough to see the land around; tap another to compare. Horde starts on the best hill. King of the Hill has its own sites ([](#koth-sites)).
+- **Where to fight.** Horde: a list of places read from the continent itself: its eight most prominent hills, each at least 400 m from the next ("Hill above Northgate"), and the hills, terraces and gorges made by hand; its fords and bridges; its passes; its ruins and temples. All stand at least 150 m clear of every town and village. The recommended ones, starred, come first: the two best hills, the best ford, the best pass and the best ruin. Horde starts on the best hill. King of the Hill has its own sites ([](#koth-sites)).
 - **The match's choices**, below (each mode's own, in the sections that follow).
-- **Begin** starts the match; **Back** returns to the title screen.
+- **Hold the Hill** or **To the Hill** starts the match; **Back** returns to the main menu.
 
-At the end a panel tells how it went: **Play again** fights the same match again, **Menu** goes back to the title. The ☰ menu's *Main menu* leaves at any time.
+At the end a panel tells how it went; you may fight the same match again or go back to the main menu. [[Esc]] opens the menu at any time.
 
 ### The edge of the field {#field-edge}
 
@@ -220,24 +220,22 @@ A team the computer plays plays the ring. Two squads of its foot stand in the ci
 The clock runs only while you are alone: one of theirs in the circle is worth as much as all of yours. Kill the one man, and the clock runs again. Bowmen on high ground beside the circle make it a hard place to stand in; horse sent at those bowmen frees it. A man in the water is a poor fighter: let them wade, and meet them as they come out.
 :::
 
-Capture the Flag, which was on the title screen before, is not offered: King of the Hill has taken its place.
+Capture the Flag, which was on the menu before, is not offered: King of the Hill has taken its place.
 
 ## The Sandbox {#sandbox}
 
-The sandbox is a field with nothing at stake: a place to set armies against each other and watch, to try an order, or to see what a number does. Choose **Sandbox** on the title screen.
+The sandbox is a field with nothing at stake: a place to set armies against each other and watch, to try an order, or to see what a number does. Choose **Sandbox** on the main menu.
 
-**Before it starts**, a map of the continent shows the places a match can be fought, the recommended ones in gold. Tap anywhere on it for the middle of the field (a tap in a lake or the sea moves to the nearest dry ground), and set **how far the field reaches**: 80 to 480 m from its middle, 260 m as it starts. The stakes stand there ([](#field-edge)).
+It opens on one of its battlefields, with a panel down the left side. Take a thing in hand from it, then click the field, and there it happens, as often as you click; [[Esc]] or a right click puts it away.
 
-It opens with two squads of 12 heavy infantry, Blue's and Red's, facing each other 36 m apart in the middle, and a panel:
+- **Call down.** Boulders, fire, blasts and the rest, on whoever stands there.
+- **Set on the ground.** Works and stores to fight over or set alight.
+- **Soldiers.** Any kind of soldier in the game (the hyena-folk among them), for any of four sides, **Blue, Red, Gold or Green**, in a squad of the size you choose. **Place this squad**, then click where they should stand.
+- **You command.** Which side is yours to select and order (Blue at first). Change it at any time and command each side in turn.
+- **Fight on their own.** A box for each side, with the number of its men still standing. Lit, the computer commands that side: every squad goes at the nearest foe. Unlit, its men stand where they are until ordered, defending themselves as any idle soldier does.
+- **The pace**, the **sky**, and the **battlefield**: choose another and go there, or start this one afresh.
 
-- **Add a squad.** Any kind of soldier in the game (the hyena-folk among them), for any of four sides, **Blue, Red, Gold or Green**, in a squad of 1, 6, 12 or 24. Press **Place on the field** and tap the ground inside the stakes: they are set down there, facing the nearest squad of another side. [[Esc]] ends the placing.
-- **Command.** Which side is yours to select and order (Blue at first). Change it at any time and command each side in turn.
-- **Fight on their own.** A box for each side, with the number of its men still standing. Ticked, the computer commands that side: every squad goes at the nearest foe. Unticked, its men stand where they are until ordered, defending themselves as any idle soldier does.
-- **Time.** Pause, **Step a tick** (one thirtieth of a second), and the pace: a tenth, a quarter, a half, 1×, 2× or 4×.
-- **Tune.** For the kind chosen above: health, melee damage, seconds a swing, reach, the shield's chance to block, speed, missile damage, reload, range, and the distance at which he engages, each beside the unit sheet's own number. A change counts at once for every soldier of that kind on the field, and for this sandbox only. **Sheet values** puts them back; **Copy changes** copies what you changed as a line of text.
-- **Selected soldiers play.** Any animation of the soldiers you have selected, once or over and over.
-
-Every side is every other side's enemy. Nothing is won or lost and nothing ends it: **Leave** goes back to the title screen.
+Every side is every other side's enemy. Nothing is won or lost and nothing ends it: [[Esc]] opens the menu when you have had enough.
 
 ## Your seat {#seats}
 

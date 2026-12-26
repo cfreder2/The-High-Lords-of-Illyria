@@ -456,7 +456,7 @@ TEST(a_block_ordered_across_open_ground_arrives_in_time_and_keeps_its_width) {
     // the road; 60 s was the bound while fourteen sappers filled two places of the block, 61 s measured with a dwarf in each).
     // (And 74 s with the siege's two pairs of sappers at a dwarf's 1.6 m/s, was 1.8: the block keeps its slowest man's pace.)
     CHECK(headT > 0 && headT <= 80.0f);
-    CHECK(tailT > 0 && tailT <= 120.0f);
+    CHECK(tailT > 0 && tailT <= 80.0f);  // (60 s; 96 while seven men stood penned between two boulders the routes ran through)
     // The army holds a block's width across the way it went, never a column's, and never a thin line.
     std::vector<float> ys;
     for (illyria::sim::EntityId id : all)

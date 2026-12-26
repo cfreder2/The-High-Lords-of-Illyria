@@ -12,9 +12,9 @@ The game is being built in the open, and some of what it will be is not here yet
 
 **There is no play between people in the game today**: no hosting, no joining, no network of any kind. Every mode is one person on one device against the computer.
 
-The battle was made from the first day to be played between people. Every order is an order to the simulation, which runs exactly the same on every phone and computer, so players need only send each other their orders; the matches are already played that way inside the game, by **seats** (chapter [](#seats)), with the computer in every seat but yours. What is missing is everything that carries the orders from one device to another. The plan:
+The battle was made from the first day to be played between people. Every order is an order to the simulation, which runs exactly the same on every computer, so players need only send each other their orders; the matches are already played that way inside the game, by **seats** (chapter [](#seats)), with the computer in every seat but yours. What is missing is everything that carries the orders from one device to another. The plan:
 
-- **Horde and King of the Hill first**, for up to four people, phone against phone over the mobile network, through a small relay that passes the orders on (no server runs the battle).
+- **Horde and King of the Hill first**, for up to four people, through a small relay that passes the orders on (no server runs the battle).
 - **Before the battle**, one player hosts: the others join him, and everyone agrees the place, the seats and teams, the difficulty or the budget and each army. Everyone's game then builds the same field and armies.
 - **During it**, each player's orders reach the others a tenth to a fifth of a second later, and take effect at the same moment everywhere; his own show at once on his screen. The host's machine plays the computer's seats (the allies, the horde, the computer teams), and their orders travel like a person's.
 - Every second the games compare a fingerprint of the battle, so a fault is caught at once. A player who drops out is replaced by the computer until he comes back.

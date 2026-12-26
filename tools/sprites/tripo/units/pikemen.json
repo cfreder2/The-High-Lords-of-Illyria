@@ -3,6 +3,7 @@
  "body": "medieval_knight_12677901",
  "height_m": 2.0,
  "style": "pikeman",
+ "pace": 2.0,
  "clear": false,
  "items": [
   {
@@ -11,7 +12,7 @@
    "hand": "Right",
    "hold": "grip",
    "size_m": 4.4,
-   "slim": 0.36,
+   "spear": {"shaft": 0.021, "head": 0.50, "wide": 0.044},
    "grip": [
     0.5,
     0.5,

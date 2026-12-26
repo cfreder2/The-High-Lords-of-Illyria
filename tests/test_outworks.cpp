@@ -1,5 +1,6 @@
 // Outworks (docs/MAP.md "Outworks", docs/GAME_DESIGN.md "Outworks and timber"): a fair share of the castles have a ditch,
 // a bank with a palisade, abatis and watchtowers; the ditch bars horse and wheels and slows foot.
+#include <algorithm>
 #include <cstdio>
 
 #include "illyria/sim/continent.h"
@@ -114,6 +115,8 @@ TEST(outworks_in_battle_a_battered_gate_gets_a_barricade_behind_it_and_the_horse
     // Behind the doors: between them and the horseshoe.
     const Fixed depth = (door.mid - (b.def.a + b.def.b) * Fixed::fromRatio(1, 2)).flat().dot(door.out);
     CHECK(depth > mm(4) && depth < mm(9));
+    // On the gateway's floor, not up on the wall's walk over it (it was drawn there, 10 m over the men who hacked at it).
+    CHECK(abs(b.def.a.z - w.region()->gates()[door.gate].a.z) < Fixed::one() && abs(b.def.b.z - w.region()->gates()[door.gate].a.z) < Fixed::one());
     // The gate broken, a foe ordered in comes up against it and hacks at it.
     w.setGateHp(door.gate, 0);
     Vec3 p = door.mid + door.out * mm(6);
@@ -142,6 +145,132 @@ TEST(outworks_in_battle_a_battered_gate_gets_a_barricade_behind_it_and_the_horse
     }
     std::printf("  hacked at: the barricade %d -> %d\n", before, w.works()[static_cast<size_t>(barricade)].hp);
     CHECK(w.works()[static_cast<size_t>(barricade)].hp < before);
+}
+
+TEST(outworks_in_battle_a_column_at_a_barrier_spreads_along_it_and_strikes) {
+    World w = capitalWorld(5);
+    const Door door = roadDoor(w);
+    for (size_t g = 0; g < w.gates().size(); ++g) w.keepGate(g, 0, false);
+    int k = -1;
+    for (size_t i = 0; i < w.works().size(); ++i) {
+        const Work& d = w.works()[i].def;
+        if (d.kind == Work::Kind::Barricade && w.works()[i].gate < 0 && ((d.a + d.b) * Fixed::fromRatio(1, 2) - door.mid).flat().length() < mm(40)) k = static_cast<int>(i);
+    }
+    CHECK(k >= 0);
+    if (k < 0) return;
+    const WorkState& bar = w.works()[static_cast<size_t>(k)];
+    const Vec3 on = (bar.def.a + bar.def.b) * Fixed::fromRatio(1, 2), side{-door.out.y, door.out.x, Fixed::zero()};
+    UnitStats foot = unitStats(UnitType::HeavyInfantry);
+    foot.aggroRange = Fixed::zero();
+    std::vector<EntityId> men;
+    std::vector<Command> go;
+    for (int i = 0; i < 24; ++i) {
+        Vec3 p = on + door.out * mm(16 + i / 8 * 2) + side * mm(i % 8 * 2 - 7);
+        p.z = w.groundHeight(p.x, p.y);
+        men.push_back(w.spawnUnit(1, p, -door.out, foot));
+        go.push_back({1, men.back(), Command::Type::Move, on - door.out * mm(12)});
+    }
+    w.step(go);
+    int tick = 0, most = 0;
+    for (; tick < 60 * kTicksPerSecond && bar.standing(); ++tick) {
+        w.step({});
+        int striking = 0;
+        for (const EntityId id : men) striking += w.findUnit(id)->meleeCooldown > 0;
+        most = std::max(most, striking);
+    }
+    std::printf("  the barrier fell to twenty-four at %d s, %d of them striking at once\n", tick / kTicksPerSecond, most);
+    CHECK(most >= 12);  // (3 of the 24, and 51 s)
+    CHECK(tick < 25 * kTicksPerSecond);
+}
+
+TEST(outworks_in_battle_men_sent_in_by_a_barricaded_breach_cut_their_way_through_it_and_do_not_march_round_the_castle) {
+    World w = capitalWorld(7);
+    const Door door = roadDoor(w);
+    for (size_t g = 0; g < w.gates().size(); ++g) w.keepGate(g, 0, false);
+    const Vec3 side{-door.out.y, door.out.x, Fixed::zero()};
+    const auto on = [&](Vec3 p) {
+        p.z = w.region()->gates()[door.gate].a.z;
+        return p;
+    };
+    // Four of the garrison heap it up and are sent away.
+    std::vector<Command> away;
+    UnitStats foot = unitStats(UnitType::HeavyInfantry);
+    for (int i = 0; i < 4; ++i) away.push_back({0, w.spawnUnit(0, on(door.mid - door.out * mm(9) + side * mm(i * 2 - 3)), door.out, foot), Command::Type::Move, on(door.mid - door.out * mm(60))});
+    w.setGateHp(door.gate, w.region()->gates()[door.gate].maxHp * 7 / 10);
+    runFor(w, 30);
+    int bar = -1;
+    for (size_t i = 0; i < w.works().size(); ++i)
+        if (w.works()[i].gate == static_cast<int32_t>(door.gate)) bar = static_cast<int>(i);
+    CHECK(bar >= 0);
+    if (bar < 0) return;
+    const WorkState& b = w.works()[static_cast<size_t>(bar)];
+    CHECK(b.barring);
+    runFor(w, 25, away);
+    w.setGateHp(door.gate, 0);
+    std::vector<EntityId> men;
+    std::vector<Command> in;
+    for (int i = 0; i < 12; ++i) {
+        men.push_back(w.spawnUnit(1, on(door.mid + door.out * mm(12 + 2 * (i / 6)) + side * mm(i % 6 * 2 - 5)), -door.out, foot));
+        in.push_back({1, men.back(), Command::Type::Move, on(door.mid - door.out * mm(20) + side * mm(i % 6 * 2 - 5))});
+    }
+    w.step(in);
+    int fell = -1, strayed = 0;
+    for (int t = 0; t < 60 * kTicksPerSecond; ++t) {
+        w.step({});
+        if (fell < 0 && !b.standing()) fell = t;
+        if (fell < 0)
+            for (const EntityId id : men) strayed = std::max(strayed, static_cast<int>(abs((w.findUnit(id)->pos - door.mid).flat().dot(side)).floorToInt()));
+    }
+    int through = 0;
+    for (const EntityId id : men) through += (w.findUnit(id)->pos - door.mid).flat().dot(door.out) < -mm(9);
+    std::printf("  a barricade of %d fell to twelve at %d s, none further than %d m aside; %d through at 60 s\n", b.def.maxHp, fell / kTicksPerSecond, strayed, through);
+    CHECK(fell > 8 * kTicksPerSecond && fell < 45 * kTicksPerSecond);  // (157 s: three hacked and nine marched round the walls)
+    CHECK(strayed < 15);
+    CHECK(through >= 10);
+}
+
+TEST(outworks_in_battle_a_body_of_men_goes_through_a_gap_without_a_jam_and_by_the_gates_whole_breadth) {
+    World w = capitalWorld(5);
+    const Door door = roadDoor(w);
+    for (size_t g = 0; g < w.gates().size(); ++g) {
+        w.keepGate(g, 0, false);
+        w.setGateHp(g, 0);
+    }
+    // (Nobody holds the barrier against them: they are its holder's.)
+    const Vec3 side{-door.out.y, door.out.x, Fixed::zero()};
+    UnitStats foot = unitStats(UnitType::HeavyInfantry);
+    foot.aggroRange = Fixed::zero();
+    // By the gateway's side a man stands where the stone is drawn, a body's breadth off it.
+    Vec3 by = door.mid - door.out * mm(1) + side * mm(3);
+    by.z = w.region()->gates()[door.gate].a.z;
+    const EntityId man = w.spawnUnit(0, by, door.out, foot);
+    w.step({});
+    CHECK((w.findUnit(man)->pos - by).flat().length() < Fixed::fromRatio(1, 5));  // (thrust in to 1.3 m from the middle)
+    const Vec3 home = door.mid - door.out * mm(45);
+    std::vector<EntityId> men;
+    std::vector<Command> go{{0, man, Command::Type::Move, home}};
+    for (int i = 0; i < 72; ++i) {
+        const Vec3 across = side * mm(i % 12 * 2 - 11);
+        Vec3 p = door.mid + door.out * mm(42 + i / 12 * 2) + across;
+        p.z = w.groundHeight(p.x, p.y);
+        men.push_back(w.spawnUnit(0, p, -door.out, foot));
+        go.push_back({0, men.back(), Command::Type::Move, door.mid - door.out * mm(34 - i / 12 * 2) + across});
+    }
+    const auto in = [&](EntityId id) { return (w.findUnit(id)->pos - door.mid).flat().dot(door.out) < -mm(2); };
+    w.step(go);
+    int tick = 0;
+    long through = 0;
+    for (; tick < 60 * kTicksPerSecond && through < 72; ++tick) {
+        w.step({});
+        through = std::count_if(men.begin(), men.end(), in);
+    }
+    std::printf("  %ld of seventy-two through the gate at %d s\n", through, tick / kTicksPerSecond);
+    // (52 s: some hewed down the watchtower by the causeway to get past its corner. One alone from the back is 26 s about it.)
+    CHECK(through == 72);
+    CHECK(tick < 38 * kTicksPerSecond);
+    long towers = 0;
+    for (const WorkState& k : w.works()) towers += k.def.kind == Work::Kind::Watchtower && k.hp < k.def.maxHp;
+    CHECK(towers == 0);
 }
 
 TEST(outworks_in_battle_a_garrisons_light_horse_sally_against_an_unguarded_engine) {
@@ -308,12 +437,8 @@ TEST(outworks_in_battle_a_barrier_stops_a_foe_until_he_has_hacked_it_down_and_it
     w.step(go);
     bool through = false;
     int tick = 0;
-    // (was within 120 s, falling at 109 s: three men's work. The six first cut down the holder's man, who is passing as
-    // they come; the tactics lab changed how places round one man are taken (by where each stands), and that little
-    // melee now leaves four of them on the far side of the causeway from their way in, behind the two at the timber,
-    // where they mill without a place: 154 to 156 s in eight worlds. That men behind the hackers do not spread along a
-    // barrier is the press at it, not this test's claim.)
-    for (; tick < 240 * kTicksPerSecond && w.works()[static_cast<size_t>(barrier)].standing(); ++tick) {
+    // (Each takes a place of his own along the timber: they went in a column for the route's one point at it, 70 to 156 s.)
+    for (; tick < 60 * kTicksPerSecond && w.works()[static_cast<size_t>(barrier)].standing(); ++tick) {
         w.step({});
         // (By the causeway: a man may climb the palisade beside it, slowly, as he always could.)
         for (const EntityId id : foes) through = through || (beyond(id) < -mm(1) && off(id) < mm(4));

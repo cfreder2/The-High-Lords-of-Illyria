@@ -88,6 +88,25 @@ TEST(shields_never_block_from_behind_and_a_busy_soldier_is_off_guard) {
     CHECK(!w.findUnit(a)->alive() || w.findUnit(a)->facing.x > Fixed::zero());
 }
 
+TEST(arrows_caught_on_a_shield_stay_in_it) {
+    // A shieldman who never moves or strikes, shot at from the front: every arrow he catches stands in his shield, until
+    // it holds as many as it can.
+    World w(WorldConfig{});
+    for (int i = 0; i < 6; ++i) w.spawnUnit(0, {m(40), m(3 * i - 8), m(0)}, kWest, unitStats(UnitType::Archers));
+    UnitStats s = dummy(UnitType::HeavyInfantry);
+    s.maxHp = 100000;
+    s.shield.blockChance = Fixed::one();
+    const EntityId t = w.spawnUnit(1, {}, kEast, s);
+    int blocked = 0;
+    for (int i = 0; i < 60 * kTicksPerSecond && blocked < kMaxShieldArrows + 3; ++i) {
+        w.step({});
+        for (const ImpactEvent& e : w.impacts()) blocked += e.kind == ImpactEvent::Kind::Blocked && e.hitUnit == t && e.projectile != kNoEntity;
+        CHECK(w.findUnit(t)->shieldArrows == std::min<int>(blocked, kMaxShieldArrows));
+    }
+    std::printf("  caught %d, in the shield %d\n", blocked, static_cast<int>(w.findUnit(t)->shieldArrows));
+    CHECK(blocked > kMaxShieldArrows);
+}
+
 TEST(a_charge_into_the_rear_hurts_more_than_into_the_front) {
     const auto chargeBlow = [](bool rear) {
         World w(WorldConfig{});

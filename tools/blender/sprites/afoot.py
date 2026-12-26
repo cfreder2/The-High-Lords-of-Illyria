@@ -98,10 +98,11 @@ def axeman(B, base):
     """The dwarf's: [(name, seconds, loop, stride, lands, pose(t))]. A short-legged, heavy-shouldered roll; the axe chops from
     behind his shoulder with his weight going in under it."""
     L = Legs(B)
+    # (He goes at 1.7 metres a second in the battle, units.cpp: at that he trots; held up, he walks.)
     walk = motion.Gait(period=0.78, stride=0.90, duty=0.60, wide=L.wide * 1.15, lift=0.05, strike=20, push=42, high=0.965, bob=0.014, sway=0.030, turn=9,
                        counter=9, chest=7, head=-3, nod=2.5, roll=5.5, late=0.05)
-    run = motion.Gait(period=0.58, stride=1.50, duty=0.38, wide=L.wide, lift=0.12, strike=6, push=55, high=0.93, bob=0.030, sway=0.018, turn=11,
-                      counter=12, chest=17, head=-9, nod=3.5, roll=4.5, late=0.04)
+    run = motion.Gait(period=0.60, stride=1.02, duty=0.44, wide=L.wide, lift=0.10, strike=8, push=48, high=0.945, bob=0.026, sway=0.018, turn=11,
+                      counter=12, chest=12, head=-6, nod=3.0, roll=4.5, late=0.04)
 
     def marching(st, way, late):
         st.shoulder = [base.shoulder[0] - 7 * way, base.shoulder[1] - 4 + 17 * way]

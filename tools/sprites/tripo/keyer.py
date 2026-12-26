@@ -208,8 +208,8 @@ class Rig:
         self.set_rot(hand, straight.slerp(want, limit / bend) if bend > limit else want)
 
     def strap_shield(self):
-        """Strap the shield ACROSS the left forearm (rest pose): the forearm crosses its upper third, the face
-        perpendicular to the forearm, its top along forearm x face. With the forearm level the shield hangs upright."""
+        """Strap the shield ACROSS the left forearm (rest pose), its back flat on the sleeve, the face perpendicular to the
+        forearm, its top along forearm x face. With the forearm level the shield hangs upright."""
         self.rest()
         ob = self.shield
         co = [v.co for v in ob.data.vertices]
@@ -228,11 +228,54 @@ class Rig:
         sy = Vector([0, 0, 0]); sy[H] = 1.0
         sz = Vector([0, 0, 0]); sz[D] = front
         source = Matrix((sx, sy, sz)).transposed()
-        h = dims[H]
-        centre = (elbow + wrist) / 2 + out * 0.09 - up * (h * (0.5 - 0.32))
-        ob.matrix_world = Matrix.Translation(centre) @ (target @ source.inverted()).to_4x4()
+        turn = target @ source.inverted()
+        # Flat against the arm: the nearest of its back, where the forearm and fist lie on it, just touches the sleeve. A tall
+        # shield hangs from its upper third; a round one is held at its middle, the fist a little past it.
+        h, L = dims[H], (wrist - elbow).length
+        tall = h > 1.12 * dims[Wd]
+        fist = (self.fist('Left') - elbow).dot(along)
+        drop = h * (0.5 - 0.32) if tall else 0.0
+        middle = elbow + along * (L * 0.5 if tall else 0.72 * fist) - up * drop
+        thick = self.sleeve(elbow, along, out, L) if getattr(self, 'skin', None) is not None else 0.05
+        back = []
+        for c in co:
+            p = turn @ c + middle - elbow
+            if -0.15 * L < p.dot(along) < fist + 0.04 and abs(p.dot(up)) < 0.05:
+                back.append(p.dot(out))
+        back.sort()
+        near = back[len(back) // 50] if back else -0.05
+        centre = middle + out * (thick - 0.006 - near)
+        ob.matrix_world = Matrix.Translation(centre) @ turn.to_4x4()
         self.update()
         self.shield_face_local = self.rot('LeftForeArm').inverted() @ out
+        # Where the arm lies on it, for the straps (gear3d.straps).
+        self.shield_arm = dict(elbow=elbow, along=along, out=out, up=up, long=L, thick=thick, fist=self.fist('Left'))
+
+    def sleeve(self, elbow, along, out, L):
+        """How far the forearm's own skin stands out from its bone on the shield's side."""
+        me, mw = self.skin.data, self.skin.matrix_world
+        g = self.skin.vertex_groups.get(B + 'LeftForeArm')
+        far = []
+        for v in me.vertices:
+            if any(x.group == g.index and x.weight > 0.6 for x in v.groups):
+                p = mw @ v.co - elbow
+                if 0.25 * L < p.dot(along) < 0.95 * L:
+                    far.append(p.dot(out))
+        far.sort()
+        return far[int(len(far) * 0.93)] if far else 0.05
+
+    def sleeve_round(self, c, along, out, up):
+        """The forearm's half width (across the shield) and its depth on the inside, at c."""
+        me, mw = self.skin.data, self.skin.matrix_world
+        g = {self.skin.vertex_groups[B + n].index for n in ('LeftForeArm', 'LeftHand') if B + n in self.skin.vertex_groups}
+        w, d = [], []
+        for v in me.vertices:
+            if any(x.group in g and x.weight > 0.4 for x in v.groups):
+                p = mw @ v.co - c
+                if abs(p.dot(along)) < 0.025:
+                    w.append(abs(p.dot(up)))
+                    d.append(-p.dot(out))
+        return (max(w), max(max(d), 0.02)) if w else (0.05, 0.05)
 
     def face_shield(self, d):
         """Roll the left forearm about itself so the shield faces as near to world direction d as it can."""

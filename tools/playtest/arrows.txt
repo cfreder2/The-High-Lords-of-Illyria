@@ -1,0 +1,35 @@
+# Arrows close to: in men, in their shields, in the ground round them, in the dead.
+#
+#   Illyria --play tools/playtest/arrows.txt --play-out out/arrows
+
+size 1600 900
+start skirmish field
+wait 1
+mood 0
+boulder men 755 320 1.6 0 10
+works squad 1 heavy_infantry 10 763 326 763 280 garrison
+works squad 0 archers 40 763 285 763 330
+wait_ticks 170
+camera 763 318 30 1.57
+wait 1
+shot arrows-field
+key p
+camera 760 320 5 1.57
+wait 1
+shot arrows-early
+camera 763 326 5 1.57
+wait 1
+shot arrows-heavy
+key p
+wait_ticks 260
+key p
+camera 762 320 6 1.2
+wait 1
+shot arrows-late
+camera 763 325 4 1.9
+wait 1
+shot arrows-later
+camera 761 315 3 1.57
+wait 1
+shot arrows-ground
+quit

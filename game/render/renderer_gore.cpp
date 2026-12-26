@@ -249,49 +249,4 @@ void Renderer::pushScraps(float now, GoreLists& out) {
     }
 }
 
-void Renderer::pushBodyArrows(const Soldier& s, const ManView& v, float yaw, const float* pose, std::vector<float>& arrows) {
-    const sim::Unit& u = *v.unit;
-    const skinned::Model& m = s.model;
-    if (m.skin.empty()) return;
-    const float c = std::cos(yaw), n = std::sin(yaw);
-    std::vector<Shaft>& shafts = shafts_[u.id];
-    if (shafts.empty() || shafts.front().tick != u.death.tick) {
-        // Where they went in: on the skin that faced them, at the height the sim says for the one that killed him, and for
-        // the others of the flight up and down him.
-        shafts.clear();
-        const V3 w = toV3(u.death.arrowDir);
-        const V3 d{c * w.x + n * w.y, -n * w.x + c * w.y, w.z};
-        const float share = static_cast<float>(u.death.arrowHeight.toDouble()) / std::max(static_cast<float>(u.stats.height.toDouble()), 0.1f);
-        const int count = 2 + static_cast<int>(mixed(u.id * 31u) % 4) + (m.height > 2.6f ? 3 : 0);
-        for (int i = 0; i < count; ++i) {
-            const uint32_t h = mixed(u.id * 7919u + static_cast<uint32_t>(i) * 104729u);
-            const float want = i == 0 ? share : 0.35f + 0.55f * unit(h), aside = i == 0 ? 0.0f : (unit(h + 1) - 0.5f) * 0.9f;
-            const float ca = std::cos(aside), sa = std::sin(aside);
-            const V3 way = V3{d.x * ca - d.y * sa, d.x * sa + d.y * ca, i == 0 ? d.z : d.z - 0.25f * unit(h + 2)}.normalized();
-            const Skin* best = nullptr;
-            float bestCost = 1e9f;
-            for (size_t k = 0; k < m.skin.size(); ++k) {
-                const Skin& q = m.skin[k];
-                if (q.part == kWeapon || q.part == kShield || q.part == kWingL || q.part == kWingR || q.part == kTail) continue;
-                const float cost = 3.0f * std::fabs(q.at[2] / m.height - want) + 0.9f * v3(q.normal).dot(way) + 0.5f * unit(h + static_cast<uint32_t>(k) * 3u) +
-                                   (q.part == kTrunk || q.part == kMount ? 0.0f : 0.25f);
-                if (cost < bestCost) bestCost = cost, best = &q;
-            }
-            Shaft a;
-            a.tick = u.death.tick, a.bone = best->bone, a.at = v3(best->at), a.way = way;
-            a.after = i == 0 ? 0.0f : 0.05f + 0.13f * static_cast<float>(i - 1) + 0.08f * unit(h + 4);
-            shafts.push_back(a);
-        }
-    }
-    const uint32_t gone = missing(s, u);
-    for (const Shaft& a : shafts) {
-        if (v.died < a.after || (gone & bit(m.cuts[a.bone].part))) continue;
-        const V3 at = posedAt(pose, a.bone, a.at), to = posedAt(pose, a.bone, a.at + a.way) - at;
-        V3 world = v.pos + V3{c * at.x - n * at.y, n * at.x + c * at.y, at.z};
-        const V3 dir = V3{c * to.x - n * to.y, n * to.x + c * to.y, to.z}.normalized();
-        world += dir * 0.06f;
-        arrows.insert(arrows.end(), {world.x, world.y, world.z, dir.x, dir.y, dir.z, 0, 4});
-    }
-}
-
 }  // namespace illyria::game

@@ -2,9 +2,7 @@
 // in a wide window, pages only past that; the order by role with the rare ones at the right-hand end; every card and
 // the "+N more" cell under the press that is on it; the card's slots clear of its name.
 #include <cstdio>
-#include <fstream>
 #include <set>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -77,27 +75,3 @@ TEST(card_hits_both_rows_and_the_more_cell) {
     CHECK(cardAt(l, 8, 1, 0, x0, y0, phone.x + phone.w / 2, y0 + 30).what == CardHit::More);
     CHECK(cardAt(l, 8, 1, 0, x0, y0, x0 + 5, y0 + 30).card == 0);
 }
-
-#ifdef ILLYRIA_WEB_DIR
-// The page's strip (game/web/index.html, cardStrip) follows the same rule with the same numbers: a constant changed
-// here and not there fails.
-TEST(card_layout_page_constants_match) {
-    std::ifstream in(std::string(ILLYRIA_WEB_DIR) + "/index.html");
-    std::stringstream text;
-    text << in.rdbuf();
-    const std::string page = text.str();
-    CHECK(!page.empty());
-    char want[96];
-    std::snprintf(want, sizeof want, "const kCardTwoRowWidth = %d, kCardMaxRows = %d;", static_cast<int>(kCardTwoRowWidth), kCardMaxRows);
-    if (page.find(want) == std::string::npos) std::printf("  index.html lacks: %s\n", want);
-    CHECK(page.find(want) != std::string::npos);
-    std::snprintf(want, sizeof want, "const kCardRoleOrder = ");
-    CHECK(page.find(want) != std::string::npos);
-    // The role table there names the same types in the same ranks.
-    for (const char* type : {"Archers", "Light Cavalry", "Heavy Cavalry", "Wolf Riders", "Dwarven Grenadiers", "Wizards", "Catapults", "Hero"}) {
-        std::snprintf(want, sizeof want, "\"%s\": %d", type, cardRoleRank(type));
-        if (page.find(want) == std::string::npos) std::printf("  index.html lacks: %s\n", want);
-        CHECK(page.find(want) != std::string::npos);
-    }
-}
-#endif

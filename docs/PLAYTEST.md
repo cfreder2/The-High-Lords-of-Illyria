@@ -172,6 +172,8 @@ Under `tools/playtest/`. Each starts its own game and ends with `quit`.
 | `ford-water.txt` | the water: a melee set in the Ford seen close and from the middle distance (rings, wakes, spray, the blood going downstream), then the dead of every type felled in the river above it, floating down, grounding and sinking (docs/DEATH_AUDIT.md, "In the water"). |
 | `ford-water-bench.txt` | the same melee held close, for timing what the water's rings and blood cost: run it with `--novsync --ratio 1 --cycle 255,255h8192` (the renderer's "wake" part hidden every other 80 frames). |
 | `deaths.txt` | the death demo: every unit type on open grass, blown apart, shots close up of the pieces flying and lying (change one word for the other deaths). |
+| `arrows.txt` | archers shooting at foot and horse who stand and take it, close to: the arrows in the men, in their shields, in the ground and in the dead. |
+| `menus.txt` | every page of the main menu, one picture each. |
 | `soldiers-3d.txt` | light infantry as sprites and as 3D models (the `\` key; Settings, "3D soldiers"): the same men close and at a squad's distance, then a fight and a fall in 3D. |
 | `soldiers-3d-bench.txt` | 400 light infantry in view, for timing the two: `--novsync --ratio 1 --cycle 255,511`. |
 | `soldiers-3d-mixed.txt` | the same with a mixed host, horse and giants among them. |

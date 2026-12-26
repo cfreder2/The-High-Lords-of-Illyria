@@ -228,7 +228,7 @@ def dwarf_thrower(cfg):
 
 
 ORDER = ['idle', 'walk', 'run', 'attack', 'flinch', 'die_back', 'die_front', 'die_crumple', 'die_burn', 'celebrate']
-GRIP = {'Right': 70, 'Left': 30}
+GRIP = {'Right': 70, 'Left': 66}        # both shut: on a hilt or shaft, on the bar behind a shield
 
 
 # ---------------------------------------------------------------------------------------------- walks, runs and strokes
@@ -239,8 +239,31 @@ RUNNING = Gait(period=0.64, stride=2.55, duty=0.37, wide=0.06, toe=4, lift=0.17,
                turn=9, drop=4, pitch=9, chest=17, head=-7, nod=2.5, counter=11, roll=2, arm=36, hang=-4, elbow=78, bend=16, out=10, late=0.03)
 
 
+def paced(which, g, v):
+    """The gait g made for v metres a second (of a man whose hips stand at 1.04). A stride played faster or slower than it was
+    made is what looks wrong in a walk: a marcher's long step hurried is a scuttle, a sprint slowed down floats."""
+    if which == 'walk':
+        # Quicker is longer and quicker both, by about the root of the speed each; and the arms and hips swing more.
+        k = v / (g.stride / g.period)
+        return replace(g, stride=g.stride * k ** 0.55, period=g.period / k ** 0.45, turn=g.turn * k ** 0.5, arm=g.arm * k ** 0.5, push=min(46, g.push * k ** 0.3))
+    # A jog is not a slow sprint: a shorter step at nearly the same beat, hardly off the ground, the trunk upright.
+    k = min(1.0, max(0.0, (v - 1.9) / 2.1))
+    mix = lambda a, b: a + (b - a) * k
+    period = g.period * mix(1.10, 1.0)
+    return replace(g, period=period, stride=v * period, duty=mix(0.46, g.duty), lift=g.lift * mix(0.85, 1.0), push=mix(45, g.push), strike=mix(8, g.strike), high=mix(0.975, g.high),
+                   pitch=g.pitch * mix(0.5, 1), chest=g.chest * mix(0.62, 1), head=g.head * mix(0.6, 1), arm=g.arm * mix(0.62, 1), bob=g.bob * mix(0.85, 1), turn=g.turn * mix(0.8, 1))
+
+
 def _tuned(cfg, which, g):
-    return replace(g, **cfg.get('gait', {}).get(which, {}))
+    """The unit's own amounts ("gait"), and its strides made for the pace it goes at in the battle ("pace": metres a second, units.cpp's
+    moveSpeed): a walk if a man of his size would walk so fast, else a jog, with a walk for when he is held up."""
+    g = replace(g, **cfg.get('gait', {}).get(which, {}))
+    if not cfg.get('pace'):
+        return g
+    v = cfg['pace'] / cfg.get('legs', 1.0)
+    if v <= 1.98 or cfg.get('walks'):          # ("walks": one who does not run for anybody: an old man with a staff)
+        return paced(which, g, v if which == 'walk' else 1.7 * v)
+    return paced(which, g, min(1.55, 0.66 * v) if which == 'walk' else v)
 
 
 def _stepping(g, base, hang=('Left', 'Right'), hold=None, frames=12):
@@ -289,6 +312,13 @@ def _shield(p, off=(0.27, -0.03, -0.26), elbow=(0.02, 0.24, -0.27), face=(0.80, 
     p['shield_face'] = p['chest'] @ Vector(face)
 
 
+def _borne(p, ph, off=(0.27, -0.03, -0.26), elbow=(0.02, 0.24, -0.27), face=(0.80, 0.60, 0.05), give=1.0):
+    """The shield as an arm carries it over a stride: it sinks a little late as each foot lands, and swings a little against the left leg."""
+    sink = 0.011 * give * math.cos(4 * math.pi * (ph - 0.11))
+    swing = -0.022 * give * math.cos(2 * math.pi * (ph - 0.06))
+    _shield(p, (off[0] + swing, off[1], off[2] - sink), (elbow[0] + 0.8 * swing, elbow[1], elbow[2] - 0.6 * sink), (face[0], face[1] - 2.5 * swing, face[2]))
+
+
 def _behind(p, **more):
     """A pose with the shield kept before him, upright, as his chest turns under it."""
     for k in ('shield_hand', 'shield_elbow'):
@@ -299,8 +329,7 @@ def _behind(p, **more):
 
 def hero(cfg):
     """Sword and shield. He stands in guard, left foot and shield leading, the sword back at his right hip; marches with the
-    shield before his left side and the sword swinging low in his hand; charges behind the shield with the sword cocked at his
-    shoulder; and cuts with the step: hips, then chest, then arm, then blade, down through the mark and past his left knee."""
+    shield before his left side and the sword swinging low in his hand, jogs behind the shield with it so; and cuts with the step: hips, then chest, then arm, then blade, down through the mark and past his left knee."""
     LOWSWORD = dict(sword_hand=(0.04, -0.34, 1.00), sword_elbow=(-0.32, -0.42, 1.14), blade=(0.86, 0.04, 0.50), edge=(0.3, 0, -1))
     HOME = dict(KP.GUARD, fist=GRIP, **LOWSWORD)
     P = {k: dict(getattr(KP, k), fist=GRIP) for k in ('CEL_UP', 'CEL_PUMP', 'SALUTE')}
@@ -334,12 +363,13 @@ def hero(cfg):
     def march(p, ph, way):
         wrist, el, blade, edge = _by_the_side(2 + 15 * way, 26 + 5 * way, 12, droop=14 + 10 * way)
         p.update(sword_off=wrist, sword_el_off=el, blade=blade, edge=edge)
-        _shield(p)
+        _borne(p, ph)
 
     def charge(p, ph, way):
-        # Cocked at the shoulder, the elbow driving a little with the stride.
-        carried(p, 'Right', (0.15 + 0.05 * way, -0.23, 0.02), (-0.07 + 0.07 * way, -0.28, -0.25), (-0.50, -0.16, 0.85), (0.86, 0, 0.5))
-        _shield(p, off=(0.36, -0.12, -0.12), elbow=(0.16, 0.24, -0.22), face=(1, 0.15, 0.05))
+        # Low in a bent arm that swings with the stride, the point ahead and a little up: ready to go up over the shoulder.
+        wrist, el, blade, edge = _by_the_side(-6 + 20 * way, 56 + 10 * way, 14, droop=30 + 6 * way)
+        p.update(sword_off=wrist, sword_el_off=el, blade=blade, edge=edge)
+        _borne(p, ph, off=(0.36, -0.12, -0.12), elbow=(0.16, 0.24, -0.22), face=(1, 0.15, 0.05), give=1.5)
     base = dict(fist=GRIP)
     clips = {
         'idle': _smooth([(0.0, 'HOME'), (1.5, 'EASE'), (2.3, 'EASE'), (3.3, 'WATCH'), (3.9, 'WATCH'), (4.8, 'HOME')], P, 'loop', breath=2.4, frames=12),
@@ -355,25 +385,26 @@ def hero(cfg):
 
 
 def spearman(cfg):
-    """Spear and round shield. The spear lies level under his elbow, the forearm sloping down to it as a hand holds a shaft;
-    marching, it rides on his shoulder, point up; and he thrusts from the back foot, hips and shoulder behind the point."""
-    COUCH = dict(sword_hand=(0.10, -0.33, 1.02), sword_elbow=(-0.24, -0.42, 1.26), blade=(0.99, 0.06, 0.13), edge=(0, 0, -1))
-    HOME = dict(KP.GUARD, fist=GRIP, **COUCH)
+    """Spear and round shield. A fist holds a shaft across the forearm, so the forearm slopes down to it and the point stands up
+    before him, at a man's face; marching, the shaft lies back on his shoulder; at a jog he has it at the ready; and he thrusts from the
+    back foot, hips and shoulder behind the point."""
+    COUCH = dict(sword_hand=(0.12, -0.33, 1.08), sword_elbow=(-0.16, -0.44, 1.22), blade=(0.90, 0.07, 0.42), edge=(0.4, 0, -0.9))
+    HOME = dict(KP.GUARD, fist=GRIP, shield_hand=(0.27, 0.02, 1.21), shield_elbow=(0.24, 0.45, 1.05), **COUCH)
     P = {'HOME': HOME,
          'PEER': dict(HOME, hips=(0.0, 0.03, 0.965), hips_rot=lean(pitch=4, turn=-16, roll=2), chest=lean(pitch=8, turn=-4, roll=-2), head=lean(turn=32),
-                      shield_hand=(0.26, 0.06, 1.20), blade=(0.97, 0.10, 0.18)),
+                      shield_hand=(0.26, 0.06, 1.15), blade=(0.86, 0.12, 0.50)),
          'SETTLE': dict(HOME, hips=(0.0, -0.03, 0.94), hips_rot=lean(pitch=5, turn=-22, roll=-2), chest=lean(pitch=11, turn=-14, roll=2), head=lean(turn=-25),
-                        sword_hand=(0.05, -0.34, 1.02), blade=(0.99, -0.02, 0.10))}
+                        sword_hand=(0.08, -0.34, 1.07), blade=(0.92, 0.02, 0.38))}
     SET = {'Left': (0.20, 0.15, 10), 'Right': (-0.26, -0.16, -45)}
     LONG = {'Left': (0.50, 0.15, 6), 'Right': (-0.30, -0.16, -38, 0.0, 30)}
     P['DRAW'] = dict(HOME, feet=SET, hips=(-0.10, -0.01, 0.92), hips_rot=lean(pitch=2, turn=-38), chest=lean(pitch=4, turn=-50), head=lean(pitch=-2),
-                     Right_shrug=-14, sword_hand=(-0.24, -0.38, 1.12), sword_elbow=(-0.46, -0.50, 1.40), blade=(1, 0.05, 0.05))
+                     Right_shrug=-14, sword_hand=(-0.20, -0.38, 1.14), sword_elbow=(-0.46, -0.50, 1.38), blade=(1, 0.05, 0.12))
     P['THRUST'] = dict(HOME, feet=LONG, hips=(0.20, 0.0, 0.84), hips_rot=lean(pitch=10, turn=16), chest=lean(pitch=20, turn=30), head=lean(pitch=-10),
-                       Right_shrug=22, sword_hand=(0.78, -0.12, 1.12), sword_elbow=(0.44, -0.30, 1.30), blade=(1, 0.03, 0.02),
+                       Right_shrug=22, sword_hand=(0.66, -0.17, 1.13), sword_elbow=(0.36, -0.44, 1.34), blade=(1, 0.03, 0.10),
                        shield_hand=(0.24, 0.32, 1.22), shield_elbow=(0.04, 0.58, 1.10), shield_face=(0.7, 0.8, 0))
     _behind(P['THRUST'], off=(0.26, 0.03, -0.18), face=(0.72, 0.68, 0.05))
     P['PULL'] = dict(HOME, feet={'Left': (0.36, 0.15, 8), 'Right': (-0.28, -0.16, -42)}, hips=(0.06, 0.0, 0.90), chest=lean(pitch=12, turn=-6),
-                     sword_hand=(0.12, -0.33, 1.06), blade=(0.99, 0.04, 0.12))
+                     sword_hand=(0.16, -0.33, 1.10), blade=(0.95, 0.05, 0.28))
     P['C_UP'] = dict(HOME, hips=(0.0, 0.0, 1.0), hips_rot=lean(turn=-10), chest=lean(pitch=-6), head=lean(pitch=-18),
                      sword_hand=(0.24, -0.40, 1.80), sword_elbow=(0.0, -0.64, 1.55), blade=(-0.05, -0.08, 1), edge=(1, 0, 0),
                      shield_hand=(0.22, 0.42, 1.50), shield_elbow=(0.0, 0.62, 1.30), shield_face=(0.6, 0.8, 0.2))
@@ -381,14 +412,15 @@ def spearman(cfg):
                        shield_hand=(0.24, 0.40, 1.32))
 
     def march(p, ph, way):
-        # Upright against the shoulder, the hand before his ribs, nodding a little with the step.
-        carried(p, 'Right', (0.22, -0.09, -0.27 + 0.012 * way), (-0.05, -0.11, -0.29), (-0.10 + 0.05 * way, -0.10, 0.99), (1, 0, 0.1))
-        _shield(p)
+        # Sloped: the hand low before his breast, the shaft back over the shoulder, both giving with the step.
+        carried(p, 'Right', (0.19 + 0.012 * way, -0.03, -0.25 + 0.010 * way), (-0.02 + 0.02 * way, -0.14, -0.29), (-0.50 + 0.03 * way, 0.02, 0.86), (0.86, 0, 0.5))
+        _borne(p, ph)
 
     def charge(p, ph, way):
-        carried(p, 'Right', (0.10 + 0.07 * way, -0.13, -0.36), (-0.24 + 0.07 * way, -0.20, -0.16), None)
-        p.update(blade=Vector((0.99, 0.06, 0.10 - 0.02 * way)), edge=Vector((0, 0, -1)))
-        _shield(p, off=(0.36, -0.10, -0.14), elbow=(0.16, 0.24, -0.24), face=(1, 0.2, 0.05))
+        # At the ready, point up and forward, the arm driving with the stride.
+        carried(p, 'Right', (0.12 + 0.07 * way, -0.13, -0.33 + 0.02 * way), (-0.14 + 0.08 * way, -0.21, -0.20), None)
+        p.update(blade=Vector((0.84, 0.07, 0.52 - 0.05 * way)), edge=Vector((0.52, 0, -0.84)))
+        _borne(p, ph, off=(0.33, -0.08, -0.17), elbow=(0.12, 0.24, -0.25), face=(1, 0.30, 0.05), give=1.6)
     base = dict(fist=GRIP)
     clips = {
         'idle': _smooth([(0.0, 'HOME'), (1.4, 'PEER'), (2.0, 'PEER'), (2.9, 'SETTLE'), (3.6, 'SETTLE'), (4.4, 'HOME')], P, 'loop', breath=2.2, frames=12),
@@ -627,8 +659,9 @@ def healer(cfg):
         return hold
 
     def hurry(p, ph, way):
-        carried(p, 'Right', (0.06 + 0.07 * way, -0.11, -0.44), (-0.14 + 0.05 * way, -0.16, -0.22), None)
-        p.update(blade=Vector((0.96, -0.02, 0.24 + 0.03 * way)), edge=Vector((0, 0, -1)))
+        # Snatched up off the ground, its head before him, the arm driving.
+        carried(p, 'Right', (0.15 + 0.06 * way, -0.15, -0.32 + 0.02 * way), (-0.12 + 0.07 * way, -0.21, -0.22), None)
+        p.update(blade=Vector((0.66, 0.0, 0.75 - 0.05 * way)), edge=Vector((0.75, 0, -0.66)))
     s = cfg.get('step', 0.8)
     walk = _tuned(cfg, 'walk', replace(MARCH, period=1.08, stride=1.22 * s / 0.8, wide=0.08, strike=13, push=30, chest=9, head=3, turn=5, counter=5, arm=18, elbow=20))
     run = _tuned(cfg, 'run', replace(RUNNING, stride=2.1 * s / 0.8, lift=0.12, push=42, chest=18, arm=26, elbow=66))

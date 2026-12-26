@@ -553,6 +553,7 @@ struct Unit {
     bool forceMarch = false;
     EntityId engageFoe = kNoEntity;
     Vec3 routeFrom;          // where his current leg of the route began
+    Vec3 stallAt;  // where he was when last looked at for getting nowhere (World::followPath)
     int32_t graceTicks = 0;  // just ordered away from a melee: no initiative yet
     // A marching soldier remembers who last struck at him, and when.
     EntityId lastAttacker = kNoEntity;
@@ -806,6 +807,7 @@ struct ImpactEvent {
     Fixed radius;                     // explosions
     int32_t gate = -1;
     DamageType cause = DamageType::Blunt;  // melee blows: the striker's weapon
+    bool arrow = false;                    // Hit: an arrow, and it stays in him
 };
 
 // A soldier killed this tick, and how (the death matrix, world_death.cpp):
@@ -838,7 +840,7 @@ inline constexpr int32_t kSeverOverkillSlash = 8;
 inline constexpr int32_t kSeverOverkillCleave = 5;
 inline constexpr int32_t kGibOverkillBlast = 5;
 inline constexpr int32_t kObliterateOverkill = 50;
-inline constexpr int32_t kMaxShieldArrows = 5;
+inline constexpr int32_t kMaxShieldArrows = 9;
 
 // Where a blow or missile lands on its target, by the way the target faces
 // (world_combat.cpp): the front, a flank, or the rear.
@@ -1667,9 +1669,12 @@ private:
     Fixed offRoute(const Unit& u, const Vec3& p) const;
     // Walks along u.path; returns true at its end.
     bool followPath(Unit& u, Fixed pace);
-    // He is walking to a place on his way that must be reached, not cut (a gate's mouth, a ramp's foot, the walk). Two
+    // He is walking to a place on his way that must be reached, not cut (a gate's mouth, a ramp's foot, the walk), or near a turn of it. Two
     // such men bound for the same place are a file: no room between them beyond their bodies (separateBodies).
     static bool filing(const Unit& u);
+    // Whether that step takes a man with no order in through a foe's open or broken door.
+    bool unbidden(const Unit& u, const Vec3& next) const;
+    void stickInShield(Unit& u, const Projectile& p, const Vec3& at);
     // A marching soldier struck by `by` remembers it (to answer him).
     void noteAttack(Unit& target, const Unit& by);
     void updateUnit(Unit& unit);
@@ -2252,6 +2257,8 @@ private:
     static constexpr int32_t kHitWork = -3;  // obstacleHit's `what` for work i: kHitWork - i
     // Whether a standing work bars him at (x, y), and how it slows him (percent of his pace) where he stands.
     bool workBars(const Unit& u, Fixed x, Fixed y) const;
+    // Whether a watchtower stands in his next step, and the way along its side to go round it.
+    bool roundTower(const Unit& u, const Vec3& next, Vec3& way) const;
     int32_t workPacePct(const Unit& u) const;
     // A ditch bars horse and wheels.
     bool ditchBars(const Unit& u, Fixed x, Fixed y) const;
@@ -2288,7 +2295,7 @@ private:
     // A ring with outworks: `count` forward posts for bowmen before this door (watchtowers, then the bank), clear of `held`.
     std::vector<GarrisonPost> forwardPosts(size_t gate, size_t count, const std::vector<Vec3>& held) const;
     // A capital's last stand: its outer ward lost, the garrison falls back through the bailey's doors to the keep.
-    void lastStand(const std::vector<size_t>& doors);
+    const Rampart* lastStand(const std::vector<size_t>& doors);  // (the keep's ring while its ward is lost, else null)
     // Sorties (world_sortie.cpp): the garrison's decision, and a rider's tick of one.
     void garrisonSorties(const std::vector<size_t>& doors);
     bool sortieStep(Unit& u);

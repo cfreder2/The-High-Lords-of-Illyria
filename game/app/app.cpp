@@ -3375,7 +3375,7 @@ ILLYRIA_API void illyria_mode_test_view_flag(int index, float distance, float ya
     app->camera.lookAt(p.x, p.y, distance);
 }
 
-// The sandbox (mode_sandbox.h, the page's sandbox.js); nothing when another mode runs.
+// The sandbox (mode_sandbox.h); nothing when another mode runs.
 static SandboxMode* sandbox() {
     if (!app || !app->battle->mode() || std::string(app->battle->mode()->id()) != "sandbox") return nullptr;
     return static_cast<SandboxMode*>(app->battle->mode());

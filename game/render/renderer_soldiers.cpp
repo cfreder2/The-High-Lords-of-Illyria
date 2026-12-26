@@ -246,8 +246,9 @@ bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, 
                 : u.death.kind == sim::DeathKind::Pierced ? 0.6f
                 : u.death.cause == sim::DamageType::Blunt ? 0.45f : 0.75f;
     }
+    if (v.alive && lod < 3) pushBodyArrows(*s, pass.battle, body, body.pos, facing, pose, pass.arrows);
     if (!v.alive && !s->model.cuts.empty()) {
-        if (v.unit->death.arrowPinned) pushBodyArrows(*s, body, facing, pose, pass.arrows);
+        pushBodyArrows(*s, pass.battle, body, body.pos, facing, pose, pass.arrows);
         if (const uint32_t gone = missing(*s, *v.unit)) {
             const uint32_t keep = s->model.parts & ~gone;
             if (lod < 2) pushStumps(*s, keep, pose, body.pos, facing, blood < 0, pass.gore);

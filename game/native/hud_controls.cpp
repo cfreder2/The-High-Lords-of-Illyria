@@ -10,13 +10,13 @@
 #include "api.h"
 #include "audio.h"
 #include "hud.h"
+#include "hud_parts.h"
 #include "keymap.h"
 
 namespace illyria::native {
 
 namespace {
 
-constexpr Colour kPaperInk = rgba(0x2B1E10), kPaperDim = rgba(0x5A4326), kSeal = rgba(0x8B2B20);
 enum Option { kFullScreen, kEdge, kAway, kWheel, kReverse, kZoomSpeed, kCameraSpeed, kOptions };
 constexpr int kColumns = 3;
 
@@ -24,17 +24,12 @@ int actionCount() { return static_cast<int>(KeyMap::actions().size()); }
 int rowReset() { return kOptions + actionCount(); }
 int rowBack() { return rowReset() + 1; }
 
-float fitted(const Overlay& o, const std::string& text, float size, float maxW) {
-    while (size > 8 && o.width(text, size) > maxW) size -= 0.5f;
-    return size;
-}
+}  // namespace
 
-bool isFullScreen() {
+bool Hud::fullScreenNow() {
     SDL_Window* w = SDL_GL_GetCurrentWindow();
     return w && (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) != 0;
 }
-
-}  // namespace
 
 std::string keyLabel(int key) {
     if (key > kMouseKey) return "Mouse " + std::to_string(key - kMouseKey);
@@ -75,7 +70,7 @@ void Hud::toggleHud() {
 void Hud::toggleFullScreen() {
     SDL_Window* w = SDL_GL_GetCurrentWindow();
     if (!w) return;
-    controls().fullScreen = !isFullScreen();
+    controls().fullScreen = !fullScreenNow();
     SDL_SetWindowFullscreen(w, controls().fullScreen);
     saveSettings();
 }
@@ -86,10 +81,20 @@ void Hud::applyControls() {
 
 void Hud::controlsOpen() {
     error_.clear();
+    fromSettings_ = false;
     controlsPage_ = true;
     ctRow_ = 0;
     binding_ = -1;
     audio::uiCue("snd_ui_page_turn");
+}
+
+// Back to where it was opened from: the Preferences, or the menu.
+void Hud::controlsClose() {
+    controlsPage_ = false;
+    settingsPage_ = fromSettings_;
+    if (fromSettings_) settingsWere_ = settingsText();  // (the keys changed here stay, whatever Cancel puts back there)
+    fromSettings_ = false;
+    error_.clear();
 }
 
 void Hud::controlsStep(int row, int by) {
@@ -128,7 +133,7 @@ void Hud::controlsAct(int row) {
         saveSettings();
         error_ = "Every key and setting is back as it was at the start.";
     } else {
-        controlsPage_ = false;
+        controlsClose();
     }
 }
 
@@ -147,7 +152,7 @@ void Hud::controlsKey(Key k) {
             else controlsStep(ctRow_, 1);
             break;
         case Key::Enter: controlsAct(ctRow_); break;
-        case Key::Back: controlsPage_ = false; error_.clear(); break;
+        case Key::Back: controlsClose(); break;
     }
 }
 
@@ -171,58 +176,53 @@ void Hud::bindKey(int key) {
 }
 
 void Hud::drawControls(Overlay& o, float w, float h) {
-    constexpr float kPad = 20;
-    const int per = (actionCount() + kColumns - 1) / kColumns;
-    const int optionLines = (kOptions + 1) / 2;
-    // Rows as tall as the window leaves room for.
-    const float lines = static_cast<float>(per + optionLines) + 6.5f;
-    const float row = std::clamp((h - 20 - 2 * kPad - 34) / lines, 14.0f, 23.0f), size = std::clamp(row - 8, 9.0f, 14.0f);
-    const float pw = std::min(900.0f, w - 20), inner = pw - 2 * kPad, ph = std::min(h - 10, lines * row + 34 + 2 * kPad);
-    const float px = (w - pw) / 2, py = std::max(5.0f, (h - ph) / 2);
-    o.paper(px, py, pw, ph, 23);
-    float y = py + kPad;
-    o.text(px + kPad, y, "CONTROLS", kSeal, 24);
-    y += 34;
+    constexpr float pw = 960, kRow = 20, kPad = 28, kSize = 13, inner = pw - 2 * kPad, kGap = 14;
+    const int per = (actionCount() + kColumns - 1) / kColumns, optionLines = (kOptions + 1) / 2;
+    const float ph = 60 + 24 + kRow * static_cast<float>(optionLines) + 20 + 40 + kRow * static_cast<float>(per) + 20 + 30 + 50;
+    const Rect p = page(o, w, h, pw, ph, "Controls");
+    const float x0 = p.x + kPad;
+    float y = p.y + 58;
     const auto item = [&](float x, float iw, int what, const std::string& name, const std::string& value, bool changed) {
-        const bool at = ctRow_ == what, waits = binding_ >= 0 && what == kOptions + binding_;
-        if (at || waits) {
-            o.rect(x, y - 2, iw, row - 1, rgba(0xB89A5A, waits ? 220 : 120));
-            o.frame(x, y - 2, iw, row - 1, 1.3f, kSeal);
-        }
+        const bool waits = binding_ >= 0 && what == kOptions + binding_, at = ctRow_ == what || waits;
+        if (at) ui::chosen(o, x, y, iw, kRow);
+        else if (over(x, y, iw, kRow)) ui::hover(o, x, y, iw, kRow);
         const std::string v = waits ? "press a key" : value;
-        const float vs = fitted(o, v, size, iw * 0.45f), vw = o.width(v, vs);
-        o.text(x + 6, y + 1, name, at ? kSeal : kPaperInk, fitted(o, name, size, iw - vw - 24));
-        o.text(x + iw - 8 - vw, y + 1, v, changed || waits ? kSeal : kPaperDim, vs);
-        hits_.push_back({x, y - 2, iw, row, kControlsHit + what});
+        const float vs = fit(o, v, kSize, iw * 0.45f), vw = o.width(v, vs);
+        o.text(x + 7, y + 3, name, at ? ui::kDark : kInk, fit(o, name, kSize, iw - vw - 26));
+        o.text(x + iw - 8 - vw, y + 3, v, waits ? rgba(0x8B2010) : at ? ui::kDark : changed ? kGold : kDim, vs);
+        hits_.push_back({x, y, iw, kRow, kControlsHit + what});
     };
     const ControlSettings& c = controls();
     static const char* const kWheelName[3] = {"automatic", "always zooms", "always pans"};
     static const char* const kSpeedName[ControlSettings::kSpeeds] = {"half", "slower", "usual", "faster", "double"};
     const auto yes = [](bool on) { return std::string(on ? "on" : "off"); };
     const std::string names[kOptions] = {"Full screen (Alt + Enter)", "Edge scrolling, in full screen", "Pause when you switch away", "Wheel or trackpad swipe", "Reverse the wheel's zoom", "Zoom speed", "Camera speed, by keys"};
-    const std::string values[kOptions] = {yes(isFullScreen()), yes(c.edgeScroll), yes(c.pauseAway), kWheelName[c.wheel], yes(c.wheelReversed), kSpeedName[c.zoomSpeed], kSpeedName[c.cameraSpeed]};
-    o.text(px + kPad, y, "Click to change", kPaperDim, size);
-    y += row;
-    const float top = y, half = (inner - 16) / 2;
+    const std::string values[kOptions] = {yes(fullScreenNow()), yes(c.edgeScroll), yes(c.pauseAway), kWheelName[c.wheel], yes(c.wheelReversed), kSpeedName[c.zoomSpeed], kSpeedName[c.cameraSpeed]};
+    o.title(x0, y, "Mouse and Camera", kOrange, 16);
+    y += 24;
+    const float top = y, half = (inner - kGap) / 2;
+    ui::well(o, x0, top, half, kRow * static_cast<float>(optionLines));
+    ui::well(o, x0 + half + kGap, top, half, kRow * static_cast<float>(optionLines));
     for (int i = 0; i < kOptions; ++i) {
-        y = top + row * static_cast<float>(i % optionLines);
-        item(px + kPad + (i >= optionLines ? half + 16 : 0), half, i, names[i], values[i], false);
+        y = top + kRow * static_cast<float>(i % optionLines);
+        item(x0 + (i >= optionLines ? half + kGap : 0), half, i, names[i], values[i], false);
     }
-    y = top + row * (static_cast<float>(optionLines) + 0.5f);
-    o.text(px + kPad, y, "Keys: click one, then press the key (or a side button of the mouse) you want", kPaperDim, size);
-    y += row;
-    const float keysTop = y, cw = (inner - 16 * (kColumns - 1)) / kColumns;
+    y = top + kRow * static_cast<float>(optionLines) + 16;
+    const float tw = o.title(x0, y, "Keys", kOrange, 16);
+    o.text(x0 + tw + 14, y + 2, "Choose one, then press the key you want for it (or a side button of the mouse).", kDim, 13);
+    y += 24;
+    const float keysTop = y, cw = (inner - kGap * (kColumns - 1)) / kColumns;
+    for (int k = 0; k < kColumns; ++k) ui::well(o, x0 + static_cast<float>(k) * (cw + kGap), keysTop, cw, kRow * static_cast<float>(per));
     for (int i = 0; i < actionCount(); ++i) {
-        y = keysTop + row * static_cast<float>(i % per);
-        item(px + kPad + static_cast<float>(i / per) * (cw + 16), cw, kOptions + i, KeyMap::actions()[static_cast<size_t>(i)].name, keyLabel(keyMap().keyOf(static_cast<size_t>(i))),
-             keyMap().changed(static_cast<size_t>(i)));
+        y = keysTop + kRow * static_cast<float>(i % per);
+        item(x0 + static_cast<float>(i / per) * (cw + kGap), cw, kOptions + i, KeyMap::actions()[static_cast<size_t>(i)].name, keyLabel(keyMap().keyOf(static_cast<size_t>(i))), keyMap().changed(static_cast<size_t>(i)));
     }
-    y = keysTop + row * (static_cast<float>(per) + 0.4f);
-    const std::string fixed = "Always: 1-9 and 0 pick a group, Alt + number makes one, Shift + number is a formation, Enter goes to the fight, Esc is the menu.";
-    o.text(px + kPad, y, error_.empty() ? fixed : error_, error_.empty() ? kPaperDim : kSeal, fitted(o, error_.empty() ? fixed : error_, size, inner));
-    y += row * 1.3f;
-    item(px + kPad, half, rowReset(), "Put everything back", "", false);
-    item(px + kPad + half + 16, half, rowBack(), "Back (Esc)", "", false);
+    y = keysTop + kRow * static_cast<float>(per) + 14;
+    const std::string line = error_.empty() ? "Always: 1 to 9 and 0 pick a group, Alt + number makes one, Shift + number is a formation, Enter goes to the fight, Esc is the menu." : error_;
+    o.text(x0, y, line, error_.empty() ? kDim : kRed, fit(o, line, 13, inner));
+    const float by = p.y + ph - 46;
+    pageButton(o, x0, by, 210, "Put Everything Back", kControlsHit + rowReset(), ctRow_ == rowReset());
+    pageButton(o, x0 + inner - 90, by, 90, "OK", kControlsHit + rowBack(), ctRow_ == rowBack());
 }
 
 }  // namespace illyria::native

@@ -99,6 +99,9 @@ struct WallSeg {
     Fixed walk = {};  // the wall-walk's height, if it has one
     Vec3 out = {};    // unit, flat: the parapet's side (zero: no walk, no parapet)
     std::vector<Fixed> crenels = {};  // embrasure middles, metres from a
+    bool jambA = false, jambB = false;  // that end is a gateway's side: cut square (the others run into a tower or a wall)
+    // Whether p is nearer its stone than `keep`; then the way out of it and how far.
+    bool within(const Vec3& p, Fixed keep, Vec3& way, Fixed& push) const;
 };
 
 struct Rampart;

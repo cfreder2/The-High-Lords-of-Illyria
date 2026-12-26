@@ -36,6 +36,7 @@ from mathutils import Matrix, Vector  # noqa: E402
 import keyer  # noqa: E402
 from keyer import B  # noqa: E402
 import fit as fitting  # noqa: E402
+import gear3d  # noqa: E402
 import motion  # noqa: E402
 import styles  # noqa: E402
 from sprites import render as R  # noqa: E402
@@ -90,6 +91,9 @@ def attach_item(it, cfg, scene, arm, rig, upright):
     co = np.empty(len(me.vertices) * 3)
     me.vertices.foreach_get('co', co)
     co = co.reshape(-1, 3)
+    if 'spear' in it:                                        # its shaft and head made as a spear's are (gear3d.spear)
+        gear3d.spear(me, it['size_m'], **it['spear'])
+        me.vertices.foreach_get('co', co.reshape(-1))
     lo, hi = co.min(0), co.max(0)
     s = it['size_m'] / float((hi - lo).max())
     hold = it.get('hold', 'hang')
@@ -101,6 +105,8 @@ def attach_item(it, cfg, scene, arm, rig, upright):
         me.transform(Matrix.Scale(s, 4) @ Matrix.Translation(-mid))
         if it.get('front') == 'back':
             me.transform(Matrix.Rotation(math.pi, 4, 'Z'))
+        if it.get('plain_back'):
+            gear3d.plain_back(me, it['outside'])
         ob.matrix_world = Matrix()
         ob.parent, ob.parent_type, ob.parent_bone = arm, 'BONE', B + 'LeftForeArm'
         bpy.context.view_layer.update()
@@ -318,6 +324,7 @@ def build(cfg):
         import wings3d
         print('  ' + wings3d.rig(arm, body, cfg['wings']), flush=True)
     rig = keyer.Rig(arm)
+    rig.skin = body
     if cfg.get('cape'):
         fitting.free_cloth(rig, body, cfg['cape'])
     fitting.trunk_off_arms(rig, body)
@@ -341,6 +348,7 @@ def build(cfg):
                 at = Vector((at.x, at.y, float(fitting.body_points(body)[:, 2].max())))    # from the crown of his head
             worn.put_on(it, scene, arm, bone, at)
     # The clips.
+    cfg['legs'] = fit.S
     P, clips = styles.STYLES[cfg['style']](cfg)
     if cfg.get('wings'):
         P, clips = styles.flown(P, clips, beat=cfg['wings'].get('beat_s', 0.7))
@@ -392,6 +400,9 @@ def build(cfg):
     with open(cfg['plan'], 'w') as fh:
         json.dump(plan, fh, indent=1)
     clear_weapons(cfg, scene, rig, arm, [body], plan)
+    if rig.shield is not None:
+        rig.rest()
+        gear3d.straps(rig, rig.shield)
     rig.W = arm.matrix_world.copy()
     rig.Wi = rig.W.inverted()
     bpy.ops.wm.save_as_mainfile(filepath=cfg['blend'], compress=True)
@@ -491,12 +502,18 @@ def build_mounted(cfg):
         for pb in rarm.pose.bones:
             pb.rotation_mode = 'QUATERNION'
         rig = keyer.Rig(rarm)
+        rig.skin = rbody
         fitting.trunk_off_arms(rig, rbody)
         upright = bpy.data.objects.new('upright', None)
         scene.collection.objects.link(upright)
         for it in cfg.get('items', []):
             attach_item(it, cfg, scene, rarm, rig, upright)
+        if rig.shield is not None:
+            gear3d.straps(rig, rig.shield)      # (before he is on the horse: his arm is where the shield was put on it)
         P, rclips = style['clips'](dict(seconds))
+        for n, pp in P.items():      # ("couch": how he levels his weapon, where the lancer's way would run it into his own mount's neck)
+            if n.startswith('COUCH') or n in ('DRAW', 'THRUST'):
+                pp.update({k: tuple(v) for k, v in cfg.get('couch', {}).items()})
         if 'fly' in seconds:
             rclips.setdefault('fly', cavalry.aloft(seconds['fly']))
         snaps = {n: cavalry.seated(rig, seat, half, pp) for n, pp in P.items()}

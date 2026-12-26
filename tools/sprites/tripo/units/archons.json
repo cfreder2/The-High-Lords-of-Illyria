@@ -4,6 +4,7 @@
  "height_m": 3.05,
  "scale": 1.5,
  "style": "hero",
+ "pace": 2.8,
  "clear": false,
  "wings": {
   "behind": 0.05,

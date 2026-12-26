@@ -1427,7 +1427,9 @@ void main() {
 )";
 
 // ---------------------------------------------------------------- arrows
-// Per instance: pos, dir, info (rest seconds, state: 0 flying, 1 stuck, 2 lying, 3 empty).
+// Per instance: pos, dir, info (rest seconds, state: 0 flying, 1 stuck, 2 lying, 3 empty, 4 embedded, 5 in flesh).
+// An arrow is a mesh (kArrowNearVs, renderer_arrows.cpp) where its length covers this many pixels, a streak where fewer.
+constexpr float kArrowNearPx = 16.0f;
 inline const char* kArrowVs = R"(
 layout(location = 0) in vec3 iPos;
 layout(location = 1) in vec3 iDir;
@@ -1441,6 +1443,7 @@ void main() {
     if ((state > 2.5 && state < 3.5) || dot(iDir, iDir) < 1e-6) { gl_Position = kCulled; return; }
     float dist = distance(uEye, iPos);
     float px = uPxScale * dist;
+    if (px * 16.0 < 1.0) { gl_Position = kCulled; return; }  // near: the mesh
     vec3 dir = normalize(iDir);
     vec3 tip, tail;
     float width;
@@ -1495,6 +1498,110 @@ void main() {
     // Weathering: shafts grey and darken over days.
     if (vStuck > 0.5) c = mix(c, vec3(0.30, 0.28, 0.25), smoothstep(3600.0, 86400.0 * 3.0, vAge));
     oColor = vec4(mix(c, uwSky(), vFog), 1.0);
+}
+)";
+
+inline const char* kArrowNearVs = R"(
+layout(location = 0) in vec3 iPos;
+layout(location = 1) in vec3 iDir;
+layout(location = 2) in vec2 iInfo;
+layout(location = 3) in vec3 aAt;      // along it, nock to point (0 to 1); across it, metres
+layout(location = 4) in vec3 aNormal;  // (x along it)
+layout(location = 5) in float aOf;
+out vec3 vWorld;
+out vec3 vNormal;
+out vec3 vAt;
+flat out float vOf;
+flat out float vState;
+flat out float vAge;
+flat out float vSeed;
+void main() {
+    float state = iInfo.y;
+    float dist = distance(uEye, iPos);
+    float px = uPxScale * dist;
+    if ((state > 2.5 && state < 3.5) || dot(iDir, iDir) < 1e-6 || px * 16.0 >= 1.0) { gl_Position = kCulled; return; }
+    const float kLength = 0.82;
+    vec3 d = normalize(iDir), tail;
+    vSeed = fract(sin(dot(iPos.xy, vec2(12.9898, 78.233)) + float(gl_InstanceID) * (state < 0.5 ? 1.7 : 0.0)) * 43758.5453);
+    float age = max(uGameSeconds - iInfo.x, 0.0);
+    vec3 base = vec3(iPos.xy, groundZ(iPos.xy));
+    if (state < 0.5) {
+        tail = iPos - d * kLength;
+    } else if (state > 3.5) {
+        tail = iPos + d * 0.12 - d * kLength;
+    } else if (state < 1.5) {
+        d = normalize(vec3(d.xy * 0.8, min(d.z, -0.55)));
+        tail = base + d * (0.14 + 0.1 * vSeed) - d * kLength;
+    } else {
+        d = normalize(vec3(d.xy, 0.0) + vec3(1e-4, 0.0, 0.0));
+        tail = base - d * 0.42 + vec3(0.0, 0.0, 0.02);
+    }
+    vec3 u = normalize(abs(d.z) < 0.95 ? cross(vec3(0.0, 0.0, 1.0), d) : vec3(1.0, 0.0, 0.0)), w = cross(d, u);
+    // Each turned its own way about its length; those in the air spin as their feathers turn them.
+    float turn = vSeed * 6.2832 + (state < 0.5 ? uTime * 14.0 : 0.0);
+    vec3 a = u * cos(turn) + w * sin(turn), b = w * cos(turn) - u * sin(turn);
+    // Never thinner than most of a pixel: it would break up into dots.
+    float thick = max(1.0, (aOf < 0.5 ? 0.4 : 0.15) * px / 0.0075);
+    vec2 across = aAt.yz * thick;
+    float out1 = 1.0 - aAt.x;
+    // Just struck, it quivers.
+    float shake = state > 0.5 && state != 2.0 && iInfo.x > 0.0 ? 0.045 * exp(-age * 6.0) * sin(age * 95.0) * out1 * out1 : 0.0;
+    vWorld = tail + d * (aAt.x * kLength) + a * across.x + b * across.y + u * shake;
+    vNormal = d * aNormal.x + a * aNormal.y + b * aNormal.z;
+    vAt = aAt;
+    vOf = aOf;
+    vState = state;
+    vAge = age;
+    gl_Position = uViewProj * vec4(vWorld, 1.0);
+}
+)";
+inline const char* kArrowNearFs = R"(
+in vec3 vWorld;
+in vec3 vNormal;
+in vec3 vAt;
+flat in float vOf;
+flat in float vState;
+flat in float vAge;
+flat in float vSeed;
+out vec4 oColor;
+void main() {
+    vec3 n = normalize(vNormal), eye = normalize(uEye - vWorld);
+    if (dot(n, eye) < 0.0) n = -n;
+    float r = length(vAt.yz);
+    vec3 c;
+    float shine = 0.0;
+    if (vOf < 0.5) {
+        // Ash, its grain along it.
+        c = mix(vec3(0.46, 0.33, 0.19), vec3(0.62, 0.47, 0.29), vSeed) * (0.9 + 0.16 * valueNoise2(vec2(vAt.x * 5.0 + vSeed * 40.0, 0.5)));
+    } else if (vOf < 1.5) {
+        c = vec3(0.30, 0.31, 0.33) * (0.8 + 0.4 * valueNoise2(vAt.xy * vec2(60.0, 300.0)));
+        shine = 0.55;
+    } else if (vOf < 3.5) {
+        // A vane: the barbs slanting back from the quill, a split in it here and there; greylag, and the cock feather dyed.
+        float barb = vAt.x * 0.82 + r * 0.7;
+        c = vOf < 2.5 ? mix(vec3(0.86, 0.84, 0.78), vec3(0.50, 0.47, 0.43), smoothstep(0.35, 0.75, valueNoise2(vec2(barb * 22.0 + vSeed * 9.0, 1.5)))) : vec3(0.58, 0.09, 0.06);
+        c *= 0.82 + 0.26 * sin(barb * 900.0) * 0.5 + 0.13;
+        if (fract(barb * 14.0 + vSeed * 5.0) > 0.965 && r > 0.012) discard;
+    } else {
+        c = vec3(0.24, 0.15, 0.09);  // sinew
+    }
+    if (vState > 0.5) {
+        // Weathering: the shafts grey and darken over days.
+        c = mix(c, vec3(0.30, 0.28, 0.25), smoothstep(3600.0, 86400.0 * 3.0, vAge) * 0.8);
+        // In a man, wet to where it went in and splashed above.
+        if (vState > 4.5) {
+            float wet = smoothstep(0.56, 0.80, vAt.x + 0.10 * valueNoise2(vec2(vAt.x * 30.0, vSeed * 20.0 + vAt.y * 200.0)));
+            c = mix(c, vec3(0.24, 0.012, 0.012), wet * 0.92);
+            shine = max(shine, wet * 0.35);
+        } else if (vState < 1.5) {
+            c = mix(c, vec3(0.20, 0.15, 0.10), smoothstep(0.66, 0.80, vAt.x) * 0.6);  // earth on it
+        }
+    }
+    float sun = max(dot(n, kSun), 0.0) * shadowAt(vWorld, n);
+    vec3 lit = c * lightOf(0.62 + 0.38 * n.z, sun);
+    lit += kSunlight * shine * sun * pow(max(dot(n, normalize(kSun + eye)), 0.0), 40.0);
+    float dist = distance(uEye, vWorld);
+    oColor = vec4(mix(lit, uwSky(), uwFogFactor(fogFactor(dist), dist)), 1.0);
 }
 )";
 

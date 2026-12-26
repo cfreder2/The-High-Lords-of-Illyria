@@ -1,10 +1,10 @@
 #pragma once
 
 // The one seam between the game and the machine it runs on. app.cpp (the game
-// loop, the input and HUD functions the page or the native shell call), the
+// loop, the input and HUD functions the shell calls), the
 // renderer and the sheet and model loaders are the same code everywhere; what
 // differs lives behind these functions:
-//   game/web/platform_web.cpp    the browser: a canvas, the page's JavaScript
+//   game/web/platform_web.cpp    the browser: one canvas, and scripts for sound and pictures only
 //                                (audio, minimap, title screen), fetch
 //   game/native/platform_sdl.cpp a desktop window (SDL), the audio mixer,
 //                                files on disk
@@ -57,7 +57,7 @@ void sfxUnderwater(float cutoffHz, float gain, float wobble, float ambience);
 // The plunge in (entering) and the surfacing out, once each, as the eye crosses the surface.
 void sfxUnderwaterCue(bool entering);
 
-// The conquest minimap's land (RGBA, rows from the north) for the page's canvas; a match begun, for the page's HUD.
+// The conquest minimap's land (RGBA, rows from the north) for the HUD's; a match begun, for the HUD.
 void minimapLand(const uint8_t* rgba, int w, int h);
 void modeStarted(const char* id);
 

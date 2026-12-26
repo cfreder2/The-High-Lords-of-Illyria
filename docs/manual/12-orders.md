@@ -10,41 +10,41 @@ As in *Myth*, every soldier is worth commanding on his own: you may move one man
 
 ## The orders at a glance {#orders-table}
 
-| Order | Phone | Desktop |
-|---|---|---|
-| March there as they stand (with initiative) | tap the ground | right-click the ground |
-| March there and face a way | hold where they should go, drag the way to face | hold the right button still where they should go for a moment (a third of a second), then drag the way to face. A right drag that starts moving at once turns the view instead |
-| Attack a soldier | tap the enemy | right-click the enemy (a red sword cursor) |
-| Attack a friend (force attack) | **⚔ Attack**, then tap him | [[Ctrl]] (or [[Cmd]]) + click him, or [[Z]] then click (or right-click) |
-| Shoot at, or march on, the ground | **⚔ Attack**, then tap the ground | [[Z]], then click (a crosshair); or [[Ctrl]] + click the ground |
-| Roll a boulder through a formation | select catapults, **⚔ Attack**, then tap the ground before it | [[Z]]: an amber ring (where the stone will come down) and a line of dots (how it will roll, fading where it slows) follow the pointer; click. It rolls through your own men too |
-| Batter an enemy gate | tap the gate (or **⚔ Attack**, then the gate) | right-click it (a target cursor) |
-| Open or shut a gate of yours | tap it (men selected or not), or **Open gate** / **Close gate** on its card | click it (a gate cursor), or [[O]] |
-| Let a gate of yours go back to its habit | **Let go** on its card | [[Shift]] + [[O]] |
-| Strike at a wall, a house or a tree | **⚔ Attack**, then tap it | [[Z]] then click, or [[Ctrl]] + click |
-| Force march | hold **⚔ Attack** until it turns gold (» March), then tap the ground | [[Alt]] + click (a gold double chevron), or [[V]] then click |
-| Queue an order (after the one in hand) | **Plan** (below) | [[Shift]] + right-click (or right-hold and drag, for a facing) |
-| Plan: hold orders, then send them all at once | **Plan**, give orders, **Send** | [[`]] to start, [[`]] to send, [[Backspace]] to drop them |
-| Formation | **Formation**, then pick one (or the last cell, a face drawn in men) | the keypad 1-6 (7: keep the arrangement), or shift + 1-7 |
-| Scatter | **Scatter** | [[X]], or the keypad 0 |
-| No order at all | men with no order go to the help of friends fighting within 40 m (**support**); a card marked IDLE has no order and nothing to fight | |
-| Where a march ends: Posted | they keep that ground: go out 20 m to meet a foe, help the squad beside them, and come back; the card says POSTED | |
-| Halt (stop the march, and the queue) | **Hold** | [[B]] |
-| Stance: Hold (stand fast, strike only what reaches them: two bodies coming at once are met together; again: back to Posted, or support) | | [[K]] |
-| The next squad standing idle | | [[J]] |
-| Send help to a call: the nearest squad with nothing in hand goes, horse by the flank (chapter [](#rules), Help, and answers) | | [[.]] |
-| Rally (your lord calls back the broken within 60 m; with no order he keeps within that of your foot) | | [[Y]], or the **Rally** button over the cards (desktop) |
-| The camera to the selection | **Find** | [[C]] |
-| The next / previous group of units | | [[Tab]] / [[Shift]] + [[Tab]] |
-| Raid (hyena-folk) | **Raid** | [[T]] |
-| Lay a satchel (a grenadier) | **Lay satchel** | [[T]], then click where; [[Shift]] + click again for a line. Not in water |
-| Detonate (a grenadier or a wizard) | **Detonate** | [[L]], then click the satchel: the nearest of them in reach throws at once, friends in the red ring or not |
-| Guard another squad | (none) | [[,]], then click that squad or its card: they ring it and meet what comes, until ordered elsewhere |
-| Take up a satchel (hyena-folk) | (none) | [[;]], then click a satchel lying on the ground: the nearest with empty hands goes and carries it |
-| Light and run (a satchel carrier) | (none) | [[']], then click the man: the fuse is lit (5 s) and he sprints at him. It goes off where he is |
-| Hold fire (again: at will) | **Hold fire** | [[Shift]] + [[K]]: they throw, shoot and lay only when ordered |
-| Cancel a mode | tap the mode's button again | [[Esc]] (with no mode in hand: in the browser it lets the selection go; in the desktop app it pauses and opens the menu) |
-| Pause | **Pause** | [[Space]] or [[P]] (the desktop app: [[Esc]] pauses and opens the menu) |
+| Order | Mouse and keys |
+|---|---|
+| March there as they stand (with initiative) | right-click the ground |
+| March there and face a way | hold the right button still where they should go for a moment (a third of a second), then drag the way to face. A right drag that starts moving at once turns the view instead |
+| Attack a soldier | right-click the enemy (a red sword cursor) |
+| Attack a friend (force attack) | [[Ctrl]] (or [[Cmd]]) + click him, or [[Z]] then click (or right-click) |
+| Shoot at, or march on, the ground | [[Z]], then click (a crosshair); or [[Ctrl]] + click the ground |
+| Roll a boulder through a formation | [[Z]]: an amber ring (where the stone will come down) and a line of dots (how it will roll, fading where it slows) follow the pointer; click. It rolls through your own men too |
+| Batter an enemy gate | right-click it (a target cursor) |
+| Open or shut a gate of yours | click it (a gate cursor), or [[O]] |
+| Let a gate of yours go back to its habit | [[Shift]] + [[O]] |
+| Strike at a wall, a house or a tree | [[Z]] then click, or [[Ctrl]] + click |
+| Force march | [[Alt]] + click (a gold double chevron), or [[V]] then click |
+| Queue an order (after the one in hand) | [[Shift]] + right-click (or right-hold and drag, for a facing) |
+| Plan: hold orders, then send them all at once | [[`]] to start, [[`]] to send, [[Backspace]] to drop them |
+| Formation | the keypad 1-6 (7: keep the arrangement), or shift + 1-7 |
+| Scatter | [[X]], or the keypad 0 |
+| No order at all | men with no order go to the help of friends fighting within 40 m (**support**); a card marked IDLE has no order and nothing to fight |
+| Where a march ends: Posted | they keep that ground: go out 20 m to meet a foe, help the squad beside them, and come back; the card says POSTED |
+| Halt (stop the march, and the queue) | [[B]] |
+| Stance: Hold (stand fast, strike only what reaches them: two bodies coming at once are met together; again: back to Posted, or support) | [[K]] |
+| The next squad standing idle | [[J]] |
+| Send help to a call: the nearest squad with nothing in hand goes, horse by the flank (chapter [](#rules), Help, and answers) | [[.]] |
+| Rally (your lord calls back the broken within 60 m; with no order he keeps within that of your foot) | [[Y]], or the **Rally** button over the cards (desktop) |
+| The camera to the selection | [[C]] |
+| The next / previous group of units | [[Tab]] / [[Shift]] + [[Tab]] |
+| Raid (hyena-folk) | [[T]] |
+| Lay a satchel (a grenadier) | [[T]], then click where; [[Shift]] + click again for a line. Not in water |
+| Detonate (a grenadier or a wizard) | [[L]], then click the satchel: the nearest of them in reach throws at once, friends in the red ring or not |
+| Guard another squad | [[,]], then click that squad or its card: they ring it and meet what comes, until ordered elsewhere |
+| Take up a satchel (hyena-folk) | [[;]], then click a satchel lying on the ground: the nearest with empty hands goes and carries it |
+| Light and run (a satchel carrier) | [[']], then click the man: the fuse is lit (5 s) and he sprints at him. It goes off where he is |
+| Hold fire (again: at will) | [[Shift]] + [[K]]: they throw, shoot and lay only when ordered |
+| Cancel a mode | [[Esc]] (with no mode in hand: in the browser it lets the selection go; in the desktop app it pauses and opens the menu) |
+| Pause | [[Space]] or [[P]] (the desktop app: [[Esc]] pauses and opens the menu) |
 
 The **⚔ Attack** button sits in the action row. One tap lights it red, and a line above it says what the next tap does: *Attack: tap a soldier (ours too), a gate, a wall, house or tree, or the ground*. Held, it turns gold for a force march. Either lasts one order. On a desktop the left button only selects: click one of your men to pick him (again, for all his kind in view), drag a box, shift-click to add or drop one, click the ground to let everyone go. The right button gives the orders (a click, or held and dragged for a facing line), the right button dragged at once turns the view (also with soldiers selected; [[Q]] and [[E]] turn it too), and the middle button dragged pans it. The cursor shows what a right click would do: a hand over your own men, a sword over an enemy (or over a friend with Ctrl), a target over a gate, wall, house or tree in attack mode, a crosshair over the ground in attack mode, a double chevron for a force march, and "not allowed" when nobody selected can strike what is under it.
 
@@ -93,7 +93,7 @@ Hold [[Shift]] as you right-click and the order is **added to the end** of each 
 
 ## Planning {#planning}
 
-Press [[`]] (the backtick; on a phone, the **Plan** button) and the game says **PLANNING**. The battle keeps running, but the orders you give (a march, a facing drag, an attack, a formation, scatter, raid) are not sent: they are **held**, and drawn as dashed violet paths, each leg ending in its number, for every man who has any, selected or not. Press [[`]] again (**Send**) and every held order goes at once, in the one tick and in the order you gave it, exactly as if you had just given it then: a plain order replaces what the man is doing and a [[Shift]] one is added behind it. [[Backspace]] drops them all and leaves planning.
+Press [[`]] (the backtick) and the game says **PLANNING**. The battle keeps running, but the orders you give (a march, a facing drag, an attack, a formation, scatter, raid) are not sent: they are **held**, and drawn as dashed violet paths, each leg ending in its number, for every man who has any, selected or not. Press [[`]] again (**Send**) and every held order goes at once, in the one tick and in the order you gave it, exactly as if you had just given it then: a plain order replaces what the man is doing and a [[Shift]] one is added behind it. [[Backspace]] drops them all and leaves planning.
 
 - A plain order held for a man replaces the orders held for him before it, as it would on arrival.
 - [[B]] (Halt) is never held: it halts at once, and drops whatever was held for those men.

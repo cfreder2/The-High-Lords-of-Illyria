@@ -6,13 +6,16 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "illyria/sim/units.h"
 #include "skinned.h"
 #include "sprite_clips.h"
 #include "test.h"
 
 using namespace illyria::game;
+namespace sim = illyria::sim;
 
 #ifdef ILLYRIA_WEB_DIR
 namespace {
@@ -51,6 +54,32 @@ TEST(every_soldier_model_has_every_clip_the_game_plays) {
         const std::string kind = unit;
         if (kind == "heavy_infantry" || kind == "pikemen" || kind == "warrior" || kind == "wizards" || kind == "devils" || kind == "demons" || kind == "unicorns")
             for (const char* name : {"walk", "run"}) CHECK(m.clips[static_cast<size_t>(m.find(name))].stride > 0.1f);
+    }
+}
+
+// The clip a man on foot moves in at his own pace in the battle was made for about that pace: a walk hurried half as fast
+// again scuttles, a run slowed by a third floats. (Models: tools/sprites/tripo/units/*.json "pace"; pace: units.cpp.)
+TEST(every_foot_soldier_strides_at_his_own_pace) {
+    using T = sim::UnitType;
+    const std::pair<T, const char*> kinds[] = {
+        {T::LightInfantry, "light_infantry"}, {T::HeavyInfantry, "heavy_infantry"}, {T::Archers, "archers"}, {T::Pikemen, "pikemen"},
+        {T::Dwarves, "dwarves"}, {T::DwarfGrenadier, "dwarf_grenadier"}, {T::Giants, "giants"}, {T::Minotaurs, "minotaurs"}, {T::Wizards, "wizards"},
+        {T::Devils, "devils"}, {T::Demons, "demons"}, {T::Undead, "undead"}, {T::Archons, "archons"}, {T::Hero, "hero"}, {T::Journeyman, "journeyman"},
+        {T::Warrior, "warrior"}, {T::Berserker, "berserker"}};
+    for (const auto& [type, unit] : kinds) {
+        const std::vector<uint8_t> bytes = file(unit);
+        skinned::Model m;
+        CHECK(skinned::parse(bytes.data(), bytes.size(), m));
+        const auto pace = [&](const char* name) {
+            const skinned::Clip& c = m.clips[static_cast<size_t>(m.find(name))];
+            return c.stride / c.seconds;
+        };
+        const float walk = pace("walk"), run = pace("run");
+        const float speed = static_cast<float>(sim::unitStats(type).moveSpeed.toDouble());
+        const float shown = sprites::runs(false, speed, std::sqrt(walk * run)) ? run : walk;
+        const bool fits = shown > 0 && speed / shown > 0.85f && speed / shown < 1.18f;
+        if (!fits) std::printf("%s: goes at %.2f, his clip at %.2f (walk %.2f, run %.2f)\n", unit, speed, shown, walk, run);
+        CHECK(fits);
     }
 }
 

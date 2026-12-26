@@ -1,7 +1,6 @@
 #pragma once
 
-// Where the squad cards of the HUD go (game/native/hud.cpp; the page's strip, game/web/index.html, mirrors the rule:
-// see "The page" below). Every squad gets a card, always.
+// Where the squad cards of the HUD go (game/native/hud.cpp). Every squad gets a card, always.
 //
 //  - One row of full cards (62 points tall) when the squads fit in one, the card narrowing a step or two first
 //    (132, 112, 96 points: widths the name still reads in). A small army loses nothing.
@@ -14,9 +13,6 @@
 // oddities, catapults, the lord or hero last), the order within a role as mustered. The rare ones are set from the
 // right-hand end of the strip's last row backwards, so the lord is always the bottom right card and the catapults
 // beside him, however many foot there are (cardCell).
-//
-// The page: game/web/index.html has `cardStrip` with the same constants and the same row rule; tests/test_card_layout.cpp
-// reads the page and fails when a constant there differs from the one here.
 
 #include <algorithm>
 #include <string>

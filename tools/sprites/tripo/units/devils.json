@@ -4,6 +4,7 @@
  "height_m": 3.0,
  "scale": 1.5,
  "style": "pikeman",
+ "pace": 3.2,
  "clear": false,
  "items": [
   {
@@ -12,7 +13,7 @@
    "hand": "Right",
    "hold": "grip",
    "size_m": 3.6,
-   "slim": 0.55,
+   "spear": {"shaft": 0.026, "head": 0.62, "wide": 0.066, "thick": 0.018},
    "grip": [
     0.5,
     0.5,

@@ -280,7 +280,7 @@ private:
     void uploadWorks(const Battle& battle, float gameSeconds);
     void drawMeshes(const std::vector<MeshBatch*>& batches, const Camera& camera, double timeSeconds, float gameSeconds);
 
-    Program motes_, sky_, terrain_, decal_, arrow_, sprite_, particle_, mesh_, water_, far_, ribbon_, falls_, cover_, meshDepth_, terrainDepth_;
+    Program motes_, sky_, terrain_, decal_, arrow_, arrowNear_, sprite_, particle_, mesh_, water_, far_, ribbon_, falls_, cover_, meshDepth_, terrainDepth_;
     Program figure_, resolve_, unit_, figureDepth_, sheetView_;
     Program bar_;  // health bars with veterans' shield pips
     Batch bars_;
@@ -584,13 +584,31 @@ private:
     void pushScraps(float now, GoreLists& out);
     // The arrows in a body: where on him, in his rest pose.
     struct Shaft {
-        uint32_t tick = 0;
+        uint32_t tick = 0;  // when it struck
         int bone = 0;
         V3 at, way;
-        float after = 0;  // seconds after the first
+        float after = 0;  // seconds after he fell
+        bool shield = false;
     };
-    std::map<sim::EntityId, std::vector<Shaft>> shafts_;
-    void pushBodyArrows(const Soldier& s, const ManView& v, float yaw, const float* pose, std::vector<float>& arrows);
+    // His: as many of the battle's own (Battle::lodged), and of those in his shield, as have been given a place on him.
+    struct Shafts {
+        uint32_t generation = 0;
+        size_t lodged = 0, shield = 0;
+        bool dead = false;
+        std::vector<Shaft> all;
+    };
+    std::map<sim::EntityId, Shafts> shafts_;
+    static const skinned::Skin* struckSkin(const skinned::Model& m, const V3& way, float share, uint32_t seed, bool shield);
+    void pushBodyArrows(const Soldier& s, const Battle& battle, const ManView& v, const V3& middle, float yaw, const float* pose, std::vector<float>& arrows);
+    // The arrows near enough to be things and not streaks (renderer_arrows.cpp).
+    void makeArrows();
+    void uploadArrows(const Battle& battle, const Camera& camera, const std::vector<float>& arrows);
+    void drawArrows(const Camera& camera, double timeSeconds, float gameSeconds);
+    static float arrowState(const Battle& battle, const V3& pos, const V3& dir);
+    Batch nearArrows_;
+    std::vector<float> nearArrowData_;
+    GLuint arrowMesh_ = 0;
+    GLsizei arrowCorners_ = 0;
     bool hasGibCell(int type, int cell) const;
     // The slot a part of a type is drawn with: its own, or what stands in for it in his sheet (sprite_layout.h gibSlotFor); -1 if none.
     int gibCellFor(int type, sprites::Gib g, int variant) const;

@@ -8,13 +8,13 @@
 
 ## Choosing the war {#setup}
 
-A new Conquest (**Conquest**, a slot, **New game**) asks three things before day 1.
+A new Conquest (**Conquest**, on the main menu) settles three things before day 1.
 
 - **Who will you be?** Any of the eight lords. You take that realm's capital, its hero, its treasury, the kinds it trains and its rare troops (chapter [](#realm-hints)).
 - **Which lords will you face?** Any of the other seven, from all of them to none; **All** and **None** set the lot. A lord you do not face is *not in the war*: no hero, no army, nobody playing him. His capital stands as a neutral walled place with a garrison of five armies, and the places of his country are neutral like any others.
-- **How well should they play?** **Easy** or **Hard**, for all of them alike. The one offered first is the one set in Settings, Gameplay (Hard, until you change it).
+- **How well should they play?** **Easy** or **Hard**, for all of them alike. The menu offers Hard.
 
-**Raise your banner** begins the war. The choice is part of the saved game and cannot be changed afterwards. With no lord against you there is nobody to beat: the land and its neutral places are yours to take, and the game has no end.
+**Begin the War** begins it. The choice is part of the saved game and cannot be changed afterwards. With no lord against you there is nobody to beat: the land and its neutral places are yours to take, and the game has no end.
 
 ## The computer lords {#computer-lords}
 
@@ -112,10 +112,9 @@ Walls are strong in Illyria. Three men to one are wanted at a gate (chapter [](#
 
 ## Saving the war {#saving}
 
-A Conquest lives in one of **three slots**, kept in this browser on this device.
+A Conquest lives in one of **three slots**, kept on this computer (in the browser version, by the browser).
 
-- **It saves itself** into its slot when it begins, at every dawn (Settings: *Autosave every day*), and when you go back to the menu.
-- **💾 Save** in the menu saves now, into a slot you choose; from then on that is the slot it saves into.
+- **It saves itself** into its slot when it begins, at every dawn and when you leave the game.
 - **A save is the whole war:** every man where he stands, with his wounds, his kills and his nerve; every gate's damage, banner, hex and treasury; the orders waiting behind each man; who is in the war and how well they play. It keeps nothing of the moment: arrows in the air are gone and the dead are cleared away, so a fight saved half-way goes on from where the men stand.
 - Clearing the browser's data clears the slots.
 

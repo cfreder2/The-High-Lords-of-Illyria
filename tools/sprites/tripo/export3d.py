@@ -40,7 +40,7 @@ FPS = U.FPS
 RATE = 24.0                                   # baked poses a second; the game blends between them
 MAX_BONES = 176                               # skinned.h kMaxBones
 # Triangles a level: a body (a horse is one too), and each thing held.
-LODS = ((7000, 900), (2400, 300), (700, 90))
+LODS = ((7000, 1600), (2400, 420), (700, 90))
 NOTHING = Matrix.Diagonal((0, 0, 0, 1))
 SETTLE = 40                                   # frames a dropped thing is followed past its clip's end
 
@@ -504,8 +504,28 @@ def tripo_scene(cfg):
 ARCHER = [('idle', 4, 80, 'loop'), ('walk', 1, 29, 'loop'), ('run', 1, 16, 'loop'), ('attack', 1, 59, 'shot'), ('flinch', 1, 15, 'still'),
           ('die_back', 1, 37, 'death'), ('die_front', 1, 35, 'death'), ('die_crumple', 1, 37, 'death'), ('die_burn', 1, 54, 'death'),
           ('celebrate', 55, 119, 'loop')]
+ARCHER_PACE = 2.4                             # metres a second he goes at in the battle (units.cpp): his own run is a sprint, so a jog is made
 SHOT = 1.45                                   # seconds into his shot the arrow is loosed (as his sheet has it)
 ARCHER_SCALE = 1.15                           # drawn over his own size, to stand beside the knights
+
+
+def archer_jog(arm, body):
+    """A jog at his pace, made as the men of units/ have theirs (motion.py), the bow easy in his left hand. Its action, and its stride."""
+    import fit as fitting
+    import keyer
+    import motion
+    import styles
+    for pb in arm.pose.bones:
+        pb.rotation_mode = 'QUATERNION'
+    rig = keyer.Rig(arm)
+    fit = fitting.Fit(rig, body)
+    fit.options({'clear': False})
+    g = styles.paced('run', styles.RUNNING, ARCHER_PACE / fit.S)
+    c = styles._stepping(motion.replace(g, elbow=58, out=14), dict(fist={'Right': 45, 'Left': 0}))
+    act = motion.bake(rig, fit, 'jog', c['fn'], c['seconds'], FPS, True)
+    U.assign(arm, None)
+    rig.rest()
+    return act, g.stride * fit.S
 
 
 def archer_scene(work):
@@ -535,6 +555,12 @@ def archer_scene(work):
     def plain(ob):
         return [[round(c, 4) for c in next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color'].default_value[:3]] for m in ob.data.materials]
 
+    jog, jog_stride = archer_jog(arm, body)
+    D.actions['run'].name = 'sprint'
+    jog.name = 'run'
+    if D.actions.get('bow|run'):
+        D.actions['bow|run'].name = 'bow|sprint'
+
     shaft = Part(arrow, flat=plain(arrow))
     model = Model([Part(body, arm, team=True), Part(bow, bow_rig, big=False), Part(string, bow_rig, big=False, flat=plain(string)), shaft])
     free = faller(bow)
@@ -561,6 +587,8 @@ def archer_scene(work):
 
     baked, clips = [], []
     for clip, a, b, kind in ARCHER:
+        if clip == 'run':
+            a, b = (int(x) for x in D.actions['run'].frame_range)
         dress('shoot' if kind == 'shot' else clip)
         zero = Vector()
         goto(a, zero)
@@ -571,6 +599,8 @@ def archer_scene(work):
         seconds, loop = (b - a) / FPS, kind == 'loop'
         n = round(seconds * RATE)
         release, held = None, {}
+        # What he covers in a loop of his own walk; the jog runs on the spot.
+        stride = jog_stride if clip == 'run' else abs((h1 - h0).x) if clip == 'walk' else 0.0
         if kind == 'death':
             s.rigidbody_world.enabled = True
             for f in range(a, b + 1):
@@ -593,7 +623,7 @@ def archer_scene(work):
             if release is not None and f >= release - 1e-6:
                 m[of_bow] = np.array(free.matrix_world @ bow_rest.inverted())[:3]
             baked.append(m)
-        clips.append((clip, first, len(baked) - first, seconds, loop, 0.0, SHOT if kind == 'shot' else -1.0))  # (his sheet has the strides)
+        clips.append((clip, first, len(baked) - first, seconds, loop, stride, SHOT if kind == 'shot' else -1.0))
         print('%-12s %3d poses, %.2f s%s' % (clip, clips[-1][2], seconds, ', loops' if loop else ''), flush=True)
     return work, model, baked, clips, height
 

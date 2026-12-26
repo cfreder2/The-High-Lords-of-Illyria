@@ -434,6 +434,7 @@ void Input::handle(const SDL_Event& e) {
             }
             if (captured_) {
                 captured_ = false;
+                hud_.release();
                 break;
             }
             if (e.button.button != button_) break;
@@ -442,6 +443,7 @@ void Input::handle(const SDL_Event& e) {
             break;
         }
         case SDL_EVENT_MOUSE_MOTION: {
+            if (hud_.menuOpen()) hud_.setPointer(e.motion.x, e.motion.y);
             if (captured_) {
                 hud_.drag(e.motion.x, e.motion.y);  // (a press on the minimap goes on steering the camera)
                 break;
@@ -454,9 +456,8 @@ void Input::handle(const SDL_Event& e) {
             break;
         }
         case SDL_EVENT_MOUSE_WHEEL: {
-            if (hud_.menuOpen()) break;
             const float x = e.wheel.mouse_x, y = e.wheel.mouse_y;
-            if (hud_.wheel(x, y, e.wheel.y)) break;  // (over a strip of cards with pages: the wheel turns them)
+            if (hud_.wheel(x, y, e.wheel.y) || hud_.menuOpen()) break;  // (over a strip of cards with pages, or a list: the wheel turns them)
             const Uint64 now = SDL_GetTicks();
             // A mouse's wheel zooms; a trackpad's two-finger swipe pans (the page tells them apart the same way: whole notches or not).
             const bool fine = e.wheel.x != 0 || std::abs(e.wheel.y - std::round(e.wheel.y)) > 1e-3f;

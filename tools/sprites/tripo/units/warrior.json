@@ -3,6 +3,7 @@
  "body": "medieval_knight_armor_a83472ab",
  "height_m": 2.05,
  "style": "hero",
+ "pace": 2.2,
  "clear": false,
  "items": [
   {

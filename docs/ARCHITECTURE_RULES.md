@@ -20,8 +20,9 @@ Vocabulary: **Conquest** is the whole island with many computer lords (once call
 
 ## 2. DRY
 
-- Before adding a function, search for one that already does it (`conquest_*`, `battle_*`, `mode_*`, `renderer_map`, `renderer`, `main.cpp`, `title.js`). Extend it; do not copy it.
+- Before adding a function, search for one that already does it (`conquest_*`, `battle_*`, `mode_*`, `renderer_map`, `renderer`, `game/app/app.cpp`, `game/native/hud*.cpp`). Extend it; do not copy it.
 - Two bodies that differ by a constant or a branch are one function with a parameter.
+- Menus, HUD and every other thing on the screen are drawn by the engine (`game/native`), the same code on the desktop and in the browser. The browser's page is one canvas: no HTML over the game, ever.
 - When a path is replaced, delete the old one in the same commit: no shim, no dead flag, no kept-for-now helper, no stale comment, no stale doc or manual text.
 
 ## 3. Network-ready (lockstep)

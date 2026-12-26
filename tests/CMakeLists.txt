@@ -134,7 +134,7 @@ target_link_libraries(illyria_tests PRIVATE illyria_game illyria_figures)
 # (The castle and road measuring the tests share with tools/terrainaudit.)
 target_include_directories(illyria_tests PRIVATE ${CMAKE_SOURCE_DIR}/tools)
 if(NOT EMSCRIPTEN)
-    target_compile_definitions(illyria_tests PRIVATE ILLYRIA_WEB_DIR="${CMAKE_SOURCE_DIR}/game/web")  # (the page's palette.js is checked against palette.cpp)
+    target_compile_definitions(illyria_tests PRIVATE ILLYRIA_WEB_DIR="${CMAKE_SOURCE_DIR}/game/web")  # (the models are read by test_ragdoll and test_skinned)
 endif()
 
 if(EMSCRIPTEN)

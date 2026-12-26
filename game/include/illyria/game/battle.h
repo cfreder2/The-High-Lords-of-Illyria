@@ -1187,6 +1187,18 @@ public:
     std::vector<uint32_t> takeDirtyRemains();
     const std::vector<Particle>& particles() const { return particles_; }
     // How burnt a soldier or an engine is, 0 fresh .. 1 black (battle_fire.cpp).
+    // The arrows that struck a man and stay in him, living or dead (not those in his shield: Unit::shieldArrows): the way each
+    // was going, as he faced (x ahead of him, y to his left), and how far up him it went in (0 his feet .. 1).
+    struct Lodged {
+        uint32_t tick = 0;
+        V3 way;
+        float share = 0.5f;
+    };
+    static constexpr size_t kMaxLodged = 10;
+    const std::vector<Lodged>& lodged(size_t index) const {
+        static const std::vector<Lodged> none;
+        return index < lodged_.size() ? lodged_[index] : none;
+    }
     float charOf(size_t index) const { return index < unitChar_.size() ? unitChar_[index] / 255.0f : 0.0f; }
     // The water's rings (a ring buffer: old ones are overwritten; the reader keeps those still spreading) and its blood.
     const std::vector<WaterRing>& waterRings() const { return rings_; }
@@ -1311,6 +1323,7 @@ private:
     // A squad of the owner's well behind this one (aiFight's massing): it would arrive piecemeal, ahead of the rest.
     bool armyStrung(const Squad& s, const V3& dir) const;
     void collectEvents();
+    void lodge(size_t index, const sim::Unit& u, const V3& at, const V3& dir, uint32_t tick);
     void applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim::World& source, V3 shift, bool own);
     // Each tick's deaths, seen and heard (battle_deaths.cpp): blood rain, smoke, sound effects.
     void presentDeaths();
@@ -1630,6 +1643,7 @@ private:
     size_t burntSeen_ = 0;
     uint32_t burntEpochSeen_ = 0;
     std::vector<uint8_t> unitChar_;
+    std::vector<std::vector<Lodged>> lodged_;
     std::vector<uint32_t> aflameUntil_;
     uint32_t particleSeed_ = 1;
     std::vector<WaterRing> rings_;

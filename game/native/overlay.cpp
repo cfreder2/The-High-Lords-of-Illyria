@@ -1,23 +1,36 @@
 #include "overlay.h"
 
 #include <algorithm>
-#include <cstdint>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
+#include <unordered_map>
 
 #include "../render/gl.h"
+#include "third_party/illyria_serif.h"
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wconversion"
 #pragma clang diagnostic ignored "-Wunused-function"
-#include "third_party/stb_easy_font.h"
+#pragma clang diagnostic ignored "-Wsign-conversion"
+#pragma clang diagnostic ignored "-Wold-style-cast"
+#define STB_TRUETYPE_IMPLEMENTATION
+#define STBTT_STATIC
+#include "third_party/stb_truetype.h"
 #pragma clang diagnostic pop
 
 namespace illyria::native {
 
 namespace {
 
-const char* kVertex = R"(#version 410 core
+#ifdef __EMSCRIPTEN__
+#define ILLYRIA_GLSL "#version 300 es\nprecision highp float;\n"
+#else
+#define ILLYRIA_GLSL "#version 410 core\n"
+#endif
+
+const char* kVertex = ILLYRIA_GLSL R"(
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aColour;
 layout(location = 2) in vec2 aUV;
@@ -30,12 +43,22 @@ void main() {
     gl_Position = vec4(aPos.x / uSize.x * 2.0 - 1.0, 1.0 - aPos.y / uSize.y * 2.0, 0.0, 1.0);
 })";
 
-const char* kFragment = R"(#version 410 core
+const char* kFragment = ILLYRIA_GLSL R"(
 in vec4 vColour;
 in vec2 vUV;
 uniform sampler2D uTexture;
+uniform float uLetters;
 out vec4 outColour;
-void main() { outColour = vColour * texture(uTexture, vUV); })";
+void main() {
+    vec4 t = texture(uTexture, vUV);
+    outColour = vColour * mix(t, vec4(1.0, 1.0, 1.0, t.r), uLetters);
+})";
+
+constexpr int kSheet = 2048;       // the letters' sheet, a byte a texel
+constexpr int kWhite = 4;          // its white patch, in the corner
+constexpr float kEm = 1.36f;       // the em of a `size`: its capitals come out 0.9 of the size
+constexpr float kBaseline = 0.93f; // the baseline under the top of the line, of the size
+constexpr float kSmall = 0.79f;    // a small capital, of a capital
 
 GLuint compile(GLenum type, const char* source) {
     GLuint s = glCreateShader(type);
@@ -53,9 +76,50 @@ GLuint compile(GLenum type, const char* source) {
     return s;
 }
 
+// The next letter of UTF-8 text (a stray byte is itself), and `at` moved past it.
+int nextLetter(const std::string& s, size_t& at) {
+    const auto byte = [&](size_t i) { return i < s.size() ? static_cast<unsigned char>(s[i]) : 0; };
+    const int b = byte(at);
+    const int more = b >= 0xF0 ? 3 : b >= 0xE0 ? 2 : b >= 0xC0 ? 1 : 0;
+    int code = more == 3 ? b & 7 : more == 2 ? b & 15 : more == 1 ? b & 31 : b;
+    for (int k = 1; k <= more; ++k) code = code << 6 | (byte(at + static_cast<size_t>(k)) & 63);
+    at += static_cast<size_t>(more) + 1;
+    return code;
+}
+
+int capital(int code) { return (code >= 'a' && code <= 'z') || (code >= 0xE0 && code <= 0xFE && code != 0xF7) ? code - 32 : code; }
+
 }  // namespace
 
+struct Overlay::Font {
+    struct Glyph {
+        float u0, v0, u1, v1;    // on the sheet
+        float dx, dy, w, h;      // pixels from the pen on the baseline
+    };
+    stbtt_fontinfo info{};
+    float unit = 0;                           // font units to an em of 1
+    mutable std::unordered_map<int, float> advances;  // of an em of 1
+    std::unordered_map<uint32_t, Glyph> glyphs;       // by letter and size in half pixels
+    std::vector<uint8_t> pixels;
+    int penX = kWhite + 2, penY = 0, rowH = kWhite + 2;
+    bool full = false;
+
+    float advance(int code) const {
+        const auto it = advances.find(code);
+        if (it != advances.end()) return it->second;
+        int adv = 0, left = 0;
+        stbtt_GetCodepointHMetrics(&info, code, &adv, &left);
+        return advances[code] = static_cast<float>(adv) * unit;
+    }
+};
+
+Overlay::Overlay() = default;
+Overlay::~Overlay() = default;
+
 bool Overlay::init() {
+    font_ = std::make_unique<Font>();
+    if (!stbtt_InitFont(&font_->info, kIllyriaSerif, 0)) return false;
+    font_->unit = stbtt_ScaleForMappingEmToPixels(&font_->info, 1.0f);
     const GLuint vs = compile(GL_VERTEX_SHADER, kVertex), fs = compile(GL_FRAGMENT_SHADER, kFragment);
     if (!vs || !fs) return false;
     program_ = glCreateProgram();
@@ -69,15 +133,9 @@ bool Overlay::init() {
     if (!ok) return false;
     uSize_ = glGetUniformLocation(program_, "uSize");
     uTexture_ = glGetUniformLocation(program_, "uTexture");
-    {
-        const uint8_t pixel[4] = {255, 255, 255, 255};
-        glGenTextures(1, &white_);
-        glBindTexture(GL_TEXTURE_2D, white_);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glBindTexture(GL_TEXTURE_2D, 0);
-    }
+    uLetters_ = glGetUniformLocation(program_, "uLetters");
+    glGenTextures(1, &sheet_);
+    resetSheet();
     glGenVertexArrays(1, &vao_);
     glGenBuffers(1, &vbo_);
     glBindVertexArray(vao_);
@@ -89,43 +147,94 @@ bool Overlay::init() {
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(offsetof(Vertex, u)));
     glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
     return true;
 }
 
-void Overlay::begin(int pixelsW, int pixelsH, float scale) {
-    w_ = pixelsW;
-    h_ = pixelsH;
-    scale_ = scale;
-    verts_.clear();
-    batches_.clear();
-}
-
-void Overlay::rect(float x, float y, float w, float h, Colour c) {
-    const float x0 = x * scale_, y0 = y * scale_, x1 = (x + w) * scale_, y1 = (y + h) * scale_;
-    const Vertex a{x0, y0, 0, 0, c.r, c.g, c.b, c.a}, b{x1, y0, 0, 0, c.r, c.g, c.b, c.a}, d{x1, y1, 0, 0, c.r, c.g, c.b, c.a}, e{x0, y1, 0, 0, c.r, c.g, c.b, c.a};
-    verts_.insert(verts_.end(), {a, b, d, a, d, e});
-}
-
-void Overlay::line(float x0, float y0, float x1, float y1, float thickness, Colour c) {
-    const float dx = x1 - x0, dy = y1 - y0, len = std::sqrt(dx * dx + dy * dy);
-    if (len < 1e-4f) return;
-    const float nx = -dy / len * thickness * 0.5f * scale_, ny = dx / len * thickness * 0.5f * scale_;
-    const float ax = x0 * scale_, ay = y0 * scale_, bx = x1 * scale_, by = y1 * scale_;
-    const Vertex a{ax + nx, ay + ny, 0, 0, c.r, c.g, c.b, c.a}, b{bx + nx, by + ny, 0, 0, c.r, c.g, c.b, c.a}, d{bx - nx, by - ny, 0, 0, c.r, c.g, c.b, c.a},
-        e{ax - nx, ay - ny, 0, 0, c.r, c.g, c.b, c.a};
-    verts_.insert(verts_.end(), {a, b, d, a, d, e});
-}
-
-unsigned Overlay::makeImage(const uint8_t* rgba, int w, int h) {
-    unsigned id = 0;
-    glGenTextures(1, &id);
-    glBindTexture(GL_TEXTURE_2D, id);
+// The sheet empty but for its white patch (at the start, and when the sizes asked for have filled it).
+void Overlay::resetSheet() {
+    Font& f = *font_;
+    f.glyphs.clear();
+    f.pixels.assign(static_cast<size_t>(kSheet) * kSheet, 0);
+    for (int y = 0; y < kWhite; ++y)
+        for (int x = 0; x < kWhite; ++x) f.pixels[static_cast<size_t>(y * kSheet + x)] = 255;
+    f.penX = kWhite + 2, f.penY = 0, f.rowH = kWhite + 2;
+    f.full = false;
+    glBindTexture(GL_TEXTURE_2D, sheet_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, kSheet, kSheet, 0, GL_RED, GL_UNSIGNED_BYTE, f.pixels.data());
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void Overlay::begin(int pixelsW, int pixelsH, float scale) {
+    if (font_->full) resetSheet();
+    w_ = pixelsW;
+    h_ = pixelsH;
+    base_ = scale;
+    setView(1);
+    verts_.clear();
+    batches_.clear();
+}
+
+void Overlay::quad(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, Colour a, Colour b, Colour d, Colour e) {
+    const Vertex va{x0, y0, u0, v0, a.r, a.g, a.b, a.a}, vb{x1, y0, u1, v0, b.r, b.g, b.b, b.a}, vd{x1, y1, u1, v1, d.r, d.g, d.b, d.a}, ve{x0, y1, u0, v1, e.r, e.g, e.b, e.a};
+    verts_.insert(verts_.end(), {va, vb, vd, va, vd, ve});
+}
+
+namespace {
+constexpr float kPatch = static_cast<float>(kWhite) * 0.5f / static_cast<float>(kSheet);  // the middle of the white patch
+}
+
+void Overlay::rect(float x, float y, float w, float h, Colour c) { quad(x * scale_, y * scale_, (x + w) * scale_, (y + h) * scale_, kPatch, kPatch, kPatch, kPatch, c, c, c, c); }
+
+void Overlay::shade(float x, float y, float w, float h, Colour top, Colour bottom) {
+    quad(x * scale_, y * scale_, (x + w) * scale_, (y + h) * scale_, kPatch, kPatch, kPatch, kPatch, top, top, bottom, bottom);
+}
+
+void Overlay::shadeAcross(float x, float y, float w, float h, Colour left, Colour right) {
+    quad(x * scale_, y * scale_, (x + w) * scale_, (y + h) * scale_, kPatch, kPatch, kPatch, kPatch, left, right, right, left);
+}
+
+void Overlay::triangle(float x0, float y0, Colour a, float x1, float y1, Colour b, float x2, float y2, Colour c) {
+    verts_.push_back({x0 * scale_, y0 * scale_, kPatch, kPatch, a.r, a.g, a.b, a.a});
+    verts_.push_back({x1 * scale_, y1 * scale_, kPatch, kPatch, b.r, b.g, b.b, b.a});
+    verts_.push_back({x2 * scale_, y2 * scale_, kPatch, kPatch, c.r, c.g, c.b, c.a});
+}
+
+void Overlay::line(float x0, float y0, float x1, float y1, float thickness, Colour c) {
+    const float dx = x1 - x0, dy = y1 - y0, len = std::sqrt(dx * dx + dy * dy);
+    if (len < 1e-4f) return;
+    const float nx = -dy / len * thickness * 0.5f, ny = dx / len * thickness * 0.5f;
+    triangle(x0 + nx, y0 + ny, c, x1 + nx, y1 + ny, c, x1 - nx, y1 - ny, c);
+    triangle(x0 + nx, y0 + ny, c, x1 - nx, y1 - ny, c, x0 - nx, y0 - ny, c);
+}
+
+void Overlay::frame(float x, float y, float w, float h, float line, Colour c) {
+    rect(x, y, w, line, c);
+    rect(x, y + h - line, w, line, c);
+    rect(x, y + line, line, h - 2 * line, c);
+    rect(x + w - line, y + line, line, h - 2 * line, c);
+}
+
+unsigned Overlay::makeImage(const uint8_t* rgba, int w, int h, bool repeats) {
+    unsigned id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, repeats ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, repeats ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, repeats ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
     updateImage(id, rgba, w, h);
+    if (repeats) {
+        glBindTexture(GL_TEXTURE_2D, id);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
     return id;
 }
 
@@ -136,93 +245,106 @@ void Overlay::updateImage(unsigned id, const uint8_t* rgba, int w, int h) {
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+void Overlay::picture(unsigned id) { batches_.push_back({verts_.size(), id}); }
+
 void Overlay::image(unsigned id, float x, float y, float w, float h, Colour c) {
-    batches_.push_back({verts_.size(), 0});  // what came before: plain
-    const float x0 = x * scale_, y0 = y * scale_, x1 = (x + w) * scale_, y1 = (y + h) * scale_;
-    const Vertex a{x0, y0, 0, 0, c.r, c.g, c.b, c.a}, b{x1, y0, 1, 0, c.r, c.g, c.b, c.a}, d{x1, y1, 1, 1, c.r, c.g, c.b, c.a}, e{x0, y1, 0, 1, c.r, c.g, c.b, c.a};
-    verts_.insert(verts_.end(), {a, b, d, a, d, e});
-    batches_.push_back({verts_.size(), id});
+    picture(0);  // what came before: plain
+    quad(x * scale_, y * scale_, (x + w) * scale_, (y + h) * scale_, 0, 0, 1, 1, c, c, c, c);
+    picture(id);
 }
 
-void Overlay::frame(float x, float y, float w, float h, float line, Colour c) {
-    rect(x, y, w, line, c);
-    rect(x, y + h - line, w, line, c);
-    rect(x, y + line, line, h - 2 * line, c);
-    rect(x + w - line, y + line, line, h - 2 * line, c);
-}
-
-namespace {
-// A small stateless hash, so a sheet's tear and specks never change from frame to frame.
-float noise01(uint32_t seed, uint32_t i) {
-    uint32_t v = seed * 747796405u + i * 2891336453u + 12345u;
-    v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
-    v = (v >> 22u) ^ v;
-    return static_cast<float>(v & 0xFFFFu) / 65535.0f;
-}
-}  // namespace
-
-void Overlay::paper(float x, float y, float w, float h, uint32_t seed) {
-    const Colour sheet = rgba(0xE9D9B0, 244), rim = rgba(0x7A5A2C, 255), brown = rgba(0x6E4A1E);
-    constexpr float kBand = 5, kStep = 3, kRim = 1.6f;
-    rect(x + 4, y + 5, w, h, rgba(0x000000, 80));  // the shadow on the table
-    rect(x + kBand, y + kBand, w - 2 * kBand, h - 2 * kBand, sheet);
-    // The deckled ring: per step, a dark rim to the torn depth and paper behind it.
-    uint32_t n = 0;
-    for (float t = 0; t < w; t += kStep, ++n) {
-        const float sw = std::min(kStep, w - t), dT = noise01(seed, n) * 3.2f, dB = noise01(seed + 7, n) * 3.2f;
-        rect(x + t, y + dT, sw, kBand - dT + 1, sheet);
-        rect(x + t, y + dT, sw, kRim, rim);
-        rect(x + t, y + h - kBand - 1, sw, kBand - dB + 1, sheet);
-        rect(x + t, y + h - dB - kRim, sw, kRim, rim);
-    }
-    for (float t = 0; t < h; t += kStep, ++n) {
-        const float sh = std::min(kStep, h - t), dL = noise01(seed + 13, n) * 3.2f, dR = noise01(seed + 29, n) * 3.2f;
-        rect(x + dL, y + t, kBand - dL + 1, sh, sheet);
-        rect(x + dL, y + t, kRim, sh, rim);
-        rect(x + w - kBand - 1, y + t, kBand - dR + 1, sh, sheet);
-        rect(x + w - dR - kRim, y + t, kRim, sh, rim);
-    }
-    // The edges darken inward, as old paper does.
-    for (int i = 0; i < 7; ++i) frame(x + kBand + static_cast<float>(i) * 3, y + kBand + static_cast<float>(i) * 3, w - 2 * (kBand + static_cast<float>(i) * 3), h - 2 * (kBand + static_cast<float>(i) * 3), 3, Colour{brown.r, brown.g, brown.b, static_cast<uint8_t>(34 - i * 4)});
-    // Fibre specks.
-    const int specks = static_cast<int>(w * h / 700.0f);
-    for (int i = 0; i < specks; ++i) {
-        const float sx = x + kBand + noise01(seed + 3, static_cast<uint32_t>(i) * 2) * (w - 2 * kBand - 2);
-        const float sy = y + kBand + noise01(seed + 5, static_cast<uint32_t>(i) * 2 + 1) * (h - 2 * kBand - 2);
-        const bool dash = noise01(seed + 9, static_cast<uint32_t>(i)) > 0.8f;
-        rect(sx, sy, dash ? 3.0f : 1.2f, 1.1f, Colour{brown.r, brown.g, brown.b, static_cast<uint8_t>(14 + noise01(seed + 11, static_cast<uint32_t>(i)) * 22)});
-    }
-}
-
-// The font has ASCII only: anything else (the page's middle dots) becomes a space.
-static std::string plain(const std::string& s) {
-    std::string out = s;
-    for (char& c : out)
-        if (static_cast<unsigned char>(c) > 126) c = ' ';
-    return out;
+void Overlay::tiled(unsigned id, float x, float y, float w, float h, float tile, Colour c) {
+    picture(0);
+    quad(x * scale_, y * scale_, (x + w) * scale_, (y + h) * scale_, 0, 0, w / tile, h / tile, c, c, c, c);
+    picture(id);
 }
 
 float Overlay::width(const std::string& s, float size) const {
-    const std::string p = plain(s);
-    return static_cast<float>(stb_easy_font_width(const_cast<char*>(p.c_str()))) * size / 7.0f;
+    float w = 0;
+    for (size_t at = 0; at < s.size();) w += font_->advance(nextLetter(s, at));
+    return w * size * kEm;
+}
+
+void Overlay::run(float x, float y, const std::string& s, Colour c, float size) {
+    Font& f = *font_;
+    const float px = std::max(4.0f, std::round(size * kEm * scale_ * 2) / 2);  // (to the half pixel: few sizes on the sheet)
+    const uint32_t sizeKey = static_cast<uint32_t>(px * 2);
+    const float base = std::round((y + size * kBaseline) * scale_), em = size * kEm * scale_;
+    float pen = x * scale_;
+    for (size_t at = 0; at < s.size();) {
+        const int code = nextLetter(s, at);
+        const float adv = f.advance(code) * em;
+        if (code == ' ' || code == 0xA0) {
+            pen += adv;
+            continue;
+        }
+        const uint32_t key = static_cast<uint32_t>(code) << 12 | std::min(sizeKey, 4095u);
+        auto it = f.glyphs.find(key);
+        if (it == f.glyphs.end()) {
+            int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+            const float k = f.unit * px;
+            stbtt_GetCodepointBitmapBox(&f.info, code, k, k, &x0, &y0, &x1, &y1);
+            const int gw = x1 - x0, gh = y1 - y0;
+            if (f.penX + gw + 2 > kSheet) f.penX = 0, f.penY += f.rowH, f.rowH = 0;
+            if (gw <= 0 || gh <= 0 || f.penY + gh + 2 > kSheet) {
+                if (gw > 0) f.full = true;  // (emptied when the next frame begins)
+                pen += adv;
+                continue;
+            }
+            stbtt_MakeCodepointBitmap(&f.info, f.pixels.data() + static_cast<size_t>(f.penY * kSheet + f.penX), gw, gh, kSheet, k, k, code);
+            glBindTexture(GL_TEXTURE_2D, sheet_);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            // (Row by row out of the sheet's copy: WebGL has GL_UNPACK_ROW_LENGTH too, so one call.)
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, kSheet);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, f.penX, f.penY, gw, gh, GL_RED, GL_UNSIGNED_BYTE, f.pixels.data() + static_cast<size_t>(f.penY * kSheet + f.penX));
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            constexpr float kTexel = 1.0f / static_cast<float>(kSheet);
+            it = f.glyphs.emplace(key, Font::Glyph{static_cast<float>(f.penX) * kTexel, static_cast<float>(f.penY) * kTexel, static_cast<float>(f.penX + gw) * kTexel, static_cast<float>(f.penY + gh) * kTexel,
+                                                   static_cast<float>(x0), static_cast<float>(y0), static_cast<float>(gw), static_cast<float>(gh)}).first;
+            f.penX += gw + 2;
+            f.rowH = std::max(f.rowH, gh + 2);
+        }
+        const Font::Glyph& g = it->second;
+        const float gx = std::round(pen) + g.dx, gy = base + g.dy;
+        quad(gx, gy, gx + g.w, gy + g.h, g.u0, g.v0, g.u1, g.v1, c, c, c, c);
+        pen += adv;
+    }
 }
 
 float Overlay::text(float x, float y, const std::string& s, Colour c, float size) {
-    static char buffer[1 << 16];  // 4 vertices of 16 bytes a stroke
-    const std::string p = plain(s);
-    const int quads = stb_easy_font_print(0, 0, const_cast<char*>(p.c_str()), nullptr, buffer, sizeof buffer);
-    const float k = size / 7.0f;
-    struct Raw {
-        float x, y, z;
-        uint8_t colour[4];
-    };
-    const Raw* raw = reinterpret_cast<const Raw*>(buffer);
-    for (int q = 0; q < quads; ++q) {
-        Vertex v[4];
-        for (int i = 0; i < 4; ++i) v[i] = {(x + raw[q * 4 + i].x * k) * scale_, (y + raw[q * 4 + i].y * k) * scale_, 0, 0, c.r, c.g, c.b, c.a};
-        verts_.insert(verts_.end(), {v[0], v[1], v[2], v[0], v[2], v[3]});
-    }
+    if (c.r + c.g + c.b > 260) run(x + std::max(0.8f, size * 0.07f), y + std::max(0.8f, size * 0.07f), s, rgba(0x000000, static_cast<uint8_t>(c.a * 0.8f)), size);
+    run(x, y, s, c, size);
     return width(s, size);
+}
+
+// Small capitals: each run of small letters as capitals of kSmall, on the same baseline.
+float Overlay::titleWidth(const std::string& s, float size) const {
+    float w = 0;
+    for (size_t at = 0; at < s.size();) {
+        const int code = nextLetter(s, at), cap = capital(code);
+        w += font_->advance(cap) * size * kEm * (cap != code ? kSmall : 1.0f);
+    }
+    return w;
+}
+
+float Overlay::title(float x, float y, const std::string& s, Colour c, float size) {
+    const float d = std::max(1.0f, size * 0.07f);
+    for (int pass = 0; pass < 2; ++pass) {
+        float pen = x + (pass ? 0 : d);
+        const float top = y + (pass ? 0 : d);
+        const Colour ink = pass ? c : rgba(0x000000, static_cast<uint8_t>(c.a * 0.85f));
+        for (size_t at = 0; at < s.size();) {
+            const int code = nextLetter(s, at), cap = capital(code);
+            const float k = cap != code ? kSmall : 1.0f;
+            std::string one;
+            if (cap < 128) one = std::string(1, static_cast<char>(cap));
+            else one = {static_cast<char>(0xC0 | cap >> 6), static_cast<char>(0x80 | (cap & 63))};
+            run(pen, top + size * (1 - k) * kBaseline, one, ink, size * k);
+            pen += font_->advance(cap) * size * kEm * k;
+        }
+    }
+    return titleWidth(s, size);
 }
 
 void Overlay::end() {
@@ -244,12 +366,14 @@ void Overlay::end() {
     size_t from = 0;
     for (const Batch& b : batches_) {
         if (b.end > from) {
-            glBindTexture(GL_TEXTURE_2D, b.texture ? b.texture : white_);
+            glBindTexture(GL_TEXTURE_2D, b.texture ? b.texture : sheet_);
+            glUniform1f(uLetters_, b.texture ? 0.0f : 1.0f);
             glDrawArrays(GL_TRIANGLES, static_cast<GLint>(from), static_cast<GLsizei>(b.end - from));
         }
         from = b.end;
     }
     glBindTexture(GL_TEXTURE_2D, 0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
     glUseProgram(0);
     glEnable(GL_DEPTH_TEST);

@@ -161,6 +161,9 @@ bool World::sortieStep(Unit& u) {
             u.sortie = Unit::Sortie::None;
             u.sortieMark = kNoEntity;
             u.hasMoveTarget = false;
+        } else if ((tick_ + u.id) % kTicksPerSecond == 0 && nav_ && u.pathIndex + 1 >= u.path.size() && !nav_->clearLine(u.pos, u.sortieHome, u.stats.gait)) {
+            // (Planned at a shut door his way beyond it was a straight line, and he stood against the first house in it.)
+            planPath(u, u.sortieHome);
         }
         return false;
     }
@@ -188,6 +191,7 @@ bool World::sortieStep(Unit& u) {
     // has one), then the sword.
     if (u.sortie == Unit::Sortie::Out && (!u.hasMoveTarget || u.targetUnit != kNoEntity)) {
         u.sortie = Unit::Sortie::Strike;
+        u.sortieTick = tick_;  // (his minute is for the ride at the engine, not for the way round the yard to the door)
         Command c{u.owner, u.id, Command::Type::AttackUnit, mark->pos};
         c.targetUnit = mark->id;
         applyOrder(u, c);

@@ -3,6 +3,8 @@
  "body": "medieval_robe_8127036c",
  "height_m": 2.0,
  "style": "healer",
+ "pace": 2.0,
+ "walks": true,
  "step": 0.8,
  "steel": [
   0.62,

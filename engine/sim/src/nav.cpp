@@ -157,12 +157,11 @@ NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(reg
     for (const WallSeg* wp : standing) {
         const WallSeg& w = *wp;
         const Fixed reach = w.halfThick + Fixed::fromRatio(1, 2);
-        const Vec3 ab = (w.b - w.a).flat();
-        const Fixed len2 = ab.lengthSq();
         cellsNear(min(w.a.x, w.b.x) - reach, min(w.a.y, w.b.y) - reach, max(w.a.x, w.b.x) + reach, max(w.a.y, w.b.y) + reach,
                   [&](int32_t x, int32_t y, const Vec3& p) {
-                      const Fixed t = len2 > Fixed::zero() ? std::clamp((p - w.a).flat().dot(ab) / len2, Fixed::zero(), Fixed::one()) : Fixed::zero();
-                      if ((p - (w.a + ab * t)).flat().lengthSq() < reach * reach) open_[static_cast<size_t>(index(x, y))] = 0;
+                      Vec3 way;
+                      Fixed push;
+                      if (w.within(p, Fixed::fromRatio(1, 2), way, push)) open_[static_cast<size_t>(index(x, y))] = 0;
                   });
     }
     for (const Obstacle& o : towers) {
@@ -252,6 +251,14 @@ NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(reg
         const int32_t y0 = cellOf(o.pos.y - o.halfY), y1 = cellOf(o.pos.y + o.halfY);
         for (int32_t y = y0; y <= y1; ++y)
             for (int32_t x = x0; x <= x1; ++x) open_[static_cast<size_t>(index(x, y))] = 0;
+    }
+    // A great boulder's cells: those whose middle it covers. (Routes ran straight through them, and a man slides round one but not
+    // out of the notch between two: seven of a host stood in one for as long as the battle lasted.)
+    for (const Obstacle& o : region.obstacles()) {
+        if (o.kind != Obstacle::Kind::Boulder || !o.solid || o.standingStone() || o.radius < Fixed::fromInt(2)) continue;
+        cellsNear(o.pos.x - o.radius, o.pos.y - o.radius, o.pos.x + o.radius, o.pos.y + o.radius, [&](int32_t x, int32_t y, const Vec3& p) {
+            if ((p - o.pos).flat().lengthSq() < o.radius * o.radius) open_[static_cast<size_t>(index(x, y))] = 0;
+        });
     }
     // The sites' standing stone and the raised floors' bases, exactly (a
     // cell is far coarser than a column): routes go round them a gait's

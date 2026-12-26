@@ -276,6 +276,42 @@ std::span<const uint32_t> Region::decksAt(Fixed x, Fixed y) const {
     return cellOf(deckGrid_, x, y);
 }
 
+bool WallSeg::within(const Vec3& p, Fixed keep, Vec3& way, Fixed& push) const {
+    const Vec3 ab = (b - a).flat();
+    const Fixed len2 = ab.lengthSq();
+    const Fixed t = len2 > Fixed::zero() ? (p - a).flat().dot(ab) / len2 : Fixed::zero();
+    const Vec3 q = a + ab * clamp(t, Fixed::zero(), Fixed::one());
+    const Vec3 d = (p - q).flat();
+    const Fixed distSq = d.lengthSq();
+    const Fixed reach = halfThick + keep;
+    if (distSq >= reach * reach) return false;
+    // By a gateway's side: flat, as it is built. (Rounded like the ends that run into towers it stood out half the wall's
+    // thickness into the gateway from either side, and an eight-metre gate let men through three and a half metres of it.)
+    if ((jambA && t < Fixed::fromRatio(1, 2)) || (jambB && t > Fixed::fromRatio(1, 2))) {
+        const Fixed len = sqrt(len2);
+        const Vec3 u = ab / len, end = t < Fixed::fromRatio(1, 2) ? a : b, off = t < Fixed::fromRatio(1, 2) ? -u : u;
+        const Vec3 n{-u.y, u.x, Fixed::zero()}, rel = (p - end).flat();
+        const Fixed past = rel.dot(off), across = rel.dot(n);
+        if (past >= Fixed::zero()) {
+            const Vec3 e = rel - n * clamp(across, -halfThick, halfThick);
+            const Fixed far = e.length();
+            if (far >= keep) return false;
+            way = far > Fixed::zero() ? e / far : off;
+            push = keep - far;
+            return true;
+        }
+        if (-past < halfThick - abs(across)) {  // (just within the side's face: back out by it, not through the wall)
+            way = off;
+            push = keep - past;
+            return true;
+        }
+    }
+    const Fixed dist = sqrt(distSq);
+    way = dist > Fixed::zero() ? d / dist : Vec3{-ab.y, ab.x, Fixed::zero()} / sqrt(len2);
+    push = reach - dist;
+    return true;
+}
+
 void Region::wallsNear(Fixed x0, Fixed y0, Fixed x1, Fixed y1, std::vector<uint32_t>& out) const {
     buildGrids();
     cellsOf(wallGrid_, x0, y0, x1, y1, out);
@@ -1005,8 +1041,8 @@ Region Region::fromContinent(const Continent& c, const Vec3& centre, int32_t cel
                 if (ring.gateOn(e)) {
                     const Vec3 mid = a + along * (len / 2);
                     const Fixed g0 = len / 2 - ring.gateWidth / 2, g1 = len / 2 + ring.gateWidth / 2;
-                    rg.walls_.push_back({a, mid - along * (ring.gateWidth / 2), ring.thick / 2, top, walk, outward, within(Fixed::zero(), g0)});
-                    rg.walls_.push_back({mid + along * (ring.gateWidth / 2), b, ring.thick / 2, top, walk, outward, within(g1, len + m(1))});
+                    rg.walls_.push_back({a, mid - along * (ring.gateWidth / 2), ring.thick / 2, top, walk, outward, within(Fixed::zero(), g0), false, true});
+                    rg.walls_.push_back({mid + along * (ring.gateWidth / 2), b, ring.thick / 2, top, walk, outward, within(g1, len + m(1)), true, false});
                     // The doors hang across the gap under the lintel, flush with the
                     // wall's outer face (the walk overhead shelters nothing in front
                     // of them); a quarter of a metre of oak and iron either side.

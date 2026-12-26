@@ -12,17 +12,16 @@ The battle runs in real time, thirty steps of the simulation every second, and i
 
 ## The camera {#camera}
 
-| | Phone or tablet | Desktop |
-|---|---|---|
-| Zoom | pinch | the mouse wheel, pinch the trackpad, or hold [[R]] (in) or [[F]] (out) |
-| Move over the land | drag one finger | drag with the middle button, swipe two fingers on the trackpad, or hold [[W]] [[A]] [[S]] [[D]] (or the arrows) |
-| Turn the view | twist two fingers | drag with the right button, starting to move at once (with soldiers selected too; hold the button still first and the drag is an order with a facing instead), or hold [[Q]] or [[E]] (or [[Shift]] and [[←]] or [[→]]) |
-| North up | tap the compass | click the compass, or [[N]] |
-| Show or hide the map | tap or drag on the map to move the view | [[M]] (the map in the corner: the island in a Conquest, the field in a battle; click or drag on it to move the view) |
-| Move and zoom together | drag two fingers | |
-| To a hero or a group | tap its card twice | tap its card twice, or the group's key twice |
-| To the selection | **Find** | **Find**, or [[C]] |
-| To the fiercest fighting | **Fight!** | **Fight!**, or [[Enter]] |
+|  | Mouse and keys |
+|---|---|
+| Zoom | the mouse wheel, pinch the trackpad, or hold [[R]] (in) or [[F]] (out) |
+| Move over the land | drag with the middle button, swipe two fingers on the trackpad, or hold [[W]] [[A]] [[S]] [[D]] (or the arrows) |
+| Turn the view | drag with the right button, starting to move at once (with soldiers selected too; hold the button still first and the drag is an order with a facing instead), or hold [[Q]] or [[E]] (or [[Shift]] and [[←]] or [[→]]) |
+| North up | click the compass, or [[N]] |
+| Show or hide the map | [[M]] (the map in the corner: the island in a Conquest, the field in a battle; click or drag on it to move the view) |
+| To a hero or a group | tap its card twice, or the group's key twice |
+| To the selection | **Find**, or [[C]] |
+| To the fiercest fighting | **Fight!**, or [[Enter]] |
 
 The **compass** sits under the buttons at the top right; its needle points north whichever way the view is turned. The arrow keys move the camera faster the higher it is.
 
@@ -37,7 +36,7 @@ Everything starts with choosing who is to obey.
 - **Everyone in view:** on a desktop, [[Ctrl]] + [[A]] (on a Mac [[⌘]] + [[A]]) selects every soldier of yours the camera can see; with [[Shift]] too, the whole army.
 - **A box:** press and hold on your own men (or anywhere with nothing selected), and drag: everyone of yours inside the box is selected. On a desktop, shift-drag draws a box at once.
 - **Adding and removing:** on a desktop, shift-click adds a soldier to the selection or takes him out.
-- **The heroes:** [[H]] on a desktop selects your heroes; on a phone their gold cards lead the row.
+- **The heroes:** [[H]] selects your heroes.
 - **Letting go:** on a desktop, click the empty ground, or press [[Esc]] (in the browser; it first cancels an order mode in hand). [[B]] halts the selection where it stands.
 - **Ordering without choosing:** on a desktop a right-click (on a Mac trackpad, a tap with two fingers) gives those selected the order a click would, to march there or go after the enemy clicked, and never changes who is selected. On one of your own men, they march to where he stands.
 

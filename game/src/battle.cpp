@@ -980,6 +980,7 @@ void Battle::beforeWorldStep() {
         std::erase_if(smouldering_, [&](const Smoulder& s) { return s.unit == units[i].id; });
         std::erase_if(spurting_, [&](const Smoulder& s) { return s.unit == units[i].id; });
         if (i < unitChar_.size()) unitChar_[i] = 0;
+        if (i < lodged_.size()) lodged_[i].clear();
         if (i < aflameUntil_.size()) aflameUntil_[i] = 0;
     }
     for (size_t i = 0; i < units.size(); ++i) prevUnitPos_[i] = toV3(units[i].pos);
@@ -1022,6 +1023,7 @@ void Battle::forgetMen() {
     smokers_.clear();
     burntSeen_ = 0;
     unitChar_.clear();
+    lodged_.clear();
     aflameUntil_.clear();
     bleeders_.clear();
     rings_.clear();
@@ -1139,6 +1141,15 @@ void Battle::collectEvents() {
 // off a gate, craters and flames. `source` is the world that reported them (the battle's own, or the
 // conquest's, whose men fight on the same ground), `shift` its places in this battle's coordinates;
 // `own`: they are this battle's men, whose hits and deaths are kept for the pictures (hitTick_, deathTick_).
+void Battle::lodge(size_t index, const sim::Unit& u, const V3& at, const V3& dir, uint32_t tick) {
+    if (lodged_.size() <= index) lodged_.resize(index + 1);
+    std::vector<Lodged>& in = lodged_[index];
+    if (in.size() >= kMaxLodged) return;
+    const V3 f = toV3(u.facing);
+    const float height = std::max(static_cast<float>(u.stats.height.toDouble()), 0.1f);
+    in.push_back({tick, V3{dir.x * f.x + dir.y * f.y, -dir.x * f.y + dir.y * f.x, dir.z}, std::clamp((at.z - static_cast<float>(u.pos.z.toDouble())) / height, 0.12f, 0.95f)});
+}
+
 void Battle::applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim::World& source, V3 shift, bool own) {
     const uint32_t tick = world_->tick();
     const auto rnd = [&] { return unit01(fxSeed_ = mix(fxSeed_, tick)); };
@@ -1282,6 +1293,7 @@ void Battle::applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim
                     const size_t index = e.hitUnit - 1;
                     if (e.killed) deathTick_[index] = tick;
                     else hitTick_[index] = tick;
+                    if (e.projectile != sim::kNoEntity && e.arrow) lodge(index, victim, pos, dir, tick);
                 }
                 const V3 body = toV3(victim.pos) + shift;
                 const float scale = static_cast<float>(victim.stats.height.toDouble()) / 1.8f;

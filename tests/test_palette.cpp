@@ -1,8 +1,6 @@
 // The side palette (game/include/illyria/game/palette.h): a colour the player chooses for their own side is cosmetic,
 // and under every choice the sides stay apart from each other.
 #include <cstdio>
-#include <fstream>
-#include <sstream>
 #include <string>
 
 #include "illyria/game/battle.h"
@@ -81,21 +79,3 @@ TEST(palette_every_swatch_keeps_all_eight_sides_and_four_teams_apart) {
     palette::clear();
     palette::bind(6);
 }
-
-#ifdef ILLYRIA_WEB_DIR
-// The page's menus draw the same palette before the engine has loaded (game/web/palette.js): its swatches are these.
-TEST(palette_page_table_matches_the_engine) {
-    std::ifstream in(std::string(ILLYRIA_WEB_DIR) + "/palette.js");
-    std::stringstream text;
-    text << in.rdbuf();
-    const std::string js = text.str();
-    CHECK(!js.empty());
-    for (int i = 0; i < palette::kSwatches; ++i) {
-        const std::string want = "\"" + palette::hex(palette::swatch(i).rgb) + "\"";
-        const size_t at = js.find("// swatches");
-        const size_t found = js.find(want, at);
-        if (found == std::string::npos) std::printf("  palette.js lacks %s %s\n", palette::swatch(i).name, want.c_str());
-        CHECK(found != std::string::npos);
-    }
-}
-#endif

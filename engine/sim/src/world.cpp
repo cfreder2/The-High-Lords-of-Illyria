@@ -34,6 +34,10 @@ constexpr Fixed kWaypointNear = Fixed::fromInt(4);
 constexpr Fixed kRaisedReach = Fixed::fromRatio(1, 2);
 // Marching soldiers keep their files this far either side of the squad's route.
 constexpr Fixed kMarchFile = Fixed::fromInt(2);
+// This near a turn of their way men bound for it close up (filing).
+constexpr Fixed kFileNear = Fixed::fromInt(8);
+// How often a man on the march is looked at for getting nowhere (followPath).
+constexpr int32_t kStallTicks = 2 * kTicksPerSecond;
 // Personal space: men of a side keep this much room between their bodies (the press of a melee is a line, not a ball).
 constexpr Fixed kPersonalSpace = Fixed::fromRatio(1, 2);
 // A man running with a satchel's fuse lit goes this much faster than his run (World::lightAndRun).
@@ -1518,6 +1522,8 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
             }
         }
     }
+    if (Vec3 way; !works_.empty() && !aside && roundTower(u, next, way)) next = u.pos + way * stepLen;
+    if (unbidden(u, next)) return false;
     if (barred(next.x, next.y)) {
         if (!barred(next.x, u.pos.y)) next.y = u.pos.y;
         else if (!barred(u.pos.x, next.y)) next.x = u.pos.x;
@@ -1529,10 +1535,42 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
     return dist <= stepLen && !aside;
 }
 
+void World::stickInShield(Unit& u, const Projectile& p, const Vec3& at) {
+    // It stands in the wood, till the shield is as full of them as it holds; past that (or caught for him by the shield of the
+    // man in front, who has his own) it glances off and falls.
+    if (u.stats.shield.blockChance > Fixed::zero() && u.shieldArrows < kMaxShieldArrows) {
+        ++u.shieldArrows;
+        return;
+    }
+    spawnDebris(RemainKind::Arrow, p.owner, at, {-p.vel.x / 5, -p.vel.y / 5, abs(p.vel.z) / 5 + Fixed::fromInt(2)});
+}
+
+bool World::unbidden(const Unit& u, const Vec3& next) const {
+    // A man with no order does not go in by a foe's broken door after the fight: he holds the breach and strikes who comes in
+    // reach. (A host that was given no order won three village sieges in four, its free men drawn in one after another.)
+    if (!config_.region || gates_.empty() || u.hasMoveTarget || u.occupying || u.routed || u.scav.raiding || u.attackGate >= 0 || u.attackWork >= 0 || u.hasAttackTarget ||
+        (u.targetUnit != kNoEntity && !u.targetChosen))
+        return false;
+    const auto& gs = config_.region->gates();
+    for (const size_t i : config_.region->gatesNear(next.x, next.y)) {
+        if (!gates_[i].passable() || gates_[i].holder == u.owner || gates_[i].holder == GateState::kNoHolder || next.z >= gs[i].top) continue;
+        // (All through the gateway's depth: one shoved a stride in by the men behind him goes no farther of himself.)
+        const Rampart& ring = config_.region->ramparts()[static_cast<size_t>(gs[i].ring)];
+        const Vec3 mid = (gs[i].a + gs[i].b) * Fixed::fromRatio(1, 2), along{-gs[i].out.y, gs[i].out.x, Fixed::zero()};
+        const Fixed now = (u.pos - mid).flat().dot(gs[i].out), then = (next - mid).flat().dot(gs[i].out);
+        if (abs((next - mid).flat().dot(along)) > (gs[i].b - gs[i].a).flat().length() / 2 + Fixed::one()) continue;
+        if (then < now && then < Fixed::zero() && then > -ring.halfThick * 2 - Fixed::fromInt(3)) return true;
+    }
+    return false;
+}
+
 bool World::filing(const Unit& u) {
     // (As followPath has it: a waypoint on his way with its height given. Not the last: where he is going he takes his
     // place, with room.)
-    return u.hasMoveTarget && u.pathIndex + 1 < u.path.size() && u.path[u.pathIndex].z != Fixed::zero();
+    if (!u.hasMoveTarget || u.pathIndex + 1 >= u.path.size()) return false;
+    const Vec3& w = u.path[u.pathIndex];
+    // (And near any turn of a way: a gate, a causeway, the end of a wall. A body of men closes up to go through a gap.)
+    return w.z != Fixed::zero() || (w - u.pos).flat().lengthSq() < kFileNear * kFileNear;
 }
 
 bool World::followPath(Unit& u, Fixed pace) {
@@ -1572,15 +1610,34 @@ bool World::followPath(Unit& u, Fixed pace) {
             // By a site's stone the next leg may be clear only from the
             // waypoint itself, which a file's men cannot all stand on: within
             // a man's breadth of it is there.
+            // (Anywhere else too: of two men whose one point it was, each held the other off it for good.)
             const Fixed breadth = u.stats.radius * 2;
-            if (!onward && slowest >= via && nav_->nearSite(waypoint) && (waypoint - u.pos).flat().lengthSq() < breadth * breadth) onward = true;
+            if (!onward && slowest >= via && (waypoint - u.pos).flat().lengthSq() < breadth * breadth) onward = true;
         }
     }
     if (!last && (arrived || onward)) {
         // The next leg of the route begins (the leash is measured from it).
-        u.routeFrom = waypoint;
+        const Vec3 passed = waypoint;  // (a copy: a new plan clears the path)
+        u.routeFrom = passed;
         ++u.pathIndex;
+        // In a gateway whose doors were shut when he set out: the way beyond them was not known, only where he is bound
+        // (routeToGate). Now it is. (Sent out by the front gate to the field behind the castle, they turned about in it and
+        // walked back through the yard to the far wall.)
+        if (nav_ && raised && u.pathIndex + 1 == u.path.size()) {
+            const auto& gs = config_.region->gates();
+            for (const size_t i : config_.region->gatesNear(passed.x, passed.y)) {
+                if (((gs[i].a + gs[i].b) * Fixed::fromRatio(1, 2) - passed).flat().lengthSq() > Fixed::fromRatio(1, 100) || !gates_[i].passable()) continue;
+                planPath(u, u.moveTarget);
+                break;
+            }
+        }
         return false;
+    }
+    // Shoved out of sight of his next point and going nowhere (into the stone beside a gateway): his way anew from here.
+    if (nav_ && !arrived && !raised && (tick_ + u.id) % kStallTicks == 0) {
+        const bool stalled = (u.pos - u.stallAt).flat().lengthSq() < Fixed::fromRatio(1, 4);
+        u.stallAt = u.pos;
+        if (stalled && !nav_->clearLine(u.pos, waypoint, u.stats.gait)) planPath(u, u.moveTarget);
     }
     return last && arrived;
 }
@@ -2036,16 +2093,9 @@ void World::separateBodies() {
             if (u.pos.x < min(wl.a.x, wl.b.x) - reach || u.pos.x > max(wl.a.x, wl.b.x) + reach ||
                 u.pos.y < min(wl.a.y, wl.b.y) - reach || u.pos.y > max(wl.a.y, wl.b.y) + reach)
                 continue;
-            const Vec3 ab = (wl.b - wl.a).flat();
-            const Fixed len2 = ab.lengthSq();
-            const Fixed t = len2 > Fixed::zero() ? clamp((u.pos - wl.a).flat().dot(ab) / len2, Fixed::zero(), Fixed::one()) : Fixed::zero();
-            const Vec3 p = wl.a + ab * t;
-            const Vec3 d = (u.pos - p).flat();
-            const Fixed distSq = d.lengthSq();
-            if (distSq >= reach * reach) continue;
-            const Fixed dist = sqrt(distSq);
-            const Vec3 n = dist > Fixed::zero() ? d / dist : Vec3{-ab.y, ab.x, Fixed::zero()} / sqrt(len2);
-            u.pos += n * (reach - dist);
+            Vec3 n;
+            Fixed push;
+            if (wl.within(u.pos, u.stats.radius, n, push)) u.pos += n * push;
         }
         offBases();
         // A ruin's stair is solid to the ground too: one shoved in under it is
@@ -2962,20 +3012,14 @@ void World::updateProjectiles() {
                 placeRemain(RemainKind::Arrow, p.owner, at, normalized(p.vel));
                 impacts_.push_back({ImpactEvent::Kind::Ground, at, p.vel, p.id, kNoEntity, false, {}});
             } else if (shieldBlocks(*hit, p.vel, wading(*hit) ? Fixed::fromRatio(1, 2) : Fixed::one())) {  // (a man wading cannot keep his shield up)
-                // Caught: half the time the arrow sticks in the shield (a few at most), else it glances off.
+                // Caught: the arrow stays in the shield.
                 impacts_.push_back({ImpactEvent::Kind::Blocked, at, p.vel, p.id, hit->id, false, {}});
-                if (hit->shieldArrows < kMaxShieldArrows && rng_.nextBelow(2) == 0) {
-                    ++hit->shieldArrows;
-                } else {
-                    const Vec3 glance{-p.vel.x / 5, -p.vel.y / 5, abs(p.vel.z) / 5 + Fixed::fromInt(2)};
-                    spawnDebris(RemainKind::Arrow, p.owner, at, glance);
-                }
+                stickInShield(*hit, p, at);
             } else if (p.kind == ProjectileKind::Arrow && !p.thrown && !wading(*hit) && wallCatches(*hit, p.vel)) {
                 // Caught on locked shields: his own wall's, or the wall in front of him (world_formation.cpp).
                 tell(TacticEvent::Kind::Wall, *hit);
                 impacts_.push_back({ImpactEvent::Kind::Blocked, at, p.vel, p.id, hit->id, false, {}});
-                const Vec3 glance{-p.vel.x / 5, -p.vel.y / 5, abs(p.vel.z) / 5 + Fixed::fromInt(2)};
-                spawnDebris(RemainKind::Arrow, p.owner, at, glance);
+                stickInShield(*hit, p, at);
             } else {
                 // Worse in the flank or back, and from a plunging shot from above.
                 const HitSide side = hitSide(hit->facing, p.vel);
@@ -2987,7 +3031,7 @@ void World::updateProjectiles() {
                 shakeBySide(*hit, side, true);
                 // A fire arrow in an engine's timber sets it alight (world_fire.cpp burns it).
                 if (p.fire && hit->alive() && hit->stats.gait == Gait::Wheeled && !douses(hit->pos)) hit->burning = std::max(hit->burning, 10 * kTicksPerSecond);
-                impacts_.push_back({ImpactEvent::Kind::Hit, at, p.vel, p.id, hit->id, killed, {}});
+                impacts_.push_back({ImpactEvent::Kind::Hit, at, p.vel, p.id, hit->id, killed, {}, -1, DamageType::Blunt, p.kind == ProjectileKind::Arrow && !p.thrown});
             }
             removed[i] = spent;
         } else if (groundT <= Fixed::one()) {
@@ -3424,6 +3468,7 @@ uint64_t World::checksum() const {
         }
         // Where his leg of the route began, for the leash.
         if (u.hasMoveTarget) hashVec(h, u.routeFrom);
+        if (u.hasMoveTarget) hashVec(h, u.stallAt);
         // The orders waiting (Command::queue): only while there are any, so battles without a queue hash as before.
         if (!u.queue.empty()) {
             h.addU64(u.queue.size());

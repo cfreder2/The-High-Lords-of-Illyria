@@ -270,7 +270,6 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
         // The figure falls backward: turned so that its head lands the way the blow went.
         if (u->death.kind != sim::DeathKind::None) yaw = lieYaw(*u) + 3.14159265f + v.turn;
     } else {
-        if (u->shieldArrows > 0) pushStuckArrows(p.arrows, *u, pos, 0);
         // On what he stands on (a wall-walk, a bridge), or under him when aloft.
         const float floor = battle.floorAt(pos);
         // His contact shadow: a dark core at his feet, so that he stands on the ground even in the shade of a wall
@@ -344,7 +343,8 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
         if (burnt > 0.02f) mark = mark > 0.5f ? 2.0f + burnt : -burnt;
     }
     if (pushSoldier(v, yaw, mark, down, p)) return;  // a 3D model in his sprite's place, and the arrows in it
-    if (!v.alive) pushStuckArrows(p.arrows, *u, pos, u->airborne ? 0.3f : std::clamp(v.died / deathSeconds(v.type, *u), 0.0f, 1.0f));
+    if (v.alive) pushStuckArrows(p.arrows, *u, pos, 0);
+    else pushStuckArrows(p.arrows, *u, pos, u->airborne ? 0.3f : std::clamp(v.died / deathSeconds(v.type, *u), 0.0f, 1.0f));
     g.insert(g.end(), {pos.x, pos.y, pos.z, yaw, static_cast<float>(frame), mark, down});
 }
 
@@ -356,6 +356,7 @@ bool Renderer::buildPrograms() {
     } specs[] = {{terrain_, shaders::kTerrainVs, shaders::kTerrainFs},
                  {decal_, shaders::kDecalVs, shaders::kDecalFs},
                  {arrow_, shaders::kArrowVs, shaders::kArrowFs},
+                 {arrowNear_, shaders::kArrowNearVs, shaders::kArrowNearFs},
                  {sprite_, shaders::kSpriteVs, shaders::kSpriteFs},
                  {particle_, shaders::kParticleVs, shaders::kParticleFs},
                  {motes_, shaders::kMoteVs, shaders::kMoteFs},
@@ -1853,6 +1854,7 @@ bool Renderer::init(Battle& battle) {
     makeBatch(dynamicDecals_, {3, 4, 4}, 0);
     makeBatch(bigDecals_, {3, 4, 4}, 0);
     makeBatch(flyingArrows_, {3, 3, 2}, 0);
+    makeArrows();
     makeBatch(sprites_, {3, 3, 4, 4, 3, 2, 1}, 0);
     makeBatch(units_, {3, 1, 1, 1, 1}, 0);
     makeBatch(particles_, {3, 4}, 0);
@@ -2263,8 +2265,7 @@ void Renderer::uploadRemains(Battle& battle) {
         float arrow[kArrowFloats] = {0, 0, 0, 0, 0, 0, 0, 3};
         if (r.kind == sim::RemainKind::Arrow) {
             const V3 pos = toV3(r.pos), dir = toV3(r.dir);
-            // Stuck in the ground, lying loose, or embedded in a tree or wall.
-            const float state = pos.z > battle.heightAt(pos.x, pos.y) + 0.3f ? 4.0f : dir.z < -0.2f ? 1.0f : 2.0f;
+            const float state = arrowState(battle, pos, dir);
             const float a[kArrowFloats] = {pos.x, pos.y, pos.z, dir.x, dir.y, dir.z, r.tick * tickSeconds, state};
             std::copy(a, a + kArrowFloats, arrow);
         }
@@ -2900,7 +2901,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     uploadDynamic(dynamicDecals_, decals);
     uploadDynamic(bigDecals_, bigDecalData_);
     uploadDynamic(sprites_, sprites);
-    uploadDynamic(flyingArrows_, arrows);
+    uploadArrows(battle, camera, arrows);
     uploadDynamic(particles_, particles);
     uploadDynamic(bars_, bars);
     uploadMeshInstances(capsules_, capsules);
@@ -3041,12 +3042,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
 
-    setCommon(arrow_, camera, timeSeconds, gameSeconds);
-    for (Batch* b : {&remainArrows_, &flyingArrows_}) {
-        if (b->count == 0) continue;
-        glBindVertexArray(b->vao);
-        drawArrays(GL_TRIANGLE_STRIP, 0, 4, b->count);
-    }
+    drawArrows(camera, timeSeconds, gameSeconds);
 
     part_ = Part::Men;
     if (sprites_.count > 0) {
