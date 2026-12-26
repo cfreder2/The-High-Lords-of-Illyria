@@ -26,7 +26,7 @@ def load(path):
         name, first, n, seconds, loop = struct.unpack_from('<16sIIfI', d, at)
         stride = struct.unpack_from('<f', d, at + 32)[0] if version >= 2 else 0.0
         C.append((name.rstrip(b'\0').decode(), first, n, seconds, loop, stride))
-        at += 36 if version >= 2 else 32
+        at += 32 if version < 2 else 36 if version < 4 else 40
     sizes = [struct.unpack_from('<II', d, at + 8 * i) for i in range(lods)]
     at += 8 * lods
     kind = np.dtype([('p', '<f4', 3), ('n', 'i1', 4), ('uv', '<u2', 2), ('b', 'u1', 4), ('w', 'u1', 4)])

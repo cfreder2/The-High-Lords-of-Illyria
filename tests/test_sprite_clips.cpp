@@ -163,3 +163,28 @@ TEST(sprite_clips_release_lines_up_with_the_attack_tick) {
     blow.toRelease = 0.2f;  // nothing to draw
     CHECK(sprites::chooseFrame(h, blow, m).frame == firstOf(h, "attack") + 3);
 }
+
+// A man trading blows winds up while his arm is still coming back, so the blow is shown landing in the tick the sim strikes
+// it; one nobody saw coming (his first, on meeting a man) is shown a moment late, not already struck.
+TEST(sprite_clips_a_blow_lands_as_it_is_struck) {
+    const float release = 0.4f, length = 1.0f;
+    ClipMemory m;
+    const auto at = [&](float sinceAttack, float toBlow, uint32_t attackTick) {
+        Deeds d;
+        d.sinceAttack = sinceAttack;
+        sprites::observeBlow(m, d, release, toBlow, attackTick);
+        SheetClip c;
+        c.release = release;
+        return sprites::releaseTime(c, length, d.toRelease, d.sinceAttack);
+    };
+    CHECK(at(-1, 1.0f, UINT32_MAX) < 0);                        // his arm not ready for a second yet: at ease
+    CHECK_NEAR(at(-1, 0.3f, UINT32_MAX), 0.1, 1e-5);            // winding up
+    CHECK_NEAR(at(-1, 0.0f, UINT32_MAX), 0.4, 1e-5);
+    CHECK_NEAR(at(0.0f, 1.2f, 100), 0.4, 1e-5);                 // struck: the blow lands, that very tick
+    CHECK_NEAR(at(0.3f, 0.9f, 100), 0.7, 1e-5);                 // and follows through
+    CHECK_NEAR(at(0.9f, 0.3f, 100), 0.1, 1e-5);                 // the next one drawn back
+    CHECK_NEAR(at(0.0f, 1.2f, 136), 0.4, 1e-5);
+    CHECK(at(2.0f, -1, 136) < 0);                               // his foe is down: no more
+    CHECK_NEAR(at(0.0f, 1.2f, 300), 0.4 - sprites::kSuddenBlow, 1e-5);  // unseen: from the top of the swing
+    CHECK_NEAR(at(sprites::kSuddenBlow, 1.0f, 300), 0.4, 1e-5);
+}

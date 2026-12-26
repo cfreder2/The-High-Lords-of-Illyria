@@ -87,4 +87,23 @@ bool willLoose(const Battle& b, size_t i) {
     return d >= minRange && d <= shotRange(u, r.autoRange, nearest->pos);
 }
 
+uint32_t ticksToBlow(const Battle& b, size_t i) {
+    const sim::World& w = b.world();
+    if (i >= w.units().size()) return UINT32_MAX;
+    const sim::Unit& u = w.units()[i];
+    if (!u.alive() || u.routed || u.airborne || u.stats.melee.damage <= 0) return UINT32_MAX;
+    const uint32_t ready = static_cast<uint32_t>(std::max(0, u.meleeCooldown));
+    if (u.foe != sim::kNoEntity) return ready;
+    const sim::EntityId sent = u.engageFoe != sim::kNoEntity ? u.engageFoe : u.targetUnit;
+    const sim::Unit* t = sent == sim::kNoEntity ? nullptr : w.findUnit(sent);
+    if (!t || !t->alive() || !b.unitMoving(i)) return UINT32_MAX;
+    const double pace = f(u.stats.moveSpeed) / sim::kTicksPerSecond;  // metres a tick
+    if (!(pace > 0)) return UINT32_MAX;
+    const double gap = flat(u.pos, t->pos) - f(u.stats.radius) - f(t->stats.radius) - f(u.stats.melee.reach);
+    const double there = std::max(0.0, gap) / pace;
+    // (He walks up to him, and swings as he comes into reach: not a run of several strides with his arm up.)
+    if (there > 8) return UINT32_MAX;
+    return std::max(ready, static_cast<uint32_t>(there) + 1);
+}
+
 }  // namespace illyria::game::deeds

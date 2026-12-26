@@ -80,8 +80,8 @@ void study(Model& m) {
 bool read(Reader& r, Model& out) {
     const uint8_t* magic = r.take(4);
     if (!magic || std::memcmp(magic, "ISKN", 4) != 0) return false;
-    const uint32_t version = r.read<uint32_t>();  // 2: with each clip's stride; 3: and after the poses, each bone's part
-    if (version < 1 || version > 3) return false;
+    const uint32_t version = r.read<uint32_t>();  // 2: with each clip's stride; 3: and after the poses, each bone's part; 4: and when each clip's blow lands
+    if (version < 1 || version > 4) return false;
     const uint32_t bones = r.read<uint32_t>(), poses = r.read<uint32_t>(), clips = r.read<uint32_t>(), lods = r.read<uint32_t>();
     out.height = r.read<float>();
     if (!r.ok || bones < 1 || bones > kMaxBones || poses < 1 || poses > 20000 || clips < 1 || clips > 64 || lods < 1 || lods > 8 || !(out.height > 0)) return false;
@@ -93,7 +93,8 @@ bool read(Reader& r, Model& out) {
         c.seconds = r.read<float>();
         c.loop = r.read<uint32_t>() != 0;
         if (version >= 2) c.stride = r.read<float>();
-        if (!r.ok || n < 1 || n > poses || first > poses - n || !(c.seconds > 0) || !(c.stride >= 0)) return false;
+        if (version >= 4) c.lands = r.read<float>();
+        if (!r.ok || n < 1 || n > poses || first > poses - n || !(c.seconds > 0) || !(c.stride >= 0) || !(c.lands <= c.seconds)) return false;
         c.name.assign(reinterpret_cast<const char*>(name), strnlen(reinterpret_cast<const char*>(name), 16));
         c.first = static_cast<int>(first), c.poses = static_cast<int>(n);
         out.clips.push_back(std::move(c));

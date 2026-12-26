@@ -23,6 +23,7 @@ struct Clip {
     float seconds = 1;
     bool loop = false;
     float stride = 0;  // metres of ground a loop covers (0: not given; his sheet has it)
+    float lands = -1;  // seconds in at which the blow lands or the missile leaves (<0: not given)
 };
 
 struct Lod {

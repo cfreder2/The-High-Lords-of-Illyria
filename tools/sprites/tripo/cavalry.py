@@ -924,15 +924,31 @@ def seated(rig, seat, half, p):
     return rig.snapshot()
 
 
-def bake_snaps(rig, name, keys, snaps):
-    """keys: [(seconds, pose, ease)] over snapshots; every frame keyed."""
+def bake_snaps(rig, name, keys, snaps, smooth=False, loop=False):
+    """keys: [(seconds, pose, ease)] over snapshots; every frame keyed. smooth: each bone on a curve through its keys that does
+    not stop at every one of them (a rider goes with his horse; he does not strike attitudes on it)."""
     arm = rig.arm
     ad = arm.animation_data or arm.animation_data_create()
     act = bpy.data.actions.new(name)
     act.use_fake_user = True
     ad.action = act
     last = int(round(keys[-1][0] * FPS))
-    prev = {}
+    prev, curve = {}, {}
+    if smooth:
+        import numpy as np
+        from scipy.interpolate import CubicSpline, PchipInterpolator
+        T = keys[-1][0]
+        ks = [(t, n) for t, n, _ in keys]
+        if loop:
+            ks = [(t - T, n) for t, n in ks[:-1]] + ks[:-1] + [(t + T, n) for t, n in ks]
+        at = [t for t, _ in ks]
+        for pb in rig.P:
+            q = np.array([snaps[n][pb.name][1] for _, n in ks])
+            for i in range(1, len(q)):
+                if q[i] @ q[i - 1] < 0:
+                    q[i] = -q[i]
+            make = CubicSpline if loop and len(keys) <= 5 else PchipInterpolator
+            curve[pb.name] = (make(at, np.array([snaps[n][pb.name][0] for _, n in ks])), make(at, q))
     for f in range(last + 1):
         t = f / FPS
         i = max(j for j in range(len(keys)) if keys[j][0] <= t + 1e-9)
@@ -944,12 +960,17 @@ def bake_snaps(rig, name, keys, snaps):
             u = keyer.EASE[b[2]]((t - a[0]) / (b[0] - a[0]))
         sa, sb = snaps[a[1]], snaps[b[1]]
         for pb in rig.P:
-            la, qa = sa[pb.name]
-            lb, qb = sb[pb.name]
-            if qa.dot(qb) < 0:
-                qb = -qb
-            pb.location = la.lerp(lb, u)
-            q = qa.slerp(qb, u)
+            if smooth:
+                at_t = min(t, keys[-1][0])
+                pb.location = Vector(curve[pb.name][0](at_t))
+                q = Quaternion(curve[pb.name][1](at_t)).normalized()
+            else:
+                la, qa = sa[pb.name]
+                lb, qb = sb[pb.name]
+                if qa.dot(qb) < 0:
+                    qb = -qb
+                pb.location = la.lerp(lb, u)
+                q = qa.slerp(qb, u)
             if pb.name in prev and prev[pb.name].dot(q) < 0:
                 q = -q
             pb.rotation_quaternion = q
@@ -981,8 +1002,10 @@ def lancer(horse_seconds):
     P = {'SIT': UP,
          'BREATHE': dict(UP, chest=lean(pitch=0), sword_hand=(0.24, -0.40, 0.32)),
          'LOOK': dict(UP, chest=lean(pitch=2, turn=10), head=lean(turn=38)),
-         'SWAY_L': dict(UP, chest=lean(pitch=3, roll=3), hips_rot=lean(pitch=-4, roll=-2)),
-         'SWAY_R': dict(UP, chest=lean(pitch=3, roll=-3), hips_rot=lean(pitch=-4, roll=2)),
+         'SWAY_L': dict(UP, chest=lean(pitch=6, roll=4, turn=4), hips_rot=lean(pitch=-9, roll=-4, turn=-3), head=lean(pitch=1)),
+         'SIT_L': dict(UP, chest=lean(pitch=1, roll=2, turn=2), hips_rot=lean(pitch=1), head=lean(pitch=-1)),
+         'SWAY_R': dict(UP, chest=lean(pitch=6, roll=-4, turn=-4), hips_rot=lean(pitch=-9, roll=4, turn=3), head=lean(pitch=1)),
+         'SIT_R': dict(UP, chest=lean(pitch=1, roll=-2, turn=-2), hips_rot=lean(pitch=1), head=lean(pitch=-1)),
          'COUCH': COUCH,
          'COUCH_UP': couch(18, 0.10),
          # The charge's strike: the point brought down on the man ahead, then up in the stirrups and into it, the
@@ -998,7 +1021,8 @@ def lancer(horse_seconds):
     T = horse_seconds
     clips = {
         'idle': [(0.0, 'SIT', 'linear'), (1.0, 'BREATHE', 'ease'), (2.0, 'LOOK', 'ease'), (2.8, 'LOOK', 'linear'), (T['idle'], 'SIT', 'ease')],
-        'walk': [(0.0, 'SWAY_L', 'linear'), (T['walk'] / 2, 'SWAY_R', 'ease'), (T['walk'], 'SWAY_L', 'ease')],
+        'walk': [(0.0, 'SWAY_L', 'linear'), (T['walk'] / 4, 'SIT_L', 'ease'), (T['walk'] / 2, 'SWAY_R', 'ease'), (T['walk'] * 0.75, 'SIT_R', 'ease'),
+                 (T['walk'], 'SWAY_L', 'ease')],
         'run': [(0.0, 'COUCH', 'linear'), (T['run'] / 2, 'COUCH_UP', 'ease'), (T['run'], 'COUCH', 'ease')],
         'attack': [(0.0, 'SIT', 'linear'), (0.22, 'COUCH', 'ease'), (0.40, 'DRAW', 'ease'), (0.52, 'THRUST', 'in'), (0.66, 'THRUST', 'linear'),
                    (T['attack'], 'SIT', 'ease')],
@@ -1036,8 +1060,10 @@ def sabreur(horse_seconds):
     P = {'SIT': CARRY,
          'BREATHE': dict(CARRY, chest=lean(pitch=0), sword_hand=(0.22, -0.38, 0.24)),
          'LOOK': dict(CARRY, chest=lean(pitch=2, turn=10), head=lean(turn=38)),
-         'SWAY_L': dict(CARRY, chest=lean(pitch=3, roll=3), hips_rot=lean(pitch=-4, roll=-2)),
-         'SWAY_R': dict(CARRY, chest=lean(pitch=3, roll=-3), hips_rot=lean(pitch=-4, roll=2)),
+         'SWAY_L': dict(CARRY, chest=lean(pitch=6, roll=4, turn=4), hips_rot=lean(pitch=-9, roll=-4, turn=-3), head=lean(pitch=1)),
+         'SIT_L': dict(CARRY, chest=lean(pitch=1, roll=2, turn=2), hips_rot=lean(pitch=1), head=lean(pitch=-1)),
+         'SWAY_R': dict(CARRY, chest=lean(pitch=6, roll=-4, turn=-4), hips_rot=lean(pitch=-9, roll=4, turn=3), head=lean(pitch=1)),
+         'SIT_R': dict(CARRY, chest=lean(pitch=1, roll=-2, turn=-2), hips_rot=lean(pitch=1), head=lean(pitch=-1)),
          'GALLOP': gallop(19, 0.04, 0.0),
          'GALLOP_UP': gallop(25, 0.11, 0.05),
          # The cut.
@@ -1075,7 +1101,8 @@ def sabreur(horse_seconds):
     f = 1.0 / FPS
     clips = {
         'idle': [(0.0, 'SIT', 'linear'), (1.0, 'BREATHE', 'ease'), (2.0, 'LOOK', 'ease'), (2.8, 'LOOK', 'linear'), (T['idle'], 'SIT', 'ease')],
-        'walk': [(0.0, 'SWAY_L', 'linear'), (T['walk'] / 2, 'SWAY_R', 'ease'), (T['walk'], 'SWAY_L', 'ease')],
+        'walk': [(0.0, 'SWAY_L', 'linear'), (T['walk'] / 4, 'SIT_L', 'ease'), (T['walk'] / 2, 'SWAY_R', 'ease'), (T['walk'] * 0.75, 'SIT_R', 'ease'),
+                 (T['walk'], 'SWAY_L', 'ease')],
         'run': [(0.0, 'GALLOP', 'linear'), (T['run'] / 2, 'GALLOP_UP', 'ease'), (T['run'], 'GALLOP', 'ease')],
         'attack': [(0.0, 'SIT', 'linear'), (5 * f, 'WIND', 'ease'), (7 * f, 'OVER', 'linear'), (9 * f, 'CUT', 'in'), (12 * f, 'THROUGH', 'out'),
                    (13 * f, 'THROUGH', 'linear'), (18 * f, 'RECOVER', 'ease'), (T['attack'], 'SIT', 'ease')],
@@ -1103,7 +1130,7 @@ RIDERS = {
     # its knees give, before its butt comes in across his thigh.
     'lance': dict(clips=lancer, plan={'die_burn': dict(drop_at=4), 'die_back': dict(drop_at=12), 'die_front': dict(drop_at=17)}),
     'sabre': dict(clips=sabreur, horse=('throw',),
-                  plan={'attack': dict(times=[0.0, 3 / FPS, 5 / FPS, 7 / FPS, 9 / FPS, 12 / FPS, 17 / FPS, 21 / FPS]),
+                  plan={'attack': dict(hit=9 / FPS, times=[0.0, 3 / FPS, 5 / FPS, 7 / FPS, 9 / FPS, 12 / FPS, 17 / FPS, 21 / FPS]),
                         'throw': dict(times=[0.0, 3 / FPS, 6 / FPS, 8 / FPS, 10 / FPS, 13 / FPS, 17 / FPS], release=10 / FPS, item_gone=10 / FPS),
                         'die_burn': dict(drop_at=4)}),
 }

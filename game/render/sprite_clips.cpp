@@ -154,6 +154,24 @@ float releaseTime(const SheetClip& c, float length, float toRelease, float since
     return aroundRelease(c.release, length, toRelease, sinceRelease);
 }
 
+void observeBlow(ClipMemory& m, Deeds& d, float release, float toBlow, uint32_t attackTick) {
+    if (attackTick != m.blowTick) {
+        m.blowTick = attackTick;
+        m.late = m.wound ? 0.0f : std::min(kSuddenBlow, release);
+        m.wound = false;
+    }
+    if (d.sinceAttack >= 0 && d.sinceAttack < m.late) {
+        d.toRelease = m.late - d.sinceAttack;
+        d.sinceAttack = -1;
+        return;
+    }
+    if (d.sinceAttack >= 0) d.sinceAttack -= m.late;
+    if (toBlow >= 0 && toBlow <= release) {
+        d.toRelease = toBlow;
+        m.wound = true;
+    }
+}
+
 void observeScavenger(ClipMemory& m, bool holding, bool striking, bool retreating, int timer, uint32_t tick, uint32_t attackTick,
                       float ticksPerSecond) {
     // The attack tick came since the last look: the sim's stoop (a pickup) or drawing back (a throw).

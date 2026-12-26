@@ -188,7 +188,7 @@ class Rig:
         self.set_rot('RightHand', (F1 @ F0.inverted()).to_quaternion() @ q)
         self.settle_wrist('Right')
 
-    def settle_wrist(self, side, limit=65.0):
+    def settle_wrist(self, side, limit=78.0):
         """A hand turned to aim a weapon, made a hand an arm could hold so: the twist about the forearm's own line is
         given to the forearm (it rolls: that is what forearms do), and what bend remains past `limit` degrees is
         taken off (the weapon then points a little short of where the pose asked)."""
@@ -273,22 +273,45 @@ class Rig:
         self.legs(p['feet'], p.get('free', 0.0), {s: knee_dir(p, s) for s in ('Left', 'Right')})
         return self.snapshot(), p
 
+    def ankle(self, side, spot):
+        """Where the ankle is for a foot at spot (x, y, toe yaw, lift, pitch): rolled up on the ball of the foot (pitch +) or
+        back on the heel (-), it is raised as the foot turns about that."""
+        fx, fy, fyaw = spot[:3]
+        lift = spot[3] if len(spot) > 3 else 0.0
+        at = Vector((fx, fy, self.rest_head[side + 'Foot'].z + lift))
+        pitch = spot[4] if len(spot) > 4 else 0.0
+        if abs(pitch) > 0.05:
+            rest = self.rest_head[side + 'Foot']
+            ball = self.rest_head[side + 'ToeBase'] - rest
+            long = math.hypot(ball.x, ball.y)
+            r = Vector((long, 0.0, ball.z)) if pitch > 0 else Vector((-0.35 * long, 0.0, -rest.z))
+            q = yaw(fyaw)
+            at += q @ (r - Quaternion(Y, math.radians(pitch)) @ r)
+        return at
+
     def legs(self, feet, free=0.0, knee=None):
         """Solve both legs to put each ankle at its spot (x, y, toe yaw, lift), the knee bending toward its
         direction, the foot flat and turned by its yaw; `free` (0..1) lets the foot hang off the shin instead,
         for a man lying down."""
         for side in ('Left', 'Right'):
-            fx, fy, fyaw = feet[side][:3]
-            lift = feet[side][3] if len(feet[side]) > 3 else 0.0
-            ankle = Vector((fx, fy, self.rest_head[side + 'Foot'].z + lift))
+            fyaw = feet[side][2]
+            pitch = feet[side][4] if len(feet[side]) > 4 else 0.0
+            ankle = self.ankle(side, feet[side])
             bend = knee[side] if knee else yaw(fyaw) @ X * 0.6 + Z * 0.5
             la, lb = self.lengths[side][2:]
             self.two_bone(side + 'UpLeg', side + 'Leg', side + 'Foot', ankle, ankle + bend, la, lb)
-            flat = yaw(fyaw - self.toes[side]) @ self.rest_rot[side + 'Foot']
+            level = yaw(fyaw - self.toes[side])
+            # (About his own left-right line, whichever way the toes were modelled.)
+            over = Quaternion(yaw(fyaw) @ Y, math.radians(pitch))
+            flat = over @ level @ self.rest_rot[side + 'Foot']
             if free > 0:
                 hang = self.rot(side + 'Leg') @ (self.rest_rot[side + 'Leg'].inverted() @ self.rest_rot[side + 'Foot'])
                 flat = flat.slerp(hang, free)
             self.set_rot(side + 'Foot', flat)
+            if pitch > 0.05 and B + side + 'ToeBase' in self.P:
+                lift = feet[side][3] if len(feet[side]) > 3 else 0.0
+                bent = pitch * max(0.0, 1 - lift / (0.03 * self.rest_head['Hips'].z))     # the toes stay down while the ball is
+                self.set_rot(side + 'ToeBase', Quaternion(yaw(fyaw) @ Y, math.radians(pitch - bent)) @ level @ self.rest_rot[side + 'ToeBase'])
 
     def snapshot(self):
         return {pb.name: (pb.location.copy(), pb.rotation_quaternion.copy()) for pb in self.P}

@@ -60,7 +60,7 @@ bool Renderer::loadSoldier(ModelKind kind, const uint8_t* mesh, size_t meshBytes
     if (!skinned::parse(mesh, meshBytes, s.model)) return false;
     for (const skinned::Clip& c : s.model.clips) {
         sprites::SheetClip k;
-        k.name = c.name, k.first = c.first, k.frames = c.poses, k.seconds = c.seconds, k.loop = c.loop, k.stride = c.stride;
+        k.name = c.name, k.first = c.first, k.frames = c.poses, k.seconds = c.seconds, k.loop = c.loop, k.stride = c.stride, k.release = c.lands;
         s.clips.clips.push_back(std::move(k));
     }
     if (!soldierInstances_) glGenBuffers(1, &soldierInstances_);

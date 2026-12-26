@@ -26,7 +26,7 @@ struct SheetClip {
     float seconds = 0;   // once through (0: not given)
     bool loop = false;
     float stride = 0;    // metres of ground one loop covers (0: not given)
-    float release = -1;  // seconds into the clip the missile (or the thrown thing) leaves (<0: none)
+    float release = -1;  // seconds into the clip the missile (or the thrown thing) leaves, or the blow lands (<0: none)
     std::vector<float> times;  // when each frame shows, seconds from the clip's start (empty: evenly)
 
     // Once through: `seconds`, else `fallback`.
@@ -116,7 +116,7 @@ struct Deeds {
     float sinceHit = -1;
     bool moving = false, inAir = false;
     float stepMetres = 0;    // ground covered since the last frame
-    float toRelease = -1;    // missile troops set to loose: seconds to the next
+    float toRelease = -1;    // missile troops set to loose, men trading blows: seconds to the next
     float sincePickup = -1;  // a scavenger: since he took something up
     float toThrow = -1;      // drawn back to throw: seconds until it leaves his hand
     float sinceThrow = -1;   // since it did
@@ -140,7 +140,17 @@ struct ClipMemory {
     // Missile troops: whether he will loose when his reload ends, and when that was worked out.
     bool engaged = false;
     uint32_t engagedTick = UINT32_MAX;
+    // A man with a hand weapon: seen winding up for his next blow, the blow last seen, and how late it is shown landing.
+    bool wound = false;
+    uint32_t blowTick = UINT32_MAX;
+    float late = 0;
 };
+
+// The blow of a man seen at `tick`, to show it land when the sim strikes it (d.sinceAttack: since his last): `toBlow` seconds
+// until his next while he has a foe to strike (else negative), so he winds up before it. A blow nobody saw coming (the first,
+// on meeting a man) is shown from the top of the swing, landing kSuddenBlow late, not already struck.
+constexpr float kSuddenBlow = 0.16f;
+void observeBlow(ClipMemory& m, Deeds& d, float release, float toBlow, uint32_t attackTick);
 
 // A scavenger seen at `tick` (holding something; drawn back to throw it,
 // `timer` ticks of his wind-up left; falling back after a throw), his last

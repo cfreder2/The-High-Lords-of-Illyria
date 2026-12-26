@@ -11,12 +11,13 @@ What a man holds becomes one bone each; out of a clip, or thrown, it is shrunk t
 the sprite's fall. Space: metres, z up, facing +x, his hips over the origin at a clip's start (unit.py place()).
 
 The file, little-endian:
-    "ISKN" u32 version=3, u32 bones, u32 frames, u32 clips, u32 lods, f32 height
-    clips:  char name[16], u32 first, u32 frames, f32 seconds, u32 loop, f32 stride (metres a loop covers, 0: none; not in version 1)
+    "ISKN" u32 version=4, u32 bones, u32 frames, u32 clips, u32 lods, f32 height
+    clips:  char name[16], u32 first, u32 frames, f32 seconds, u32 loop, f32 stride (metres a loop covers, 0: none; not in version 1),
+            f32 lands (seconds in at which the blow lands or the missile leaves, -1: none; from version 4)
     lods:   u32 vertices, u32 indices
     per lod: vertices of 28 bytes (f32 pos[3], s8 normal[4], u16 uv[2], u8 bone[4], u8 weight[4]), then u16 indices, padded to 4
     frames x bones x 12 half floats: each bone's 3x4 matrix by rows, model space to model space
-    bones x 16 bytes (version 3): u8 part of the body (carve.py), u8 the bone that part is cut at, u16 0, f32 that joint at rest[3]
+    bones x 16 bytes (from version 3): u8 part of the body (carve.py), u8 the bone that part is cut at, u16 0, f32 that joint at rest[3]
 """
 import json
 import math
@@ -206,7 +207,7 @@ def settle(model, baked, clips, height):
         ca, sa, cb, sb = math.cos(a), math.sin(a), math.cos(b), math.sin(b)
         return np.array([[cb, 0, sb], [0, 1, 0], [-sb, 0, cb]]) @ np.array([[1, 0, 0], [0, ca, -sa], [0, sa, ca]])
 
-    for name, first, n, _, loop, _ in clips:
+    for name, first, n, _, loop, *_ in clips:
         if loop or not name.startswith('die'):
             continue
         end = skin(P[first + n - 1])
@@ -236,15 +237,20 @@ def settle(model, baked, clips, height):
     return P.reshape(shape)
 
 
+def landing(name, seconds):
+    """When the blow of a clip that does not say lands: half way."""
+    return seconds / 2 if name in ('attack', 'throw') else -1.0
+
+
 def write(unit, work, out, model, baked, clips, height):
     os.makedirs(out, exist_ok=True)
     if unit != 'catapult':
         baked = settle(model, baked, clips, height)
     path = os.path.join(out, unit + '.bin')
     with open(path, 'wb') as fh:
-        fh.write(b'ISKN' + struct.pack('<5If', 3, model.count, len(baked), len(clips), len(model.lods), height))
-        for name, first, n, seconds, loop, stride in clips:
-            fh.write(struct.pack('<16sIIfIf', name.encode(), first, n, seconds, int(loop), stride))
+        fh.write(b'ISKN' + struct.pack('<5If', 4, model.count, len(baked), len(clips), len(model.lods), height))
+        for name, first, n, seconds, loop, stride, *lands in clips:
+            fh.write(struct.pack('<16sIIfIff', name.encode(), first, n, seconds, int(loop), stride, lands[0] if lands else landing(name, seconds)))
         for v, t in model.lods:
             fh.write(struct.pack('<II', len(v), len(t)))
         for v, t in model.lods:
@@ -489,7 +495,7 @@ def tripo_scene(cfg):
                 baked.append(model.pose(None, absent | gone))
         if flight:
             baked[first:] = list(flight.finish(e['clip'], loop, baked[first:]))
-        clips.append((e['clip'], first, len(baked) - first, seconds, loop, e.get('stride', 0.0)))
+        clips.append((e['clip'], first, len(baked) - first, seconds, loop, e.get('stride', 0.0), e.get('release', e.get('hit', landing(e['clip'], seconds)))))
         print('%-12s %3d poses, %.2f s%s' % (e['clip'], clips[-1][2], seconds, ', loops' if loop else ''), flush=True)
     return cfg['dir'], model, baked, clips, cfg['height_m']
 
@@ -498,6 +504,7 @@ def tripo_scene(cfg):
 ARCHER = [('idle', 4, 80, 'loop'), ('walk', 1, 29, 'loop'), ('run', 1, 16, 'loop'), ('attack', 1, 59, 'shot'), ('flinch', 1, 15, 'still'),
           ('die_back', 1, 37, 'death'), ('die_front', 1, 35, 'death'), ('die_crumple', 1, 37, 'death'), ('die_burn', 1, 54, 'death'),
           ('celebrate', 55, 119, 'loop')]
+SHOT = 1.45                                   # seconds into his shot the arrow is loosed (as his sheet has it)
 ARCHER_SCALE = 1.15                           # drawn over his own size, to stand beside the knights
 
 
@@ -586,7 +593,7 @@ def archer_scene(work):
             if release is not None and f >= release - 1e-6:
                 m[of_bow] = np.array(free.matrix_world @ bow_rest.inverted())[:3]
             baked.append(m)
-        clips.append((clip, first, len(baked) - first, seconds, loop, 0.0))  # (his sheet has the strides)
+        clips.append((clip, first, len(baked) - first, seconds, loop, 0.0, SHOT if kind == 'shot' else -1.0))  # (his sheet has the strides)
         print('%-12s %3d poses, %.2f s%s' % (clip, clips[-1][2], seconds, ', loops' if loop else ''), flush=True)
     return work, model, baked, clips, height
 
@@ -674,7 +681,7 @@ def hyena_scene(work):
             f = a + (b - a) * i / n
             goto(f, h0 + (h1 - h0) * (i / n) if loop or kind == 'inplace' else h0, turned)
             baked.append(model.pose({blade: free.matrix_world} if release is not None and f >= release else None))
-        clips.append((clip, first, len(baked) - first, seconds, loop, stride))
+        clips.append((clip, first, len(baked) - first, seconds, loop, stride, {'attack': 0.40, 'throw': 0.5}.get(clip, -1.0)))
         print('%-12s %3d poses, %.2f s%s' % (clip, clips[-1][2], seconds, ', loops' if loop else ''), flush=True)
     return work, model, baked, clips, max(z) - min(z)
 
@@ -832,7 +839,7 @@ def engine_scene(work, top, attack):
     for name, seconds, loop, stride, fn in plan:
         n, first = round(seconds * RATE), len(baked)
         baked += [fn(i / n) for i in range(n if loop else n + 1)]
-        clips.append((name, first, len(baked) - first, seconds, loop, stride))
+        clips.append((name, first, len(baked) - first, seconds, loop, stride, 0.2 * seconds if name == 'attack' else -1.0))   # (loosed at a fifth)
     top_z = max(v.co.z for v in me.vertices)
     return work, model, baked, clips, top_z
 

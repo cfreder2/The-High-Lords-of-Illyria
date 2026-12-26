@@ -6,7 +6,8 @@ animates itself, in the file tools/sprites/tripo/export3d.py describes.
 
 All its parts become one skin. The procedural materials are baked into one picture (the side's cloth in the key blue, as
 the Tripo models have it), with a normal map, roughness and metal. The sheet's 26 keyed frames are read back from the
-rig (its constraints solved) and a smooth curve is put through them, 24 poses a second.
+rig (its constraints solved) and a smooth curve is put through them, 24 poses a second; a man on foot has his standing,
+marching and fighting solved frame by frame instead (sprites/afoot.py).
 """
 import math
 import os
@@ -24,6 +25,7 @@ from mathutils import Matrix, Quaternion, Vector  # noqa: E402
 import export3d as E  # noqa: E402  (tools/sprites/tripo: the file, its levels of detail)
 import layout  # noqa: E402
 from sprites import render, rig, units  # noqa: E402
+from sprites import afoot, human  # noqa: E402
 from sprites import beasts, beasts2, roster, roster2  # noqa: E402,F401  (they register themselves)
 
 TRIANGLES = 9000
@@ -218,6 +220,22 @@ def keys_of(arm):
     return out
 
 
+def solved(arm, B, moves):
+    """afoot.py's clips: name -> every pose's bones in their parents' space, with what the file says of the clip."""
+    arm.data.pose_position = 'POSE'
+    act, arm.animation_data.action = arm.animation_data.action, None
+    out = {}
+    for name, seconds, loop, stride, lands, pose in moves:
+        n, poses = max(4, round(seconds * E.RATE)), []
+        for i in range(n if loop else n + 1):
+            rig.apply(arm, human.to_pose(pose(seconds * i / n), B))
+            bpy.context.view_layer.update()
+            poses.append({pb.name: pb.parent.matrix.inverted() @ pb.matrix if pb.parent else pb.matrix.copy() for pb in arm.pose.bones})
+        out[name] = (seconds, loop, stride, lands, poses)
+    arm.animation_data.action = act
+    return out
+
+
 def curve(a, b, c, d, t):
     return b + (c - a) * (0.5 * t) + (a * 2 - b * 5 + c * 4 - d) * (0.5 * t * t) + (b * 3 - a - c * 3 + d) * (0.5 * t * t * t)
 
@@ -250,6 +268,8 @@ def main():
     out = arg('--out') or os.path.join(ROOT, 'game', 'web', 'models')
     render.reset()
     arm = units.TYPES[unit][1]()
+    B, moves = afoot.man(unit)
+    own = solved(arm, B, moves) if moves else {}
     keys = keys_of(arm)
     ob = one_skin(arm)
     unwrap(ob)
@@ -280,8 +300,16 @@ def main():
     # A blow ends where the idle begins; the sheet cut from the one to the other.
     plan += [('attack', part['attack'], layout.UNITS[unit][3], False), ('flinch', part['flinch'] + part['idle'][:1], FLINCH, False),
              ('die_back', part['idle'][:1] + part['die'], DIE, False)]
+    if own:
+        stood = [{b: m.decompose() for b, m in own['idle'][4][0].items()}]
+        plan = [(n, stood[:1] + ks[1:] if n == 'die_back' else ks[:-1] + stood if n == 'flinch' else ks, s, l) for n, ks, s, l in plan]
     baked, clips = [], []
+    for name, (seconds, loop, stride, lands, poses) in own.items():
+        clips.append((name, len(baked), len(poses), seconds, loop, stride, lands))
+        baked += [matrices(p) for p in poses]
     for name, ks, seconds, loop in plan:
+        if name in own:
+            continue
         n = max(4, round(seconds * E.RATE))
         first = len(baked)
         for i in range(n if loop else n + 1):

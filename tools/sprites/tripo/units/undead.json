@@ -5,7 +5,7 @@
  "style": "hero",
  "clear": false,
  "items": [
-  {"name": "sword", "model": "rusty_dagger_7dd9389d", "hand": "Right", "hold": "grip", "tip": "down", "size_m": 0.95, "grip": [0.5, 0.5, 0.12]},
+  {"name": "sword", "model": "rusty_dagger_7dd9389d", "hand": "Right", "hold": "grip", "size_m": 0.95, "grip": [0.5, 0.5, 0.12]},
   {"name": "shield", "model": "rusty_blue_shield_93a152d4", "hold": "strap", "outside": -1, "size_m": 0.8, "team": true}
  ],
  "exposure": 1.0,

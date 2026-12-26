@@ -36,6 +36,7 @@ from mathutils import Matrix, Vector  # noqa: E402
 import keyer  # noqa: E402
 from keyer import B  # noqa: E402
 import fit as fitting  # noqa: E402
+import motion  # noqa: E402
 import styles  # noqa: E402
 from sprites import render as R  # noqa: E402
 
@@ -109,6 +110,9 @@ def attach_item(it, cfg, scene, arm, rig, upright):
     else:
         g = it.get('grip', [0.5, 0.5, 0.8])                  # where the hand holds it, as fractions of its box
         grip = Vector([lo[i] + (hi[i] - lo[i]) * g[i] for i in range(3)])
+        if it.get('on_shaft'):                               # a crooked thing: the middle of its shaft there, not of its box
+            at = co[np.abs(co[:, 2] - grip.z) < 0.05 * (hi[2] - lo[2])]
+            grip.x, grip.y = ((at.min(0) + at.max(0)) / 2)[:2]
         me.transform(Matrix.Scale(s, 4) @ Matrix.Translation(-grip))
         ob.matrix_world = Matrix()
         ob.parent, ob.parent_type, ob.parent_bone = arm, 'BONE', B + side + 'Hand'
@@ -206,23 +210,24 @@ def clear_weapons(cfg, scene, rig, arm, bodies, plan, ref_bone=None, stand_arm=N
                 assign(o, bpy.data.actions.get(o.get('clip_prefix', '') + e['action']))
         # His own arms out of his own body first (limbs.py), then what he holds (which puts a second hand back).
         import limbs
+        loop = e['kind'] in ('loop', 'cycle')
         own = next((o for o in bodies if o.name == 'body'), bodies[0])
-        rows += limbs.settle(rig, own, act, scene, fix='--no-fix' not in sys.argv)
+        rows += limbs.settle(rig, own, act, scene, loop=loop, fix='--no-fix' not in sys.argv)
         for o in [o for o in scene.objects if o.type == 'ARMATURE']:
             assign(o, bpy.data.actions.get(o.get('clip_prefix', '') + e['action']))
         if items:
-            rows += clearance.settle(rig, bodies, items, act, scene, fix='--no-fix' not in sys.argv, until=until)
+            rows += clearance.settle(rig, bodies, items, act, scene, loop=loop, fix='--no-fix' not in sys.argv, until=until)
             if '--no-fix' not in sys.argv:
                 # And his arms once more as the weapon's turning left them; then both as they end, for the table.
                 for o in [o for o in scene.objects if o.type == 'ARMATURE']:
                     assign(o, bpy.data.actions.get(o.get('clip_prefix', '') + e['action']))
-                limbs.settle(rig, own, act, scene, fix=True)
+                limbs.settle(rig, own, act, scene, loop=loop, fix=True)
                 for o in [o for o in scene.objects if o.type == 'ARMATURE']:
                     assign(o, bpy.data.actions.get(o.get('clip_prefix', '') + e['action']))
-                final = limbs.settle(rig, own, act, scene, fix=False)
+                final = limbs.settle(rig, own, act, scene, loop=loop, fix=False)
                 for o in [o for o in scene.objects if o.type == 'ARMATURE']:
                     assign(o, bpy.data.actions.get(o.get('clip_prefix', '') + e['action']))
-                final += clearance.settle(rig, bodies, items, act, scene, fix=False, until=until)
+                final += clearance.settle(rig, bodies, items, act, scene, loop=loop, fix=False, until=until)
                 for r in rows:
                     for fr in final:
                         if r['clip'] == fr['clip'] and r['item'] == fr['item']:
@@ -255,6 +260,8 @@ def clear_weapons(cfg, scene, rig, arm, bodies, plan, ref_bone=None, stand_arm=N
     print(text, flush=True)
     # The verdict goes into the blend itself: render() draws nothing from a blend that failed, whoever built it and
     # with whatever flags (an --allow-penetration build for looking, or another run's, left in the same work folder).
+    if arg('--clips'):
+        failed = failed or [dict(clip='(some clips only)', item='')]
     bpy.context.scene['tripo_gate'] = ('failed: %s' % ', '.join(sorted({'%s %s' % (r['clip'], r['item']) for r in failed}))) if failed else 'passed'
     if failed and '--allow-penetration' not in sys.argv and not os.environ.get('TRIPO_ALLOW_PENETRATION'):
         bpy.ops.wm.save_as_mainfile(filepath=cfg['blend'], compress=True)
@@ -314,6 +321,8 @@ def build(cfg):
     if cfg.get('cape'):
         fitting.free_cloth(rig, body, cfg['cape'])
     fitting.trunk_off_arms(rig, body)
+    if cfg.get('wings_off_arms'):
+        fitting.wings_off_arms(rig, body, cfg['wings_off_arms'])
     fit = fitting.Fit(rig, body, cfg)
     print('%s: %d tris, %.2f m tall, hips %.2f m; %s' % (cfg['unit'], sum(len(p.vertices) - 2 for p in body.data.polygons),
                                                           cfg['height_m'], rig.rest_head['Hips'].z, fit.describe()), flush=True)
@@ -335,20 +344,31 @@ def build(cfg):
     P, clips = styles.STYLES[cfg['style']](cfg)
     if cfg.get('wings'):
         P, clips = styles.flown(P, clips, beat=cfg['wings'].get('beat_s', 0.7))
+    only = arg('--clips')               # a quick look at some of them: what is saved then is not for drawing
+    if only:
+        clips = {n: c for n, c in clips.items() if n in only.split(',')}
     fit.options(cfg)
-    posed = {}
-    for name, pm in P.items():
-        posed[name] = fit.pose(pm)
+    # (Poses that a clip of keys uses: the others are only looked up by motion.py's curves.)
+    posed = {n: fit.pose(P[n]) for n in {k[1] for c in clips.values() if 'keys' in c for k in c['keys']}}
     plan = []
     for name, c in clips.items():
         gait = stride = None
-        if 'gait' in c:
-            g = dict(c['gait'])
-            gait, stride = fit.gait(g)
-        act = keyer.bake(rig, name, c['keys'], posed, gait=gait)
+        if 'fn' in c:
+            last = c['seconds']
+            stride = c['stride'] * fit.S if 'stride' in c else None
+            skins = [m for m in body.modifiers if m.type == 'ARMATURE']
+            for m in skins:
+                m.show_viewport = False     # (the skin need not follow every bone turned: much the faster)
+            act = motion.bake(rig, fit, name, c['fn'], last, FPS, c['kind'] in ('loop', 'cycle'))
+            for m in skins:
+                m.show_viewport = True
+        else:
+            last = c['keys'][-1][0]
+            if 'gait' in c:
+                gait, stride = fit.gait(dict(c['gait']))
+            act = keyer.bake(rig, name, c['keys'], posed, gait=gait)
         act.name = name
         assign(arm, None)
-        last = c['keys'][-1][0]
         entry = {'clip': name, 'action': name, 'kind': c['kind'], 'seconds': c.get('seconds', last)}
         if c['kind'] in ('loop', 'cycle'):
             n = c['frames']
@@ -361,7 +381,7 @@ def build(cfg):
         else:
             n = c['frames']
             entry['frames'] = [round(1 + last * FPS * i / (n - 1)) for i in range(n)]
-        for key in ('release', 'item_gone', 'drop_at', 'swing'):
+        for key in ('release', 'hit', 'item_gone', 'drop_at', 'swing'):
             if key in c:
                 entry[key] = c[key]
         thin(entry, cfg.get('frames', {}).get(name), last)
@@ -481,7 +501,8 @@ def build_mounted(cfg):
             rclips.setdefault('fly', cavalry.aloft(seconds['fly']))
         snaps = {n: cavalry.seated(rig, seat, half, pp) for n, pp in P.items()}
         for name in seconds:
-            cavalry.bake_snaps(rig, 'rider|' + name, rclips[name], snaps)
+            kind = cavalry.KINDS.get(name, 'death')
+            cavalry.bake_snaps(rig, 'rider|' + name, rclips[name], snaps, smooth=kind != 'death', loop=kind in ('loop', 'cycle'))
         rig.apply(snaps['SIT'])
         world = rarm.matrix_world.copy()
         rarm.parent, rarm.parent_type, rarm.parent_bone = harm, 'BONE', seat_bone

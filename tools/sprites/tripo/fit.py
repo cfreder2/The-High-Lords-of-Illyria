@@ -157,6 +157,33 @@ def trunk_off_arms(rig, body):
     return moved
 
 
+def wings_off_arms(rig, body, reach):
+    """Wings modelled in one skin with the back (the demon's) are given to the arms by the automatic weights, and tear as he
+    swings: whatever is behind the shoulders and further than `reach` metres from an arm's bones is his back's."""
+    rig.rest()
+    me, R = body.data, {k: np.array(v) for k, v in rig.rest_head.items()}
+    bw = np.array(body.matrix_world)
+    names = {g.index: g.name.split(':')[-1] for g in body.vertex_groups}
+    back = body.vertex_groups[keyer.B + 'Spine2']
+    moved = 0
+    for side in ('Left', 'Right'):
+        chain = [R[side + n] for n in ('Shoulder', 'Arm', 'ForeArm', 'Hand')]
+        mine = (side + 'Shoulder', side + 'Arm', side + 'ForeArm', side + 'Hand')
+        for v in me.vertices:
+            held = [g for g in v.groups if names.get(g.group, '').startswith(mine)]
+            if not held:
+                continue
+            p = bw[:3, :3] @ np.array(v.co) + bw[:3, 3]
+            if p[0] > R[side + 'Arm'][0] or min(_seg_dist(p[None], a, b)[0] for a, b in zip(chain, chain[1:])) < reach:
+                continue
+            w = sum(g.weight for g in held)
+            for i in [g.group for g in held]:
+                body.vertex_groups[i].remove([v.index])
+            back.add([v.index], w, 'ADD')
+            moved += 1
+    print('wings taken off the arms: %d vertices' % moved, flush=True)
+
+
 class Fit:
     def __init__(self, rig, body, cfg=None):
         cfg = cfg or {}
@@ -197,12 +224,27 @@ class Fit:
         return 'legs x%.2f, arms x%.2f, stance x%.2f, trunk half width %.2f m, belly %.2f m' % (self.S, self.A, self.Wf, self.trunk, self.front)
 
     def feet(self, feet):
-        return {s: (f[0] * self.S, f[1] * self.Wf, f[2]) + tuple(x * self.S for x in f[3:]) for s, f in feet.items()}
+        # (x, y, toe yaw, lift, pitch): the last is degrees, as the third is.
+        return {s: (f[0] * self.S, f[1] * self.Wf, f[2]) + tuple(x * self.S for x in f[3:4]) + tuple(f[4:]) for s, f in feet.items()}
 
     def gait(self, g):
         feet = {s: (f[0] * self.S, f[1] * self.S, f[2] * self.Wf, f[3], f[4]) for s, f in g['feet'].items()}
         stride = (feet['Left'][0] - feet['Left'][1]) / (1 - g['swing'])
         return keyer.treadmill(g['period'], g['swing'], g['lift'] * self.S, feet), stride
+
+    def short(self, pm):
+        """Metres the hips of pose pm must come down for both legs to reach their feet: over a long stride hips do."""
+        rig, hr = self.rig, pm.get('hips_rot', lean())
+        at, feet = Vector(pm['hips']) * self.S, self.feet(pm['feet'])
+        top = at.z
+        for side in ('Left', 'Right'):
+            joint = at + hr @ (rig.rest_head[side + 'UpLeg'] - rig.rest_head['Hips'])
+            ankle = rig.ankle(side, feet[side])
+            most = 0.985 * sum(rig.lengths[side][2:])
+            flat = math.hypot(joint.x - ankle.x, joint.y - ankle.y)
+            if (joint - ankle).length > most and flat < most:
+                at.z -= joint.z - (ankle.z + math.sqrt(most * most - flat * flat))
+        return top - at.z
 
     def pose(self, pm, _lift=None):
         """Builds the man's pose pm on the model; returns (snapshot, the fitted pose dict the bake needs)."""
@@ -236,7 +278,9 @@ class Fit:
         for side, sgn, hand, elbow in (('Right', -1.0, 'sword_hand', 'sword_elbow'), ('Left', 1.0, 'shield_hand', 'shield_elbow')):
             sm = hm + trunk_q @ Vector((MAN_SHOULDER.x, sgn * MAN_SHOULDER.y, MAN_SHOULDER.z))
             su = rig.head(side + 'Arm')
-            h = su + (Vector(pm[hand]) - sm) * self.A
+            key = hand.split('_')[0]
+            free = key + '_off' in pm                   # given from the shoulder (motion.py)
+            h = su + (pm[key + '_off'] if free else Vector(pm[hand]) - sm) * self.A
             # No hand inside the trunk: the knight's poses bring hands in before a chest slimmer than this one's.
             # In the trunk's own frame, a hand within the trunk's ellipse (and a hand's thickness) is put out to it.
             origin = Vector(p['hips'])
@@ -250,8 +294,8 @@ class Fit:
                         loc.x, r = a * 0.5, 0.5
                     loc.x, loc.y = loc.x / r, loc.y / r
                     h = origin + trunk_q @ loc
-            e = su + (Vector(pm[elbow]) - sm) * self.A
-            if not lying and getattr(self, 'clear', True):
+            e = su + (pm[key + '_el_off'] if free else Vector(pm[elbow]) - sm) * self.A
+            if not lying and not free and getattr(self, 'clear', True):
                 # A hand below the shoulder and not out in front stays clear of the trunk's side.
                 clear = self.trunk + getattr(self, 'margin', 0.07)
                 if h.z < su.z and h.x < self.front + 0.05 and sgn * h.y < clear:
@@ -259,6 +303,8 @@ class Fit:
             h.z = max(h.z, 0.05)
             la, lb = rig.lengths[side][:2]
             rig.two_bone(side + 'Arm', side + 'ForeArm', side + 'Hand', h, e, la, lb)
+            if side == 'Right':
+                held_elbow = e
             rig.hand_follows_forearm(side)
             if p.get('fist', {}).get(side):
                 rig.curl(side, p['fist'][side])
@@ -267,6 +313,19 @@ class Fit:
         # (`two_hands`: metres from the weapon hand toward the butt, or - toward the point).
         if rig.sword is not None and 'blade' in p:
             rig.grip(Vector(p['blade']), Vector(p.get('edge', (0, 0, -1))))
+            if p.get('two_hands') is not None:
+                # Both hands on it, on a body too broad for the other arm to get there: he brings it in to where it does.
+                la, lb = rig.lengths['Left'][:2]
+                for _ in range(4):
+                    blade = (rig.rot('RightHand') @ rig.blade_local).normalized()
+                    far = rig.fist('Right') - blade * (p['two_hands'] * self.A) - rig.palm_offset('Left') - rig.head('LeftArm')
+                    over = (far.length - 0.96 * (la + lb)) * min(1.0, p.get('two_grip', 1.0))
+                    if over < 0.004 * self.A:
+                        break
+                    ra, rb = rig.lengths['Right'][:2]
+                    rig.two_bone('RightArm', 'RightForeArm', 'RightHand', rig.head('RightHand') - far.normalized() * over * 1.1, held_elbow, ra, rb)
+                    rig.hand_follows_forearm('Right')
+                    rig.grip(Vector(p['blade']), Vector(p.get('edge', (0, 0, -1))))
         if rig.shield is not None and 'shield_face' in p:
             rig.face_shield(Vector(p['shield_face']))
             if p.get('fist', {}).get('Left'):
@@ -274,14 +333,26 @@ class Fit:
         if rig.sword is not None and p.get('two_hands') is not None:
             blade = (rig.rot('RightHand') @ rig.blade_local).normalized()
             fist = rig.fist('Right')
+            part = min(1.0, p.get('two_grip', 1.0))      # under 1: the hand on its way to the haft, or off it
+            alone = {n: rig.rot('Left' + n) for n in ('Arm', 'ForeArm', 'Hand')}
             want = fist - blade * (p['two_hands'] * self.A) - rig.palm_offset('Left')
             la, lb = rig.lengths['Left'][:2]
             su = rig.head('LeftArm')
-            e = su + (Vector(pm['shield_elbow']) - (hm + trunk_q @ Vector((MAN_SHOULDER.x, MAN_SHOULDER.y, MAN_SHOULDER.z)))) * self.A
+            e = su + (pm['shield_el_off'] if 'shield_el_off' in pm else
+                      Vector(pm['shield_elbow']) - (hm + trunk_q @ Vector((MAN_SHOULDER.x, MAN_SHOULDER.y, MAN_SHOULDER.z)))) * self.A
             rig.two_bone('LeftArm', 'LeftForeArm', 'LeftHand', want, e, la, lb)
             rig.hand_follows_forearm('Left')
             # The left palm to the shaft: its knuckle line along the weapon.
             rig.turn_knuckles('Left', blade)
+            if p['two_hands'] >= 0:
+                # (Turning the palm to the haft moves the fist about the wrist: the arm goes to where that puts it.)
+                for _ in range(4):
+                    turned = rig.rot('LeftHand')
+                    want = fist - blade * (p['two_hands'] * self.A) - rig.palm_offset('Left')
+                    rig.two_bone('LeftArm', 'LeftForeArm', 'LeftHand', want, e, la, lb)
+                    rig.set_rot('LeftHand', turned)
+                    rig.settle_wrist('Left')
+                    rig.turn_knuckles('Left', blade)
             if p['two_hands'] < 0:
                 # Out along a shaft: the hand laid across it from below, and the arm brought to where that puts the wrist.
                 for _ in range(5):
@@ -296,7 +367,12 @@ class Fit:
                     rig.set_rot('LeftHand', turned)
                     rig.settle_wrist('Left')
                 rig.open_hand('Left')
-            rig.curl('Left', 65)
+            if part < 0.98:
+                part = part * part * (3 - 2 * part)
+                for n in ('Arm', 'ForeArm', 'Hand'):
+                    rig.set_rot('Left' + n, alone[n].slerp(rig.rot('Left' + n), part))
+            else:
+                rig.curl('Left', 65)
         rig.legs(p['feet'], p.get('free', 0.0), {s: keyer.knee_dir(p, s) for s in ('Left', 'Right')})
         if lying and _lift is None:
             # Down on the ground: lying on his own thickness, not the knight's.

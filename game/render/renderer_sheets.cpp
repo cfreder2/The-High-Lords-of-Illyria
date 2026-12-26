@@ -377,8 +377,12 @@ int Renderer::listedFrame(const Battle& battle, size_t i, const sprites::SheetCl
         d.toThrow = striking ? sprites::secondsToRelease(s.timer, alpha, tps) : -1.0f;
         d.sinceThrow = m.throwAt >= 0 ? gameSeconds - m.throwAt : -1.0f;
         if (attackTick != UINT32_MAX && attackTick == m.claimed) d.attackFrom = m.claimedBy;
-    } else if (const sprites::SheetClip* a = clips.play("attack");
-               a && a->release >= 0 && u.stats.ranged.muzzleSpeed > sim::Fixed::zero()) {
+    } else if (const sprites::SheetClip* a = clips.play("attack"); a && a->release >= 0 && u.stats.ranged.muzzleSpeed <= sim::Fixed::zero()) {
+        // Hand to hand: he winds up as his arm is ready again, and the blow lands in the tick the sim strikes it.
+        const uint32_t left = deeds::ticksToBlow(battle, i);
+        const float toBlow = left == UINT32_MAX ? -1.0f : std::max(0.0f, (static_cast<float>(left) - alpha) / tps);
+        sprites::observeBlow(m, d, a->release, toBlow, attackTick);
+    } else if (a && a->release >= 0) {
         // Missile troops: the draw in the last `release` seconds before his shot,
         // which comes in the tick both his reload and his draw at this mark are
         // done (sim::World::readyToLoose); a mark he did not hold last tick is drawn afresh.
@@ -522,6 +526,12 @@ bool Renderer::readSheet(int type, std::vector<uint8_t>& rgba, int& width, int& 
 namespace illyria::game {
 float Renderer::blowSeconds(int type) const {
     float len = figures::attackSeconds(static_cast<sim::UnitType>(type));
+    // (His model winds up beforehand: the blow is there as it is struck. 0 would be "not told".)
+    if (features_ & kSoldiers3d) {
+        const auto it = soldiers_.find(static_cast<int>(soldierModel(type)));
+        if (it != soldiers_.end())
+            if (const sprites::SheetClip* c = it->second.clips.find("attack"); c && c->release >= 0) return 0.02f;
+    }
     if (const sprites::SheetClips* clips = clipsFor(type))
         if (const sprites::SheetClip* c = clips->find("attack")) len = c->length(len);
     return len * 0.5f;

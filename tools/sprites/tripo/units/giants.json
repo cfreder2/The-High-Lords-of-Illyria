@@ -13,10 +13,11 @@
    "hand": "Right",
    "hold": "grip",
    "size_m": 2.6,
+   "on_shaft": true,
    "grip": [
     0.5,
     0.5,
-    0.07
+    0.2
    ]
   }
  ],

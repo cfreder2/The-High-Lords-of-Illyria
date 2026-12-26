@@ -64,6 +64,7 @@ float dice(uint32_t seed, uint32_t k) { return static_cast<float>(mixed(seed * 7
 float inside(float v, float lo, float hi) { return std::min(std::max(v, lo), hi); }
 
 constexpr float kStep = 1.0f / 240, kGravity = 9.8f;
+constexpr float kWing = 0.16f;  // how far behind a man's joints, and out past his shoulders, is still his back (of his height)
 
 }  // namespace
 
@@ -90,12 +91,18 @@ Rig rigOf(const Model& m) {
         ++most[v[20 + best]];
     }
     rig.bodyOf.assign(static_cast<size_t>(m.bones), 0);
+    // A man's trunk lies on his back and his ribs, not on what is spread from them: wings fold under him, they do not prop him up.
+    float behind = -1e9f, aside = 1e9f;
+    if (m.parts & bit(kThighL) && m.parts & bit(kUpperArmL)) {
+        const float *arm = m.cuts[static_cast<size_t>(m.rootOf[kUpperArmL])].joint, *hip = m.cuts[static_cast<size_t>(m.rootOf[kThighL])].joint;
+        if (std::fabs(arm[0] - hip[0]) < 0.15f * m.height && arm[2] > hip[2]) behind = std::min(arm[0], hip[0]) - kWing * m.height, aside = std::fabs(arm[1]) + kWing * m.height;
+    }
     const auto add = [&](int part, int up, const auto& has) {
         Rig::Body b;
         b.part = part, b.up = up, b.root = -1, b.frame = -1;
         std::vector<At> of;
         for (const At& a : all)
-            if (has(a.bone)) of.push_back(a);
+            if (has(a.bone) && (part != kTrunk || (a.p.x > behind && std::fabs(a.p.y) < aside))) of.push_back(a);
         for (int k = 0; k < m.bones; ++k)
             if (has(k)) {
                 rig.bodyOf[static_cast<size_t>(k)] = static_cast<int>(rig.bodies.size());
