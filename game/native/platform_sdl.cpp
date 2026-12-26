@@ -42,7 +42,6 @@ unsigned hudTick() {
 SDL_Window* window = nullptr;
 SDL_GLContext context = nullptr;
 
-constexpr int kAllTreeStyles = 99;
 constexpr int kTourFrames = 120;  // frames a --camera tour holds each camera
 
 struct Options {
@@ -52,7 +51,6 @@ struct Options {
     int width = 1440, height = 900, shotFrame = 0, quitFrame = 0;
     double timeStep = 0;  // --time-step: seconds the renderer's clock moves on at each camera of a tour
     bool fullscreen = false, sound = true, stats = false, vsync = true;
-    int trees = -1;  // --trees N: how trees are drawn (0 one card, 1 two crossed, 2 three, 3 four); 99: --shot takes one picture of each
 #ifdef ILLYRIA_DEV_HOOKS
     int garrisonDemo = 0;  // --garrison-demo FRAME: four giants stand 60 m outside the player's capital's gate
     int queueDemo = 0;  // --queue-demo FRAME: queued and held (planned) orders, to see their paths
@@ -85,8 +83,6 @@ void usage() {
         "  --log-cues            a line on stderr for every sound cue, voice cue and ambience change (or ILLYRIA_CUE_LOG=1)\n"
         "  --stats               print the frame rate and its split every two seconds\n"
         "  --profile N           after N frames, hide each kind of drawing in turn and print what it cost (with --novsync)\n"
-        "  --trees N|all         draw trees as 0 one card, 1 two crossed cards, 2 three, 3 four (default: the game's);\n"
-        "                        all: --shot FILE.tga writes FILE-0.tga to FILE-3.tga, one a style\n"
         "  --bench N             after N frames, average 300 (frame ms, GPU ms), print and quit (with --novsync)\n"
         "  --ratio R             pin the resolution scale (dynamic resolution off); --preset 0..2 or a Feature mask; --hide MASK of parts\n"
         "  --cycle A,B,Ah32,...  take graphics masks (Ah32: with parts hidden) in turn, 80 frames each, print each one's GPU ms\n"
@@ -127,7 +123,6 @@ bool parse(int argc, char** argv, Options& o) {
         else if (a == "--log-cues") illyria::native::audio::setCueLog(true);
         else if (a == "--stats") o.stats = true;
         else if (a == "--novsync") o.vsync = false;
-        else if (a == "--trees") o.trees = std::strcmp(next(), "all") == 0 ? kAllTreeStyles : std::atoi(argv[i]);
         else if (a == "--profile") o.profile = std::atoi(next()), o.stats = true;
         else if (a == "--bench") o.bench = std::atoi(next());
         else if (a == "--preset") o.preset = std::atoi(next());
@@ -429,7 +424,6 @@ int runApp(int argc, char** argv) {
         std::fprintf(stderr, "HUD initialisation failed\n");
         return 1;
     }
-    if (opt.trees >= 0 && opt.trees != kAllTreeStyles) illyria_set_tree_style(opt.trees);
     native::Hud hud;
     hud.setShowStats(opt.stats);  // (--stats, --profile: the developer line is on from the start)
     {
@@ -580,15 +574,7 @@ int runApp(int argc, char** argv) {
             hud.draw(overlay, static_cast<float>(cv.cssW), static_cast<float>(cv.cssH));
             overlay.end();
             cpuMs = cpuMs * 0.9 + (platform::nowMs() - cpuStart) * 0.1;
-            if (!opt.shot.empty() && opt.trees == kAllTreeStyles) {
-                // A picture of each style: set it, give the renderer a few frames, take it.
-                const int k = (frame - opt.shotFrame) / 4, step = (frame - opt.shotFrame) % 4;
-                if (frame >= opt.shotFrame && step == 0) illyria_set_tree_style(k);
-                if (frame >= opt.shotFrame && step == 3) {
-                    writeShot(opt.shot.substr(0, opt.shot.rfind('.')) + "-" + std::to_string(k) + ".tga", pw, ph);
-                    running = k < 3;
-                }
-            } else if (!opt.shot.empty() && opt.cameras.size() > 1) {
+            if (!opt.shot.empty() && opt.cameras.size() > 1) {
                 if (frame >= opt.shotFrame && (frame - opt.shotFrame) % kTourFrames == kTourFrames - 1) {
                     writeShot(opt.shot.substr(0, opt.shot.rfind('.')) + "-" + std::to_string(tourStep) + ".tga", pw, ph);
                     std::printf("camera %d: %s\n         %s\n         underwater %s\n", tourStep, hudPerf.c_str(), drawSummary().c_str(), illyria_underwater_state());

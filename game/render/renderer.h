@@ -19,6 +19,7 @@
 #include <map>
 
 #include "figures.h"
+#include "foliage.h"
 #include "meshes.h"
 #include "ragdoll.h"
 #include "skinned.h"
@@ -90,13 +91,6 @@ public:
     const PartCount& partCount(Part p) const { return counts_[static_cast<int>(p)]; }
     void hideParts(unsigned mask) { hidden_ = mask; }
 
-    // How trees are drawn, at every distance: as cards standing on each tree, upright, with a picture of the tree
-    // baked from its mesh (renderer_trees.cpp): one that always faces the camera, two crossed, three in a star, four
-    // in a grid (two crossed pairs). The same trees in the same places either way.
-    enum class TreeStyle : int { Face1, Cross2, Star3, Grid4, Count };
-    static constexpr TreeStyle kDefaultTreeStyle = TreeStyle::Star3;
-    void setTreeStyle(TreeStyle style);
-    TreeStyle treeStyle() const { return treeStyle_; }
     // The trees of the continent (what the land is shaded from afar, and the minimap).
     const FarForest& farForest() const { return farForest_; }
 
@@ -168,14 +162,15 @@ private:
         GLint ring = -1, sink = -1, patch = -1, patchSink = -1, siteHole = -1, masonry = -1, grounded = -1, house = -1, owned = -1, rock = -1, camFwd = -1, camUp = -1, proj = -1, flow = -1;
         GLint bakeRight = -1, bakeUp = -1, bakeToward = -1, bakeRect = -1, scratch = -1, resolve = -1;
         GLint lightDepth = -1, lightRight = -1, lightUp = -1, lightToward = -1, lightRect = -1, lightRange = -1, sheetView = -1;
-        GLint cellTable = -1, cloth = -1, sheetSize = -1, toViewer = -1, lift = -1, team = -1, sheet = -1, framesPerView = -1;
+        GLint cellTable = -1, cloth = -1, grime = -1, sheetSize = -1, toViewer = -1, lift = -1, team = -1, sheet = -1, framesPerView = -1;
         GLint wrap = -1, detailMask = -1, detailRect = -1, detailFade = -1, lod = -1, decalGrid = -1, flag = -1;
         GLint territory = -1, territoryInfo = -1, uw = -1;
         GLint ripples = -1, dye = -1, waterFx = -1, ringBox = -1, dyeBox = -1;  // the water's rings and blood (renderer_water.cpp)
         GLint albedo = -1, viewport = -1, dotPx = -1, rim = -1;
         GLint burn = -1, burnOn = -1, fireLights = -1, fireLightCount = -1;  // where fire has passed (the cover), the fires' light (the men)
         GLint mood = -1, climate = -1, climateRect = -1, oaks = -1;  // renderer_sky.cpp
-        GLint board = -1, cell = -1, boardNormal = -1, bakeBox = -1, forestMap = -1, forestRect = -1, farField = -1, farFieldRect = -1;
+        GLint atlasCells = -1, leaves = -1, near = -1, kind = -1, bakeTurn = -1;  // renderer_trees.cpp
+        GLint board = -1, boardNormal = -1, bakeBox = -1, forestMap = -1, forestRect = -1, farField = -1, farFieldRect = -1;
     };
     // An instanced mesh: shared vertices plus a per-instance buffer of
     // position (3), rotation quaternion (4), scale (3), tint (3).
@@ -198,10 +193,11 @@ private:
         float lod = 0;
         bool cloth = false;  // a banner's waving cloth (uFlag): the castles' and the flags'
         Part part = Part::Buildings;
-        // A tree's card picture (renderer_trees.cpp): its VAO over the same instances, and its place in the atlas
-        // (-1: none, or each instance names its own).
+        // A tree's or a bush's (renderer_trees.cpp): the VAO of its picture's card over these instances, which kind it is
+        // (-1: none, or each instance names its own), and the instances again, for picking those near the camera.
         GLuint boardVao = 0;
         int cell = -1;
+        std::vector<float> kept;
     };
     // An instanced batch: a VAO with its per-instance buffer bound.
     struct Batch {
@@ -664,8 +660,8 @@ private:
         GLsizei vertices = 0;
         float kind = 0, seed = 0;
     };
-    CoverLayer cover_layers_[5];
-    void makeCoverLayer(CoverLayer& l, const Mesh& mesh, float kind, float seed);
+    CoverLayer cover_layers_[6];
+    void makeCoverLayer(CoverLayer& l, const foliage::Mesh& mesh, float kind, float seed);
     void drawCover(const Camera& camera, double timeSeconds, float gameSeconds);
     void renderShadowMap(const Camera& camera, double timeSeconds, float gameSeconds);
     GLuint terrainVao_ = 0, terrainVbo_ = 0, terrainIbo_ = 0, heightTex_ = 0, groundTex_ = 0, roadTex_ = 0;
@@ -744,22 +740,31 @@ private:
     std::vector<float> kegData_, trunkData_, columnData_;
     std::map<uint32_t, float> trunkYaws_;
     float trunkYaw(uint32_t id, float yaw, bool moving);
-    // Several shapes per kind of scenery (meshes::pineVariants() and so on).
+    // Several shapes per kind of scenery (foliage::pines() and so on, meshes::rockVariants()).
     std::vector<MeshBatch> pines_, oaks_, bushes_, rocks_;
     MeshBatch stumps_;
     std::vector<MeshBatch*> scenery(bool includeSmall);
-    std::vector<MeshBatch*> trees();
-    // The trees' cards (renderer_trees.cpp). The atlas is baked once from the meshes, the cards laid out by style.
-    Program board_, boardDepth_, boardBake_;
-    GLuint boardAtlas_ = 0, boardNormals_ = 0, boardVbo_ = 0;
-    GLsizei boardVertices_ = 0;
-    std::vector<float> boardCells_, boardSizes_;  // per picture: its place in the atlas (u0 v0 u1 v1); the mesh's half width, top and sway
-    TreeStyle treeStyle_ = kDefaultTreeStyle;
-    void bakeTreeBoards();
-    void layOutBoards();
-    void makeBoardVao(MeshBatch& b);
-    void drawBoards(const std::vector<MeshBatch*>& batches, const Camera& camera, double timeSeconds, float gameSeconds);
-    // Draws the trees (in the sun's view, their shadows).
+    // Trees and bushes (renderer_trees.cpp): near the camera their meshes, beyond that pictures of them, baked once.
+    Program board_, boardDepth_, boardBake_, tree_, treeDepth_;
+    GLuint boardAtlas_ = 0, boardNormals_ = 0, boardVbo_ = 0, leafTex_ = 0;
+    std::vector<float> treeExtents_;  // per kind: the mesh's half width, top and sway
+    float atlasCells_[2] = {1, 1};
+    // A kind's mesh over the instances gathered round the camera: those in view first, then the rest (they cast shadows).
+    struct NearTrees {
+        GLuint vao = 0, vertexVbo = 0, instanceVbo = 0;
+        GLsizei vertices = 0, inView = 0, all = 0;
+        size_t capacity = 0;
+    };
+    std::vector<NearTrees> nearTrees_;
+    std::vector<MeshBatch*> treeBatches();  // every batch of trees and bushes, but the continent's
+    void makeTrees();
+    void makeLeafTexture();
+    void bindLeaves(const Program& p);
+    void bakeBoards(int kinds);
+    void makeBoardVao(GLuint& vao, GLuint instances, bool named);
+    void gatherNearTrees(const Camera& camera);
+    void treeUniforms(const Program& p);
+    // Draws them (in the sun's view, their shadows).
     void drawTrees(const Camera& camera, double timeSeconds, float gameSeconds);
     // Trees, undergrowth, rocks and logs as instances, by mesh variant.
     struct SceneryLists {
@@ -812,7 +817,6 @@ private:
     GLuint farFieldTex_ = 0;
     float farFieldRect_[4] = {0, 0, 1, 16};
     void uploadFarField(const Battle& battle);
-    void makeFarTrees();
     uint64_t marksUploaded_ = 0;
 
     int features_ = kHigh;

@@ -9,7 +9,7 @@ A real-time strategy game in two layers. Above, a conquest of a continent after 
 ## Documents
 
 - [Manual](docs/manual/) (the same text the game's Manual page shows; the controls table is in `docs/manual/21-tables.md`)
-- [Game design](docs/GAME_DESIGN.md), [units](docs/UNITS.md), [one world](docs/ONE_WORLD.md), [netcode](docs/NETCODE.md), [architecture rules](docs/ARCHITECTURE_RULES.md)
+- [Game design](docs/GAME_DESIGN.md), [art direction](docs/ART_DIRECTION.md), [units](docs/UNITS.md), [one world](docs/ONE_WORLD.md), [netcode](docs/NETCODE.md), [architecture rules](docs/ARCHITECTURE_RULES.md)
 - [Devlog](https://github.com/cfreder2/The-High-Lords-of-Illyria/tree/devlog): screenshots and videos of each build (the `devlog` branch)
 
 ## Controls

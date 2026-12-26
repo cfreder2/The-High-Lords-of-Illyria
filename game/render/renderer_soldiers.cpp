@@ -16,7 +16,29 @@ namespace {
 constexpr int kRowTexels = skinned::kMaxBones * 3;  // three texels a bone
 constexpr int kMaxMen = 1024;                       // whoever is past them is a sprite; the other rows are for pieces of men
 constexpr int kMaxFalling = 60;                     // bodies falling by themselves at once: the next play their clip
-constexpr int kInstanceFloats = 8;                  // feet (3), facing, row, mark, down, blood
+constexpr int kInstanceFloats = 8;                  // feet (3), facing, row, mark, dice, blood
+// A man's own number, 0 to 1, for how he is worn: the same all his life, and for what is cut from him.
+float diceOf(uint32_t id) { return static_cast<float>((id * 2654435761u) >> 12 & 0xFFFFF) / 1048576.0f; }
+
+// How dirty each kind goes about: the wild and the dead are filthy, a lord's foot are worn but cared for, what is holy or
+// fair is all but clean. 0 to 1.
+float grimeOf(Renderer::ModelKind kind) {
+    using K = Renderer::ModelKind;
+    switch (kind) {
+        case K::Undead: return 1.0f;
+        case K::Hyena: case K::Berserker: case K::WolfRiders: case K::Minotaurs: return 0.9f;
+        case K::Giants: case K::DwarfGrenadier: case K::Catapult: return 0.85f;
+        case K::LightInfantry: case K::Pikemen: case K::Dwarves: case K::Warrior: return 0.75f;
+        case K::Archers: case K::Elephants: case K::Journeyman: return 0.65f;
+        case K::HeavyInfantry: case K::LightCavalry: case K::Devils: case K::Demons: return 0.55f;
+        case K::HeavyCavalry: case K::Hero: case K::Spiders: return 0.45f;
+        case K::Dragons: case K::Griffins: return 0.35f;
+        case K::Wizards: return 0.3f;
+        case K::Archons: case K::Pegasi: case K::Unicorns: return 0.1f;
+        default: return 0.5f;
+    }
+}
+
 constexpr GLenum kMaxAnisotropy = 0x84FE;           // EXT_texture_filter_anisotropic
 }  // namespace
 
@@ -256,7 +278,7 @@ bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, 
         }
     }
     std::vector<float>& g = soldierGroups_[{static_cast<int>(soldierModel(v.type)), manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
-    g.insert(g.end(), {body.pos.x, body.pos.y, body.pos.z, facing, static_cast<float>(row), mark, 0, blood});
+    g.insert(g.end(), {body.pos.x, body.pos.y, body.pos.z, facing, static_cast<float>(row), mark, diceOf(v.unit->id), blood});
     return true;
 }
 
@@ -300,6 +322,7 @@ void Renderer::drawSoldiers(const Camera& camera, double timeSeconds, float game
             glUniform3f(p.team, team[0], team[1], team[2]);
             glUniform3f(p.cloth, cloth.x, cloth.y, cloth.z);
             glUniform1f(p.lod, static_cast<float>(lod));
+            glUniform2f(p.grime, grimeOf(static_cast<ModelKind>(std::get<0>(d.key))), 0.31f * std::min(s.model.height, 3.5f));
             glActiveTexture(GL_TEXTURE11);
             glBindTexture(GL_TEXTURE_2D, s.tex);
         }

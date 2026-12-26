@@ -68,6 +68,21 @@ uniform vec4 uMood[11];
 #define kFlakes (uMood[10].w)
 // The light on a face: how much of it the sky gives, and how much the sun.
 vec3 lightOf(float sky, float sun) { return kSkylight * sky + kSunlight * sun; }
+// The fires' light (Renderer::uploadFire): a lamp for each pool and burning tree, the eight nearest the view: where (xyz) and
+// how far it reaches (w, metres; already flickering). By day it is a warmth on what is near; by night it is the light.
+uniform vec4 uFireLights[8];
+uniform int uFireLightCount;
+vec3 fireGlow(vec3 world, vec3 n) {
+    float warm = 0.0;
+    for (int i = 0; i < 8; ++i) {
+        if (i >= uFireLightCount) break;
+        vec3 d = uFireLights[i].xyz - world;
+        float k = max(1.0 - dot(d, d) / (uFireLights[i].w * uFireLights[i].w), 0.0);
+        if (k > 0.0) warm += k * k * k * (0.35 + 0.65 * max(dot(n, d) * inversesqrt(dot(d, d) + 0.05), 0.0));
+    }
+    warm = 1.0 - exp(-warm * 1.3);
+    return mix(vec3(0.95, 0.26, 0.03), vec3(1.25, 0.60, 0.17), warm) * warm * (0.75 + 0.6 * kNight);
+}
 // The climate (Renderer::uploadClimate), one field over the whole continent: R winter, G autumn, B drought, each 0 to 1;
 // A the height in metres the mist lies up to. The battlefield, the land round it, the trees and the plants all read it.
 uniform sampler2D uClimate;
@@ -899,6 +914,15 @@ void main() {
             float blades = valueNoise(p * vec2(6.3, 2.2) + 1.7) * 0.5 + valueNoise(p * vec2(2.1, 6.9) + 9.3) * 0.5;
             albedo *= mix(1.0, 0.78 + 0.44 * blades, grass * detailFade(0.25, px));
         }
+        // Close to: the thatch the blades stand in (lying stalks, two ways across each other) and grit in the bare soil.
+        float close = detailFade(0.03, px);
+        if (close > 0.0) {
+            vec2 w = p + (vec2(valueNoise(p * 2.3), valueNoise(p * 2.3 + 7.0)) - 0.5) * 0.5;
+            float stalks = max(valueNoise(vec2(dot(w, vec2(0.8, 0.6)) * 9.0, dot(w, vec2(-0.6, 0.8)) * 64.0)), valueNoise(vec2(dot(w, vec2(0.34, -0.94)) * 9.0, dot(w, vec2(0.94, 0.34)) * 64.0) + 31.0));
+            albedo *= mix(1.0, 0.62 + 0.95 * stalks * stalks, grass * close);
+            float grit = valueNoise(p * 21.0) * 0.5 + valueNoise(p * 57.0 + 4.0) * 0.5;
+            albedo *= mix(1.0, 0.66 + 0.68 * grit, (1.0 - grass) * close);
+        }
         // Wildflowers: sparse dots of white, yellow, violet and red.
         vec2 fc = floor(p / 0.45);
         float fh = hash12(fc + 0.37);
@@ -940,7 +964,8 @@ void main() {
         // Swamp: dark wet mud and standing puddles.
         if (kind.w > 0.0) {
             float puddles = smoothstep(0.6, 0.7, valueNoise(p * 0.5 + 20.0));
-            albedo = mix(albedo, mix(vec3(0.20, 0.22, 0.14), vec3(0.18, 0.24, 0.26), puddles), kind.w * 0.7);
+            vec3 mud = mix(vec3(0.19, 0.18, 0.12), mix(vec3(0.30, 0.29, 0.15), vec3(0.20, 0.26, 0.11), lush), smoothstep(0.32, 0.6, lush) * 0.9);  // (green with sedge where the cover grows it)
+            albedo = mix(albedo, mix(mud, vec3(0.18, 0.24, 0.26), puddles), kind.w * 0.8);
         }
         // Stones lying in the grass and soil.
         vec2 sc = floor(p / 0.8);
@@ -1083,7 +1108,7 @@ void main() {
         sun *= 1.0 - 0.18 * max(hollow, 0.0);
     }
     if (!feature(kFeatShadows)) sun *= 1.0 - grove * 0.55;  // no shadow map: fake the groves' shade
-    vec3 color = albedo * lightOf(ambient, 0.95 * sun);
+    vec3 color = albedo * (lightOf(ambient, 0.95 * sun) + fireGlow(vWorld, n));
     if (kWet > 0.5) color += kSky * kWet * 0.10 * smoothstep(0.35, 0.8, valueNoise(p * 0.4 + 6.0)) * (1.0 - snow);
     if (puddle > 0.0) {  // standing water: the sky in it, and the sun's glint
         vec3 view = normalize(uEye - vWorld);
@@ -1358,10 +1383,10 @@ void main() {
         float n1 = valueNoise2(w * 0.8 + 11.0), n2 = valueNoise2(w * 3.3 + 5.0), n3 = hash12(floor(w * 22.0));
         float grain = valueNoise2(w * 11.0 + 3.0) * 0.6 + valueNoise2(w * 27.0 + 9.0) * 0.4;  // (soft: no square cells to be seen close to)
         float black = max(f.r, alight) + (n2 - 0.5) * 0.28;
-        float cover = smoothstep(0.3, 0.56, black);
+        float cover = smoothstep(0.24, 0.72, black + (grain - 0.5) * 0.35);
         float deep = smoothstep(0.48, 0.8, black);
         float singe = smoothstep(0.03, 0.45, max(black, nearR + max(glowAround, 0.0) * 0.6) + 0.15 * (n2 - 0.5)) * (1.0 - cover);
-        vec3 burnt = mix(vec3(0.05, 0.045, 0.042), vec3(0.13, 0.105, 0.08), smoothstep(0.3, 0.8, n1));
+        vec3 burnt = mix(vec3(0.085, 0.074, 0.066), vec3(0.19, 0.155, 0.12), smoothstep(0.3, 0.8, n1));
         burnt = mix(burnt, vec3(0.25, 0.245, 0.235), smoothstep(0.6, 0.85, valueNoise2(w * 2.3 + 40.0)) * 0.55);
         burnt *= 0.78 + 0.44 * grain;  // stubble and cinders
         vec3 c = mix(vec3(0.17, 0.115, 0.05), burnt, deep);
@@ -1372,14 +1397,14 @@ void main() {
             float ember = smoothstep(0.87, 0.94, valueNoise2(w * 9.0 + vec2(0.0, uTime * 0.04))) * smoothstep(0.35, 0.95, f.b) * deep * out_;
             c = mix(c, vec3(0.85, 0.3, 0.05), clamp(ember * (0.45 + 0.3 * sin(uTime * 4.0 + n2 * 30.0)), 0.0, 1.0));
         }
-        float a = cover * 0.92;
+        float a = cover * (0.72 + 0.2 * n1);
         // The singed fringe: grass dried and browned, thinning out.
         c = mix(vec3(0.3, 0.22, 0.1) * (0.8 + 0.4 * grain), c, a / max(a + singe * 0.55, 1e-3));
         a = max(a, singe * 0.55);
         float t = uTime;
         float flick = 0.82 + 0.18 * sin(t * 11.0 + w.x * 0.7) * sin(t * 7.3 + w.y * 0.9);
         if (alight > 0.0) {
-            float under = alight * 0.94 * (1.0 - out_);
+            float under = alight * 0.86 * (1.0 - out_) * smoothstep(0.02, 0.3, f.g + (grain - 0.5) * 0.25);
             vec3 soot = mix(vec3(0.045, 0.038, 0.033), vec3(0.1, 0.085, 0.07), smoothstep(0.35, 0.8, n1)) * (0.6 + 0.8 * grain);
             c = mix(c, soot, under);
             a = max(a, under);
@@ -1387,6 +1412,10 @@ void main() {
             vec2 pinAt = fract(w * 7.0) - 0.5;
             float pin = step(0.975, hash12(floor(w * 7.0) + floor(t * 3.0 + n2 * 5.0))) * (1.0 - smoothstep(0.12, 0.3, length(pinAt))) * under * (0.3 + 0.7 * f.g);
             c = mix(c, vec3(0.9, 0.34, 0.05), pin * 0.65);
+            // Coals: the bed of it glows through the soot in veins that breathe, hottest where it burns fiercest.
+            float vein = 1.0 - abs(valueNoise2(w * 3.7 + vec2(t * 0.05, 0.0)) - 0.5) * 2.0, vein2 = 1.0 - abs(valueNoise2(w * 9.3 - vec2(0.0, t * 0.07)) - 0.5) * 2.0;
+            float coal = smoothstep(0.72, 1.0, vein * 0.6 + vein2 * 0.4) * (0.6 + 0.4 * sin(t * 2.3 + n1 * 19.0)) * under * smoothstep(0.1, 0.6, f.g);
+            c = mix(c, mix(vec3(0.62, 0.10, 0.01), vec3(1.0, 0.46, 0.08), coal), coal);
             float fresh = smoothstep(0.15, 0.7, f.b) * (1.0 - out_);
             float front = smoothstep(0.01, 0.05, f.g) * (1.0 - smoothstep(0.12, 0.26, f.g)) * fresh;
             front *= smoothstep(0.25, 0.6, valueNoise2(w * 4.5 + vec2(t * 1.3, -t * 0.9)));
@@ -2196,8 +2225,6 @@ flat out float vDot;
 out float vFog;
 flat out float vShade;
 flat out float vWarm;  // the light of the fires near him
-uniform vec4 uFireLights[8];  // where (xyz) and how far it reaches (w, metres; already flickering)
-uniform int uFireLightCount;
 uniform float uFramesPerView;  // 26 in the old layout, 44 in the new (sprite_layout.h), or as a sheet's own clips list
 const float kElevation = 0.52;
 void main() {
@@ -2391,7 +2418,7 @@ vec4 sceneryColor(vec3 albedo, vec3 n, vec3 world, bool settles) {
     if (settles) albedo = snowedOn(albedo, snowLying(climateAt(world.xy).r), n.z, world.xy);
     float sun = max(dot(n, kSun), 0.0) * shadowAt(world, n) * cloudShade(world.xy);
     vec3 light = lightOf(0.24 + 0.12 * n.z + 0.10 * max(-dot(n, kSun), 0.0), 0.8 * sun) * (1.0 - 0.18 * kWet);
-    vec3 c = albedo * light;
+    vec3 c = albedo * (light + fireGlow(world, n));
     // Under the battlefield's river (the rest of the continent has no water level).
     vec2 cell = world.xy / uCellSize;
     bool onField = all(greaterThanEqual(cell, vec2(0.0))) && all(lessThanEqual(cell, vec2(uCells)));
@@ -2563,26 +2590,29 @@ void timberSurface(inout vec3 albedo, inout vec3 n, bool lying) {
 // out in world metres (faces turned to the sky by x and y, the rest by the
 // horizontal along the face and z), so it is one rock face across a rock's
 // triangles; fades to its mean tone as a pixel covers the grain.
-void rockSurface(inout vec3 albedo, inout vec3 n) {
-    bool top = abs(n.z) > 0.7;
-    vec2 uv = top ? vWorld.xy : vec2(dot(vWorld.xy, normalize(vec2(-n.y, n.x) + vec2(1e-4, 0.0))), vWorld.z);
-    float px = max(fwidth(uv.x), fwidth(uv.y));
-    float fade = 1.0 - smoothstep(0.015, 0.1, px);
+// One face of it: tone (x) and lichen (y) at uv, seen from above (top) or from the side.
+vec2 rockFace(vec2 uv, bool top, float px) {
     float warp = valueNoise2(uv * 1.7 + 4.0) * 1.6;
     float band = (top ? uv.x * 0.8 : uv.y * 6.0) + warp;
-    float layer = floor(band);
-    float tone = 0.8 + 0.34 * hash12(vec2(layer, 7.3));
     float seamLine = smoothstep(0.0, 0.07, fract(band)) * smoothstep(1.0, 0.93, fract(band));
-    // Cracks: thin ridges of a second noise, branching where two cross.
+    // Cracks: thin ridges of a second noise, branching where two cross; blotches; grain.
     float c1 = abs(valueNoise2(uv * 3.1 + 11.0) - 0.5), c2 = abs(valueNoise2(uv * 6.3 + 29.0) - 0.5);
-    float crack = (1.0 - smoothstep(0.0, 0.018 + px * 0.5, c1)) + 0.7 * (1.0 - smoothstep(0.0, 0.015 + px * 0.5, c2));
-    float grain = 0.88 + 0.24 * hash12(floor(uv * 70.0)) + 0.1 * (valueNoise2(uv * 17.0) - 0.5);
-    vec3 detail = albedo * tone * (top ? 0.92 + 0.08 * seamLine : 0.78 + 0.22 * seamLine) * (1.0 - 0.4 * clamp(crack, 0.0, 1.0)) * grain;
-    float lichen = smoothstep(0.58, 0.74, valueNoise2(uv * 2.3 + 3.0)) * (top ? 0.8 : 0.35 * smoothstep(0.0, 0.6, n.z + 0.2));
-    detail = mix(detail, detail * vec3(0.85, 0.95, 0.5) + vec3(0.04, 0.05, 0.0), lichen);
-    vec3 mean = albedo * 0.92 * mix(vec3(1.0), vec3(0.9, 0.97, 0.75), 0.3 * lichen);
+    float crack = (1.0 - smoothstep(0.0, 0.022 + px * 0.5, c1)) + 0.7 * (1.0 - smoothstep(0.0, 0.018 + px * 0.5, c2));
+    float mottle = 0.72 + 0.3 * valueNoise2(uv * 4.3 + 2.0) + 0.3 * valueNoise2(uv * 13.0 + 6.0);
+    float grain = 0.86 + 0.28 * valueNoise2(uv * 61.0);
+    float tone = (0.86 + 0.28 * hash12(vec2(floor(band), 7.3))) * (top ? 0.92 + 0.08 * seamLine : 0.8 + 0.2 * seamLine) * (1.0 - 0.45 * clamp(crack, 0.0, 1.0)) * mottle * grain;
+    return vec2(tone, smoothstep(0.56, 0.74, valueNoise2(uv * 2.3 + 3.0) * 0.7 + valueNoise2(uv * 9.0) * 0.3) * (top ? 0.8 : 0.3));
+}
+void rockSurface(inout vec3 albedo, inout vec3 n) {
+    vec2 side = vec2(dot(vWorld.xy, vec2(-0.6, 0.8)) + dot(vWorld.xy, vec2(0.8, 0.6)) * 0.35, vWorld.z);
+    float px = uPxScale * distance(uEye, vWorld), fade = 1.0 - smoothstep(0.03, 0.16, px), up = smoothstep(0.55, 0.8, abs(n.z));
+    vec2 face = mix(rockFace(side, false, px), rockFace(vWorld.xy, true, px), up);
+    vec3 detail = albedo * face.x;
+    detail = mix(detail, detail * vec3(0.85, 0.95, 0.5) + vec3(0.04, 0.05, 0.0), face.y);
+    vec3 mean = albedo * 0.88 * mix(vec3(1.0), vec3(0.9, 0.97, 0.75), 0.3 * face.y);
     albedo = mix(mean, detail, fade);
-    n = normalize(n + (vec3(valueNoise2(uv * 9.0 + 1.0), valueNoise2(uv * 9.0 + 5.0), valueNoise2(uv * 9.0 + 9.0)) - 0.5) * 0.45 * fade);
+    vec2 q = mix(side, vWorld.xy, up);
+    n = normalize(n + (vec3(valueNoise2(q * 9.0 + 1.0), valueNoise2(q * 9.0 + 5.0), valueNoise2(q * 9.0 + 9.0)) - 0.5) * 0.5 * fade);
 }
 // A roof of tiles (every roof: the houses' shingles, the temple's, the sage's slates): staggered rows with rounded tips
 // that shade the row below, each tile its own tone, here and there a mossy one, the weather in broad patches. uv: metres
@@ -2947,7 +2977,7 @@ void main() {
     albedo = snowedOn(albedo, snowLying(climateAt(vWorld.xy).r), n.z, vWorld.xy);
     float sun = max(dot(n, kSun), 0.0) * shadowAt(vWorld, n) * cloudShade(vWorld.xy);
     vec3 light = lightOf(0.24 + 0.12 * n.z + 0.10 * max(-dot(n, kSun), 0.0), 0.8 * sun) * (1.0 - 0.18 * kWet);
-    vec3 c = albedo * light;
+    vec3 c = albedo * (light + fireGlow(vWorld, n));
     // Under the battlefield's river (the rest of the continent has no water level).
     vec2 cell = vWorld.xy / uCellSize;
     bool onField = all(greaterThanEqual(cell, vec2(0.0))) && all(lessThanEqual(cell, vec2(uCells)));
@@ -2965,7 +2995,8 @@ inline const char* kCoverVs = R"(
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
-uniform vec4 uCover;
+layout(location = 3) in vec2 aUv;  // in the leaf atlas (foliage.h); below zero: its colour alone
+uniform vec4 uCover;               // spacing, instances a side, seed, kind
 uniform sampler2D uGround;
 uniform sampler2D uRoad;
 uniform sampler2D uCanopy;
@@ -2973,6 +3004,8 @@ uniform sampler2D uBurn;  // the fire's map (burnWarp)
 uniform float uBurnOn;    // 0: nothing has burnt yet (the map is not read)
 out vec3 vColor;
 out vec3 vWorld;
+out vec3 vLean;  // the way it faces, for the light: near enough up
+out vec2 vUv;
 uniform vec4 uHole;  // the battlefield: the close-up land's cover stops at its edge
 int coverGround(vec2 xy) {
     return int(texelFetch(uGround, texCell(floor(xy / uCellSize), uCells - 1.0), 0).r * 16.0 + 0.5);
@@ -3008,7 +3041,7 @@ void main() {
     float lush = valueNoise2(xy * 0.045 + 3.1) * 0.65 + valueNoise2(xy * 0.13 + 8.7) * 0.35;
     bool plains = g == 0, forest = g == 2, swamp = g == 3, rock = g == 6, wet = g == 4 || g == 5;
     float density = 0.0;
-    if (kind < 0.5) density = plains ? 0.95 * (1.0 - soil) * (1.0 - canopy * 0.75) : forest ? 0.2 : swamp ? 0.8 : rock ? 0.12 : 0.0;
+    if (kind < 0.5) density = plains ? 0.95 * (1.0 - soil) * (1.0 - canopy * 0.75) : forest ? 0.2 : swamp ? 0.9 * smoothstep(0.32, 0.6, lush) * (1.0 - smoothstep(0.55, 0.68, valueNoise2(xy * 0.5 + 20.0))) : rock ? 0.12 : 0.0;  // (sedge: in beds, clear of the puddles)
     else if (kind < 1.5) density = plains ? smoothstep(0.45, 0.85, lush) * (1.0 - soil) * (1.0 - canopy) * 0.8 : 0.0;
     else if (kind < 2.5) density = wet ? 0.0 : plains ? 0.25 + soil * 0.6 : rock ? 0.9 : 0.3;
     else if (kind < 3.5) density = forest ? 0.8 : plains ? canopy * 0.9 + 0.05 : 0.0;
@@ -3019,6 +3052,7 @@ void main() {
     float winter = snowLying(climate.r);
     if (kind > 0.5 && kind < 1.5) density = min(density * 0.55 + (plains ? smoothstep(0.58, 0.75, valueNoise2(xy * 0.026 + 47.0)) * (1.0 - soil) * (1.0 - canopy) : 0.0), 1.0) * (1.0 - climate.b * 0.7) * (1.0 - smoothstep(0.1, 0.4, winter));
     if (kind < 0.5 || kind > 1.5) density *= 1.0 - 0.72 * smoothstep(0.25, 0.8, winter);
+    density *= min(fade * 1.8, 1.0);  // thinning toward the edge of the grid, not ending there
     if (wet || h3 >= density) { gl_Position = kCulled; return; }
     // Where a fire has passed the plants are gone: the flowers all, the grass and the ferns but for a black stub here
     // and there; twigs lie charred and the pebbles are sooty. At its fringe they are singed dry.
@@ -3026,11 +3060,11 @@ void main() {
     float burnt = max(max(fire.r, smoothstep(0.02, 0.16, fire.g)), fire.a);
     bool charred = burnt > 0.42;
     if (charred && (kind < 1.5 || kind > 3.5) && (kind > 0.5 && kind < 1.5 || h2 > 0.3)) { gl_Position = kCulled; return; }
-    float scale = (0.7 + 0.6 * h4) * (0.35 + 0.65 * fade);
+    float scale = (0.55 + 0.9 * h4 * h2 + 0.25 * h4) * (0.35 + 0.65 * fade);
     if (charred && (kind < 0.5 || kind > 3.5)) scale *= 0.4;
     if (kind < 0.5 && swamp) scale *= 1.8;  // sedge
     // Grass is not mown: it stands long in clumps and reaches, and longer still where it has dried on the stalk.
-    else if (kind < 0.5) scale *= 0.8 + (1.25 + 0.5 * climate.b) * smoothstep(0.52, 0.82, valueNoise2(xy * 0.23 + 61.0) * 0.6 + valueNoise2(xy * 0.05 + 29.0) * 0.4);
+    else if (kind < 0.5) scale *= 1.05 + (1.1 + 0.5 * climate.b) * smoothstep(0.52, 0.82, valueNoise2(xy * 0.23 + 61.0) * 0.6 + valueNoise2(xy * 0.05 + 29.0) * 0.4);
     float a = h4 * 6.2831853 + h1 * 3.0;
     vec2 cs = vec2(cos(a), sin(a));
     vec3 local = aPos * scale;
@@ -3038,10 +3072,14 @@ void main() {
     // Wind through the grass.
     float sway = sin(uTime * 2.1 + xy.x * 0.45 + xy.y * 0.3) * 0.5 + sin(uTime * 3.7 + xy.y * 0.9) * 0.25;
     local.xy += vec2(0.8, 0.5) * sway * aPos.z * aPos.z * 1.6;
-    vec3 world = vec3(xy, groundZ(xy) - 0.01) + local;
+    // It lies with the slope and is lit as the slope is: a hillside's grass turns from the sun with the hill.
+    float z0 = groundZ(xy);
+    vec2 grade = clamp(vec2(groundZ(xy + vec2(1.5, 0.0)) - z0, groundZ(xy + vec2(0.0, 1.5)) - z0) / 1.5, -1.2, 1.2);
+    vec3 world = vec3(xy, z0 - 0.01 + dot(grade, local.xy)) + local;
     // Colour: the meadow's own green, drier or lusher; petals per plant.
-    vec3 tint = kind < 0.5 ? mix(vec3(0.64, 0.60, 0.27), vec3(0.26, 0.50, 0.14), lush) : vec3(1.0);
+    vec3 tint = kind < 0.5 ? mix(vec3(0.60, 0.55, 0.25), vec3(0.23, 0.44, 0.13), lush) : vec3(1.0);
     if (kind < 0.5 && forest) tint = vec3(0.28, 0.38, 0.17);
+    if (kind < 0.5 && swamp) tint = mix(vec3(0.42, 0.40, 0.21), vec3(0.27, 0.35, 0.15), lush);
     vec3 col = aColor * tint;
     if (aColor.r > 1.5) {
         float field = valueNoise2(xy * 0.0071 + 70.0);
@@ -3058,16 +3096,27 @@ void main() {
     if (kind > 1.5 && kind < 2.5) vColor *= 1.0 - 0.6 * smoothstep(0.2, 0.5, burnt);
     else vColor = mix(mix(vColor, vec3(0.34, 0.25, 0.09), smoothstep(0.08, 0.4, burnt) * 0.85), vec3(0.035, 0.03, 0.028), smoothstep(0.38, 0.46, burnt));
     vWorld = world;
+    vLean = vec3(cs.x * aNormal.x - cs.y * aNormal.y, cs.y * aNormal.x + cs.x * aNormal.y, aNormal.z) - vec3(grade, 0.0) * aNormal.z;
+    vUv = aUv;
     gl_Position = uViewProj * vec4(world, 1.0);
 }
 )";
 inline const char* kCoverFs = R"(
 in vec3 vColor;
 in vec3 vWorld;
+in vec3 vLean;
+in vec2 vUv;
+uniform sampler2D uLeaves;
 out vec4 oColor;
 void main() {
-    float sun = max(kSun.z, 0.0) * shadowAt(vWorld, vec3(0.0, 0.0, 1.0)) * cloudShade(vWorld.xy);
-    vec3 c = vColor * lightOf(0.32, 0.95 * min(sun, 0.7)) * (1.0 - 0.2 * kWet);
+    vec4 t = texture(uLeaves, vUv);
+    vec3 own = vColor;
+    if (vUv.x >= 0.0) {
+        if (t.a < 0.5) discard;
+        own *= t.rgb / 0.7;
+    }
+    float sun = max(mix(kSun.z, dot(normalize(vLean), kSun), 0.6), 0.0) * shadowAt(vWorld, vec3(0.0, 0.0, 1.0)) * cloudShade(vWorld.xy);
+    vec3 c = own * (lightOf(0.32, 0.95 * min(sun, 0.7)) * (1.0 - 0.2 * kWet) + fireGlow(vWorld, normalize(vLean)) * 1.3);
     oColor = vec4(underwaterApply(throughAir(c, vWorld, 1.0), vWorld), 1.0);
 }
 )";
@@ -3205,14 +3254,14 @@ layout(location = 4) in vec4 aWeight;
 layout(location = 5) in vec4 iPos;  // feet; facing (radians)
 layout(location = 6) in float iRow;
 layout(location = 7) in float iSelected;
-layout(location = 8) in float iDown;
+layout(location = 8) in float iDice;  // his own, 0 to 1: no two are worn alike
 layout(location = 9) in float iBlood;  // 0 clean .. 1 drenched; below nought: he has none
 uniform highp sampler2D uCellTable;
-uniform vec4 uFireLights[8];
-uniform int uFireLightCount;
 out float vCut;  // 1 where a limb was: the skin drawn in over its stump (skinned::carve)
 out vec3 vRest;  // the place on him, whatever his pose
 flat out float vBlood;
+flat out float vDice;
+flat out float vDry;  // the ground he stands on: 0 mud .. 1 dust
 out vec3 vWorld;
 out vec3 vNormal;
 out vec2 vUv;
@@ -3237,6 +3286,8 @@ void main() {
     vCut = cut;
     vRest = aPos;
     vBlood = iBlood;
+    vDice = iDice;
+    vDry = clamp(climateAt(iPos.xy).b * 1.2 + 0.25 - kWet, 0.0, 1.0);
     vec4 p = vec4(aPos, 1.0);
     vec3 at = vec3(dot(r0, p), dot(r1, p), dot(r2, p));
     vec3 n = vec3(dot(r0.xyz, aNormal.xyz), dot(r1.xyz, aNormal.xyz), dot(r2.xyz, aNormal.xyz));
@@ -3267,9 +3318,12 @@ uniform sampler2D uAlbedo;
 uniform vec3 uTeam;
 uniform vec3 uCloth;
 uniform float uLod;
+uniform vec2 uGrime;  // how dirty his kind goes (0 to 1), and how high up him the ground's mud comes (metres)
 in float vCut;
 in vec3 vRest;
 flat in float vBlood;
+flat in float vDice;
+flat in float vDry;
 in vec3 vWorld;
 in vec3 vNormal;
 in vec2 vUv;
@@ -3284,7 +3338,8 @@ void main() {
     float cloth = clamp((1.0 - t.a) * 4.0, 0.0, 1.0);
     // The pictures are a studio's flat colour, darker than the sheets, which were drawn a stop up.
     // The side's cloth is brighter the further he is: at a battle's distance it is what tells friend from foe.
-    vec3 c = pow(t.rgb, vec3(uLod < 1.5 ? 0.8 : 0.62)) * mix(vec3(1.14 - 0.07 * uLod), uCloth * (1.2 + 0.2 * uLod), cloth);
+    vec3 c = pow(t.rgb, vec3(uLod < 1.5 ? 0.92 : 0.72)) * mix(vec3(1.0), uCloth * (1.02 + 0.2 * uLod), cloth);
+    c = mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 1.12);  // as deep in colour as the land he stands on
     float rough = 0.8, metal = 0.0;
     vec3 eye = normalize(uEye - vWorld);
     if (uLod < 1.5) {
@@ -3302,6 +3357,45 @@ void main() {
             float k = inversesqrt(len);
             n = normalize(tu * k * b.x - tv * k * b.y + n * sqrt(max(1.0 - dot(b, b), 0.04)));
         }
+    }
+    // Mud and wear. Each man by his own dice: his cloth faded and stained, his steel dulled and rusting in its creases, and the
+    // ground's own mud up his legs. Nearer than a sheet's distance it is drawn in full; farther, only what it comes to on the
+    // whole, and less of it, so that a side's colour still tells friend from foe.
+    if (uGrime.x > 0.01) {
+        bool close = uLod < 1.5;
+        float mine = uGrime.x * (0.6 + 0.8 * fract(vDice * 7.31));
+        vec2 at = vec2(vRest.x + vRest.y * 0.7, vRest.z * 0.8 - vRest.y * 0.45) + fract(vDice * vec2(13.7, 29.3)) * 40.0;
+        float broad = close ? valueNoise2(at * 3.1) * 0.6 + valueNoise2(at * 8.3 + 5.0) * 0.4 : 0.5;
+        float fine = close ? valueNoise2(at * 27.0) * 0.6 + valueNoise2(at * 61.0 + 9.0) * 0.4 : 0.5;
+        const vec3 kLum = vec3(0.30, 0.59, 0.11);
+        float crease = 1.0 - smoothstep(0.06, 0.34, dot(t.rgb, kLum));  // (the pictures are dark in their folds and seams)
+        // Cloth: bleached a little, some more than others, and stained in broad patches.
+        float faded = mine * (0.14 + 0.34 * fract(vDice * 3.77));
+        c = mix(c, vec3(dot(c, kLum)) * vec3(1.12, 1.04, 0.88), faded * cloth);
+        float stain = clamp(0.62 * smoothstep(0.40, 0.68, broad + 0.12 * (fine - 0.5)) + 0.45 * crease * (0.4 + fine) , 0.0, 1.0);
+        c = mix(c, c * vec3(0.46, 0.41, 0.34) + vec3(0.016, 0.011, 0.006), mine * stain * (close ? 0.95 : 0.55));
+        c *= mix(1.0, 0.86 + 0.24 * fract(vDice * 5.19), mine);
+        // Steel: its shine gone in patches, rust where the wet lies.
+        float rust = metal * mine * smoothstep(0.42, 0.68, broad * 0.45 + fine * 0.35 + crease * 0.45);
+        c = mix(c, vec3(0.27, 0.125, 0.05) * (0.7 + 0.6 * fine), rust * 0.85);
+        rough = clamp(rough + metal * mine * (0.12 + 0.35 * broad) + rust * 0.4, 0.0, 1.0);
+        metal *= 1.0 - rust;
+        // Mud: caked at the foot, thinning up the leg, and flecks thrown higher.
+        float reach = uGrime.y * (0.6 + 0.8 * fract(vDice * 11.9));
+        float up = max(vRest.z, 0.0) / reach;
+        float mud = 1.0 - smoothstep(0.25, 1.0, up + (broad - 0.5) * 0.9 + (fine - 0.5) * 0.35);
+        if (close) {
+            // (Of all sizes, thick at the hem and few above the belt; never an even pattern.)
+            float spat = valueNoise2(at * 46.0 + 3.0) * 0.55 + valueNoise2(at * 97.0) * 0.45;
+            float thick = clamp(1.15 - 0.42 * up, 0.0, 1.0) * smoothstep(0.30, 0.70, broad);
+            mud = max(mud, smoothstep(0.0, 0.10, spat - 0.86 + 0.34 * thick) * 0.8);
+            mud = max(mud, 0.45 * smoothstep(1.9, 0.9, up + (broad - 0.5) * 1.2));  // and a brown bloom where it has soaked up
+        }
+        mud *= clamp(mine * 1.7, 0.0, 1.0) * (close ? 0.88 : 0.8);
+        vec3 soil = mix(vec3(0.115, 0.078, 0.048), vec3(0.34, 0.27, 0.185) * (close ? 1.0 : 0.7), clamp(vDry + 0.35 * (broad - 0.5), 0.0, 1.0)) * (0.75 + 0.5 * fine);
+        c = mix(c, soil, mud);
+        rough = mix(rough, mix(0.45, 0.95, vDry), mud);
+        metal *= 1.0 - mud;
     }
     // Blood: splashed over him in spots and runs, thick about a wound; and the raw flesh of a stump.
     if (vBlood > 0.01 || vCut > 0.02) {
@@ -3325,7 +3419,12 @@ void main() {
     float facing = max(dot(n, kSun), 0.0);
     // The sun, warm; the sky above and the ground's light from below; a little of the viewer's own side, so that a man seen
     // against the sun still reads.
-    vec3 light = kSunlight * 0.8 * facing * lit + (mix(vec3(0.27, 0.25, 0.22), vec3(0.47, 0.50, 0.55), n.z * 0.5 + 0.5) + 0.13 * max(dot(n, eye), 0.0)) * kMenLight;
+    // The same light the trees and stones stand in (lightOf), so that he belongs to the place: in the shade he is in the
+    // shade. The farther off he is, the more of a light of his own he keeps, for finding him.
+    float skyward = n.z * 0.5 + 0.5;
+    vec3 own = (mix(vec3(0.27, 0.25, 0.22), vec3(0.47, 0.50, 0.55), skyward) + 0.13 * max(dot(n, eye), 0.0)) * kMenLight;
+    vec3 place = lightOf(0.17 + 0.26 * skyward + 0.10 * max(dot(n, eye), 0.0), 0.0) * mix(0.82, 1.0, lit);
+    vec3 light = kSunlight * 0.88 * facing * lit + mix(place, own, clamp(0.25 + 0.3 * uLod, 0.0, 0.85));
     vec3 h = normalize(kSun + eye);
     float gloss = mix(48.0, 6.0, rough);
     float shine = pow(max(dot(n, h), 0.0), gloss) * (1.0 - rough * 0.8) * lit * step(0.001, facing);
@@ -3351,170 +3450,331 @@ void main() {
 }
 )";
 
-// ---------------------------------------------------------------- tree boards
-// Trees as a few upright cards (renderer_trees.cpp), their picture baked from the tree's own mesh: the one look of a
-// tree at every distance. A card is [-1, 1] across and 0 to 1 up in the mesh's unit space, widened to the mesh's extent;
-// per vertex: across, up, the card's turn about the tree (radians, below zero: always facing the camera), and
-// how far it stands off the tree's axis (in half widths). Per instance, as a mesh's, and iKind: which tree's picture
-// (an index into uPictures and uExtents: the picture's place in the atlas, u0 v0 u1 v1; the mesh's half width, top and
-// the crowns' sway). Cards too small to see dissolve away (the land's canopy, shaded from the same trees, stands in).
-inline const char* kBoardVs = ILLYRIA_SCENERY_VS R"(
-layout(location = 0) in vec4 aCard;
-layout(location = 7) in float iKind;
-uniform vec4 uPictures[16];
-uniform vec3 uExtents[16];
-out vec2 vUv;
-out vec2 vCard;  // across the card from the tree's axis (-1..1), and up it (0..1)
-out vec3 vWorld;
-out vec3 vRight;
-out vec3 vToward;
-out vec3 vTint;
-uniform float uOaks;     // the first picture of a tree that sheds its leaves (the pines' come before it)
+// ---------------------------------------------------------------- trees and bushes
+// Near the camera a tree is its mesh (foliage.h): trunk, boughs and sprays of leaves cut out of the leaf atlas. Beyond
+// that it is one card wearing a picture of that mesh (renderer_trees.cpp), taken from the height the camera sees it from.
+// The two cross-fade by a screen dither over a few metres: nothing swaps in a frame.
+#define ILLYRIA_TREE_VS R"(
+uniform vec2 uNear;      // metres from the eye: the mesh alone up to x, the picture alone from y
+uniform float uOaks;     // the first kind that sheds its leaves (the pines come before it); the bushes come after them
+flat out float vNear;    // how much of the mesh shows here, 0 to 1
 flat out vec4 vSeason;   // autumn, drought, snow on it; and a die of its own, 0 to 1
-void main() {
-    int k = int(iKind + 0.5);
-    vec4 cell = uPictures[k];
-    vec3 board = uExtents[k];
-    float lod = sceneryShown(iPos.xy);
-    // Seen from the camera, how many pixels tall the tree stands.
-    float px = iScale.z / (distance(uEye, iPos) * uPxScale);
-    lod *= smoothstep(1.5, 4.0, px);
-    // (A tree stands along its own up: straight, but for one that has burnt and is coming down or lies fallen,
-    // renderer_fire.cpp; a card that faces the camera then lies flat instead.)
-    vec3 up = rotate(iQuat, vec3(0.0, 0.0, 1.0));
-    bool felled = up.z < 0.999;
-    if (iScale.x <= 0.0 || lod < 0.02 || outOfView(iPos + up * (iScale.z * 0.5), max(board.x * iScale.x, iScale.z * 0.5) * 1.2)) { gl_Position = kCulled; return; }
-    vLod = lod;
-    vec3 right = aCard.z >= 0.0 ? rotate(iQuat, vec3(cos(aCard.z), sin(aCard.z), 0.0))
-                 : felled ? normalize(vec3(up.y, -up.x, 0.0)) : normalize(vec3(uCamRight.xy, 0.0));
-    vec3 toward = felled ? normalize(cross(right, up)) : vec3(right.y, -right.x, 0.0);  // the side the picture was taken from
-    vec3 world = iPos + right * (aCard.x * board.x * iScale.x) + toward * (aCard.w * board.x * iScale.x) + up * (aCard.y * board.y * iScale.z);
-    if (!felled) world.xy += crownSway(aCard.y, board.z);
-    vUv = mix(cell.xy, cell.zw, vec2(aCard.x * 0.5 + 0.5, aCard.y));
-    vCard = aCard.xy;
-    vWorld = world;
-    vRight = right;
-    vToward = toward;
-    vTint = iTint;
-    vec4 climate = climateAt(iPos.xy);
-    float own = hash12(floor(iPos.xy * 2.0)), sheds = step(uOaks - 0.5, iKind);
-    vSeason = vec4(climate.g * sheds, climate.b * mix(0.45, 1.0, sheds), snowLying(climate.r), own);
-    gl_Position = uViewProj * vec4(world, 1.0);
+float meshShown(vec3 at) { return uLod < -0.5 ? 0.0 : 1.0 - smoothstep(uNear.x, uNear.y, distance(uEye, at)); }
+vec4 seasonAt(vec2 at, float kind) {
+    vec4 climate = climateAt(at);
+    float sheds = step(uOaks - 0.5, kind);
+    return vec4(climate.g * sheds, climate.b * mix(0.45, 1.0, sheds), snowLying(climate.r), hash12(floor(at * 2.0)));
 }
-)";
-inline const char* kBoardFs = ILLYRIA_SCENERY_FS R"(
-in vec2 vUv;
-in vec2 vCard;
-in vec3 vWorld;
-in vec3 vRight;
-in vec3 vToward;
-in vec3 vTint;
+)"
+#define ILLYRIA_TREE_FS R"(
+flat in float vNear;
 flat in vec4 vSeason;
-uniform sampler2D uAlbedo;  // the pictures: colour, and 1 in alpha where the tree is
-uniform sampler2D uBoardNormal;  // across, toward the viewer and up, as 0..1
-out vec4 oColor;
-void main() {
-    if (dissolved()) discard;
-    vec4 t = texture(uAlbedo, vUv);
-    if (t.a < 0.5) discard;
-    vec3 nb = texture(uBoardNormal, vUv).xyz * 2.0 - 1.0;
-    float side = gl_FrontFacing ? 1.0 : -1.0;  // a card seen from behind is lit as the far side of the tree
-    vec3 n = normalize(vRight * nb.x * side + vToward * nb.y * side + vec3(0.0, 0.0, nb.z));
+// A leaf's light: it goes through as well as on, so the side away from the sun glows a little instead of going black.
+vec4 leafColor(vec3 albedo, vec3 n, vec3 world, float leaf) {
+    float d = dot(n, kSun);
+    float sun = mix(max(d, 0.0), max(d * 0.72 + 0.28, 0.0) + 0.16 * max(-d, 0.0), leaf) * shadowAt(world, n) * cloudShade(world.xy);
+    vec3 light = lightOf(0.26 + 0.13 * n.z, 0.85 * sun) * (1.0 - 0.18 * kWet);
+    vec2 cell = world.xy / uCellSize;
+    vec3 c = albedo * (light + fireGlow(world, n) * (1.0 + 0.4 * leaf));
+    if (all(greaterThanEqual(cell, vec2(0.0))) && all(lessThanEqual(cell, vec2(uCells))) && world.z < uWater) c = mix(c, vec3(0.1, 0.25, 0.32) * kDay, clamp((uWater - world.z) * 0.6, 0.0, 0.8));
+    return vec4(underwaterApply(throughAir(c, world, 1.0), world), 1.0);
+}
+// q: across the tree from its axis (-1..1) and up it (0..1). `own` its colour before its tint; leaf: 1 leaf, 0 bark.
+vec4 treeColor(vec3 own, vec3 tint, vec3 n, vec2 q, float leaf, vec3 world) {
     // A tree alight (renderer_fire.cpp: the tint's green below zero is how far it is burnt, its red the tone): the crown
     // is eaten from the outside in, ragged, to the bare trunk; what is left chars toward the edge of what is gone, and
     // that edge burns.
-    if (vTint.g < 0.0) {
-        float burnt = -vTint.g;
-        float axis = abs(vCard.x);
-        float ragged = valueNoise2(vCard * vec2(4.0, 11.0) + vWorld.xy * 0.13) * 0.7 + valueNoise2(vCard * vec2(11.0, 27.0)) * 0.3;
+    if (tint.g < 0.0) {
+        float burnt = -tint.g;
+        float axis = abs(q.x);
+        float ragged = valueNoise2(q * vec2(4.0, 11.0) + world.xy * 0.13) * 0.7 + valueNoise2(q * vec2(11.0, 27.0)) * 0.3;
         float keep = max(1.2 - burnt * 1.1 + (ragged - 0.5) * 0.5, 0.075 + 0.03 * ragged);
         if (axis > keep) discard;
         float alive = smoothstep(0.02, 0.12, burnt) * (1.0 - smoothstep(0.92, 1.0, burnt));
         float edge = smoothstep(keep - 0.26, keep - 0.02, axis) * step(0.11, axis) * alive;
         float charred = clamp(smoothstep(keep - 0.6, keep - 0.12, axis) + smoothstep(0.35, 0.9, burnt), 0.0, 1.0);
-        oColor = sceneryColor(mix(t.rgb * vTint.r, vec3(0.03, 0.027, 0.025), charred), n, vWorld, false);
-        float flicker = 0.75 + 0.25 * sin(uTime * 9.0 + vCard.y * 23.0 + vWorld.x);
+        vec4 c = leafColor(mix(own * tint.r, vec3(0.03, 0.027, 0.025), charred), n, world, 0.0);
+        float flicker = 0.75 + 0.25 * sin(uTime * 9.0 + q.y * 23.0 + world.x);
         // Fire through the whole of what is left of the crown: boughs glowing in patches that shift as they burn.
-        float spots = smoothstep(0.62, 0.8, valueNoise2(vCard * vec2(7.0, 19.0) + vec2(vWorld.x * 0.3, -uTime * 0.6))) * step(0.1, axis) * charred * alive;
-        float glow = max(edge, spots * 0.85);
-        oColor.rgb = mix(oColor.rgb, mix(vec3(0.9, 0.26, 0.03), vec3(1.0, 0.7, 0.2), edge), glow * flicker);
-        return;
+        float spots = smoothstep(0.62, 0.8, valueNoise2(q * vec2(7.0, 19.0) + vec2(world.x * 0.3, -uTime * 0.6))) * step(0.1, axis) * charred * alive;
+        // (Not a flat sheet of it: each needle or leaf burns by its own brightness, cracked with char, hottest at the very rim.)
+        float grit = valueNoise2(world.xy * 9.0 + world.z * vec2(7.0, 11.0)) * 0.6 + valueNoise2(world.yx * 23.0 + world.z * 17.0) * 0.4;
+        float leafy = clamp(dot(own, vec3(1.4, 2.4, 0.8)), 0.25, 1.0);
+        float glow = max(edge * edge, spots * 0.7) * smoothstep(0.28, 0.72, grit + 0.25 * edge) * leafy;
+        c.rgb = mix(c.rgb, mix(vec3(0.70, 0.11, 0.01), vec3(1.1, 0.50, 0.10), glow * smoothstep(0.45, 0.8, grit)), glow * flicker);
+        return c;
     }
-    vec3 c = t.rgb * vTint;
-    // Leaves (what is green in the picture) turn with the climate, each tree its own gold, orange or rust; needles only parch.
-    float leaf = smoothstep(0.0, 0.05, t.g - max(t.r * 0.95, t.b));
-    float lum = dot(t.rgb, vec3(0.30, 0.59, 0.11));
+    vec3 c = own * tint;
+    // Leaves turn with the climate, each tree its own gold, orange or rust; needles only parch.
+    float lum = dot(own, vec3(0.30, 0.59, 0.11));
     vec3 turned = vSeason.w < 0.4 ? vec3(2.15, 1.42, 0.32) : vSeason.w < 0.75 ? vec3(2.10, 0.98, 0.28) : vec3(1.80, 0.60, 0.30);
     c = mix(c, turned * lum, vSeason.x * leaf * step(0.12, vSeason.w));  // (one in eight has not turned yet)
     c = mix(c, vec3(1.45, 1.12, 0.45) * lum, vSeason.y * leaf * (0.35 + 0.5 * vSeason.w));
-    c = mix(c, c * vec3(1.22, 1.02, 0.72), leaf * smoothstep(0.35, 0.6, t.b / max(t.g, 0.01)));  // the needles' blue warmed
-    c *= mix(0.74, 1.16, smoothstep(0.1, 0.95, vCard.y));  // the crown shades its own foot
     // Snow on the boughs: on what looks up, in clumps, thicker toward the top.
     if (vSeason.z > 0.02) {
-        float clump = valueNoise2(vCard * vec2(13.0, 58.0) + vSeason.w * 40.0) * 0.7 + valueNoise2(vCard * vec2(5.0, 15.0) + 9.0) * 0.3;
-        float on = smoothstep(0.62, 0.30, clump + (1.0 - vSeason.z) * 0.75 - 0.30 * nb.z - 0.12 * vCard.y);
-        c = mix(c, vec3(0.82, 0.86, 0.92), on * 0.92 * smoothstep(0.08, 0.2, vCard.y));
+        float clump = valueNoise2(q * vec2(13.0, 58.0) + vSeason.w * 40.0) * 0.7 + valueNoise2(q * vec2(5.0, 15.0) + 9.0) * 0.3;
+        float on = smoothstep(0.62, 0.30, clump + (1.0 - vSeason.z) * 0.75 - 0.30 * n.z - 0.12 * q.y);
+        c = mix(c, vec3(0.82, 0.86, 0.92), on * 0.92 * smoothstep(0.08, 0.2, q.y));
     }
-    oColor = sceneryColor(c, n, vWorld, false);
+    return leafColor(c, n, world, leaf);
+}
+// Bark: furrows running up it, broken into plates, moss in patches. p: round the trunk and up it, in the mesh's units.
+vec3 barkTone(vec3 col, vec2 p, out float relief) {
+    float f = valueNoise2(vec2(p.x * 120.0, p.y * 9.0)), g = valueNoise2(vec2(p.x * 260.0 + 3.0, p.y * 30.0));
+    relief = f - 0.5;
+    if (min(col.r, col.b) > 0.55) return col * mix(1.0, 0.25, smoothstep(0.66, 0.72, valueNoise2(vec2(p.x * 14.0, p.y * 70.0)))) * (0.92 + 0.16 * g);  // a birch's: pale, with dark dashes across
+    col *= 0.62 + 0.55 * smoothstep(0.25, 0.75, f) + 0.2 * (g - 0.5);
+    return mix(col, col * vec3(0.85, 1.05, 0.75), smoothstep(0.62, 0.85, valueNoise2(p * 40.0 + 9.0)) * 0.5);
+}
+)"
+
+// The mesh, for the trees gathered round the camera (Renderer::gatherNearTrees).
+inline const char* kTreeVs = ILLYRIA_SCENERY_VS ILLYRIA_TREE_VS R"(
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec3 aColor;
+layout(location = 7) in vec2 aUv;
+uniform vec3 uExtents[16];  // per kind: half width, top, sway
+uniform float uKind;
+out vec3 vColor;
+out vec3 vNormal;
+out vec3 vWorld;
+out vec3 vObj;
+out vec3 vTint;
+out vec2 vUv;
+flat out float vHalf;
+void main() {
+    float lod = sceneryShown(iPos.xy);
+    vNear = meshShown(iPos);
+    if (iScale.x <= 0.0 || lod < 0.02 || vNear <= 0.0) { gl_Position = kCulled; return; }
+    vLod = lod;
+    vec3 extent = uExtents[int(uKind + 0.5)];
+    vec3 world = iPos + rotate(iQuat, aPos * iScale);
+    if (rotate(iQuat, vec3(0.0, 0.0, 1.0)).z > 0.999) {
+        world.xy += crownSway(aPos.z, extent.z);
+        // Each spray stirs by itself as well.
+        if (aUv.x >= 0.0) world += vec3(sin(uTime * 2.3 + world.x * 1.7 + world.z), cos(uTime * 2.7 + world.y * 1.9), sin(uTime * 3.1 + world.x + world.y)) * 0.018 * smoothstep(0.0, 0.4, aPos.z);
+    }
+    vColor = aColor;
+    vNormal = normalize(rotate(iQuat, aNormal / iScale));
+    vWorld = world;
+    vObj = aPos;
+    vTint = iTint;
+    vUv = aUv;
+    vHalf = extent.x;
+    vSeason = seasonAt(iPos.xy, uKind);
+    gl_Position = uViewProj * vec4(world, 1.0);
+}
+)";
+inline const char* kTreeFs = ILLYRIA_SCENERY_FS ILLYRIA_TREE_FS R"(
+in vec3 vColor;
+in vec3 vNormal;
+in vec3 vWorld;
+in vec3 vObj;
+in vec3 vTint;
+in vec2 vUv;
+flat in float vHalf;
+uniform sampler2D uLeaves;
+out vec4 oColor;
+void main() {
+    vec4 t = texture(uLeaves, vUv);
+    if (vUv.x >= 0.0 && t.a < 0.5) discard;
+    if (dissolved() || hash12(gl_FragCoord.xy + 17.0) >= vNear) discard;
+    vec3 n = normalize(vNormal), c = vColor;
+    float leaf = vUv.x >= 0.0 ? 1.0 : 0.0;
+    if (leaf > 0.5) {
+        c *= t.rgb / 0.7;
+        n = normalize(n + (t.g - 0.7) * vec3(0.5, 0.5, 0.3));
+    } else if (vUv.x > -1.5) {
+        float relief;
+        c = barkTone(c, vec2(atan(vNormal.y, vNormal.x) * 0.05, vObj.z), relief);
+        n = normalize(n + vec3(-vNormal.y, vNormal.x, 0.0) * relief * 0.7);
+    }
+    oColor = treeColor(c, vTint, n, vec2(length(vObj.xy) / vHalf, vObj.z), leaf, vWorld);
+}
+)";
+inline const char* kTreeDepthFs = ILLYRIA_SCENERY_FS R"(
+flat in float vNear;
+in vec2 vUv;
+uniform sampler2D uLeaves;
+void main() {
+    if (vUv.x >= 0.0 && texture(uLeaves, vUv).a < 0.5) discard;
+    if (dissolved() || hash12(gl_FragCoord.xy + 17.0) >= vNear) discard;
+}
+)";
+
+// The picture. Each kind has a row's worth of cells: kBoardTurns sides of it by kBoardLifts heights of the eye (0, 30 and 60
+// degrees up). A tree always shows one of its sides, or that mirrored; the card stands as the picture was taken, turned to
+// the camera and tipped back by the picture's own height, so its foot stays on the ground and it reads as round from above.
+// Between two heights the two pictures dither into each other. In the sun's map the card faces the sun instead, set back a
+// little along its rays so that a tree's shadow falls on its own far side and not across its face.
+// Per vertex: across and up the card (-1..1), and which of the two heights it is. iKind: which kind (into uExtents).
+#define ILLYRIA_BOARD_VS R"(
+layout(location = 0) in vec4 aCard;
+layout(location = 7) in float iKind;
+uniform vec3 uExtents[16];  // half width, top and the crowns' sway
+uniform vec2 uAtlasCells;   // columns and rows of the atlas
+out vec2 vUv;
+out vec2 vCard;  // across the card from the tree's axis (-1..1), and up it (0..1)
+out vec3 vWorld;
+out vec3 vRight;
+out vec3 vToward;
+out vec3 vUp;
+out vec3 vTint;
+flat out float vMix;  // how much of this height's picture shows; below zero: the complement of the other's
+void main() {
+    int k = int(iKind + 0.5);
+    vec3 board = uExtents[k];
+    float lod = sceneryShown(iPos.xy);
+    // Seen from the camera, how many pixels tall it stands: too small to see, it dissolves away (the land's canopy, shaded
+    // from the same trees, stands in).
+    float px = iScale.z / (distance(uEye, iPos) * uPxScale);
+    lod *= smoothstep(1.5, 4.0, px);
+    vNear = meshShown(iPos);
+    // (A tree stands along its own up: straight, but for one that has burnt and is coming down, renderer_fire.cpp.)
+    vec3 axis = rotate(iQuat, vec3(0.0, 0.0, 1.0));
+    float halfWidth = board.x * iScale.x, halfTop = board.y * iScale.z * 0.5;
+    vec3 centre = iPos + axis * halfTop;
+    if (iScale.x <= 0.0 || lod < 0.02 || vNear >= 1.0 || outOfView(centre, max(halfWidth, halfTop) * 1.5)) { gl_Position = kCulled; return; }
+    vLod = lod;
+#ifdef SUN_VIEW
+    vec3 toEye = kSun;
+    centre -= kSun * halfWidth * 0.8;
+#else
+    vec3 toEye = uEye - centre;
+#endif
+    vec2 flat2 = normalize(toEye.xy + vec2(1e-4, 0.0));
+    float lift = clamp(atan(toEye.z, length(toEye.xy)) / 0.5235988, 0.0, 2.0);
+    float low = min(floor(lift), 1.0), share = smoothstep(0.38, 0.62, lift - low);
+    float shot = low + aCard.z;
+    vMix = aCard.z < 0.5 ? 1.0 - share : -share;
+    if (aCard.z < 0.5 ? share >= 1.0 : share <= 0.0) { gl_Position = kCulled; return; }
+    float e = shot * 0.5235988, ce = cos(e), se = sin(e);
+    vec3 d = vec3(flat2, 0.0), right = vec3(-d.y, d.x, 0.0);
+    vec3 up = axis * ce - d * se;
+    float die = hash12(floor(iPos.xy * 2.0) + 7.0), mirror = die < 0.5 ? 1.0 : -1.0, turn = fract(die * 2.0) < 0.5 ? 0.0 : 1.0;
+    float halfUp = halfTop * ce + halfWidth * se;
+    vec3 world = centre + right * (aCard.x * halfWidth) + up * (aCard.y * halfUp);
+    float height = clamp(dot(world - iPos, axis) / (halfTop * 2.0), 0.0, 1.0);
+    world.xy += crownSway(height, board.z);
+    float cell = iKind * 6.0 + turn * 3.0 + shot;
+    vec2 at = vec2(mod(cell, uAtlasCells.x), floor(cell / uAtlasCells.x));
+    vUv = (at + vec2(aCard.x * mirror, aCard.y) * 0.5 + 0.5) / uAtlasCells;
+    vCard = vec2(aCard.x, aCard.y * 0.5 + 0.5);
+    vWorld = world;
+    vRight = right * mirror;
+    vToward = d * ce + axis * se;
+    vUp = up;
+    vTint = iTint;
+    vSeason = seasonAt(iPos.xy, iKind);
+    gl_Position = uViewProj * vec4(world, 1.0);
+}
+)"
+inline const char* kBoardVs = ILLYRIA_SCENERY_VS ILLYRIA_TREE_VS ILLYRIA_BOARD_VS;
+inline const char* kBoardSunVs = "#define SUN_VIEW 1\n" ILLYRIA_SCENERY_VS ILLYRIA_TREE_VS ILLYRIA_BOARD_VS;
+#define ILLYRIA_BOARD_CUT R"(
+flat in float vMix;
+// Whether the picture has the tree at uv. Its smaller mipmaps average leaf with gap, so the test eases with them, or a wood
+// would thin out with distance.
+bool cutAway(float alpha, vec2 uv) {
+    vec2 d = fwidth(uv) * vec2(textureSize(uAlbedo, 0));
+    return alpha * (1.0 + 0.3 * clamp(log2(max(d.x, d.y)), 0.0, 4.0)) < 0.5;
+}
+bool otherShown() {  // by the mesh, or the picture from the other height
+    float h = hash12(gl_FragCoord.xy + 41.0);
+    return hash12(gl_FragCoord.xy + 17.0) < vNear || (vMix >= 0.0 ? h >= vMix : 1.0 - h > -vMix);
+}
+)"
+inline const char* kBoardFs = ILLYRIA_SCENERY_FS ILLYRIA_TREE_FS R"(
+uniform sampler2D uAlbedo;  // the pictures: colour, and 1 in alpha where the tree is
+)" ILLYRIA_BOARD_CUT R"(
+in vec2 vUv;
+in vec2 vCard;
+in vec3 vWorld;
+in vec3 vRight;
+in vec3 vToward;
+in vec3 vUp;
+in vec3 vTint;
+uniform sampler2D uBoardNormal;  // across, up and toward the viewer, as 0..1; alpha: 1 leaf, 0 bark
+out vec4 oColor;
+void main() {
+    vec4 t = texture(uAlbedo, vUv);
+    if (cutAway(t.a, vUv) || dissolved() || otherShown()) discard;
+    vec4 nb = texture(uBoardNormal, vUv);
+    vec3 b = nb.xyz * 2.0 - 1.0;
+    oColor = treeColor(t.rgb, vTint, normalize(vRight * b.x + vUp * b.y + vToward * b.z), vCard, nb.a, vWorld);
 }
 )";
 // The same for the sun's shadow map.
 inline const char* kBoardDepthFs = ILLYRIA_SCENERY_FS R"(
+flat in float vNear;
 in vec2 vUv;
 uniform sampler2D uAlbedo;
+)" ILLYRIA_BOARD_CUT R"(
 void main() {
-    if (dissolved() || texture(uAlbedo, vUv).a < 0.5) discard;
+    if (cutAway(texture(uAlbedo, vUv).a, vUv) || dissolved() || otherShown()) discard;
 }
 )";
-// The picture of a tree mesh seen side-on (uBakeBox: half width, top, half depth), colour and normal; the
-// unlit colour, since the cards are lit as the meshes are.
+// A tree mesh as one of its pictures (uBakeBox: half width, half height of the picture, half the mesh's height, depth;
+// uBakeTurn: cosine and sine of the side, and of the height of the eye): its unlit colour, and its normal in the picture's
+// own frame, since the cards are lit as the meshes are.
 inline const char* kBoardBakeVs = R"(
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
-uniform vec3 uBakeBox;
+layout(location = 7) in vec2 aUv;
+uniform vec4 uBakeBox;
+uniform vec4 uBakeTurn;
 out vec3 vColor;
 out vec3 vNormal;
 out vec3 vPos;
+out vec3 vOwn;
+out vec2 vUv;
+// (Not used here, but a browser will not link the pieces shared with the trees without them.)
+flat out float vLod;
+flat out float vNear;
+flat out vec4 vSeason;
 void main() {
+    vLod = 1.0, vNear = 1.0, vSeason = vec4(0.0);
+    vec3 right = vec3(uBakeTurn.xy, 0.0), d = vec3(uBakeTurn.y, -uBakeTurn.x, 0.0);
+    vec3 toward = d * uBakeTurn.z + vec3(0.0, 0.0, uBakeTurn.w), up = vec3(0.0, 0.0, uBakeTurn.z) - d * uBakeTurn.w;
+    vec3 p = aPos - vec3(0.0, 0.0, uBakeBox.z);
     vColor = aColor;
-    vNormal = aNormal;
+    vNormal = vec3(dot(aNormal, right), dot(aNormal, up), dot(aNormal, toward));
+    vOwn = aNormal;
     vPos = aPos;
-    gl_Position = vec4(aPos.x / uBakeBox.x, aPos.z / uBakeBox.y * 2.0 - 1.0, aPos.y / uBakeBox.z, 1.0);
+    vUv = aUv;
+    gl_Position = vec4(dot(p, right) / uBakeBox.x, dot(p, up) / uBakeBox.y, -dot(p, toward) / uBakeBox.w, 1.0);
 }
 )";
-// The bake is where the texture of a tree is laid: bark furrowed along the trunk and boughs, leaves and needles as
-// clumps and a speckle, with the clumps' relief in the normal (the picture is a quarter of a metre a texel at
-// most, so the finest grain is a few texels and the mipmaps carry it down to a tree's average with distance).
-inline const char* kBoardBakeFs = R"(
+inline const char* kBoardBakeFs = ILLYRIA_SCENERY_FS ILLYRIA_TREE_FS R"(
 in vec3 vColor;
 in vec3 vNormal;
 in vec3 vPos;
+in vec3 vOwn;
+in vec2 vUv;
+uniform sampler2D uLeaves;
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oNormal;
 void main() {
-    vec3 col = vColor, n = normalize(vNormal);
-    vec2 p = vec2(vPos.x + vPos.y * 0.37, vPos.z);  // the picture's own plane, turned a little so no two sides line up
-    if (vColor.r > 1.28 * vColor.g) {
-        // Bark: furrows running up, broken into plates now and then, ridges lighter than the crevices.
-        float f = valueNoise2(vec2(p.x * 120.0, p.y * 9.0)), g = valueNoise2(vec2(p.x * 230.0 + 3.0, p.y * 22.0));
-        float ridge = smoothstep(0.25, 0.75, f);
-        col *= 0.62 + 0.55 * ridge + 0.18 * (g - 0.5);
-        col = mix(col, col * vec3(0.9, 1.0, 0.8), smoothstep(0.7, 0.9, valueNoise2(p * 40.0 + 9.0)) * 0.5);  // moss in patches
-        n = normalize(n + vec3((f - 0.5) * 0.7, 0.0, 0.0));
-    } else {
-        // Leaves: clumps of a few texels, each its own tone and a little off-hue, and a finer speckle of single leaves.
-        float clump = valueNoise2(p * 46.0), big = valueNoise2(p * 13.0 + 5.0);
-        float leaf = hash12(floor(p * 140.0));
-        col *= 0.7 + 0.5 * clump + 0.2 * (big - 0.5);
-        col *= 0.9 + 0.2 * leaf;
-        col = mix(col, col * vec3(1.18, 1.08, 0.7), smoothstep(0.62, 0.82, valueNoise2(p * 29.0 + 17.0)) * 0.7);  // sunlit and yellowing
-        n = normalize(n + vec3(valueNoise2(p * 46.0 + 7.0) - 0.5, valueNoise2(p * 46.0 + 13.0) - 0.5, clump - 0.5) * 0.7);
+    vec4 t = texture(uLeaves, vUv);
+    vec3 c = vColor;
+    float leaf = vUv.x >= 0.0 ? 1.0 : 0.0;
+    if (leaf > 0.5) {
+        if (t.a < 0.5) discard;
+        c *= t.rgb / 0.7;
+    } else if (vUv.x > -1.5) {
+        float relief;
+        c = barkTone(c, vec2(atan(vOwn.y, vOwn.x) * 0.05, vPos.z), relief);
     }
-    oColor = vec4(col, 1.0);
-    oNormal = vec4(vec3(n.x, -n.y, n.z) * 0.5 + 0.5, 1.0);
+    oColor = vec4(c, 1.0);
+    oNormal = vec4(normalize(vNormal) * 0.5 + 0.5, leaf);
 }
 )";
+#undef ILLYRIA_TREE_VS
+#undef ILLYRIA_TREE_FS
+#undef ILLYRIA_BOARD_VS
+#undef ILLYRIA_BOARD_CUT
 #undef ILLYRIA_SCENERY_VS
 #undef ILLYRIA_SCENERY_FS
 
@@ -4022,11 +4282,11 @@ void main() {
         // up, or a fire seen from above would be a row of slivers.
         float steep = clamp((uEye.z - iPos.z) / max(dist, 1e-3), 0.0, 1.0);
         vec3 stand = normalize(mix(vec3(0.0, 0.0, 1.0), up, smoothstep(0.5, 0.95, steep)));
-        float hw = max(iInfo.z * 0.5, uPxScale * dist * 1.6);
+        float hw = max(iInfo.z * 0.82, uPxScale * dist * 1.6);
         // Each its own: how tall for its width, which way it leans (and all of them a little with the air).
-        float lean = (valueNoise2(vec2(uTime * 0.7 + iInfo.w * 9.0, iInfo.w * 31.0)) - 0.35) * 0.5 + (fract(iInfo.w * 3.71) - 0.5) * 0.9;
-        float tall = mix(3.3, 7.2, fract(iInfo.w * 7.31));
-        if (fract(iInfo.w * 4.31) < 0.3) { hw *= 1.55; tall *= 0.42; }  // a wide low lick, not a tongue
+        float lean = (valueNoise2(vec2(uTime * 0.7 + iInfo.w * 9.0, iInfo.w * 31.0)) - 0.35) * 0.4 + (fract(iInfo.w * 3.71) - 0.5) * 0.5;
+        float tall = mix(2.8, 5.6, fract(iInfo.w * 7.31));
+        if (fract(iInfo.w * 4.31) < 0.3) { hw *= 1.5; tall *= 0.5; }  // a wide low lick, not a tongue
         float y = corner.y * 0.5 + 0.5;
         world = iPos + uCamRight * (corner.x * hw * 1.3 + lean * hw * y * y * 2.0) + stand * (y * hw * tall);
         world += normalize(uEye - world) * min(0.45, dist * 0.3);  // before the man it burns on, as his picture is drawn (uLift)
@@ -4043,44 +4303,41 @@ inline const char* kParticleFs = R"(
 in vec2 vUv;
 flat in vec4 vInfo;
 out vec4 oColor;
-// A fire's colours by its heat, 0 the dark red of its foot and edge .. 1 the pale core: cut in bands, as the land and
-// the men are drawn, not a soft glow.
+// A fire's colours by its heat, 0 the dark red of its edge .. 1 the pale core, running into each other as hot gas does.
 vec3 fireRamp(float h) {
-    vec3 c = mix(vec3(0.42, 0.03, 0.0), vec3(0.86, 0.16, 0.01), smoothstep(0.05, 0.3, h));
-    c = mix(c, vec3(1.0, 0.5, 0.04), smoothstep(0.34, 0.46, h));
-    c = mix(c, vec3(1.0, 0.8, 0.22), smoothstep(0.58, 0.68, h));
-    return mix(c, vec3(1.0, 0.96, 0.7), smoothstep(0.84, 0.95, h));
+    vec3 c = mix(vec3(0.30, 0.02, 0.0), vec3(0.88, 0.17, 0.01), smoothstep(0.0, 0.32, h));
+    c = mix(c, vec3(1.0, 0.44, 0.04), smoothstep(0.24, 0.58, h));
+    c = mix(c, vec3(1.0, 0.74, 0.24), smoothstep(0.52, 0.86, h));
+    return mix(c, vec3(1.0, 0.93, 0.66), smoothstep(0.84, 1.0, h));
 }
+float billow(vec2 p) { return valueNoise2(p) * 0.53 + valueNoise2(p * 2.13 + 3.7) * 0.29 + valueNoise2(p * 4.41 + 9.2) * 0.18; }
 void main() {
     float kind = vInfo.x, age = vInfo.y, seed = vInfo.w;
     if (kind > 7.5 && kind < 8.5) {
-        // A tongue of flame: wide at the foot, drawn up to a point that wavers; it stands up fast, burns, and sinks.
+        // A sheet of flame: gas pouring up through a noise that climbs faster than it and bends its path, so that it forks,
+        // curls and sheds licks that burn out above it. Soft at its sides and foot, so sheets side by side are one fire.
         float y = vUv.y * 0.5 + 0.5;
-        float stand = smoothstep(0.0, 0.16, age) * (1.0 - smoothstep(0.5, 1.0, age) * 0.75);
+        float stand = smoothstep(0.0, 0.22, age) * (1.0 - smoothstep(0.55, 1.0, age) * 0.6);
         float h = y / max(stand, 0.05);
         if (h > 1.0) discard;
-        float t = uTime * (1.9 + 1.7 * fract(seed * 9.7)) + seed * 61.0;
-        float sway = (valueNoise2(vec2(h * 2.3 - t, seed * 17.0)) - 0.5) * 0.85 + (valueNoise2(vec2(h * 5.5 - t * 1.9, seed * 43.0)) - 0.5) * 0.4;
-        float x = vUv.x * 1.3 + sway * h * (0.35 + 0.65 * h);
-        // Wide at the foot, bellied, drawn to a point; eaten and forked by a noise that climbs through it.
-        float n1 = valueNoise2(vec2(x * 2.6 + seed * 7.0, h * 3.2 - t * 1.5)), n2 = valueNoise2(vec2(x * 6.0 + seed * 3.0, h * 7.0 - t * 2.6));
-        float core = 1.0 - abs(x) / (1.12 * pow(1.0 - h, 0.55) + 1e-3) - 0.22 * h + (n1 - 0.5) * 0.85 * (0.2 + h) + (n2 - 0.5) * 0.25;
-        if (fract(seed * 5.13) > 0.55) {
-            // Two tongues from one foot: a shorter one beside the first.
-            float side = fract(seed * 2.9) > 0.5 ? 0.55 : -0.55;
-            float h2 = min(h / (0.5 + 0.3 * fract(seed * 11.3)), 1.0);
-            float core2 = 1.0 - abs(x - side * (0.4 + 0.6 * h)) / (0.7 * pow(1.0 - h2, 0.55) + 1e-3) - 0.22 * h2 + (n1 - 0.5) * 0.8 * (0.2 + h2) + (n2 - 0.5) * 0.25;
-            core = max(core, core2);
-        }
-        if (core <= 0.0) discard;
-        float heat = clamp(core * 1.5, 0.0, 1.0) * (1.0 - 0.4 * h) * (0.45 + 0.55 * smoothstep(0.0, 0.25, h)) * (1.0 - 0.45 * smoothstep(0.55, 1.0, age));
-        float a = smoothstep(0.0, 0.14, core) * (1.0 - smoothstep(0.82, 1.0, age)) * smoothstep(0.0, 0.1, h);  // (its foot melts into the ground)
-        // Orange in the body, yellow only in its heart, dark red at its edges, and its tip going to soot as it tears
-        // away; it glows more than it covers (what is behind it shows through its thin parts).
-        vec3 col = fireRamp(heat * 1.08);
-        float sooty = smoothstep(0.62, 0.95, h) * (1.0 - smoothstep(0.18, 0.45, heat));
-        col = mix(col, vec3(0.1, 0.045, 0.03), sooty * 0.75);
-        oColor = vec4(col * a, a * (0.28 + 0.5 * clamp(heat * 1.3, 0.0, 1.0) + 0.3 * sooty));
+        float t = uTime * (1.5 + 0.9 * fract(seed * 9.7)) + seed * 61.0;
+        vec2 q = vec2(vUv.x * 1.25, h);
+        q.x += (valueNoise2(vec2(h * 2.1 - t * 1.1, seed * 17.0)) - 0.5) * 1.15 * h + (valueNoise2(vec2(h * 6.0 - t * 2.3, seed * 43.0 + vUv.x)) - 0.5) * 0.34 * h;
+        float n = billow(vec2(q.x * 1.7 + seed * 31.0, h * 2.6 - t * 1.7));
+        float lick = valueNoise2(vec2(q.x * 4.6 + seed * 13.0, h * 5.2 - t * 3.4));
+        float wide = mix(0.92, 0.20, smoothstep(0.0, 0.9, h));
+        float body = 1.0 - pow(abs(q.x) / wide, 1.7);
+        float gas = body * (1.12 - 0.62 * h) + (n - 0.52) * (0.7 + 1.7 * h) + (lick - 0.5) * (0.12 + 0.75 * h) - 0.5 * h * h;
+        gas *= smoothstep(0.0, 0.2, h - 0.34 * vUv.x * vUv.x - 0.10 * (n - 0.3));  // (its foot is round and ragged, not cut off level)
+        gas *= (1.0 - smoothstep(0.8, 1.0, abs(vUv.x))) * (1.0 - smoothstep(0.72, 1.0, h));
+        if (gas <= 0.02) discard;
+        float dying = 1.0 - smoothstep(0.62, 1.0, age);
+        float heat = clamp(gas * (1.05 - 0.42 * h), 0.0, 1.0) * (0.62 + 0.38 * dying);
+        float a = smoothstep(0.02, 0.42, gas) * smoothstep(0.0, 0.1, age) * dying;
+        // It gives light more than it hides: many deep, it whitens at the heart; one deep, what is behind it shows.
+        float sooty = smoothstep(0.6, 1.0, h) * (1.0 - smoothstep(0.1, 0.34, heat));
+        vec3 col = mix(fireRamp(heat), vec3(0.11, 0.05, 0.03), sooty * 0.6);
+        oColor = vec4(col * a * 0.86, a * (0.34 + 0.30 * heat + 0.2 * sooty));
         return;
     }
     float r = length(vUv);
@@ -4089,7 +4346,7 @@ void main() {
     if (kind < 0.5) {         // fire (a big one is a glow about a fire, softer, redder and dimmer for its size)
         float big = smoothstep(0.6, 2.5, vInfo.z);
         vec3 c = mix(mix(vec3(1.0, 0.9, 0.45), vec3(1.0, 0.45, 0.1), big), vec3(0.9, 0.2, 0.02), age);
-        float a = soft * soft * (1.0 - age) * mix(1.0, 0.22, big);
+        float a = soft * soft * (1.0 - age) * mix(1.0, 0.11, big);
         oColor = vec4(c * a * 1.4, 0.0);
     } else if (kind < 1.5) {  // smoke
         float a = soft * 0.55 * (1.0 - age) * smoothstep(0.0, 0.1, age);
@@ -4120,7 +4377,7 @@ void main() {
         oColor = vec4(vec3(0.8, 0.81, 0.82) * kDay * a, a);  // (thin, and no brighter than a cloud: many overlap)
     } else if (kind < 9.5) {  // ember: a spark of the fire going up, winking
         float wink = 0.55 + 0.45 * sin(uTime * 23.0 + seed * 80.0);
-        float a = (1.0 - smoothstep(0.3, 1.0, r)) * (1.0 - age * age) * wink;
+        float a = (0.25 * (1.0 - smoothstep(0.2, 1.0, r)) + 0.9 * (1.0 - smoothstep(0.1, 0.45, r))) * (1.0 - age * age) * wink;
         oColor = vec4(mix(vec3(1.0, 0.75, 0.25), vec3(1.0, 0.3, 0.05), age) * a * 1.8, a * 0.3);
     } else if (kind > 13.5) {  // blood: a drop, or a gout of drops, dark and wet
         float ang = atan(vUv.y, vUv.x);
@@ -4132,18 +4389,21 @@ void main() {
         // Billows: soot (10), a blast's ball of fire going to smoke (11), thrown earth (12), a tree's smoke (13). A lumpy puff, its edge
         // eaten by a noise that turns with it, lit from above and dark beneath.
         vec2 q = vUv * 1.9 + seed * 23.0;
-        float lump = valueNoise2(q + vec2(0.0, -age * 1.3)) * 0.65 + valueNoise2(q * 2.3 + 7.0) * 0.35;
-        float edge = 0.56 + 0.4 * lump;
-        float cover = 1.0 - smoothstep(edge - 0.22, edge, r);
-        float lit = 0.75 + 0.35 * vUv.y + 0.3 * (lump - 0.5);
+        q += (vec2(valueNoise2(q * 1.3 + age * 0.9), valueNoise2(q * 1.3 + 5.0 - age * 0.7)) - 0.5) * 0.9;  // (it rolls over itself)
+        float lump = billow(q + vec2(0.0, -age * 1.3));
+        bool smoky = kind < 10.5 || kind > 12.5;  // (smoke frays away at its edge; a blast's ball and thrown earth have more of one)
+        float edge = 0.50 + 0.50 * lump;
+        float cover = 1.0 - smoothstep(edge - (smoky ? 0.5 : 0.24), edge, r);
+        if (smoky) cover *= 0.45 + 0.75 * smoothstep(0.3, 0.65, lump);
+        float lit = 0.75 + 0.35 * vUv.y + (smoky ? 0.9 : 0.4) * (lump - 0.5);
         vec3 c;
         float a;
         if (kind > 12.5) {
             // A tree's heavy smoke: black-brown where it leaves the fire (lit orange from beneath at first), greying
             // and thinning as it goes up.
-            c = mix(vec3(0.06, 0.052, 0.046), vec3(0.42, 0.41, 0.4), smoothstep(0.06, 0.8, age)) * lit * kDay;
-            c += vec3(0.5, 0.2, 0.04) * (1.0 - smoothstep(0.0, 0.12, age)) * clamp(0.6 - vUv.y, 0.0, 1.0) * 0.6;
-            a = cover * 0.7 * (1.0 - smoothstep(0.55, 1.0, age)) * smoothstep(0.0, 0.05, age);
+            c = mix(vec3(0.105, 0.092, 0.082), vec3(0.44, 0.43, 0.42), smoothstep(0.04, 0.7, age)) * lit * kDay;
+            c += vec3(0.62, 0.22, 0.04) * (1.0 - smoothstep(0.0, 0.2, age)) * clamp(0.6 - vUv.y, 0.0, 1.0) * lump * (0.7 + 0.8 * kNight);  // the fire on its underside
+            a = cover * 0.62 * (1.0 - smoothstep(0.4, 1.0, age)) * smoothstep(0.0, 0.08, age);
         } else if (kind < 10.5) {
             c = mix(vec3(0.12, 0.108, 0.098), vec3(0.34, 0.33, 0.32), smoothstep(0.05, 0.8, age)) * lit * kDay;
             a = cover * 0.42 * (1.0 - smoothstep(0.3, 1.0, age)) * smoothstep(0.0, 0.08, age);

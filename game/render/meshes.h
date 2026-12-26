@@ -23,17 +23,9 @@ struct Mesh {
 };
 
 namespace meshes {
-// Several shapes per kind, so no grove is a row of clones (same unit space as
-// the single versions below).
-std::vector<Mesh> pineVariants();   // spruce, tall fir, young bushy pine, dead snag
-std::vector<Mesh> oakVariants();    // oak, broad oak, elm, autumn oak, birch, autumn birch, dead oak
-std::vector<Mesh> bushVariants();   // round, berry, dark thorn, reeds (variant 3)
+// Several shapes, so no field of rocks is a row of clones. (What grows: foliage.h.)
 std::vector<Mesh> rockVariants();   // blob, slab, shard, cluster
 Mesh stump();                       // a stump with its fallen top: base at origin, ~1 across
-Mesh pine();
-Mesh oak();
-Mesh bush();
-Mesh rock();
 // A catapult's boulder: a rough ball of granite about its own middle, radius about 0.5 (lumps and flats, no two faces alike).
 Mesh boulder();
 // A powder keg standing on end about its own middle, 1 high and about 0.8 across: staves bulging between iron hoops.
@@ -119,13 +111,9 @@ Mesh sail();
 // deck top at z = 0 on piles reaching down to z = -1.
 Mesh pier();
 // Ground cover, in metres (not scaled to unit size). All normals point up so
-// they light like the ground they grow from; colour (2, 2, 2) marks petals,
-// which the shader colours per plant.
-Mesh grassTuft();
-Mesh flowers();
+// they light like the ground they lie on.
 Mesh pebbles();
 Mesh twigs();
-Mesh fern();
 // A whole bridge in world coordinates (drawn with an identity instance): a
 // stone road bridge on arches and piers, or a timber footbridge on piles; level over the water, a ramp of the given
 // length down to the height `end` at each end (Continent::Crossing).

@@ -114,6 +114,7 @@ if(EMSCRIPTEN OR ILLYRIA_BUILD_APP)
         render/renderer_post.cpp
         render/renderer_farfield.cpp
         render/meshes.cpp
+        render/foliage.cpp
     )
     target_link_libraries(illyria_runtime PUBLIC illyria_game illyria_figures)
     target_compile_definitions(illyria_runtime PRIVATE ILLYRIA_VERSION="${ILLYRIA_VERSION}")
