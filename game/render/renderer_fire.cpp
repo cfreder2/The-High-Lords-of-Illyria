@@ -15,7 +15,8 @@
 // slope, and rests where the simulation laid it (trunkPose: on the land, or leaning on what held it up). A shrub
 // shrinks, blackens and is gone; a log chars. (The flames on them are particles: Battle::presentSceneryFire.)
 //
-// The light on the men: a lamp for each pool and each burning tree, the eight nearest the view (kUnitVs uFireLights).
+// The light on the men, the ground and what stands on it: a lamp for each pool and each burning tree, the eight nearest the
+// view (shaders.h fireGlow).
 #include <algorithm>
 #include <cmath>
 
@@ -176,7 +177,7 @@ void Renderer::uploadFire(const Battle& battle, const Camera& camera, float game
         decals.insert(decals.end(), {x, y, -1000.0f, 0, half, 0, kDecalFireField, 0, 0, 0, 0});
     }
 
-    // The fires' light on the men: the pools and the burning trees as lamps, the eight nearest the view.
+    // The fires' light on the men and the land about them (shaders.h fireGlow): the pools and the burning trees as lamps, the eight nearest the view.
     struct Lamp {
         V3 pos;
         float reach, far;
@@ -185,7 +186,7 @@ void Renderer::uploadFire(const Battle& battle, const Camera& camera, float game
     for (const sim::FirePool& p : world.firePools()) {
         if (p.alight <= 0) continue;
         const V3 at = toV3(p.at);
-        lamps.push_back({at + V3{0, 0, 0.8f}, 3.0f + static_cast<float>(p.extent.toDouble()) + 0.25f * std::sqrt(static_cast<float>(p.alight)), (at - focus).length()});
+        lamps.push_back({at + V3{0, 0, 0.8f}, 5.5f + 1.5f * static_cast<float>(p.extent.toDouble()) + 0.4f * std::sqrt(static_cast<float>(p.alight)), (at - focus).length()});
     }
     const auto& obstacles = battle.worldRegion().obstacles();
     for (const sim::SceneryFire& s : world.sceneryFires()) {
@@ -193,7 +194,7 @@ void Renderer::uploadFire(const Battle& battle, const Camera& camera, float game
         const sim::Obstacle& o = obstacles[s.obstacle];
         const V3 at = toV3(o.pos);
         const float h = static_cast<float>(o.height.toDouble());
-        lamps.push_back({at + V3{0, 0, h * 0.4f}, 3.5f + h * 0.5f, (at - focus).length()});
+        lamps.push_back({at + V3{0, 0, h * 0.4f}, 6.0f + h * 0.95f, (at - focus).length()});
     }
     if (lamps.size() > 8) {
         std::partial_sort(lamps.begin(), lamps.begin() + 8, lamps.end(), [](const Lamp& a, const Lamp& b) { return a.far < b.far; });
@@ -271,6 +272,7 @@ void Renderer::uploadSceneryFire(const Battle& battle, float gameSeconds) {
             }
             for (int k = 0; k < 3; ++k) tint[k] *= black;
         }
+        if (const size_t at = ref.at * 13; at + 13 <= ref.batch->kept.size()) std::copy(inst, inst + 13, ref.batch->kept.begin() + static_cast<long>(at));
         glBindBuffer(GL_ARRAY_BUFFER, ref.batch->instanceVbo);
         glBufferSubData(GL_ARRAY_BUFFER, static_cast<GLintptr>(ref.at * 13 * sizeof(float)), sizeof inst, inst);
     }

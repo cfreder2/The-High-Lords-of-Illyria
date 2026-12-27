@@ -119,4 +119,54 @@ TEST(a_body_that_lost_a_leg_still_falls_whole) {
     CHECK(f.parted < 0.12f);
     CHECK(f.top < 1.0f);
 }
+TEST(a_thrown_man_gets_up_from_the_way_he_lies_to_the_way_he_stands) {
+    for (const char* unit : kAll) {
+        const skinned::Model m = model(unit);
+        const ragdoll::Rig rig = ragdoll::rigOf(m);
+        const auto floor = [](const V3& p) { return 0.2f * p.x; };
+        const size_t floats = static_cast<size_t>(m.bones) * skinned::kPoseFloats;
+        std::vector<float> stand(floats), lying(floats), now(floats), before;
+        m.sample(m.find("idle"), 0, stand.data());
+        ragdoll::Doll d;
+        ragdoll::Blow b;
+        b.way = {1, 0, 0}, b.going = {5, 0, 4}, b.push = 2, b.seed = 5, b.lives = true;
+        d.start(rig, stand, {0, 0, 0}, 0.7f, 0, b);
+        const V3 feet{4, 0, floor({4, 0, 0})};
+        for (int i = 0; i < 150; ++i) d.step(1.0f / 60, floor, feet * std::min(1.0f, static_cast<float>(i) / 48));
+        CHECK(flat(d.middle() - feet).length() < 1.3f * m.height);  // he came down about where the simulation has him
+        d.pose(lying.data());
+        float jump = 0, sunk = 0, ends = 0;
+        const int steps = 60;
+        // Where the points of him are, by the world's axes from his feet.
+        const auto places = [&](const std::vector<float>& pose, const V3& from, float yaw, bool held = false) {
+            std::vector<float> out;
+            for (const auto& body : rig.bodies)
+                for (const auto& p : body.points) {
+                    if (held != (body.part == skinned::kWeapon || body.part == skinned::kShield)) continue;
+                    const float* q = &pose[static_cast<size_t>(p.bone) * skinned::kPoseFloats];
+                    const V3 a{q[0] * p.at.x + q[1] * p.at.y + q[2] * p.at.z + q[3], q[4] * p.at.x + q[5] * p.at.y + q[6] * p.at.z + q[7], q[8] * p.at.x + q[9] * p.at.y + q[10] * p.at.z + q[11]};
+                    out.insert(out.end(), {std::cos(yaw) * a.x - std::sin(yaw) * a.y + from.x - feet.x, std::sin(yaw) * a.x + std::cos(yaw) * a.y + from.y - feet.y, a.z + from.z - feet.z});
+                }
+            return out;
+        };
+        const auto apart = [](const std::vector<float>& a, const std::vector<float>& c) {
+            float most = 0;
+            for (size_t i = 0; i < a.size(); ++i) most = std::max(most, std::isfinite(a[i]) ? std::fabs(a[i] - c[i]) : 1e9f);
+            return most;
+        };
+        for (int i = 0; i <= steps; ++i) {
+            ragdoll::rise(rig, lying.data(), d.middle(), stand.data(), feet, 0.7f, static_cast<float>(i) / steps, floor, now.data());
+            const std::vector<float> at = places(now, feet, 0);
+            if (i == 0) ends = std::max(ends, apart(at, places(lying, d.middle(), 0)));
+            if (i == steps) ends = std::max(ends, apart(at, places(stand, feet, 0.7f)));
+            if (!before.empty()) jump = std::max(jump, apart(at, before));
+            for (size_t k = 2; k < at.size(); k += 3) sunk = std::max(sunk, floor({at[k - 2] + feet.x, 0, 0}) - (at[k] + feet.z));
+            before = at;
+        }
+        if (ends > 0.05f || jump > 0.16f * m.height || sunk > 0.6f) std::printf("  %s: ends %.3f, a step %.2f, sunk %.2f (tall %.1f)\n", unit, ends, jump, sunk, m.height);
+        CHECK(ends < 0.05f);
+        CHECK(jump < 0.16f * m.height);  // (a sixtieth of the way: nothing of him leaps; what he takes up may)
+    }
+}
+
 #endif

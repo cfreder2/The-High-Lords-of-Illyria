@@ -111,7 +111,7 @@ bool link(const char* vs, const char* fs, GLuint& out) {
 constexpr int kDecalFloats = 11;  // centre 3, params 4, extra 4
 constexpr int kArrowFloats = 8;   // pos 3, dir 3, info 2
 
-constexpr float kDecalBlood = 0, kDecalShadow = 1, kDecalRing = 2, kDecalCrater = 4, kDecalDust = 5, kDecalDot = 7, kDecalArrow = 8;  // (9 a stretch of path, 10 a cross-hair: renderer_orders.cpp)
+constexpr float kDecalBlood = 0, kDecalShadow = 1, kDecalRing = 2, kDecalCrater = 4, kDecalDust = 5, kDecalDot = 7, kDecalArrow = 8, kDecalMan = 20;  // (9 a stretch of path, 10 a cross-hair: renderer_orders.cpp)
 constexpr float kDecalFurrow = 14;  // a stretch of a rolling boulder's track
 // (16: the fire's ground, renderer_fire.cpp)
 constexpr float kPlanBomb = 9, kPlanOrb = 10;
@@ -278,8 +278,13 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
         const float stretch = plan > 0.5f && std::fabs(plan - 6.0f) > 0.5f ? 0.8f : 0.0f;
         p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, v.yaw, radius * (1.3f + stretch * 0.35f), 0, kDecalShadow, stretch, 1, 0, 0});
         pushHealthBar(p.bars, *u, pos, v.selected);
-        if (v.selected) p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, 0, radius * 1.8f, 0, kDecalRing, 0.4f, 0.9f, 1.0f, 0});
-        else if (v.inspected) p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, 0, radius * 1.8f, 0, kDecalRing, 0.62f, 0.62f, 0.62f, 0});
+        if (v.selected || v.inspected) {
+            // His health and his wind, round his feet, from the top of the screen round (kDecalFs).
+            const float hp = std::clamp(static_cast<float>(u->hp) / static_cast<float>(std::max(1, u->stats.maxHp)), 0.0f, 1.0f);
+            const float wind = u->stats.windTicks > 0 ? static_cast<float>(u->windShare().toDouble()) : -1.0f;
+            const float up = std::atan2(p.camRight.y, p.camRight.x);
+            p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, up, radius * 1.1f + 0.45f, 0, kDecalMan, hp, wind, v.selected ? 0.0f : 1.0f, 0});
+        }
         const float strike = figures::attackSeconds(type);
         const sprites::SheetClips* clips = clipsFor(v.type);
         const auto sheet = sheets_.find(v.type);
@@ -386,7 +391,9 @@ bool Renderer::buildPrograms() {
                  {bar_, shaders::kBarVs, shaders::kBarFs},
                  {dot_, shaders::kDotVs, shaders::kDotFs},
                  {board_, shaders::kBoardVs, shaders::kBoardFs},
-                 {boardDepth_, shaders::kBoardVs, shaders::kBoardDepthFs},
+                 {boardDepth_, shaders::kBoardSunVs, shaders::kBoardDepthFs},
+                 {tree_, shaders::kTreeVs, shaders::kTreeFs},
+                 {treeDepth_, shaders::kTreeVs, shaders::kTreeDepthFs},
                  {boardBake_, shaders::kBoardBakeVs, shaders::kBoardBakeFs},
                  {bloom_, shaders::kPostVs, shaders::kBloomFs},
                  {grade_, shaders::kPostVs, shaders::kGradeFs}};
@@ -450,6 +457,7 @@ bool Renderer::buildPrograms() {
         s.p.lightRange = glGetUniformLocation(s.p.id, "uLightRange");
         s.p.sheetView = glGetUniformLocation(s.p.id, "uSheetView");
         s.p.cloth = glGetUniformLocation(s.p.id, "uCloth");
+        s.p.grime = glGetUniformLocation(s.p.id, "uGrime");
         s.p.sheetSize = glGetUniformLocation(s.p.id, "uSheetSize");
         s.p.toViewer = glGetUniformLocation(s.p.id, "uToViewer");
         s.p.lift = glGetUniformLocation(s.p.id, "uLift");
@@ -483,7 +491,11 @@ bool Renderer::buildPrograms() {
         s.p.climate = glGetUniformLocation(s.p.id, "uClimate");
         s.p.climateRect = glGetUniformLocation(s.p.id, "uClimateRect");
         s.p.oaks = glGetUniformLocation(s.p.id, "uOaks");
-        s.p.cell = glGetUniformLocation(s.p.id, "uPictures");
+        s.p.atlasCells = glGetUniformLocation(s.p.id, "uAtlasCells");
+        s.p.leaves = glGetUniformLocation(s.p.id, "uLeaves");
+        s.p.near = glGetUniformLocation(s.p.id, "uNear");
+        s.p.kind = glGetUniformLocation(s.p.id, "uKind");
+        s.p.bakeTurn = glGetUniformLocation(s.p.id, "uBakeTurn");
         s.p.boardNormal = glGetUniformLocation(s.p.id, "uBoardNormal");
         s.p.bakeBox = glGetUniformLocation(s.p.id, "uBakeBox");
     }
@@ -572,12 +584,13 @@ void Renderer::uploadMeshInstances(MeshBatch& b, const std::vector<float>& data)
     }
     if (!data.empty()) glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(data.size() * 4), data.data());
     b.count = static_cast<GLsizei>(count);
+    if (b.boardVao) b.kept = data;  // (a tree's or a bush's: gatherNearTrees picks from them)
 }
 
 std::vector<Renderer::MeshBatch*> Renderer::scenery(bool includeSmall) {
     std::vector<MeshBatch*> out{&houses_, &pillars_, &capsules_, &spheres_, &boulders_, &fallenTrunks_, &kegs_, &trunks_, &columns_};
     if (includeSmall) {
-        for (auto* list : {&bushes_, &rocks_, &detailBushes_, &detailRocks_}) for (MeshBatch& b : *list) out.push_back(&b);
+        for (auto* list : {&rocks_, &detailRocks_}) for (MeshBatch& b : *list) out.push_back(&b);
         for (MeshBatch* b : {&logs_, &stumps_, &detailLogs_, &detailStumps_}) out.push_back(b);
     }
     return out;
@@ -608,14 +621,6 @@ void Renderer::drawElements(GLenum mode, GLsizei count, GLenum type, GLsizei ins
     ++c.draws;
     c.triangles += trianglesOf(mode, count) * instances;
     glDrawElementsInstanced(mode, count, type, nullptr, instances);
-}
-
-std::vector<Renderer::MeshBatch*> Renderer::trees() {
-    std::vector<MeshBatch*> out;
-    for (auto* list : {&pines_, &oaks_, &detailPines_, &detailOaks_})
-        for (MeshBatch& b : *list) out.push_back(&b);
-    out.push_back(&farTrees_);
-    return out;
 }
 
 void Renderer::drawMeshes(const std::vector<MeshBatch*>& batches, const Camera& camera, double timeSeconds,
@@ -674,12 +679,12 @@ float Renderer::pushTree(const sim::Obstacle& o, uint32_t id, std::vector<std::v
     if (o.kind == sim::Obstacle::Kind::Pine) {
         // Spruce, tall fir, young pine, dead snag.
         const size_t v = pick(hash01(id * 2246822519u + 1), {0.42f, 0.28f, 0.22f, 0.08f});
-        pushInstance(trees[v], pos, q, {h * 0.32f, h * 0.32f, h}, {tintVar, tintVar, tintVar});
+        pushInstance(trees[v], pos, q, {h, h, h}, {tintVar, tintVar, tintVar});
         return h * 0.3f;
     }
     // Oak, broad oak, elm, autumn oak, birch, autumn birch, dead oak.
     const size_t v = pick(hash01(id * 2246822519u + 2), {0.26f, 0.17f, 0.14f, 0.1f, 0.17f, 0.08f, 0.08f});
-    pushInstance(trees[kPineKinds + v], pos, q, {h * 0.55f, h * 0.55f, h}, {tintVar, tintVar * 1.05f, tintVar * 0.9f});
+    pushInstance(trees[kPineKinds + v], pos, q, {h, h, h}, {tintVar, tintVar * 1.05f, tintVar * 0.9f});
     return h * 0.45f;
 }
 
@@ -1734,6 +1739,18 @@ void Renderer::setPiers(const std::vector<Prop>& piers) {
     uploadMeshInstances(piers_, out);
 }
 
+namespace {
+// A plain mesh as ground cover: its colours alone, nothing from the leaf atlas.
+foliage::Mesh flatCover(const Mesh& mesh) {
+    foliage::Mesh out;
+    for (size_t i = 0; i + 9 <= mesh.data.size(); i += 9) {
+        out.data.insert(out.data.end(), mesh.data.begin() + static_cast<long>(i), mesh.data.begin() + static_cast<long>(i) + 9);
+        out.data.insert(out.data.end(), {-1.0f, 0.0f});
+    }
+    return out;
+}
+}  // namespace
+
 bool Renderer::init(Battle& battle) {
     if (!buildPrograms()) return false;
     ensureShadowMap();
@@ -1749,11 +1766,12 @@ bool Renderer::init(Battle& battle) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, clear);
     }
-    makeCoverLayer(cover_layers_[0], meshes::grassTuft(), 0, 0.37f);
-    makeCoverLayer(cover_layers_[1], meshes::flowers(), 1, 1.71f);
-    makeCoverLayer(cover_layers_[2], meshes::pebbles(), 2, 2.93f);
-    makeCoverLayer(cover_layers_[3], meshes::twigs(), 3, 4.19f);
-    makeCoverLayer(cover_layers_[4], meshes::fern(), 4, 5.57f);
+    makeCoverLayer(cover_layers_[0], foliage::grassClump(), 0, 0.37f);
+    makeCoverLayer(cover_layers_[1], foliage::flowers(), 1, 1.71f);
+    makeCoverLayer(cover_layers_[2], flatCover(meshes::pebbles()), 2, 2.93f);
+    makeCoverLayer(cover_layers_[3], flatCover(meshes::twigs()), 3, 4.19f);
+    makeCoverLayer(cover_layers_[4], foliage::fern(), 4, 5.57f);
+    makeCoverLayer(cover_layers_[5], foliage::grassBlades(), 0, 6.83f);
     makeBatch(marks_, {3, 4, 4}, Battle::kMaxGroundMarks);
     makeBatch(ribbons_, {3, 3, 2, 2}, 0);
     makeBatch(waterfalls_, {3, 3, 4}, 0);
@@ -1766,9 +1784,6 @@ bool Renderer::init(Battle& battle) {
         out.resize(meshes.size());
         for (size_t v = 0; v < meshes.size(); ++v) makeMeshBatch(out[v], meshes[v], sway);
     };
-    makeAll(pines_, meshes::pineVariants(), 0.03f);
-    makeAll(oaks_, meshes::oakVariants(), 0.02f);
-    makeAll(bushes_, meshes::bushVariants(), 0.04f);
     makeAll(rocks_, meshes::rockVariants(), 0);
     makeMeshBatch(stumps_, meshes::stump(), 0);
     makeMeshBatch(houses_, meshes::house(), 0);
@@ -1830,26 +1845,13 @@ bool Renderer::init(Battle& battle) {
     makeMeshBatch(poles_, meshes::bannerPole(), 0);
     makeMeshBatch(cloths_, meshes::bannerCloth(), 0);
     banners_.cloth = cloths_.cloth = true;
-    makeAll(detailPines_, meshes::pineVariants(), 0.03f);
-    makeAll(detailOaks_, meshes::oakVariants(), 0.02f);
-    makeAll(detailBushes_, meshes::bushVariants(), 0.04f);
     makeAll(detailRocks_, meshes::rockVariants(), 0);
     makeMeshBatch(detailLogs_, meshes::log(), 0);
     makeMeshBatch(detailStumps_, meshes::stump(), 0);
-    // The battlefield's trees and the close-up land's, the continent's beyond them; undergrowth, rocks and logs
-    // only near the camera (see ILLYRIA_SCENERY_VS).
-    for (auto* list : {&pines_, &oaks_, &detailPines_, &detailOaks_})
-        for (MeshBatch& b : *list) b.lod = 1;
-    for (auto* list : {&bushes_, &rocks_, &detailBushes_, &detailRocks_})
-        for (MeshBatch& b : *list) b.lod = 2;
-    for (MeshBatch* b : {&logs_, &stumps_, &detailLogs_, &detailStumps_}) b->lod = 2;
+    // Rocks and logs only near the camera (see ILLYRIA_SCENERY_VS).
     for (auto* list : {&rocks_, &detailRocks_})
-        for (MeshBatch& b : *list) b.rock = true;
-    for (auto* list : {&pines_, &oaks_, &detailPines_, &detailOaks_})
-        for (MeshBatch& b : *list) b.part = Part::Trees;
-    for (auto* list : {&bushes_, &rocks_, &detailBushes_, &detailRocks_})
-        for (MeshBatch& b : *list) b.part = Part::Clutter;
-    for (MeshBatch* b : {&logs_, &stumps_, &detailLogs_, &detailStumps_}) b->part = Part::Clutter;
+        for (MeshBatch& b : *list) b.lod = 2, b.rock = true, b.part = Part::Clutter;
+    for (MeshBatch* b : {&logs_, &stumps_, &detailLogs_, &detailStumps_}) b->lod = 2, b->part = Part::Clutter;
     for (MeshBatch* b : {&capsules_, &spheres_, &boulders_, &kegs_, &trunks_, &columns_}) b->part = Part::Effects;
     makeBatch(dynamicDecals_, {3, 4, 4}, 0);
     makeBatch(bigDecals_, {3, 4, 4}, 0);
@@ -1860,9 +1862,7 @@ bool Renderer::init(Battle& battle) {
     makeBatch(particles_, {3, 4}, 0);
     makeBatch(bars_, {3, 4}, 0);
     makeBatch(dots_, {3, 4, 2}, 0);
-    bakeTreeBoards();
-    layOutBoards();
-    makeFarTrees();
+    makeTrees();
     reset(battle);
     return true;
 }
@@ -2274,7 +2274,7 @@ void Renderer::uploadRemains(Battle& battle) {
     remainArrows_.count = static_cast<GLsizei>(remains.size());
 }
 
-void Renderer::makeCoverLayer(CoverLayer& l, const Mesh& mesh, float kind, float seed) {
+void Renderer::makeCoverLayer(CoverLayer& l, const foliage::Mesh& mesh, float kind, float seed) {
     l.kind = kind;
     l.seed = seed;
     l.vertices = mesh.vertexCount();
@@ -2283,9 +2283,9 @@ void Renderer::makeCoverLayer(CoverLayer& l, const Mesh& mesh, float kind, float
     glBindVertexArray(l.vao);
     glBindBuffer(GL_ARRAY_BUFFER, l.vbo);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(mesh.data.size() * 4), mesh.data.data(), GL_STATIC_DRAW);
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 4; ++i) {
         glEnableVertexAttribArray(i);
-        glVertexAttribPointer(i, 3, GL_FLOAT, GL_FALSE, 36, reinterpret_cast<const void*>(static_cast<uintptr_t>(i * 12)));
+        glVertexAttribPointer(i, i < 3 ? 3 : 2, GL_FLOAT, GL_FALSE, foliage::Mesh::kFloats * 4, reinterpret_cast<const void*>(static_cast<uintptr_t>(i * 12)));
     }
     glBindVertexArray(0);
 }
@@ -2294,9 +2294,9 @@ void Renderer::drawCover(const Camera& camera, double timeSeconds, float gameSec
     // From high up the blades are sub-pixel and the painted ground stands in.
     if (!(features_ & kGroundCover) || camera.distance() > 110.0f) return;
     const bool dense = features_ & kCoverDense;
-    // Spacing (m) and grid size per layer: grass, flowers, pebbles, twigs, ferns.
-    const float spacing[5] = {dense ? 0.42f : 0.6f, dense ? 1.1f : 1.5f, dense ? 1.4f : 1.9f, dense ? 1.6f : 2.2f, dense ? 1.3f : 1.8f};
-    const int grid[5] = {dense ? 200 : 110, dense ? 76 : 44, dense ? 60 : 36, dense ? 52 : 30, dense ? 64 : 38};
+    // Spacing (m) and grid size per layer: grass, flowers, pebbles, twigs, ferns; and, close down, single blades of grass.
+    const float spacing[6] = {dense ? 0.42f : 0.6f, dense ? 1.1f : 1.5f, dense ? 1.4f : 1.9f, dense ? 1.6f : 2.2f, dense ? 1.3f : 1.8f, 0.27f};
+    const int grid[6] = {dense ? 200 : 110, dense ? 76 : 44, dense ? 60 : 36, dense ? 52 : 30, dense ? 64 : 38, camera.distance() > 34.0f ? 0 : dense ? 88 : 56};
     // On the battlefield, and off it on the close-up land: a pass for each the grid reaches.
     const V3 t = camera.target();
     const float reach = 50.0f;
@@ -2306,8 +2306,10 @@ void Renderer::drawCover(const Camera& camera, double timeSeconds, float gameSec
         if (!(pass == 0 ? onField : offField)) continue;
         setCommon(cover_, camera, timeSeconds, gameSeconds);
         if (pass == 1) bindDetail(cover_);
-        for (int i = 0; i < 5; ++i) {
+        bindLeaves(cover_);
+        for (int i = 0; i < 6; ++i) {
             const CoverLayer& l = cover_layers_[i];
+            if (grid[i] == 0) continue;
             glUniform4f(cover_.cover, spacing[i], static_cast<float>(grid[i]), l.seed, l.kind);
             glBindVertexArray(l.vao);
             drawArrays(GL_TRIANGLES, 0, l.vertices, grid[i] * grid[i]);
@@ -2658,6 +2660,8 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
             clipMemory_[i] = {};
             soldierMemory_[i] = {};
             dolls_.erase(i);
+            rising_.erase(i);
+            winded_.erase(i);
             if (i < adrift_.size()) adrift_[i] = {};
         }
         ManView v;
@@ -2910,6 +2914,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
 
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
+    gatherNearTrees(camera);
     renderShadowMap(camera, timeSeconds, gameSeconds);
     frameFbo_ = beginPost(static_cast<int>(camera.width()), static_cast<int>(camera.height()));
     glBindFramebuffer(GL_FRAMEBUFFER, frameFbo_);

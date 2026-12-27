@@ -156,6 +156,7 @@ Rig rigOf(const Model& m) {
 void Doll::start(const Rig& rig, const std::vector<float>& pose, const V3& feet, float yaw, uint32_t gone, const Blow& blow) {
     *this = {};
     along_ = {std::cos(yaw), std::sin(yaw), 0};
+    lives_ = blow.lives, last_ = feet, pace_ = flat(blow.going);
     feet_ = feet, tone_ = blow.tone, scale_ = std::max(rig.height, 0.5f) / 2.0f;
     const size_t bones = rig.bodyOf.size();
     base_.resize(bones * kPoseFloats);
@@ -293,6 +294,11 @@ void Doll::start(const Rig& rig, const std::vector<float>& pose, const V3& feet,
             if (b.points.size() && (b.part == kShinL || b.part == kShinR || b.part == kForearmL || b.part == kForearmR || (b.part >= kMountLegs && (b.part - kMountLegs) % 2)))
                 b.w += left * (4.0f * dice(blow.seed, k + 6));
         }
+        if (blow.lives) {  // thrown, he goes over and over: no two at the same rate, nor about quite the same line
+            const V3 over = V3{0, 0, 1}.cross(blow.way) * (2.2f * dice(blow.seed, 901)) + V3{1.6f * dice(blow.seed, 902), 1.6f * dice(blow.seed, 903), 2.4f * dice(blow.seed, 904)};
+            b.w += over, b.v += over.cross(b.from - bodies_[0].from);
+            if (b.up >= 0) b.w += V3{dice(blow.seed, k + 3), dice(blow.seed, k + 5), dice(blow.seed, k + 4)} * 5.0f;  // his arms and legs fly about
+        }
         if (engine) {  // an engine flies apart from its middle
             const V3 out = flat(b.from - bodies_[0].from);
             if (i) b.v += out.normalized() * (1.8f + dice(blow.seed, k + 7)) + V3{0, 0, 2.0f};
@@ -317,13 +323,23 @@ void Doll::substep(float h, const Floor& floor, const V3& toward) {
     // Drawn to where the simulation has him, if he has strayed (it threw him, or a charge carried him on).
     V3 stray = flat(toward - bodies_[0].x);
     const float far = stray.length();
-    stray = far > 1.2f * scale_ ? stray * (6.0f * (far - 1.2f * scale_) / far) : V3{};
+    const float leash = (lives_ ? 0.35f : 1.2f) * scale_;
+    stray = far > leash ? stray * ((lives_ ? 14.0f : 6.0f) * (far - leash) / far) : V3{};
     for (Body& b : bodies_) {
         b.px = b.x, b.pq = b.q;
         b.v += (V3{0, 0, -kGravity} + (b.part == kWeapon || b.part == kShield ? V3{} : stray)) * h;
         b.x += b.v * h;
         spin(b, b.w * h);
     }
+    // Thrown, he comes down and stops where the simulation has him: braked against its pace, not hauled back over the grass.
+    V3 astray;
+    float weight = 0;
+    for (const Body& b : bodies_)
+        if (b.part != kWeapon && b.part != kShield) astray += flat(b.v) * (1 / b.inv), weight += 1 / b.inv;
+    astray = (pace_ - astray * (1 / std::max(weight, 1e-6f))) * std::min(1.0f, 7.0f * h);
+    if (lives_)
+        for (Body& b : bodies_)
+            if (b.part != kWeapon && b.part != kShield) b.v += astray;
     const float tone = tone_ * std::max(0.0f, 1.0f - age_ / 0.55f);
     for (Body& b : bodies_) {
         if (b.up < 0) continue;
@@ -372,13 +388,16 @@ void Doll::substep(float h, const Floor& floor, const V3& toward) {
             b.x += p * b.inv, horse.x += p * -horse.inv;
         }
     }
+    touched_ = false;
     for (Body& b : bodies_) {
         const float mu = 0.8f;
+        b.hit = false;
         for (size_t k = 0; k < b.points.size(); ++k) {
             const V3& local = b.points[k];
             const V3 r = turned(b.q, local), at = b.x + r;
             const float deep = (floor(at) - at.z - std::max(0.0f, b.sunk[k] - 0.5f * age_)) * b.normal.z;
             if (deep <= 0) continue;
+            touched_ = b.hit = true;
             // (Out of the ground no faster than a few metres a second: a body let go half in a bank is not shot from it.)
             const V3 n = b.normal, p = n * (std::min(deep, 0.03f * scale_) / give(b, r, n));
             shove(b, r, p);
@@ -399,9 +418,14 @@ void Doll::substep(float h, const Floor& floor, const V3& toward) {
         if (fast > 22) b.w = b.w * (22 / fast);
         // Never let up through the ground faster than he fell.
         b.v.z = std::min(b.v.z, 14.0f);
+        if (b.hit && lives_) b.v.z = std::min(b.v.z, 1.2f);  // (nor does a winded man bounce)
+        // What he let go of falls flat; it does not spring up off the ground.
+        if (b.hit && (b.part == kWeapon || b.part == kShield)) b.v.z = std::min(b.v.z, 0.6f), b.v = b.v * 0.96f, b.w = b.w * 0.96f;
     }
     // Flesh does not swing for ever: what a joint joins comes to turn together, and all of him to rest.
-    const float stiff = std::min(1.0f, (3.0f + 5.0f * std::min(age_, 2.0f)) * h), settled = 1.4f * std::sqrt(std::max(scale_, 1.0f)), rest = 1 - std::min(1.0f, (age_ > settled ? 3.0f * (age_ - settled) : 0.0f) * h);
+    if (!touched_) landed_ = age_;
+    const float lain = age_ - landed_;  // (in the air nothing stops him)
+    const float stiff = std::min(1.0f, (3.0f + 5.0f * std::min(age_, 2.0f)) * h), settled = 1.4f * std::sqrt(std::max(scale_, 1.0f)), rest = 1 - std::min(1.0f, (lain > settled ? 3.0f * (lain - settled) : 0.0f) * h);
     // Nobody dies sitting up: while his trunk is upright it goes on over, the way it leans or the way the blow went.
     if (Body& b = bodies_[0]; lean_.length() > 0.5f && b.part == kTrunk) {
         const V3 up = turned(b.q, trunk_);
@@ -420,6 +444,8 @@ void Doll::substep(float h, const Floor& floor, const V3& toward) {
 
 void Doll::step(float dt, const Floor& floor, const V3& toward) {
     if (asleep_ || bodies_.empty() || dt <= 0) return;
+    if (lives_ && age_ > 0) pace_ = lerp(pace_, flat(toward - last_) * (1 / dt), std::min(1.0f, 12 * dt));
+    last_ = toward;
     dt = std::min(dt, 0.13f);
     const int n = std::clamp(static_cast<int>(std::ceil(dt / kStep)), 1, 16);
     for (Body& b : bodies_) {
@@ -440,7 +466,7 @@ void Doll::step(float dt, const Floor& floor, const V3& toward) {
     }
     for (const Body& b : bodies_) fast = std::max(fast, std::max(b.v.length(), b.w.length() * 0.3f));
     still_ = fast < 0.12f ? still_ + dt : 0;
-    if (still_ < 0.3f && age_ < 7) return;
+    if (still_ < 0.3f && age_ - landed_ < 7 && age_ < 20) return;
     // At rest: what is kept is only how he lies.
     std::vector<float> lies(base_.size());
     pose(lies.data());
@@ -490,6 +516,122 @@ float Doll::buried(const Floor& floor) const {
             most = std::max(most, floor(at) - at.z);
         }
     return most;
+}
+
+namespace {
+// Between two turns, the short way.
+Quat between(const Quat& a, const Quat& b, float t) { return unit(mul(expOf(logOf(mul(b, inverse(a))) * t), a)); }
+float eased(float t) { return t * t * (3 - 2 * t); }
+
+// A bone's place as a stiff body has it: its turn and where its joint is.
+struct Held {
+    Quat q;
+    V3 at;
+};
+void carried(const Held& by, const float* bone, float* out, bool back) {
+    for (int c = 0; c < 4; ++c) {
+        V3 v{bone[c], bone[4 + c], bone[8 + c]};
+        if (back) v = turned(inverse(by.q), c == 3 ? v - by.at : v);
+        else {
+            v = turned(by.q, v);
+            if (c == 3) v += by.at;
+        }
+        out[c] = v.x, out[4 + c] = v.y, out[8 + c] = v.z;
+    }
+}
+}  // namespace
+
+void rise(const Rig& rig, const float* lying, const V3& from, const float* standing, const V3& feet, float yaw, float t, const Floor& floor, float* out) {
+    const size_t bones = rig.bodyOf.size(), n = rig.bodies.size();
+    // As he will stand, by the world's axes from his feet.
+    std::vector<float> stood(bones * kPoseFloats);
+    const float c = std::cos(yaw), s = std::sin(yaw);
+    for (size_t b = 0; b < bones; ++b) {
+        const float* p = standing + b * kPoseFloats;
+        float* o = &stood[b * kPoseFloats];
+        for (int k = 0; k < 4; ++k) o[k] = c * p[k] - s * p[4 + k], o[4 + k] = s * p[k] + c * p[4 + k], o[8 + k] = p[8 + k];
+    }
+    t = inside(t, 0, 1);
+    // On two legs: up onto his hands and knees by the middle of it, then to his feet.
+    constexpr float kKnees = 0.5f;
+    const bool kneels = rig.upright;
+    const float down = kneels ? eased(inside(t / kKnees, 0, 1)) : eased(t), up = kneels ? eased(inside((t - kKnees) / (1 - kKnees), 0, 1)) : 1.0f;
+    const V3 left{-s, c, 0};
+    const auto kneeling = [&](int part) {  // how far each part is bent forward, on his hands and knees
+        switch (part) {
+            case kTrunk: return 1.05f;
+            case kHead: return 0.45f;
+            case kThighL: return -0.75f;
+            case kThighR: return 0.10f;
+            case kShinL: return 0.35f;
+            case kShinR: return 1.55f;
+            case kUpperArmL: case kUpperArmR: return -0.15f;
+            case kForearmL: case kForearmR: return -0.25f;
+            default: return 0.0f;
+        }
+    };
+    std::vector<Held> lay(n), stand(n), now(n);
+    for (size_t i = 0; i < n; ++i) {
+        const Rig::Body& b = rig.bodies[i];
+        lay[i] = {ofMatrix(lying + static_cast<size_t>(b.frame) * kPoseFloats), posed(lying, b.root, b.joint) + (from - feet)};
+        stand[i] = {ofMatrix(&stood[static_cast<size_t>(b.frame) * kPoseFloats]), posed(stood.data(), b.root, b.joint)};
+        // (Kneeling: the pose he will stand in, bent at the hips, the knees and the neck, by the world's left.)
+        const Quat bent = kneels ? mul(expOf(left * (kneeling(b.part) * (1 - up))), stand[i].q) : stand[i].q;
+        if (b.up < 0) {
+            now[i].q = between(lay[i].q, bent, down);
+            now[i].at = lerp(lay[i].at, stand[i].at, eased(t));
+            continue;
+        }
+        // Each part turns against the one it hangs from, and hangs by its joint.
+        const auto u = static_cast<size_t>(b.up);
+        const Quat upBent = kneels ? mul(expOf(left * (kneeling(rig.bodies[u].part) * (1 - up))), stand[u].q) : stand[u].q;
+        now[i].q = unit(mul(now[u].q, between(mul(inverse(lay[u].q), lay[i].q), mul(inverse(upBent), bent), down)));
+        const V3 was = turned(inverse(lay[u].q), lay[i].at - lay[u].at), will = turned(inverse(stand[u].q), stand[i].at - stand[u].at);
+        now[i].at = now[u].at + turned(now[u].q, lerp(was, will, down));
+    }
+    // What he dropped he takes up again as he gets onto his knees: from then on it goes with the hand that held it.
+    for (size_t i = 0; i < n; ++i) {
+        const int part = rig.bodies[i].part;
+        if (part != kWeapon && part != kShield) continue;
+        size_t hand = i;
+        float nearest = 1e9f;
+        for (size_t k = 0; k < n; ++k)
+            if (const int p = rig.bodies[k].part; p == kForearmL || p == kForearmR)
+                if (const float d = (stand[k].at - stand[i].at).length(); d < nearest) nearest = d, hand = k;
+        if (hand == i) continue;
+        const Quat turn = mul(now[hand].q, inverse(stand[hand].q));
+        const Held held{unit(mul(turn, stand[i].q)), now[hand].at + turned(turn, stand[i].at - stand[hand].at)};
+        const float taken = eased(inside((t - 0.15f) / 0.4f, 0, 1));
+        now[i] = {between(lay[i].q, held.q, taken), lerp(lay[i].at, held.at, taken)};
+    }
+    // Every bone goes with its part; what little it moves within it, as he is about to stand.
+    for (size_t k = 0; k < bones; ++k) {
+        const auto b = static_cast<size_t>(rig.bodyOf[k]);
+        float a[kPoseFloats], z[kPoseFloats], m[kPoseFloats];
+        float lain[kPoseFloats];
+        for (int f = 0; f < kPoseFloats; ++f) lain[f] = lying[k * kPoseFloats + static_cast<size_t>(f)];
+        lain[3] += from.x - feet.x, lain[7] += from.y - feet.y, lain[11] += from.z - feet.z;
+        carried(lay[b], lain, a, true), carried(stand[b], &stood[k * kPoseFloats], z, true);
+        for (int f = 0; f < kPoseFloats; ++f) m[f] = a[f] + (z[f] - a[f]) * down;
+        carried(now[b], m, out + k * kPoseFloats, false);
+    }
+    // The lowest of him on the ground, as it was when he lay and will be when he stands.
+    const auto clear = [&](const float* pose, const V3& origin) {
+        float least = 1e9f;
+        for (const Rig::Body& b : rig.bodies) {
+            if (b.part == kWeapon || b.part == kShield) continue;
+            for (const Rig::Point& p : b.points) {
+                const V3 at = origin + posed(pose, p.bone, p.at);
+                least = std::min(least, at.z - floor(at));
+            }
+        }
+        return least;
+    };
+    const float want = clear(lying, from) + (clear(stood.data(), feet) - clear(lying, from)) * eased(t), lift = want - clear(out, feet);
+    for (size_t k = 0; k < bones; ++k) {
+        const int part = rig.bodies[static_cast<size_t>(rig.bodyOf[k])].part;
+        out[k * kPoseFloats + 11] += lift * (part == kWeapon || part == kShield ? eased(inside((t - 0.15f) / 0.4f, 0, 1)) : 1.0f);
+    }
 }
 
 void tilt(float* pose, int bones, const V3& normal, float lift) {

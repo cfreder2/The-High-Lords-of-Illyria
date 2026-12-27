@@ -168,7 +168,7 @@ void World::updateMorale() {
             u.routed = true;
             u.cornered = false;
             u.brokeAt = u.pos;
-            u.rallyBack = false;
+            u.rallyBack = u.tossed = false;
             u.helping = kNoEntity;
             u.helpSince = 0;
             u.wheel = 0;

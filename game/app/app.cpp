@@ -128,6 +128,8 @@ struct App {
     double drawMs = 0;  // CPU time preparing and issuing a frame's drawing (smoothed)
     std::string hud, labels;
     bool shift = false;  // held on the desktop
+    double orderedAt = -1e9;  // when and where the mouse last gave an order: a second click at once there is "at a run"
+    float orderedX = 0, orderedY = 0;
     bool mouse = false;  // the pointer is a mouse: left selects, right orders (Gestures)
     bool boxPress = false;  // the press in hand began as a selection box
     float pressX = 0, pressY = 0;
@@ -1149,10 +1151,6 @@ ILLYRIA_API const char* illyria_draw_counts() {
                std::to_string(app->renderer.partCount(part).triangles) + "\n";
     }
     return out.c_str();
-}
-// How trees are drawn (Renderer::TreeStyle): 0 one card, 1 two crossed, 2 three, 3 four.
-ILLYRIA_API void illyria_set_tree_style(int style) {
-    if (app && style >= 0 && style < static_cast<int>(Renderer::TreeStyle::Count)) app->renderer.setTreeStyle(static_cast<Renderer::TreeStyle>(style));
 }
 // Leaves out the drawing of the kinds in the mask (a bit for each Renderer::Part), to time what each costs.
 ILLYRIA_API void illyria_hide_parts(unsigned mask) {
@@ -4097,11 +4095,28 @@ ILLYRIA_API void illyria_conquest_set_speed(int speed) {
 
 namespace illyria::run {
 
+namespace {
+// Whether this click follows on the last one's heels, in its place.
+bool twice(float x, float y) {
+    constexpr double kTwiceMs = 420;
+    const double now = platform::nowMs();
+    const float near = 14.0f * ::app->pixelRatio;
+    const bool again = now - ::app->orderedAt < kTwiceMs && std::abs(x - ::app->orderedX) < near && std::abs(y - ::app->orderedY) < near;
+    ::app->orderedAt = now, ::app->orderedX = x, ::app->orderedY = y;
+    return again;
+}
+}  // namespace
+
 bool start() {
     ::app = new App();
     ::app->gestures = std::make_unique<Gestures>(::app->camera, [](float x, float y) { clickAt(x, y); });
     // A right click on the battlefield: an order, never a selection.
-    ::app->gestures->setSecondaryTap([](float x, float y) { ::app->battle->orderTap(::app->camera, x, y, ::app->pixelRatio, ::app->shift); });
+    // Clicked twice it is run, not walked.
+    ::app->gestures->setSecondaryTap([](float x, float y) {
+        ::app->battle->setHurry(twice(x, y));
+        ::app->battle->orderTap(::app->camera, x, y, ::app->pixelRatio, ::app->shift);
+        ::app->battle->setHurry(false);
+    });
     // A press held on the battlefield: a selection box, or a move's facing line.
     ::app->gestures->setHold(
         [](float x, float y, bool box) {

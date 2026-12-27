@@ -408,7 +408,7 @@ void World::breakWork(size_t i, const Vec3& dir, Fixed strength) {
         if (!up_) continue;
         const Fixed sx = rng_.nextSigned(), sy = rng_.nextSigned();
         u.vel = dir * (Fixed::fromInt(2) + strength / 3) + Vec3{sx, sy, Fixed::zero()} + up(Fixed::fromInt(2));
-        u.airborne = true;
+        u.airborne = u.tumbling = true;
     }
     if (!opened || !nav_) return;
     // A way in opened: whoever is bound through it goes on from where he stands. (Their route's old points were behind the men

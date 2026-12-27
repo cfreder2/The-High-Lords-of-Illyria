@@ -16,7 +16,41 @@ namespace {
 constexpr int kRowTexels = skinned::kMaxBones * 3;  // three texels a bone
 constexpr int kMaxMen = 1024;                       // whoever is past them is a sprite; the other rows are for pieces of men
 constexpr int kMaxFalling = 60;                     // bodies falling by themselves at once: the next play their clip
-constexpr int kInstanceFloats = 8;                  // feet (3), facing, row, mark, down, blood
+constexpr int kInstanceFloats = 8;                  // feet (3), facing, row, mark, dice, blood
+// A man's own number, 0 to 1, for how he is worn: the same all his life, and for what is cut from him.
+float diceOf(uint32_t id) { return static_cast<float>((id * 2654435761u) >> 12 & 0xFFFFF) / 1048576.0f; }
+
+// How dirty each kind goes about: the wild and the dead are filthy, a lord's foot are worn but cared for, what is holy or
+// fair is all but clean. 0 to 1.
+float grimeOf(Renderer::ModelKind kind) {
+    using K = Renderer::ModelKind;
+    switch (kind) {
+        case K::Undead: return 1.0f;
+        case K::Hyena: case K::Berserker: case K::WolfRiders: case K::Minotaurs: return 0.9f;
+        case K::Giants: case K::DwarfGrenadier: case K::Catapult: return 0.85f;
+        case K::LightInfantry: case K::Pikemen: case K::Dwarves: case K::Warrior: return 0.75f;
+        case K::Archers: case K::Elephants: case K::Journeyman: return 0.65f;
+        case K::HeavyInfantry: case K::LightCavalry: case K::Devils: case K::Demons: return 0.55f;
+        case K::HeavyCavalry: case K::Hero: case K::Spiders: return 0.45f;
+        case K::Dragons: case K::Griffins: return 0.35f;
+        case K::Wizards: return 0.3f;
+        case K::Archons: case K::Pegasi: case K::Unicorns: return 0.1f;
+        default: return 0.5f;
+    }
+}
+
+// How far the skins of a kind differ, from pale to dark brown: men by all of it; what is no man, by a shade.
+float tonesOf(Renderer::ModelKind kind) {
+    using K = Renderer::ModelKind;
+    switch (kind) {
+        case K::LightInfantry: case K::HeavyInfantry: case K::Pikemen: case K::Archers: case K::Warrior: case K::Berserker: case K::Hero:
+        case K::Journeyman: case K::Wizards: case K::LightCavalry: case K::HeavyCavalry: return 1.0f;
+        case K::Dwarves: case K::DwarfGrenadier: return 0.5f;
+        case K::Undead: case K::Catapult: return 0.0f;
+        default: return 0.25f;
+    }
+}
+
 constexpr GLenum kMaxAnisotropy = 0x84FE;           // EXT_texture_filter_anisotropic
 }  // namespace
 
@@ -52,6 +86,12 @@ Renderer::ModelKind Renderer::soldierModel(int type) {
         case sim::UnitType::Archons: return ModelKind::Archons;
         default: return ModelKind::Ruin;
     }
+}
+
+void Renderer::poseOf(const Soldier& s, size_t index, float* out) {
+    const skinned::Memory& m = soldierMemory_[index];
+    skinned::pose(s.model, m, out, poseScratch_);
+    skinned::carry(s.model, going_[index].own, going_[index].bearing, out);
 }
 
 bool Renderer::loadSoldier(ModelKind kind, const uint8_t* mesh, size_t meshBytes, const uint8_t* rgba, int width, int height) {
@@ -161,6 +201,15 @@ bool Renderer::pushDoll(const Soldier& s, const ManView& v, ManPass& pass, float
     float surface = 0, depth = 0;
     if (u.afloat || s.rig.bodies.empty() || (battle.waterAt(v.pos.x, v.pos.y, surface, depth) && depth > 0.35f)) return false;
     auto it = dolls_.find(v.index);
+    if (const auto up = rising_.find(v.index); up != rising_.end()) {
+        // Struck down again before he was up: from there.
+        ragdoll::Blow blow;
+        blow.seed = cutPick(u.id), blow.way = flat(toV3(u.death.dir)).normalized(), blow.push = 1.2f;
+        if (u.airborne) blow.going = toV3(u.vel);
+        dolls_[v.index].start(s.rig, up->second.pose, up->second.at, 0, missing(s, u), blow);
+        it = dolls_.find(v.index);
+        rising_.erase(up);
+    }
     if (it == dolls_.end()) {
         const skinned::Memory& m = soldierMemory_[v.index];
         // A burning man runs his clip's course until he goes down; any other is let go at once.
@@ -170,7 +219,7 @@ bool Renderer::pushDoll(const Soldier& s, const ManView& v, ManPass& pass, float
         if (!m.seen || v.died > wait + 0.4f || falling_ >= kMaxFalling) return false;
         if (v.died < wait) return false;
         std::vector<float> from(static_cast<size_t>(s.model.bones) * skinned::kPoseFloats);
-        skinned::pose(s.model, m, from.data(), poseScratch_);
+        poseOf(s, v.index, from.data());
         ragdoll::Blow blow;
         blow.seed = h;
         blow.way = flat(toV3(u.death.dir)).normalized();
@@ -199,6 +248,59 @@ bool Renderer::pushDoll(const Soldier& s, const ManView& v, ManPass& pass, float
     return true;
 }
 
+// Thrown but alive (sim::Unit::tumbling, down): he falls as the dead do, lies where he comes down, and gets up again from the
+// way he lies. False: he is on his feet, or is to be drawn as if he were.
+bool Renderer::pushThrown(const Soldier& s, const ManView& v, ManPass& pass, float* pose, V3& middle) {
+    const sim::Unit& u = *v.unit;
+    const Battle& battle = pass.battle;
+    const skinned::Memory& m = soldierMemory_[v.index];
+    auto it = dolls_.find(v.index);
+    const bool flying = u.airborne && u.tumbling;
+    if (!flying && (u.down <= 0 || it == dolls_.end())) {
+        dolls_.erase(v.index), rising_.erase(v.index), winded_.erase(v.index);
+        return false;
+    }
+    const auto floor = [&](const V3& p) { return battle.floorAt(p); };
+    const auto up = rising_.find(v.index);
+    if (flying && (it == dolls_.end() || winded_.count(v.index))) {
+        if ((it == dolls_.end() && !m.seen) || falling_ >= kMaxFalling || s.rig.bodies.empty()) return false;
+        ragdoll::Blow blow;
+        blow.seed = cutPick(u.id) + battle.world().tick();
+        blow.going = toV3(u.vel), blow.way = flat(blow.going).normalized(), blow.lives = true;
+        blow.push = std::min(1.5f + 0.35f * flat(blow.going).length(), 5.0f) * std::clamp(2.0f / s.model.height, 0.35f, 1.0f);
+        blow.tone = 0.3f;
+        std::vector<float> from(static_cast<size_t>(s.model.bones) * skinned::kPoseFloats);
+        V3 at = v.pos;
+        float yaw = 0;
+        if (up != rising_.end()) from = up->second.pose, at = up->second.at;
+        else if (it != dolls_.end()) it->second.pose(from.data()), at = it->second.middle();
+        else poseOf(s, v.index, from.data()), yaw = m.yaw;
+        rising_.erase(v.index), winded_.erase(v.index);
+        dolls_[v.index].start(s.rig, from, at, yaw, 0, blow);
+        it = dolls_.find(v.index);
+    }
+    ragdoll::Doll& doll = it->second;
+    if (!flying) winded_.insert(v.index);
+    const float left = static_cast<float>(u.down) - battle.alpha();
+    if (flying || left > sim::Unit::kRiseTicks) {
+        if (!doll.asleep()) {
+            ++falling_;
+            doll.step(pass.sinceLastDraw, floor, v.pos);
+        }
+        doll.pose(pose);
+        middle = doll.middle();
+        return true;
+    }
+    Rising& r = rising_[v.index];
+    std::vector<float> lying(static_cast<size_t>(s.model.bones) * skinned::kPoseFloats), standing(lying.size());
+    doll.pose(lying.data());
+    poseOf(s, v.index, standing.data());
+    ragdoll::rise(s.rig, lying.data(), doll.middle(), standing.data(), v.pos, m.yaw, 1 - std::max(0.0f, left) / sim::Unit::kRiseTicks, floor, pose);
+    r.pose.assign(pose, pose + lying.size()), r.at = v.pos;
+    middle = v.pos;
+    return true;
+}
+
 bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, ManPass& pass) {
     skinned::Memory& m = soldierMemory_[v.index];
     const Soldier* s = soldierFor(v.type);
@@ -213,7 +315,6 @@ bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, 
     ManView body = v;  // where he is drawn
     float facing = 0;
     if (v.alive) {
-        dolls_.erase(v.index);
         // How he is going, for when he is let go.
         Going& g = going_[v.index];
         if (const float dt = pass.sinceLastDraw; dt > 0) {
@@ -221,10 +322,30 @@ bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, 
             g.speed = lerp(g.speed, now.length() < 25 ? now : V3{}, m.seen ? std::min(1.0f, dt * 12) : 1.0f);
         }
         g.at = v.pos;
+        // And how he bears himself: as he always does, but winded, or favouring a leg.
+        const sim::Unit& u = *v.unit;
+        const skinned::Clip& c = s->model.clips[static_cast<size_t>(clip)];
+        const bool going = c.name == "walk" || c.name == "run" || c.name == "sprint", easy = going || c.name == "idle" || c.name == "celebrate";
+        const float ease = m.seen ? 1 - std::exp(-pass.sinceLastDraw * 7) : 1.0f, soft = m.seen ? 1 - std::exp(-pass.sinceLastDraw * 1.5f) : 1.0f;
+        if (!m.seen) g.own = skinned::mannerOf(u.id);
+        g.bearing.now = pass.gameSeconds;
+        g.bearing.stirring += ((c.name == "walk" || c.name == "idle" ? 1.0f : easy ? 0.7f : 0.25f) - g.bearing.stirring) * ease;
+        g.bearing.blown += (std::clamp((0.55f - static_cast<float>(u.windShare().toDouble())) / 0.45f, 0.0f, 1.0f) * (u.running ? 0.3f : 1.0f) - g.bearing.blown) * soft;
+        const float left = static_cast<float>(u.hp) / static_cast<float>(std::max(1, u.stats.maxHp));
+        g.bearing.hurt = u.stats.bleeds ? std::clamp((0.55f - left) / 0.4f, 0.0f, 1.0f) : 0.0f;
+        g.bearing.beat = -1;
+        if (going) {
+            const float share = skinned::limping(shown_.at / c.seconds, g.own.uneven + (g.own.uneven < 0 ? -0.38f : 0.38f) * g.bearing.hurt);
+            shown_.at = share * c.seconds;
+            g.bearing.beat = share - std::floor(share);
+        }
     }
-    if (v.alive || !pushDoll(*s, v, pass, pose, body.pos)) {
+    // (A thrown man is let go in the pose he was last seen in; on the ground he is already coming to the one he will stand in.)
+    const bool thrown = v.alive && pushThrown(*s, v, pass, pose, body.pos);
+    if (thrown && v.unit->down > 0) skinned::advance(m, s->model, clip, shown_.at, yaw, pass.sinceLastDraw);
+    if (!thrown && (v.alive || !pushDoll(*s, v, pass, pose, body.pos))) {
         skinned::advance(m, s->model, clip, shown_.at, yaw, pass.sinceLastDraw);
-        skinned::pose(s->model, m, pose, poseScratch_);
+        poseOf(*s, v.index, pose);
         facing = m.yaw;
         if (down > 0) {
             // Lying on a hillside he lies along it, all of him: the ground's slope over his length, not at each inch of him.
@@ -256,7 +377,7 @@ bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, 
         }
     }
     std::vector<float>& g = soldierGroups_[{static_cast<int>(soldierModel(v.type)), manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
-    g.insert(g.end(), {body.pos.x, body.pos.y, body.pos.z, facing, static_cast<float>(row), mark, 0, blood});
+    g.insert(g.end(), {body.pos.x, body.pos.y, body.pos.z, facing, static_cast<float>(row), mark, diceOf(v.unit->id), blood});
     return true;
 }
 
@@ -300,6 +421,8 @@ void Renderer::drawSoldiers(const Camera& camera, double timeSeconds, float game
             glUniform3f(p.team, team[0], team[1], team[2]);
             glUniform3f(p.cloth, cloth.x, cloth.y, cloth.z);
             glUniform1f(p.lod, static_cast<float>(lod));
+            const auto kind = static_cast<ModelKind>(std::get<0>(d.key));
+            glUniform3f(p.grime, grimeOf(kind), 0.31f * std::min(s.model.height, 3.5f), tonesOf(kind));
             glActiveTexture(GL_TEXTURE11);
             glBindTexture(GL_TEXTURE_2D, s.tex);
         }

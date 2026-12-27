@@ -246,6 +246,11 @@ TEST(the_keepers_dwarf_mines_the_ground_inside_his_gate) {
         if (p.kind != illyria::sim::ProjectileKind::Bomb || p.owner != Battle::kEnemy || p.fuse != 0) continue;
         const V3 at = toV3(p.pos);
         const float d = (V3{at.x - door.x, at.y - door.y, 0}).length();
+        // (Not those a dwarf killed with some still on him let fall where he died.)
+        bool spilled = false;
+        for (const illyria::sim::Unit& u : b.world().units())
+            spilled = spilled || (!u.alive() && static_cast<UnitType>(u.stats.type) == UnitType::DwarfGrenadier && (toV3(u.pos) - at).length() < 3.0f);
+        if (spilled) continue;
         ++laid;
         nearest = std::min(nearest, d);
         farthest = std::max(farthest, d);

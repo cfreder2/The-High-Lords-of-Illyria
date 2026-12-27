@@ -4,6 +4,7 @@
  "height_m": 1.4,
  "style": "dwarf_thrower",
  "pace": 1.6,
+ "sprint": 2.5,
  "step": 1.1,
  "exposure": 1.0,
  "team_hue": 0.62,

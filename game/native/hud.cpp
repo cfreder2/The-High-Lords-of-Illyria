@@ -1488,7 +1488,7 @@ void Hud::draw(Overlay& o, float w, float h) {
         // Not under a sheet: the results, a town's screen, the keys (the menus and setup pages draw nothing of a battle).
         const bool sheetUp = hud.find("result") != nullptr || (conquest && camp.find("city") != nullptr) || help_;
         if (!hintSeen_ && !sheetUp) {
-            const std::string hint = conquest ? "Right-click a town to march there. Hold the right button, then drag, to face." : "Right-click to march or attack. Hold the right button, then drag, to face.";
+            const std::string hint = conquest ? "Right-click a town to march there. Hold the right button, then drag, to face." : "Right-click to march or attack, twice to run. Hold the right button, then drag, to face.";
             const float hw = o.width(hint, 14), alpha = hintFade_ < 0 ? 1.0f : static_cast<float>(hintFade_) / 45.0f;
             const float hx = std::max((w - hw) / 2, selEnd + 20), hy = cardsTop - 26;
             o.rect(hx - 10, hy - 3, hw + 20, 24, rgba(0x000000, static_cast<uint8_t>(170 * alpha)));
@@ -1743,6 +1743,7 @@ void Hud::draw(Overlay& o, float w, float h) {
               {"Right hold, drag", "hold still, then drag: march, facing the drag"},
               {"Shift + right click", "queue it after the order in hand"},
               {"Ctrl or Cmd + click", "attack, even a friend or the ground"},
+              {"right-click twice", "at a run, till they are blown"},
               {"Alt + click", "force march"},
               {"Right drag", "turn the view (start moving at once)"},
               {"Middle drag", "pan"},

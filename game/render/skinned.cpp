@@ -74,6 +74,28 @@ void study(Model& m) {
             m.skin.push_back(s);
         }
     }
+    // How his trunk bends: a man on his two feet, by how high each of its bones is between his hips and his ribs.
+    const uint32_t man = bit(kHead) | bit(kThighL) | bit(kThighR) | bit(kUpperArmL) | bit(kUpperArmR);
+    if ((m.parts & man) == man && !(m.parts & bit(kMount))) {
+        const float hip = m.cuts[m.rootOf[kThighL]].joint[2], neck = m.cuts[m.rootOf[kHead]].joint[2];
+        if (neck - hip > 0.3f * m.height) {
+            std::vector<float> z(m.cuts.size(), 0), w(m.cuts.size(), 0);
+            for (size_t i = 0; i < n; ++i) {
+                const uint8_t* v = &l.vertices[i * kVertexBytes];
+                float p[3];
+                std::memcpy(p, v, sizeof p);
+                for (int k = 0; k < 4; ++k) z[v[20 + k]] += p[2] * v[24 + k], w[v[20 + k]] += v[24 + k];
+            }
+            m.above.assign(m.cuts.size(), 1.0f);
+            for (size_t b = 0; b < m.cuts.size(); ++b) {
+                const int part = m.cuts[b].part;
+                if (part == kThighL || part == kThighR || part == kShinL || part == kShinR) m.above[b] = 0;
+                if (part != kTrunk) continue;
+                const float t = std::clamp(((w[b] > 0 ? z[b] / w[b] : hip) - hip) / (0.55f * (neck - hip)), 0.0f, 1.0f);
+                m.above[b] = t * t * (3 - 2 * t);
+            }
+        }
+    }
     for (int k = 0; k < kParts; ++k) m.girth[k] = std::min(count[k] ? sum[k] / static_cast<float>(count[k]) : 0.04f * m.height, 0.12f * m.height);
 }
 
@@ -146,11 +168,14 @@ bool read(Reader& r, Model& out) {
 
 }  // namespace
 
+static void findGrip(Model& m);
+
 bool parse(const uint8_t* data, size_t bytes, Model& out) {
     out = Model{};
     Reader r{data, data ? bytes : 0};
     if (read(r, out)) {
         study(out);
+        findGrip(out);
         return true;
     }
     out = Model{};
@@ -221,6 +246,33 @@ int topGone(const Model& m, uint32_t keep, int p) {
     return p;
 }
 }  // namespace
+
+// Whether his left arm is free of what his right hand holds: over a walk, a hand on the same haft keeps its place by it.
+static void findGrip(Model& m) {
+    const uint32_t need = bit(kForearmL) | bit(kUpperArmL);
+    const int walk = m.find("walk");
+    if (m.above.empty() || (m.parts & need) != need || walk < 0) return;
+    if (!(m.parts & bit(kWeapon))) {
+        m.looseLeft = true;
+        return;
+    }
+    const Clip& c = m.clips[static_cast<size_t>(walk)];
+    const size_t n = static_cast<size_t>(m.bones) * kPoseFloats;
+    float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+    for (int i = 0; i < c.poses; ++i) {
+        const float* pose = &m.poses[static_cast<size_t>(c.first + i) * n];
+        const P3 elbow = posed(pose, m.rootOf[kForearmL], m.cuts[m.rootOf[kForearmL]].joint);
+        const float* w = pose + m.rootOf[kWeapon] * kPoseFloats;
+        for (int a = 0; a < 3; ++a) {
+            float d = 0;  // along the weapon's own axis a
+            for (int k = 0; k < 3; ++k) d += w[k * 4 + a] * (elbow.x[k] - w[k * 4 + 3]);
+            lo[a] = std::min(lo[a], d), hi[a] = std::max(hi[a], d);
+        }
+    }
+    float moves = 0;
+    for (int a = 0; a < 3; ++a) moves += (hi[a] - lo[a]) * (hi[a] - lo[a]);
+    m.looseLeft = std::sqrt(moves) > 0.045f * m.height;
+}
 
 void carve(const Model& m, uint32_t keep, float* pose) {
     if (m.cuts.empty() || (m.parts & ~keep) == 0) return;
@@ -361,6 +413,87 @@ void pose(const Model& model, const Memory& m, float* out, std::vector<float>& s
     model.sample(m.from, m.fromAt, scratch.data());
     const float t = std::clamp(m.since / kFade, 0.0f, 1.0f), w = 1.0f - t * t * (3.0f - 2.0f * t);
     for (size_t i = 0; i < n; ++i) out[i] += (scratch[i] - out[i]) * w;
+}
+
+Manner mannerOf(uint32_t id) {
+    // A throw of the dice for each habit, most men near the middle of it: -1 .. 1.
+    uint32_t salt = 0;
+    const auto dice = [&] {
+        uint32_t h = (id + 1) * 2654435761u ^ (++salt * 0x9E3779B1u);
+        h ^= h >> 15, h *= 0x85EBCA6Bu, h ^= h >> 13, h *= 0xC2B2AE35u, h ^= h >> 16;
+        return static_cast<float>(h & 0xFFFF) / 65535.0f + static_cast<float>(h >> 16) / 65535.0f - 1.0f;
+    };
+    Manner m;
+    m.size = 1 + 0.065f * dice();
+    m.lean = 1.5f + 5.5f * dice(), m.side = 2.2f * dice();
+    m.sway = 1.2f + 3.0f * dice(), m.swagger = 1.5f + 5.0f * dice();
+    m.nod = 2 + 8 * dice(), m.tilt = 5 * dice(), m.looks = 9 + 9 * dice();
+    m.toes = 3 + 7 * dice();
+    m.swing = 2 + 12 * dice(), m.splay = 3 + 5 * dice();
+    m.uneven = 0.07f * dice();
+    m.phase = 0.5f + 0.5f * dice();
+    // (Those two were thrown about the middle; a stride may begin anywhere.)
+    m.phase = m.phase * 7 - std::floor(m.phase * 7);
+    return m;
+}
+
+float limping(float share, float uneven) { return share + uneven * std::sin(kTau * share) / kTau; }
+
+namespace {
+struct Turn {
+    float r[3][3];
+};
+// Leaning forward (toward +x), then over to his left (+y), then round to his left.
+Turn turned(float forward, float left, float round) {
+    constexpr float kDeg = kTau / 360;
+    const float cp = std::cos(forward * kDeg), sp = std::sin(forward * kDeg), cr = std::cos(-left * kDeg), sr = std::sin(-left * kDeg);
+    const float cy = std::cos(round * kDeg), sy = std::sin(round * kDeg);
+    // Rz(round) Rx(-left) Ry(forward)
+    const float a[3][3] = {{cp, 0, sp}, {sr * sp, cr, -sr * cp}, {-cr * sp, sr, cr * cp}};
+    Turn t;
+    for (int k = 0; k < 3; ++k) t.r[0][k] = cy * a[0][k] - sy * a[1][k], t.r[1][k] = sy * a[0][k] + cy * a[1][k], t.r[2][k] = a[2][k];
+    return t;
+}
+void about(float* bone, const Turn& t, const P3& at) {
+    float in[kPoseFloats];
+    std::memcpy(in, bone, sizeof in);
+    for (int k = 0; k < 3; ++k) in[k * 4 + 3] -= at.x[k];
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 4; ++j) bone[i * 4 + j] = t.r[i][0] * in[j] + t.r[i][1] * in[4 + j] + t.r[i][2] * in[8 + j];
+        bone[i * 4 + 3] += at.x[i];
+    }
+}
+}  // namespace
+
+void carry(const Model& m, const Manner& own, const Bearing& b, float* pose) {
+    if (!m.above.empty() && b.stirring > 0) {
+        const float s = b.stirring, step = b.beat >= 0 ? s : 0.0f, beat = kTau * std::max(b.beat, 0.0f);
+        const auto joint = [&](int part) { return posed(pose, m.rootOf[part], m.cuts[m.rootOf[part]].joint); };
+        const auto limbTurn = [&](uint32_t parts, const Turn& t, const P3& at) {
+            for (int k = 0; k < m.bones; ++k)
+                if (parts & bit(m.cuts[k].part)) about(pose + k * kPoseFloats, t, at);
+        };
+        const P3 l = joint(kThighL), r = joint(kThighR);
+        // His feet turned out, each leg from the hip.
+        limbTurn(limb(m, kThighL), turned(0, 0, own.toes * s), l);
+        limbTurn(limb(m, kThighR), turned(0, 0, -own.toes * s), r);
+        // A free arm (and the shield on it) from the shoulder: back as the right goes forward.
+        if (m.looseLeft)
+            limbTurn(limb(m, kUpperArmL) | (m.parts & bit(kShield)), turned(own.swing * std::cos(beat) * step, own.splay * s, 0), joint(kUpperArmL));
+        // His head on its neck.
+        const float look = own.looks * std::sin(b.now * (0.31f + 0.11f * own.phase) + 40 * own.phase) * std::sin(b.now * 0.13f + 17 * own.phase);
+        limbTurn(limb(m, kHead), turned((own.nod + 9 * b.blown + 6 * b.hurt) * s, own.tilt * s, look * s), joint(kHead));
+        // All of him from the hips up. The hurt drop onto one foot; the blown hang over their knees and heave.
+        P3 hips;
+        for (int k = 0; k < 3; ++k) hips.x[k] = 0.5f * (l.x[k] + r.x[k]);
+        const float heave = b.blown * 1.8f * std::sin(b.now * 7.5f + 40 * own.phase);
+        const float forward = (own.lean + 9 * b.blown + 7 * b.hurt + heave) * s;
+        const float over = own.side * s + (own.sway + 5 * b.hurt) * std::sin(beat) * step;
+        const float round = own.swagger * std::cos(beat) * step;
+        for (int k = 0; k < m.bones; ++k)
+            if (const float w = m.above[static_cast<size_t>(k)]; w > 0) about(pose + k * kPoseFloats, turned(forward * w, over * w, round * w), hips);
+    }
+    for (int k = 0, n = m.bones * kPoseFloats; k < n; ++k) pose[k] *= own.size;
 }
 
 int lodFor(float pixels) { return pixels >= 170 ? 0 : pixels >= 55 ? 1 : pixels >= 12 ? 2 : -1; }

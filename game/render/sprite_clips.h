@@ -55,10 +55,10 @@ public:
 
 // Every clip the game plays a soldier, by name, in the order the sandbox
 // offers them: a sheet may list others of its own besides.
-constexpr const char* kKnownClips[] = {"idle",   "walk",      "run",      "attack",    "throw",       "pickup",
+constexpr const char* kKnownClips[] = {"idle",   "walk",      "run",      "sprint",    "attack",    "throw",       "pickup",
                                        "flinch", "celebrate", "die_back", "die_front", "die_crumple", "die_burn"};
 
-// What a sheet without the clip `name` plays instead ("" nothing): run the
+// What a sheet without the clip `name` plays instead ("" nothing): a sprint the run, run the
 // walk, celebrate the idle, the falls die_back (burning: die_crumple first),
 // a scavenger's pickup and throw (and a slash) the attack.
 std::string_view fallbackOf(std::string_view name);
@@ -121,6 +121,7 @@ struct Deeds {
     float toThrow = -1;      // drawn back to throw: seconds until it leaves his hand
     float sinceThrow = -1;   // since it did
     bool celebrating = false;  // his side has won
+    float stridePhase = 0;     // of a loop his walk is offset by, so a rank does not step as one
     float idlePhase = 0;       // loops his idle is offset by, so a rank does not breathe as one
     // The type's own, where a clip gives none (figures.h).
     float attackSeconds = 0.9f, flinchSeconds = 0.3f, stride = 1.5f;
@@ -130,6 +131,7 @@ struct Deeds {
 struct ClipMemory {
     float speed = 0;       // smoothed ground speed, m/s
     bool running = false;  // the run shown, not the walk
+    bool sprinting = false;  // ... or the sprint, for one whose run is his everyday jog
     float phase = 0;       // through the walk (or run) loop, 0 .. 1
     // A scavenger (sim::Unit::scav) as last seen.
     bool seen = false, held = false, striking = false;

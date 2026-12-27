@@ -87,6 +87,8 @@ constexpr Fixed kRankBlockBonus = Fixed::fromRatio(3, 100);
 constexpr Fixed kMaxObstacleExtent = Fixed::fromInt(7);
 // Bodies thrown by explosions and blows.
 constexpr Fixed kLiftFraction = Fixed::fromRatio(7, 10);
+// Thrown this fast (m/s) a man is off his feet: a giant's club, an elephant, a horse at the gallop, a blast.
+constexpr Fixed kTumbleSpeed = Fixed::fromInt(4);
 constexpr Fixed kGroundFriction = Fixed::fromRatio(11, 20);
 constexpr Fixed kRestSpeed = Fixed::fromRatio(6, 5);
 constexpr Fixed kDebrisRestitution = Fixed::fromRatio(1, 4);
@@ -136,6 +138,14 @@ void hashExplosive(StateHasher& h, const Explosive& e) {
     h.addI64(e.bounce.raw);
 }
 
+// No two men alike: from 85 to 115 in the hundred of his kind's wind, and 95 to 105 of its speed, by the dice thrown for
+// him as he takes the field (Unit::dice: the battle's own, so that no side has the quicker men every time).
+int32_t ownMeasure(const Unit& u, uint32_t salt, int32_t spread) {
+    const uint32_t h = ((u.dice ^ salt) * 2654435761u) >> 16;
+    return 100 - spread + static_cast<int32_t>(h % static_cast<uint32_t>(2 * spread + 1));
+}
+int32_t fullWind(const Unit& u) { return u.stats.windTicks * ownMeasure(u, 0x51ED27u, 15) / 100; }
+
 void hashStats(StateHasher& h, const UnitStats& s) {
     h.addU64(s.type);
     h.addI64(s.radius.raw);
@@ -173,6 +183,8 @@ void hashStats(StateHasher& h, const UnitStats& s) {
     h.addI64(s.takeoffRun.raw);
     h.addI64(s.minFlight.raw);
     h.addI64(s.staminaTicks);
+    h.addI64(s.runSpeed.raw);
+    h.addI64(s.windTicks);
     h.addI64(s.mass.raw);
     h.addU64(s.mounted);
     h.addU64(s.bleeds);
@@ -349,6 +361,10 @@ EntityId World::spawnUnit(PlayerId owner, const Vec3& pos, const Vec3& facing,
     u.hp = stats.maxHp;
     u.healCharges = stats.healing.charges;
     u.stamina = stats.staminaTicks;
+    uint64_t throwOf = (config_.seed + 0x9E3779B97F4A7C15ull) * 0xBF58476D1CE4E5B9ull + u.id;
+    throwOf = (throwOf ^ (throwOf >> 30)) * 0x94D049BB133111EBull;
+    u.dice = static_cast<uint32_t>(throwOf >> 32);
+    u.wind = fullWind(u);
     u.satchels = stats.satchels.count;
     u.ammo = stats.ranged.ammo;
     u.fireArrows = stats.fireArrows;
@@ -378,7 +394,9 @@ void World::removeUnit(EntityId id) {
     u->targetUnit = kNoEntity;
     u->foe = kNoEntity;
     u->engaged = false;
-    u->airborne = false;  // (nothing of his is stepped any more)
+    u->airborne = u->tumbling = false;  // (nothing of his is stepped any more)
+    u->down = 0;
+    u->tossed = false;
     u->flight = Unit::Flight::Grounded;
     u->vel = Vec3{};
     u->routed = false;
@@ -1410,11 +1428,43 @@ bool World::planRampartPath(Unit& u, const Vec3& to) {
     return true;
 }
 
+namespace {
+// Ground he runs on: not through water, mud or thick wood (gait.h's share of his speed there).
+// An arrow hurts a running man this much more, and he turns half as many on his shield: he cannot keep it before him.
+constexpr int32_t kRunShotPct = 150;
+constexpr Fixed kRunFooting = Fixed::fromRatio(3, 5);
+constexpr int32_t kWindRestWalking = 4, kWindRestStanding = 2;  // a tick of wind got back every so many ticks
+constexpr int32_t kSecondWindPct = 40;                          // blown, he walks until he has this much of it back
+
+}  // namespace
+
+Fixed Unit::windShare() const {
+    const int32_t full = fullWind(*this);
+    return full > 0 ? min(Fixed::one(), Fixed::fromRatio(wind, full)) : Fixed::one();
+}
+
+bool World::breaksIntoRun(Unit& u, Fixed footing) {
+    if (u.stats.windTicks <= 0) return false;
+    if (u.runTick == tick_ + 1) return u.running;  // (a second step in one tick: the same pace, no more wind)
+    const bool ran = u.running;
+    u.running = false;
+    u.runTick = tick_ + 1;
+    if (!u.hasMoveTarget && u.targetUnit == kNoEntity) u.hurrying = false;
+    // (Not a broken man: he goes stumbling, looking behind him, and whoever comes after him at a run has him.)
+    const bool eager = u.hurrying || u.closing;
+    if (!eager || footing < kRunFooting || u.wind <= 0) return false;
+    if (!ran && u.wind * 100 < fullWind(u) * kSecondWindPct) return false;
+    --u.wind;
+    return u.running = true;
+}
+
 bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
     const Vec3 delta = (to - u.pos).flat();
     const Fixed dist = delta.length();
     const Ground under = groundAt(u.pos.x, u.pos.y);
     Fixed speed = u.stats.moveSpeed * speedScale * gaitSpeed(u.stats.gait, under);
+    if (breaksIntoRun(u, gaitSpeed(u.stats.gait, under)))
+        speed = u.stats.runSpeed * ownMeasure(u, 0x2F6E1u, 5) / 100 * gaitSpeed(u.stats.gait, under);  // each man for himself
     if (speed == Fixed::zero()) speed = u.stats.moveSpeed / 4;  // wading out of deep water
     else if (onOwnLand(u, under)) speed = speed * (100 + kRealmPacePct) / 100;  // his realm's own kind of country
     // (A slope is nothing to wings: a flier on his feet hops what a man climbs. units.h slopePct.)
@@ -1666,9 +1716,26 @@ void World::updateUnit(Unit& u) {
     if (u.meleeCooldown > 0) --u.meleeCooldown;
     if (u.healCooldown > 0) --u.healCooldown;
     if (u.layCooldown > 0) --u.layCooldown;
+    if (u.stats.windTicks > 0) {
+        // He gets his wind back, but not with a blade at his throat; and he runs on only if he steps out again this tick.
+        const bool ran = u.runTick == tick_;
+        if (!ran) u.running = false;
+        if (!u.running && !u.engaged && u.wind < fullWind(u) && (tick_ + u.id) % (u.stride == Vec3{} ? kWindRestStanding : kWindRestWalking) == 0) ++u.wind;
+        u.closing = false;
+    }
     u.engaged = false;
     const EntityId lastFoe = u.foe;
     u.foe = kNoEntity;
+    // Thrown and winded: on the ground, then getting up; his orders wait for him.
+    if (u.down > 0) {
+        --u.down;
+        u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
+        // (He was carried off his road: a new one from where he lies.)
+        if (u.down == 0 && u.hasMoveTarget && nav_) planPath(u, u.moveTarget);
+        // With nothing else to do, back to the fight he was thrown out of.
+        if (u.down == 0) u.tossed = u.rallyBack = u.tossed && !u.routed && !u.posted && !u.stationed && !u.occupying && u.guard == kNoEntity && !hasOrder(u);
+        return;
+    }
     // On a watchtower, at a work, on a sortie (world_works.cpp, world_sortie.cpp).
     if (worksTick(u)) return;
 
@@ -1682,7 +1749,7 @@ void World::updateUnit(Unit& u) {
 
     // In burning ground with no order taking him through it: out of it first (world_fire.cpp).
     if (u.fireAway && (hasOrder(u) || u.routed)) u.fireAway = false;
-    if (u.rallyBack && (hasOrder(u) || u.routed || u.posted)) u.rallyBack = false;
+    if (u.rallyBack && (hasOrder(u) || u.routed || u.posted)) u.rallyBack = u.tossed = false;
     if (!fireCells_.empty() && leaveFire(u)) {
         u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
         return;
@@ -1764,6 +1831,7 @@ void World::updateUnit(Unit& u) {
             return;
         }
         if (u.path.empty()) u.path.push_back(u.moveTarget);
+        chargeOn(u);
         // A squad marches at its slowest member's pace, keeping its formation; and a march that is given quicker
         // than a man's own pace (a hero's Winged Sandals carry his whole stack) takes him with it, half as fast again at most.
         const Fixed pace = u.marchSpeed > Fixed::zero() ? min(u.marchSpeed / u.stats.moveSpeed, kMarchQuickest) : Fixed::one();
@@ -2230,7 +2298,7 @@ void World::updateAirborne(Unit& u) {
     // Living fliers catch themselves once they start to fall.
     if (u.alive() && u.stats.flyAltitude > Fixed::zero() && u.vel.z < Fixed::zero()) {
         u.vel = {};
-        u.airborne = false;
+        u.airborne = u.tumbling = false;
         return;
     }
     const Fixed ground = standingHeight(u.pos.x, u.pos.y, u.pos.z);
@@ -2254,7 +2322,13 @@ void World::updateAirborne(Unit& u) {
     if (u.alive()) {
         u.reloadRemaining = std::max(u.reloadRemaining, recoverTicks(u));
         u.meleeCooldown = std::max(u.meleeCooldown, recoverTicks(u));
+        if (u.tumbling && u.stats.gait != Gait::Wheeled) {
+            u.down = downTicks(u);
+            u.engaged = false;
+            u.foe = kNoEntity;
+        }
     }
+    u.tumbling = false;
 }
 
 void World::buildBroad() {
@@ -2324,7 +2398,7 @@ Unit* World::nearestEnemy(const Unit& u, Fixed range) {
 }
 
 bool World::shieldBlocks(const Unit& target, const Vec3& incomingDir, Fixed chanceScale) {
-    if (target.stats.shield.blockChance == Fixed::zero() || !target.alive() || target.airborne) return false;
+    if (target.stats.shield.blockChance == Fixed::zero() || !target.alive() || target.airborne || target.offHisFeet()) return false;
     const Vec3 in = incomingDir.flat();
     const Fixed len = in.length();
     if (len == Fixed::zero()) return false;
@@ -2340,6 +2414,14 @@ void World::knock(Unit& target, const Vec3& dir, Fixed impulse) {
     if (v <= Fixed::one()) return;
     target.vel += dir * v + up(v * kLiftFraction);
     target.airborne = true;
+    if (v < kTumbleSpeed) return;
+    target.tumbling = true;
+}
+
+void World::knockOutOfFight(Unit& target, const Vec3& dir, Fixed impulse) {
+    // (Not a man blown out of a bombardment: he has no fight there to go back to.)
+    knock(target, dir, impulse);
+    if (target.tumbling && target.alive() && !target.tossed && !target.routed && !target.rallyBack) target.tossed = true, target.brokeAt = target.pos;
 }
 
 bool World::tryHeal(Unit& u) {
@@ -3011,7 +3093,7 @@ void World::updateProjectiles() {
                 if (covered) tell(TacticEvent::Kind::Cover, *hit);
                 placeRemain(RemainKind::Arrow, p.owner, at, normalized(p.vel));
                 impacts_.push_back({ImpactEvent::Kind::Ground, at, p.vel, p.id, kNoEntity, false, {}});
-            } else if (shieldBlocks(*hit, p.vel, wading(*hit) ? Fixed::fromRatio(1, 2) : Fixed::one())) {  // (a man wading cannot keep his shield up)
+            } else if (shieldBlocks(*hit, p.vel, wading(*hit) || hit->running ? Fixed::fromRatio(1, 2) : Fixed::one())) {  // (a man wading or running cannot keep his shield up)
                 // Caught: the arrow stays in the shield.
                 impacts_.push_back({ImpactEvent::Kind::Blocked, at, p.vel, p.id, hit->id, false, {}});
                 stickInShield(*hit, p, at);
@@ -3023,7 +3105,7 @@ void World::updateProjectiles() {
             } else {
                 // Worse in the flank or back, and from a plunging shot from above.
                 const HitSide side = hitSide(hit->facing, p.vel);
-                const int32_t amount = p.damage * sidePct(side, true) / 100 * plungePct(p.vel) / 100 * wadeShotPct(*hit) / 100 * (100 + formStruckPct(*hit, side, true)) / 100;
+                const int32_t amount = p.damage * sidePct(side, true) / 100 * plungePct(p.vel) / 100 * wadeShotPct(*hit) / 100 * (hit->running ? kRunShotPct : 100) / 100 * (100 + formStruckPct(*hit, side, true)) / 100;
                 if (wading(*hit)) tell(TacticEvent::Kind::Volley, *hit);
                 Unit* shooter = mutableUnit(p.shooter);
                 if (shooter != nullptr && shooter->alive()) ambush(*shooter, *hit);
@@ -3295,6 +3377,10 @@ uint64_t World::checksum() const {
         hashVec(h, u.facing);
         hashVec(h, u.vel);
         h.addU64(u.airborne);
+        if (u.offHisFeet()) {  // (only then, so battles without hash as before)
+            h.addU64(u.tumbling);
+            h.addI64(u.down);
+        }
         h.addU64(u.engaged);
         h.addU64(u.foe);
         h.addI64(u.momentum.raw);
@@ -3390,6 +3476,7 @@ uint64_t World::checksum() const {
         if (u.routed || u.rallyBack) {
             h.addU64(u.rallyBack ? 0xBAC2 : 0xBAC1);
             hashVec(h, u.brokeAt);
+            if (u.tossed) h.addU64(0x7055);
         }
         // The works and sorties (world_works.cpp, world_sortie.cpp): only once a man has them, so battles without hash as before.
         if (u.stats.fireArrows > 0) h.addI64(u.fireArrows);
@@ -3435,6 +3522,8 @@ uint64_t World::checksum() const {
         h.addU64(static_cast<uint64_t>(u.flight));
         h.addI64(u.runway.raw);
         h.addI64(u.stamina);
+        h.addI64(u.wind);
+        h.addU64((u.running ? 1u : 0u) | (u.hurrying ? 2u : 0u) | (u.onrush ? 4u : 0u));
         h.addU64(u.path.size());
         for (const Vec3& w : u.path) hashVec(h, w);
         h.addU64(u.pathIndex);
@@ -3481,7 +3570,7 @@ uint64_t World::checksum() const {
                 hashVec(h, c.marchFrom);
                 hashVec(h, c.marchTo);
                 hashVec(h, c.face);
-                h.addU64((c.force ? 1u : 0u) | (c.occupy ? 2u : 0u));
+                h.addU64((c.force ? 1u : 0u) | (c.occupy ? 2u : 0u) | (c.run ? 4u : 0u));
                 h.addU64(c.targetUnit);
                 h.addU64(c.rally);
                 h.addU64(static_cast<uint64_t>(c.object));

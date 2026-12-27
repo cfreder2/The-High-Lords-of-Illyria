@@ -274,7 +274,7 @@ int Renderer::playedFrame(int type, sim::EntityId id, float gameSeconds, float* 
         if (dies) len = fallSeconds(*c);
         else if (c->name == "attack" || c->name == "throw" || c->name == "pickup" || c->name == "slash")
             len = c->length(figures::attackSeconds(static_cast<sim::UnitType>(type)));
-        else if (c->name == "walk" || c->name == "run") len = c->length(sprites::kMoveLoopSeconds);
+        else if (c->name == "walk" || c->name == "run" || c->name == "sprint") len = c->length(sprites::kMoveLoopSeconds);
         else if (c->name == "flinch") len = c->length(figures::kFlinchSeconds);
         const float t = std::max(0.0f, gameSeconds - p.start);
         const float through = (p.loop ? t - len * std::floor(t / len) : t) / len;
@@ -359,7 +359,9 @@ int Renderer::listedFrame(const Battle& battle, size_t i, const sprites::SheetCl
     d.sinceHit = since(battle.hitTick(i));
     d.moving = battle.unitMoving(i);
     d.inAir = u.inAir();
-    d.stepMetres = moved;
+    const skinned::Manner own = skinned::mannerOf(u.id);
+    d.stepMetres = moved / own.size;  // (a longer leg goes further at a step)
+    d.stridePhase = own.phase;
     d.celebrating = u.owner < 32 && ((victors >> u.owner) & 1u) != 0;
     d.idlePhase = static_cast<float>(u.id % 13) * 0.37f;  // as the fixed layout's idle
     d.attackSeconds = figures::attackSeconds(type);

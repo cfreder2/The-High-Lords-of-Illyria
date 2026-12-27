@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "illyria/game/gmath.h"
 #include "illyria/sim/units.h"
 #include "skinned.h"
 #include "sprite_clips.h"
@@ -80,6 +81,79 @@ TEST(every_foot_soldier_strides_at_his_own_pace) {
         const bool fits = shown > 0 && speed / shown > 0.85f && speed / shown < 1.18f;
         if (!fits) std::printf("%s: goes at %.2f, his clip at %.2f (walk %.2f, run %.2f)\n", unit, speed, shown, walk, run);
         CHECK(fits);
+    }
+}
+
+// ... and flat out he has a clip for that pace too: his run, or a sprint where his run is his everyday jog.
+TEST(every_runner_has_a_clip_as_fast_as_he_runs) {
+    using T = sim::UnitType;
+    const std::pair<T, const char*> kinds[] = {
+        {T::LightInfantry, "light_infantry"}, {T::HeavyInfantry, "heavy_infantry"}, {T::Archers, "archers"}, {T::Pikemen, "pikemen"},
+        {T::DwarfGrenadier, "dwarf_grenadier"}, {T::Giants, "giants"}, {T::Minotaurs, "minotaurs"}, {T::Devils, "devils"}, {T::Demons, "demons"},
+        {T::Hero, "hero"}, {T::Journeyman, "journeyman"}, {T::Warrior, "warrior"}, {T::Berserker, "berserker"}};
+    for (const auto& [type, unit] : kinds) {
+        const std::vector<uint8_t> bytes = file(unit);
+        skinned::Model m;
+        CHECK(skinned::parse(bytes.data(), bytes.size(), m));
+        const skinned::Clip& c = m.clips[static_cast<size_t>(m.find("sprint"))];
+        const float speed = static_cast<float>(sim::unitStats(type).runSpeed.toDouble()), shown = c.stride / c.seconds;
+        const bool fits = speed / shown > 0.88f && speed / shown < 1.13f;
+        if (!fits) std::printf("%s: runs at %.2f, his %s at %.2f\n", unit, speed, c.name.c_str(), shown);
+        CHECK(fits);
+    }
+}
+
+// Each man bears himself his own way (skinned::carry), and is still whole: his feet where they were, what he holds in his
+// hand, no joint pulled apart; and no two are alike.
+TEST(no_two_men_walk_alike_and_none_comes_apart) {
+    using namespace skinned;
+    for (const char* unit : {"light_infantry", "archers", "heavy_infantry", "pikemen", "berserker", "giants", "hero", "wizards", "light_cavalry", "unicorns"}) {
+        const std::vector<uint8_t> bytes = file(unit);
+        Model m;
+        CHECK(parse(bytes.data(), bytes.size(), m));
+        const int walk = m.find("walk");
+        std::vector<float> plain(static_cast<size_t>(m.bones) * kPoseFloats), mine, first;
+        const auto place = [&](const std::vector<float>& pose, int bone, const float* p) {
+            const float* b = &pose[static_cast<size_t>(bone) * kPoseFloats];
+            return illyria::game::V3{b[0] * p[0] + b[1] * p[1] + b[2] * p[2] + b[3], b[4] * p[0] + b[5] * p[1] + b[6] * p[2] + b[7],
+                                     b[8] * p[0] + b[9] * p[1] + b[10] * p[2] + b[11]};
+        };
+        float differ = 0, apart = 0, slid = 0;
+        for (uint32_t id = 1; id <= 60; ++id) {
+            const Manner own = mannerOf(id);
+            CHECK(own.size > 0.92f && own.size < 1.08f && own.phase >= 0 && own.phase < 1);
+            const float share = static_cast<float>(id % 10) / 10;
+            m.sample(walk, share * m.clips[static_cast<size_t>(walk)].seconds, plain.data());
+            mine = plain;
+            Bearing b;
+            b.stirring = 1, b.beat = share, b.blown = id % 7 == 0 ? 1.0f : 0.0f, b.hurt = id % 5 == 0 ? 1.0f : 0.0f, b.now = static_cast<float>(id);
+            carry(m, own, b, mine.data());
+            for (int part = 0; part < kParts; ++part) {
+                if (!(m.parts & bit(part))) continue;
+                const int up = hangsFrom(m, part), root = m.rootOf[part];
+                const float* joint = m.cuts[static_cast<size_t>(root)].joint;
+                // A limb's joint, by its own bone and by the nearest bone of what it hangs from: no further apart than before.
+                if (up < 0) continue;
+                float was = 1e9f, is = 1e9f;
+                for (int k = 0; k < m.bones; ++k)
+                    if (m.cuts[static_cast<size_t>(k)].part == up) {
+                        was = std::min(was, (place(plain, k, joint) - place(plain, root, joint)).length());
+                        is = std::min(is, (place(mine, k, joint) - place(mine, root, joint)).length());
+                    }
+                apart = std::max(apart, (is - was) / m.height);
+            }
+            if (!m.above.empty())
+                for (const int leg : {kShinL, kShinR}) {
+                    const int root = m.rootOf[leg];
+                    const float* joint = m.cuts[static_cast<size_t>(root)].joint;
+                    slid = std::max(slid, (place(mine, root, joint) * (1 / own.size) - place(plain, root, joint)).length() / m.height);
+                }
+            if (id == 1) first = mine;
+            else if (id % 10 == 1) differ = std::max(differ, ::apart(first, mine) / m.height);
+        }
+        const bool good = apart < 0.02f && slid < 0.05f && differ > 0.02f;
+        if (!good) std::printf("%s: %.3f apart, knees %.3f off, %.3f between two men\n", unit, apart, slid, differ);
+        CHECK(good);
     }
 }
 

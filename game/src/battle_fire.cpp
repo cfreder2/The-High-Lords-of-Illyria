@@ -43,7 +43,7 @@ float patchy(float x, float y, float t) {
 }
 
 // Flames, embers and soot a tick over a square metre alight, at its fiercest.
-constexpr float kFlameRate = 0.062f, kEmberRate = 0.012f, kSootRate = 0.007f;
+constexpr float kFlameRate = 0.088f, kEmberRate = 0.012f, kSootRate = 0.007f;
 // With this many particles alive a fire is drawn thinner, down to a fifth.
 constexpr float kThinFrom = 3000.0f, kThinTo = 5600.0f;
 constexpr uint32_t kSmoulderTicks = 10 * sim::kTicksPerSecond;  // burnt ground smokes on this long, here and there
@@ -257,7 +257,8 @@ void Battle::presentSceneryFire(float thin) {
             const float left = std::clamp(1.2f - burnt * 1.1f, 0.12f, 1.0f);  // how much of the crown's width is left (kBoardFs)
             const float fierce = std::min(1.0f, 0.4f + burnt * 3.5f) * (1.0f - 0.4f * std::max(0.0f, burnt - 0.8f) / 0.2f);
             for (int k = static_cast<int>((0.5f + h * 0.09f) * fierce * thin + rnd()); k > 0; --k) {
-                const float up = rnd() * climbed, a = rnd() * 6.2832f;
+                const float along = rnd(), a = rnd() * 6.2832f;
+                const float up = (pine ? 1.0f - std::sqrt(1.0f - 0.97f * along) : along) * climbed;  // (a pine: fewer toward its point, where there is little to burn)
                 // The crown's outline at that height: a pine's a cone from a fifth up, an oak's a ball over its bole.
                 const float shape = pine ? (up < 0.2f ? 0.12f : 1.05f * (1.0f - up)) : (up < 0.38f ? 0.1f : std::sqrt(std::max(0.0f, 1.0f - (up - 0.7f) * (up - 0.7f) / 0.1f)));
                 const float wide = std::max(0.25f, crown * shape * left * (0.55f + 0.45f * rnd()));
@@ -272,7 +273,7 @@ void Battle::presentSceneryFire(float thin) {
                 emit(Particle::Kind::Plume, foot + V3{srnd() * crown * 0.5f, srnd() * crown * 0.5f, h * (0.55f + 0.45f * climbed * rnd())}, {srnd() * 0.4f, srnd() * 0.4f, 2.2f + rnd()}, 7.0f + 3.0f * rnd(), 1.2f + h * 0.07f + 0.8f * rnd());
             // The glow of it, a soft light round the burning crown: what makes a tree alight read as one from far off.
             if (rnd() < 0.3f * fierce * thin)
-                emit(Particle::Kind::Fire, foot + V3{srnd() * crown * 0.3f, srnd() * crown * 0.3f, h * (0.45f + 0.4f * climbed * rnd())}, {0, 0, 0.6f}, 0.45f + 0.25f * rnd(), std::max(1.0f, crown * left * 0.8f) * (0.7f + 0.4f * fierce));
+                emit(Particle::Kind::Fire, foot + V3{srnd() * crown * 0.3f, srnd() * crown * 0.3f, h * (0.45f + 0.4f * climbed * rnd())}, {0, 0, 0.6f}, 0.45f + 0.25f * rnd(), std::max(2.2f, crown * left * 0.8f) * (0.7f + 0.4f * fierce));
         } else if (tree) {
             // Down (or coming down, or rolling) and alight along its length, less and less until it is out: where the
             // simulation has it (trunkPose), so the flames ride the trunk as it tips and rolls.

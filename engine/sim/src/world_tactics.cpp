@@ -514,10 +514,10 @@ bool World::returnFromRout(Unit& u) {
     const Vec3 place = n > 0 ? sum / Fixed::fromInt(n) : u.brokeAt;
     const Fixed near = n > 0 ? kRallyBackNear : Fixed::fromInt(3);
     if ((place - u.pos).flat().lengthSq() <= near * near) {
-        u.rallyBack = false;
+        u.rallyBack = u.tossed = false;
         return false;
     }
-    if (n == 0) {
+    if (n == 0 && !u.tossed) {
         // Nobody of his squad stands: back to where it stood, unless the foe holds that ground now.
         bool held = false;
         nearbyNotOf(u.owner, place.x, place.y, kRallyBackClear, [&](uint32_t i) {

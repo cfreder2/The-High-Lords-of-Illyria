@@ -501,16 +501,17 @@ def tripo_scene(cfg):
 
 
 # The archer: clip, action, first and last frame, kind (the plan his sheet was drawn by).
-ARCHER = [('idle', 4, 80, 'loop'), ('walk', 1, 29, 'loop'), ('run', 1, 16, 'loop'), ('attack', 1, 59, 'shot'), ('flinch', 1, 15, 'still'),
+ARCHER = [('idle', 4, 80, 'loop'), ('walk', 1, 29, 'loop'), ('run', 1, 16, 'loop'), ('sprint', 1, 16, 'loop'), ('attack', 1, 59, 'shot'), ('flinch', 1, 15, 'still'),
           ('die_back', 1, 37, 'death'), ('die_front', 1, 35, 'death'), ('die_crumple', 1, 37, 'death'), ('die_burn', 1, 54, 'death'),
           ('celebrate', 55, 119, 'loop')]
-ARCHER_PACE = 2.4                             # metres a second he goes at in the battle (units.cpp): his own run is a sprint, so a jog is made
+ARCHER_PACE = 2.4                             # metres a second he goes at in the battle (units.cpp): a jog is made for it
+ARCHER_SPRINT = 3.9                           # and flat out (units.cpp runSpeed)
 SHOT = 1.45                                   # seconds into his shot the arrow is loosed (as his sheet has it)
 ARCHER_SCALE = 1.15                           # drawn over his own size, to stand beside the knights
 
 
-def archer_jog(arm, body):
-    """A jog at his pace, made as the men of units/ have theirs (motion.py), the bow easy in his left hand. Its action, and its stride."""
+def archer_jog(arm, body, name, pace):
+    """A jog or a run at a pace, made as the men of units/ have theirs (motion.py), the bow easy in his left hand. Its action, and its stride."""
     import fit as fitting
     import keyer
     import motion
@@ -520,9 +521,9 @@ def archer_jog(arm, body):
     rig = keyer.Rig(arm)
     fit = fitting.Fit(rig, body)
     fit.options({'clear': False})
-    g = styles.paced('run', styles.RUNNING, ARCHER_PACE / fit.S)
+    g = styles.paced('run', styles.RUNNING, pace / fit.S)
     c = styles._stepping(motion.replace(g, elbow=58, out=14), dict(fist={'Right': 45, 'Left': 0}))
-    act = motion.bake(rig, fit, 'jog', c['fn'], c['seconds'], FPS, True)
+    act = motion.bake(rig, fit, name, c['fn'], c['seconds'], FPS, True)
     U.assign(arm, None)
     rig.rest()
     return act, g.stride * fit.S
@@ -555,11 +556,13 @@ def archer_scene(work):
     def plain(ob):
         return [[round(c, 4) for c in next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color'].default_value[:3]] for m in ob.data.materials]
 
-    jog, jog_stride = archer_jog(arm, body)
-    D.actions['run'].name = 'sprint'
-    jog.name = 'run'
-    if D.actions.get('bow|run'):
-        D.actions['bow|run'].name = 'bow|sprint'
+    for old in ('run', 'bow|run'):            # (what his blend calls a run fits neither pace)
+        if D.actions.get(old):
+            D.actions[old].name = old + '.was'
+    strides = {}
+    for name, pace in (('run', ARCHER_PACE), ('sprint', ARCHER_SPRINT)):
+        act, strides[name] = archer_jog(arm, body, name + '.made', pace)
+        act.name = name
 
     shaft = Part(arrow, flat=plain(arrow))
     model = Model([Part(body, arm, team=True), Part(bow, bow_rig, big=False), Part(string, bow_rig, big=False, flat=plain(string)), shaft])
@@ -587,8 +590,8 @@ def archer_scene(work):
 
     baked, clips = [], []
     for clip, a, b, kind in ARCHER:
-        if clip == 'run':
-            a, b = (int(x) for x in D.actions['run'].frame_range)
+        if clip in strides:
+            a, b = (int(x) for x in D.actions[clip].frame_range)
         dress('shoot' if kind == 'shot' else clip)
         zero = Vector()
         goto(a, zero)
@@ -600,7 +603,7 @@ def archer_scene(work):
         n = round(seconds * RATE)
         release, held = None, {}
         # What he covers in a loop of his own walk; the jog runs on the spot.
-        stride = jog_stride if clip == 'run' else abs((h1 - h0).x) if clip == 'walk' else 0.0
+        stride = strides[clip] if clip in strides else abs((h1 - h0).x) if clip == 'walk' else 0.0
         if kind == 'death':
             s.rigidbody_world.enabled = True
             for f in range(a, b + 1):

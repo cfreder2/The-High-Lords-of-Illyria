@@ -22,6 +22,7 @@ As in *Myth*, every soldier is worth commanding on his own: you may move one man
 | Open or shut a gate of yours | click it (a gate cursor), or [[O]] |
 | Let a gate of yours go back to its habit | [[Shift]] + [[O]] |
 | Strike at a wall, a house or a tree | [[Z]] then click, or [[Ctrl]] + click |
+| March or attack at a run | right-click twice |
 | Force march | [[Alt]] + click (a gold double chevron), or [[V]] then click |
 | Queue an order (after the one in hand) | [[Shift]] + right-click (or right-hold and drag, for a facing) |
 | Plan: hold orders, then send them all at once | [[`]] to start, [[`]] to send, [[Backspace]] to drop them |
@@ -111,6 +112,14 @@ A marching soldier is not deaf to the enemy.
 - **Breaking off.** A soldier ordered away out of a melee has **2 s** to break off before he answers blows again.
 
 The computer's squads march the same way, so its columns fight back too.
+
+## Running and wind {#running}
+
+Right-click twice and they go at a run. Foot also run the last ten metres to a foe without being told. Nobody can keep it up: a man has five to fourteen seconds of it in him, by his kind, and then he walks till he has some wind back. It comes back quickest standing still, and not at all in a fight.
+
+The rings about a man you have picked show how he stands: the outer, white, is his **health**; the inner, sea green, is his **wind**. Each empties round with the clock.
+
+A running man cannot keep his shield up: arrows hurt him half as much again. Run past bows only if you will be quick about it, and do not arrive at a fight blown. Men marching with their shields locked keep the wall instead of running in; a loose order lets them charge.
 
 ## Force march {#force-march}
 

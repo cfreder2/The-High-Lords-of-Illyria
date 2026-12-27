@@ -91,7 +91,7 @@ bool World::concealed(const Unit& u, PlayerId side) const {
 }
 
 bool World::formed(const Unit& u) const {
-    return u.formation != FormationKind::None && u.disorder == 0 && !u.routed && u.ranked >= kRankMates && u.alive() && !u.inAir();
+    return u.formation != FormationKind::None && u.disorder == 0 && !u.routed && u.ranked >= kRankMates && u.alive() && !u.inAir() && !u.offHisFeet();
 }
 
 int32_t World::formBluntedPct(const Unit& u, const Unit& target) const {

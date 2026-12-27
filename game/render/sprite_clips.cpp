@@ -84,6 +84,7 @@ bool SheetClips::valid(int framesPerView) const {
 }
 
 std::string_view fallbackOf(std::string_view name) {
+    if (name == "sprint") return "run";
     if (name == "run") return "walk";
     if (name == "celebrate") return "idle";
     if (name == "die_front" || name == "die_crumple") return "die_back";
@@ -202,13 +203,15 @@ void observeScavenger(ClipMemory& m, bool holding, bool striking, bool retreatin
 Shown chooseFrame(const SheetClips& clips, const Deeds& d, ClipMemory& m) {
     const auto shown = [](const SheetClip* c, float t, float len, bool looped) { return Shown{c, c->first + c->frameAt(t, len, looped), t}; };
     const SheetClip* run = clips.find("run");
+    const SheetClip* fast = clips.find("sprint");
     const SheetClip* walk = clips.play("walk");
     if (!walk) walk = run;
     // On the ground and moving: walk or run by his pace, the loop carried on
     // by the ground he covers (whatever else he is shown doing meanwhile).
     if (d.moving && !d.inAir && walk) {
         m.running = run && run != walk && runs(m.running, m.speed, runThreshold(*walk, *run));
-        const SheetClip* gait = m.running ? run : walk;
+        m.sprinting = m.running && fast && runs(m.sprinting, m.speed, runThreshold(*run, *fast));
+        const SheetClip* gait = m.sprinting ? fast : m.running ? run : walk;
         const float stride = gait->stride > 0 ? gait->stride : d.stride;
         if (stride > 0) {
             m.phase += d.stepMetres / stride;
@@ -245,8 +248,9 @@ Shown chooseFrame(const SheetClips& clips, const Deeds& d, ClipMemory& m) {
             const SheetClip* wing = clips.find("fly") ? clips.find("fly") : walk;
             return shown(wing, d.now, wing->length(1.0f / kAirLoops), true);
         }
-        const SheetClip* gait = m.running ? run : walk;
-        return {gait, gait->first + gait->frameAtPhase(m.phase), m.phase * gait->length(kMoveLoopSeconds)};
+        const SheetClip* gait = m.sprinting && fast ? fast : m.running ? run : walk;
+        const float phase = m.phase + d.stridePhase - std::floor(m.phase + d.stridePhase);
+        return {gait, gait->first + gait->frameAtPhase(phase), phase * gait->length(kMoveLoopSeconds)};
     }
     // At ease, or cheering a won field (as long as an idle breath, where the clip does not say).
     const SheetClip* rest = clips.play(d.celebrating ? "celebrate" : "idle");

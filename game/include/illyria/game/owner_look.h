@@ -22,11 +22,11 @@ struct OwnerLook {
     V3 cone;  // the conical roofs of towers and keep turrets (the cone's shade is already in it)
 };
 
-// A side (or sim::Continent::kNeutral) to its look. A lord's roof is his colour
-// as clay, kept between a floor and a ceiling so the black lord's roof is not
-// lost in the grass's shadow nor the white lord's blown out by the sun; the
-// cone is a darker shade of it. Nobody's town: plain dull clay under the
-// original slate.
+// A side (or sim::Continent::kNeutral) to its look. A side's pure colour is for
+// cloth and shields (docs/ART_DIRECTION.md), so a lord's roofs are clay and slate
+// with only a cast of his colour, at the brightness of the clay and the slate
+// themselves: his flags say whose the town is. Nobody's town: plain dull clay
+// under the original slate.
 inline OwnerLook ownerLook(uint8_t owner) {
     OwnerLook look;
     look.flag = bannerColor(owner);
@@ -36,10 +36,15 @@ inline OwnerLook ownerLook(uint8_t owner) {
         return look;
     }
     const V3 c = factionColor(owner);
-    const auto clay = [](float v) { return std::clamp(v * 0.85f, 0.17f, 0.74f); };
-    look.roof = {clay(c.x), clay(c.y), clay(c.z)};
-    const auto slate = [](float v) { return std::max(0.5f * v, 0.1f); };
-    look.cone = {slate(look.roof.x), slate(look.roof.y), slate(look.roof.z)};
+    const auto light = [](const V3& v) { return 0.30f * v.x + 0.59f * v.y + 0.11f * v.z; };
+    // `of` the stuff's own colour, the rest his, brought to its brightness.
+    const auto cast = [&](const V3& stuff, float of) {
+        const float k = light(stuff) / std::max(light(c), 0.08f);
+        const auto mixed = [&](float own, float his) { return own * of + std::min(his * k, 0.7f) * (1 - of); };
+        return V3{mixed(stuff.x, c.x), mixed(stuff.y, c.y), mixed(stuff.z, c.z)};
+    };
+    look.roof = cast({0.47f, 0.36f, 0.30f}, 0.76f);
+    look.cone = cast({0.27f, 0.28f, 0.32f}, 0.66f);
     return look;
 }
 

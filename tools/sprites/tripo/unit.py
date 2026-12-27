@@ -350,6 +350,9 @@ def build(cfg):
     # The clips.
     cfg['legs'] = fit.S
     P, clips = styles.STYLES[cfg['style']](cfg)
+    if cfg.get('sprint'):               # metres a second flat out (units.cpp runSpeed), for one whose run is his everyday jog
+        fast = styles.STYLES[cfg['style']](dict(cfg, pace=cfg['sprint'], walks=False))[1]['run']
+        clips = {n: c for name, clip in clips.items() for n, c in ([(name, clip), ('sprint', fast)] if name == 'run' else [(name, clip)])}
     if cfg.get('wings'):
         P, clips = styles.flown(P, clips, beat=cfg['wings'].get('beat_s', 0.7))
     only = arg('--clips')               # a quick look at some of them: what is saved then is not for drawing
