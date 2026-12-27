@@ -65,6 +65,10 @@ plain background.*
 
 Every man has his own size, lean, sway, swing of the arm, set of the head and turn of the foot, begins his stride at his own moment, and has his own skin, hair and leather, all from his number and laid over his kind's one set of clips and one picture. Small differences, never a caricature: a squad should look like men who drill together.
 
+Hair is black, brown, auburn, ginger, fair, grey or white, the beard with it. Archers, who go bareheaded, wear it full, cropped or to the shoulder, or under a felt cap or a linen coif; under helmets and hoods some are bearded. (`tools/sprites/tripo/hair3d.py`, `kSoldierVs`.)
+
+Men at their ease are soldiers waiting, not statues: heads up, weight on one leg, hands on belt or bow or shield rim, looking about, now and then a stretch or a word to the next man, each in his own time. With a foe near they stand on guard. (`tools/sprites/tripo/stands.py`, `stand3d.py`, `skinned::standing`.) A finished model goes through `export3d.py`, `stand3d.py`, then `hair3d.py`.
+
 ## Not there yet
 
 Walls and ruins are blurry close up. Nothing darkens where things touch the ground. The Mac app does not smooth edges by default.

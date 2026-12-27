@@ -204,7 +204,7 @@ void pushStuckArrows(std::vector<float>& arrows, const sim::Unit& u, const V3& p
         const V3 stuckLying = V3{d.x * 0.6f, d.y * 0.6f, -0.8f}.normalized();
         const V3 at = standing * (1 - fallen) + lying * fallen;
         const V3 dir = (d * (1 - fallen) + stuckLying * fallen).normalized();
-        arrows.insert(arrows.end(), {at.x, at.y, at.z, dir.x, dir.y, dir.z, 0, 4});
+        arrows.insert(arrows.end(), {at.x, at.y, at.z, dir.x, dir.y, dir.z, 0, 4 + arrowDie(u.id * 31u)});
     }
     if (u.shieldArrows > 0 && u.alive()) {
         const V3 f{static_cast<float>(u.facing.x.toDouble()), static_cast<float>(u.facing.y.toDouble()), 0};
@@ -214,7 +214,7 @@ void pushStuckArrows(std::vector<float>& arrows, const sim::Unit& u, const V3& p
             const float a = hash01(u.id * 31u + static_cast<uint32_t>(i)) - 0.5f, b = hash01(u.id * 17u + static_cast<uint32_t>(i) * 5u) - 0.5f;
             const V3 at = pos + f * (r * 0.95f) + side * (0.35f * a * scale) + V3{0, 0, height * (0.5f + 0.25f * b)};
             const V3 dir = (V3{-f.x, -f.y, -0.25f} + side * (a * 0.6f)).normalized();
-            arrows.insert(arrows.end(), {at.x, at.y, at.z, dir.x, dir.y, dir.z, 0, 4});
+            arrows.insert(arrows.end(), {at.x, at.y, at.z, dir.x, dir.y, dir.z, 0, 4 + arrowDie(u.id * 17u + static_cast<uint32_t>(i))});
         }
     }
 }
@@ -458,6 +458,8 @@ bool Renderer::buildPrograms() {
         s.p.sheetView = glGetUniformLocation(s.p.id, "uSheetView");
         s.p.cloth = glGetUniformLocation(s.p.id, "uCloth");
         s.p.grime = glGetUniformLocation(s.p.id, "uGrime");
+        s.p.hair = glGetUniformLocation(s.p.id, "uHair");
+        s.p.hairMid = glGetUniformLocation(s.p.id, "uHairMid");
         s.p.sheetSize = glGetUniformLocation(s.p.id, "uSheetSize");
         s.p.toViewer = glGetUniformLocation(s.p.id, "uToViewer");
         s.p.lift = glGetUniformLocation(s.p.id, "uLift");
@@ -2703,7 +2705,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         };
         switch (p.kind) {
             case sim::ProjectileKind::Arrow:
-                arrows.insert(arrows.end(), {pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, 0, 0});
+                arrows.insert(arrows.end(), {pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, 0, arrowDie(p.id)});
                 break;
             case sim::ProjectileKind::Bomb:
                 // The viewer's own lie plain; a foe's, laid and waiting, is small and shown only where his side sees (Battle::satchelShown).
@@ -2744,7 +2746,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
                     // Tumbling end over end.
                     const float spin = static_cast<float>(timeSeconds) * 12.0f + static_cast<float>(p.id);
                     arrows.insert(arrows.end(), {pos.x, pos.y, pos.z, std::cos(spin), std::sin(spin * 0.7f),
-                                                 std::sin(spin), 0, 0});
+                                                 std::sin(spin), 0, arrowDie(p.id)});
                 } else if (const auto look = debrisLooks_.find(p.id);
                            showUnits_ && look != debrisLooks_.end() && (pushGore(look->second, pos, 0, gore) || pushGib(byGroup, look->second, pos))) {
                     // A piece of his picture, spinning (renderer_gibs.cpp), its shadow on the ground under it: the arc reads.

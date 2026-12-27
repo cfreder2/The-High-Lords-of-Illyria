@@ -173,7 +173,7 @@ void Renderer::pushBodyArrows(const Soldier& s, const Battle& battle, const ManV
             to = V3{-q->normal[0], -q->normal[1], -q->normal[2]};
             to = (to + V3{0.5f * (part01(seed + 5) - 0.5f), 0.5f * (part01(seed + 6) - 0.5f), -0.3f * part01(seed + 7)}).normalized();
         }
-        his.all.push_back({tick, q->bone, {q->at[0], q->at[1], q->at[2]}, to, after, shield});
+        his.all.push_back({tick, q->bone, {q->at[0], q->at[1], q->at[2]}, to, after, shield, arrowDie(seed)});
     };
     for (; his.lodged < in.size(); ++his.lodged) {
         const Battle::Lodged& l = in[his.lodged];
@@ -201,7 +201,7 @@ void Renderer::pushBodyArrows(const Soldier& s, const Battle& battle, const ManV
         const V3 dir = V3{c * to.x - n * to.y, n * to.x + c * to.y, to.z}.normalized();
         if (!a.shield) world += dir * 0.06f;
         arrows.insert(arrows.end(), {world.x, world.y, world.z, dir.x, dir.y, dir.z, static_cast<float>(a.tick) / static_cast<float>(sim::kTicksPerSecond),
-                                     a.shield ? 4.0f : u.stats.bleeds ? 5.0f : 4.0f});
+                                     (a.shield || !u.stats.bleeds ? 4.0f : 5.0f) + a.die});
     }
 }
 

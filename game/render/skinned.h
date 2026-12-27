@@ -24,6 +24,7 @@ struct Clip {
     bool loop = false;
     float stride = 0;  // metres of ground a loop covers (0: not given; his sheet has it)
     float lands = -1;  // seconds in at which the blow lands or the missile leaves (<0: not given)
+    bool standing = false;  // his idle, or one of the ways he stands about (Model::stands, fidgets): gone into and out of without haste
 };
 
 struct Lod {
@@ -73,6 +74,11 @@ struct Model {
     int rootOf[kParts] = {};   // the bone each begins at
     std::vector<Skin> skin;
     std::vector<float> above;  // a bone: how much of a lean of his body it takes, 0 at his feet .. 1 from his ribs up; empty: he goes on all fours, or sits a horse
+    // How he passes the time at his ease (tools/sprites/tripo/stands.py): the clips he may stand in, and what he does now and then, once over. Empty: his idle.
+    std::vector<int> stands, fidgets;
+    // His hair (tools/sprites/tripo/hair3d.py): its middle, about which it is cropped, and whether he has a choice of how to wear it.
+    float hairMid[3] = {0, 0, 0};
+    bool styled = false;
     bool looseLeft = false;    // his left arm holds nothing his right does, so that it may swing as it likes
 
     bool empty() const { return lods.empty(); }
@@ -104,10 +110,12 @@ struct Memory {
     int clip = -1, from = -1;
     float at = 0, fromAt = 0;   // seconds into each
     float since = 0;            // since he left `from`
+    float fade = 0;             // ... and how long that takes him
     float yaw = 0;
     bool seen = false;
 };
 constexpr float kFade = 0.14f;      // seconds from one clip into the next
+constexpr float kShift = 0.5f;      // ... and from one way of standing into another
 constexpr float kTurn = 0.09f;      // his drawn facing follows his true one with this time constant
 // He is now `at` seconds into `clip`, facing `yaw`, `dt` later.
 void advance(Memory& m, const Model& model, int clip, float at, float yaw, float dt);
@@ -126,18 +134,28 @@ struct Manner {
     float swing = 0, splay = 0;     // a free arm: further with each step, and held off from his side
     float uneven = 0;               // one step longer in the taking than the other
     float phase = 0;                // of a stride: where in it he begins
+    float turn = 0;                 // how far off his front he stands at his ease, to his left
 };
 Manner mannerOf(uint32_t id);
 // How he bears himself now. `stirring`: 0 at a stroke or a fall, which are his clip's own .. 1 going about.
 struct Bearing {
     float stirring = 0;
     float beat = 0;                 // through his stride, 0 .. 1; -1: standing
+    float going = 1;                // 0 standing .. 1 on his way
     float blown = 0, hurt = 0;      // out of breath; wounded: 0 .. 1
     float now = 0;                  // seconds, for looking about
 };
 void carry(const Model& model, const Manner& own, const Bearing& b, float* pose);
 // Where in his clip a man is who favours one leg, `share` of the way through its loop (0 .. 1).
 float limping(float share, float uneven);
+
+// What a man at his ease is doing `now`, by his own number: one of his stands, held a while, then perhaps a fidget, then
+// another. `wary` (a foe about): his idle. No two of a rank keep time.
+struct Stance {
+    int clip = -1;
+    float at = 0;
+};
+Stance standing(const Model& model, uint32_t id, float now, bool wary);
 
 // The level drawn for a man so many pixels tall, or -1: too small, he stays a sprite.
 int lodFor(float pixels);

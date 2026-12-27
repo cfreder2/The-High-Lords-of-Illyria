@@ -1498,7 +1498,8 @@ void main() {
 )";
 
 // ---------------------------------------------------------------- arrows
-// Per instance: pos, dir, info (rest seconds, state: 0 flying, 1 stuck, 2 lying, 3 empty, 4 embedded, 5 in flesh).
+// Per instance: pos, dir, info (rest seconds, state: 0 flying, 1 stuck, 2 lying, 3 empty, 4 embedded, 5 in flesh; and to the
+// state of one that moves, flying or in a man, is added a die of its own, under 0.4: arrowDie in renderer.h).
 // An arrow is a mesh (kArrowNearVs, renderer_arrows.cpp) where its length covers this many pixels, a streak where fewer.
 constexpr float kArrowNearPx = 16.0f;
 inline const char* kArrowVs = R"(
@@ -1587,13 +1588,16 @@ flat out float vState;
 flat out float vAge;
 flat out float vSeed;
 void main() {
-    float state = iInfo.y;
+    float state = floor(iInfo.y);
     float dist = distance(uEye, iPos);
     float px = uPxScale * dist;
     if ((state > 2.5 && state < 3.5) || dot(iDir, iDir) < 1e-6 || px * 16.0 >= 1.0) { gl_Position = kCulled; return; }
     const float kLength = 0.82;
     vec3 d = normalize(iDir), tail;
-    vSeed = fract(sin(dot(iPos.xy, vec2(12.9898, 78.233)) + float(gl_InstanceID) * (state < 0.5 ? 1.7 : 0.0)) * 43758.5453);
+    // Which way it is turned about its length, and its colour. Never from where it is, if that changes: in a man who so much as
+    // breathes it would be turned afresh every frame.
+    float die = fract(iInfo.y);
+    vSeed = die > 0.0 ? die * 2.5 : fract(sin(dot(iPos.xy, vec2(12.9898, 78.233))) * 43758.5453);
     float age = max(uGameSeconds - iInfo.x, 0.0);
     vec3 base = vec3(iPos.xy, groundZ(iPos.xy));
     if (state < 0.5) {
@@ -1607,7 +1611,7 @@ void main() {
         d = normalize(vec3(d.xy, 0.0) + vec3(1e-4, 0.0, 0.0));
         tail = base - d * 0.42 + vec3(0.0, 0.0, 0.02);
     }
-    vec3 u = normalize(abs(d.z) < 0.95 ? cross(vec3(0.0, 0.0, 1.0), d) : vec3(1.0, 0.0, 0.0)), w = cross(d, u);
+    vec3 u = normalize(abs(d.z) < 0.998 ? cross(vec3(0.0, 0.0, 1.0), d) : vec3(1.0, 0.0, 0.0)), w = cross(d, u);
     // Each turned its own way about its length; those in the air spin as their feathers turn them.
     float turn = vSeed * 6.2832 + (state < 0.5 ? uTime * 14.0 : 0.0);
     vec3 a = u * cos(turn) + w * sin(turn), b = w * cos(turn) - u * sin(turn);
@@ -3309,6 +3313,10 @@ layout(location = 7) in float iSelected;
 layout(location = 8) in float iDice;  // his own, 0 to 1: no two are worn alike
 layout(location = 9) in float iBlood;  // 0 clean .. 1 drenched; below nought: he has none
 uniform highp sampler2D uCellTable;
+uniform highp vec3 uHair;     // how light his hair is painted (0: none is), 1 if he has a choice how to wear it, his kind's years (0 any .. 1 old)
+uniform highp vec3 uHairMid;  // its middle
+flat out vec3 vDye;       // the colour of what of this is hair, or of his cap
+out float vHair;          // how much of this is to be coloured so
 out float vCut;  // 1 where a limb was: the skin drawn in over its stump (skinned::carve)
 out vec3 vRest;  // the place on him, whatever his pose
 flat out float vBlood;
@@ -3321,8 +3329,26 @@ flat out float vSelected;
 flat out float vShade;  // the sun on the whole of him, for a man too small to shade in parts
 flat out float vWarm;
 out float vFog;
+// Black, browns, auburn, ginger, fair, grey, white: by the man, and what his kind's years leave him.
+vec3 hairOf(float dice) {
+    float a = uHair.z + dice * (1.0 - uHair.z);
+    return a < 0.14 ? vec3(0.055, 0.048, 0.046) : a < 0.34 ? vec3(0.130, 0.085, 0.055) : a < 0.52 ? vec3(0.225, 0.145, 0.085) : a < 0.60 ? vec3(0.27, 0.115, 0.055)
+         : a < 0.69 ? vec3(0.47, 0.215, 0.075) : a < 0.80 ? vec3(0.36, 0.265, 0.150) : a < 0.90 ? vec3(0.56, 0.43, 0.235) : a < 0.96 ? vec3(0.36, 0.35, 0.34) : vec3(0.66, 0.64, 0.60);
+}
 void main() {
     vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
+    // What of him this is (hair3d.py): 1 his own hair, and what only some wear: 2 a beard, 3 long hair, 4 a cap, 5 a coif.
+    float what = floor(max(aNormal.w, 0.0) * 127.0 + 0.5), style = uHair.y > 0.5 ? fract(iDice * 41.31) : 0.0;
+    bool own = style < 0.26, cropped = style >= 0.26 && style < 0.50, flowing = style >= 0.50 && style < 0.67, capped = style >= 0.67 && style < 0.85;
+    bool bearded = fract(iDice * 53.93) < 0.42;
+    bool worn = what < 1.5 || (what < 2.5 ? bearded : what < 3.5 ? flowing : what < 4.5 ? capped : !(own || cropped || flowing || capped));
+    vec3 rest = aPos;
+    if (what > 0.5 && what < 1.5 && !own && !flowing) rest = uHairMid + (rest - uHairMid) * 0.89;  // (hair3d.py CROP)
+    vHair = what > 0.5 ? 1.0 : 0.0;
+    float felt = fract(iDice * 71.7);
+    vDye = what < 3.5 ? hairOf(fract(iDice * 97.13)) * (0.85 + 0.3 * fract(iDice * 11.7))
+         : what > 4.5 ? vec3(0.52, 0.49, 0.42)
+         : felt < 0.35 ? vec3(0.125, 0.150, 0.080) : felt < 0.6 ? vec3(0.21, 0.135, 0.080) : felt < 0.8 ? vec3(0.255, 0.105, 0.065) : vec3(0.19, 0.185, 0.175);
     int row = int(iRow + 0.5);
     float cut = 0.0;
     for (int i = 0; i < 4; ++i) {
@@ -3335,12 +3361,13 @@ void main() {
         vec3 one = texelFetch(uCellTable, ivec2(b, row), 0).xyz;
         if (dot(one, one) < 1e-6) cut += w;  // (no turn at all: a bone cut off)
     }
+    if (!worn) r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);  // (drawn in to nothing)
     vCut = cut;
     vRest = aPos;
     vBlood = iBlood;
     vDice = iDice;
     vDry = clamp(climateAt(iPos.xy).b * 1.2 + 0.25 - kWet, 0.0, 1.0);
-    vec4 p = vec4(aPos, 1.0);
+    vec4 p = vec4(rest, 1.0);
     vec3 at = vec3(dot(r0, p), dot(r1, p), dot(r2, p));
     vec3 n = vec3(dot(r0.xyz, aNormal.xyz), dot(r1.xyz, aNormal.xyz), dot(r2.xyz, aNormal.xyz));
     if (dot(n, n) < 1e-5) n = vec3(0.0, 0.0, 1.0);
@@ -3371,6 +3398,9 @@ uniform vec3 uTeam;
 uniform vec3 uCloth;
 uniform float uLod;
 uniform vec3 uGrime;  // how dirty his kind goes (0 to 1), how high up him the ground's mud comes (metres), and how far his kind's skins differ (0 to 1)
+uniform highp vec3 uHair;
+flat in vec3 vDye;
+in float vHair;
 in float vCut;
 in vec3 vRest;
 flat in float vBlood;
@@ -3421,7 +3451,10 @@ void main() {
                   : tone < 0.80 ? mix(vec3(0.96, 0.86, 0.76), vec3(0.72, 0.58, 0.47), (tone - 0.45) / 0.35)
                                 : mix(vec3(0.62, 0.48, 0.39), vec3(0.36, 0.26, 0.21), (tone - 0.80) / 0.20);
         c *= mix(vec3(1.0), tint, skin);
-        float hide = bare * (1.0 - smoothstep(0.27, 0.42, lum)) * smoothstep(0.03, 0.09, warm) * step(0.01, uGrime.z);
+        // His hair and beard, or the wool of his cap, in his own colour, as light and dark as it is painted.
+        float dyed = clamp(vHair * 1.6 - 0.3, 0.0, 1.0) * (1.0 - metal) * (1.0 - smoothstep(0.36, 0.46, lum) * smoothstep(0.12, 0.20, warm)) * step(0.001, uHair.x);
+        c = mix(c, vDye * clamp(0.35 + 0.65 * lum / max(uHair.x, 0.01), 0.45, 1.9) * (uLod < 1.5 ? 0.66 + 0.68 * valueNoise2(vec2((vRest.x * 0.6 + vRest.y) * 190.0, vRest.z * 17.0)) : 1.0), dyed);
+        float hide = bare * (1.0 - smoothstep(0.27, 0.42, lum)) * smoothstep(0.03, 0.09, warm) * step(0.01, uGrime.z) * (1.0 - dyed);
         c *= mix(vec3(1.0), mix(vec3(0.68, 0.66, 0.68), vec3(1.34, 1.16, 1.0), fract(vDice * 23.11)), hide);
     }
     // Mud and wear. Each man by his own dice: his cloth faded and stained, his steel dulled and rusting in its creases, and the

@@ -46,6 +46,16 @@ void study(Model& m) {
         m.parts |= bit(m.cuts[b].part);
         m.rootOf[m.cuts[b].part] = m.cuts[b].root;
     }
+    int locks = 0;
+    for (size_t i = 0; i + kVertexBytes <= m.lods[0].vertices.size(); i += kVertexBytes) {
+        const uint8_t* v = &m.lods[0].vertices[i];
+        m.styled = m.styled || v[15] > 2;
+        if (v[15] != 1) continue;
+        float p[3];
+        std::memcpy(p, v, sizeof p);
+        ++locks;
+        for (int k = 0; k < 3; ++k) m.hairMid[k] += (p[k] - m.hairMid[k]) / static_cast<float>(locks);
+    }
     const Lod& l = m.lods.back();
     const size_t n = l.vertices.size() / kVertexBytes, every = std::max<size_t>(1, n / 400);
     float sum[kParts] = {};
@@ -67,7 +77,7 @@ void study(Model& m) {
             sum[cut] += std::sqrt((p[0] - j[0]) * (p[0] - j[0]) + (p[1] - j[1]) * (p[1] - j[1]) + (p[2] - j[2]) * (p[2] - j[2]));
             ++count[cut];
         }
-        if (i % every == 0) {
+        if (i % every == 0 && v[15] < 2) {  // (not on a beard or a cap, which he may not wear)
             Skin s;
             for (int k = 0; k < 3; ++k) s.at[k] = p[k], s.normal[k] = static_cast<float>(static_cast<int8_t>(v[12 + k])) / 127.0f;
             s.bone = v[20 + best], s.part = static_cast<uint8_t>(part);
@@ -170,12 +180,31 @@ bool read(Reader& r, Model& out) {
 
 static void findGrip(Model& m);
 
+static void findStands(Model& m) {
+    const int idle = m.find("idle");
+    for (size_t i = 0; i < m.clips.size(); ++i) {
+        Clip& c = m.clips[i];
+        const bool stand = c.name.starts_with("stand"), fidget = c.name.starts_with("fidget");
+        c.standing = stand || fidget || static_cast<int>(i) == idle;
+        if (stand) m.stands.push_back(static_cast<int>(i));
+        if (fidget) m.fidgets.push_back(static_cast<int>(i));
+    }
+    // An idle his fidgets begin from is no guard but one more way to stand (the archers').
+    if (idle < 0 || m.fidgets.empty()) return;
+    const size_t n = static_cast<size_t>(m.bones) * kPoseFloats;
+    const float *a = &m.poses[static_cast<size_t>(m.clips[static_cast<size_t>(idle)].first) * n], *b = &m.poses[static_cast<size_t>(m.clips[static_cast<size_t>(m.fidgets[0])].first) * n];
+    float most = 0;
+    for (size_t i = 3; i < n; i += 4) most = std::max(most, std::fabs(a[i] - b[i]));
+    if (most < 0.06f * m.height) m.stands.push_back(idle);
+}
+
 bool parse(const uint8_t* data, size_t bytes, Model& out) {
     out = Model{};
     Reader r{data, data ? bytes : 0};
     if (read(r, out)) {
         study(out);
         findGrip(out);
+        findStands(out);
         return true;
     }
     out = Model{};
@@ -393,13 +422,14 @@ void advance(Memory& m, const Model& model, int clip, float at, float yaw, float
     const bool again = clip == m.clip && !model.clips[static_cast<size_t>(clip)].loop && at < m.at - 0.05f;
     if (clip != m.clip || again) {
         m.from = m.clip, m.fromAt = m.at, m.since = 0;
+        m.fade = m.from >= 0 && model.clips[static_cast<size_t>(m.from)].standing && model.clips[static_cast<size_t>(clip)].standing ? kShift : kFade;
         m.clip = clip;
     } else if (m.from >= 0) {
         m.since += dt;
     }
     // A stroke or a fall already so far gone (it began unseen, or the battle is held) is not begun again.
     if (m.from >= 0 && !model.clips[static_cast<size_t>(clip)].loop) m.since = std::max(m.since, at);
-    if (m.since >= kFade) m.from = -1;
+    if (m.since >= m.fade) m.from = -1;
     m.at = at;
     float d = std::remainder(yaw - m.yaw, kTau);
     m.yaw = std::remainder(m.yaw + d * (1.0f - std::exp(-dt / kTurn)), kTau);
@@ -411,7 +441,7 @@ void pose(const Model& model, const Memory& m, float* out, std::vector<float>& s
     const size_t n = static_cast<size_t>(model.bones) * kPoseFloats;
     scratch.resize(n);
     model.sample(m.from, m.fromAt, scratch.data());
-    const float t = std::clamp(m.since / kFade, 0.0f, 1.0f), w = 1.0f - t * t * (3.0f - 2.0f * t);
+    const float t = std::clamp(m.since / std::max(m.fade, 0.01f), 0.0f, 1.0f), w = 1.0f - t * t * (3.0f - 2.0f * t);
     for (size_t i = 0; i < n; ++i) out[i] += (scratch[i] - out[i]) * w;
 }
 
@@ -434,7 +464,34 @@ Manner mannerOf(uint32_t id) {
     m.phase = 0.5f + 0.5f * dice();
     // (Those two were thrown about the middle; a stride may begin anywhere.)
     m.phase = m.phase * 7 - std::floor(m.phase * 7);
+    m.turn = 13 * dice();
     return m;
+}
+
+Stance standing(const Model& m, uint32_t id, float now, bool wary) {
+    const auto dice = [id](uint32_t salt) {
+        uint32_t h = (id + 1) * 2654435761u ^ (salt + 1) * 0x9E3779B1u;
+        h ^= h >> 15, h *= 0x85EBCA6Bu, h ^= h >> 13, h *= 0xC2B2AE35u, h ^= h >> 16;
+        return h;
+    };
+    const auto share = [](uint32_t h) { return static_cast<float>(h & 0xFFFF) / 65536.0f; };
+    // A loop at his own pace, begun at his own place in it.
+    const float pace = 0.88f + 0.26f * share(dice(0)), begun = share(dice(1));
+    const auto loop = [&](int clip) {
+        const float s = m.clips[static_cast<size_t>(clip)].seconds, t = now * pace / s + begun;
+        return Stance{clip, (t - std::floor(t)) * s};
+    };
+    const int idle = m.find("idle");
+    if (idle < 0) return {};
+    if (wary || m.stands.empty()) return loop(idle);
+    // His time goes by in spells of his own length, each a stand and, two times in three, a fidget at the end of it.
+    const float spell = 9 + 9 * share(dice(2)), t = std::max(now, 0.0f) / spell + share(dice(3));
+    const uint32_t k = static_cast<uint32_t>(t), what = dice(16 + k);
+    if (!m.fidgets.empty() && what % 3 != 0) {
+        const int f = m.fidgets[(what >> 8) % m.fidgets.size()];
+        if (const float left = (1 - (t - static_cast<float>(k))) * spell, s = m.clips[static_cast<size_t>(f)].seconds; left < s) return {f, s - left};
+    }
+    return loop(m.stands[(what >> 20) % m.stands.size()]);
 }
 
 float limping(float share, float uneven) { return share + uneven * std::sin(kTau * share) / kTau; }
@@ -467,7 +524,7 @@ void about(float* bone, const Turn& t, const P3& at) {
 
 void carry(const Model& m, const Manner& own, const Bearing& b, float* pose) {
     if (!m.above.empty() && b.stirring > 0) {
-        const float s = b.stirring, step = b.beat >= 0 ? s : 0.0f, beat = kTau * std::max(b.beat, 0.0f);
+        const float s = b.stirring, step = b.beat >= 0 ? s * b.going : 0.0f, still = b.beat >= 0 ? 1 - b.going : 1.0f, beat = kTau * std::max(b.beat, 0.0f);
         const auto joint = [&](int part) { return posed(pose, m.rootOf[part], m.cuts[m.rootOf[part]].joint); };
         const auto limbTurn = [&](uint32_t parts, const Turn& t, const P3& at) {
             for (int k = 0; k < m.bones; ++k)
@@ -479,10 +536,13 @@ void carry(const Model& m, const Manner& own, const Bearing& b, float* pose) {
         limbTurn(limb(m, kThighR), turned(0, 0, -own.toes * s), r);
         // A free arm (and the shield on it) from the shoulder: back as the right goes forward.
         if (m.looseLeft)
-            limbTurn(limb(m, kUpperArmL) | (m.parts & bit(kShield)), turned(own.swing * std::cos(beat) * step, own.splay * s, 0), joint(kUpperArmL));
+            limbTurn(limb(m, kUpperArmL) | (m.parts & bit(kShield)), turned(own.swing * std::cos(beat) * step, own.splay * (s - s * still), 0), joint(kUpperArmL));
         // His head on its neck.
-        const float look = own.looks * std::sin(b.now * (0.31f + 0.11f * own.phase) + 40 * own.phase) * std::sin(b.now * 0.13f + 17 * own.phase);
-        limbTurn(limb(m, kHead), turned((own.nod + 9 * b.blown + 6 * b.hurt) * s, own.tilt * s, look * s), joint(kHead));
+        // (Going, his eyes are on his way, up or down as he likes. Standing, his head is up: he looks at one thing a while, then at another.)
+        const float slow = std::sin(b.now * (0.31f + 0.11f * own.phase) + 40 * own.phase), slower = std::sin(b.now * 0.13f + 17 * own.phase);
+        const float gaze = std::min(8 + 1.3f * std::fabs(own.looks), 26.0f) * std::tanh(3 * slow + 1.2f * slower) * (0.7f + 0.3f * slower);
+        const float look = own.looks * slow * slower * (1 - still) + gaze * still;
+        limbTurn(limb(m, kHead), turned((own.nod * (1 - still) + (0.25f * own.nod - 1.5f) * still + 9 * b.blown + 6 * b.hurt) * s, own.tilt * s, look * s), joint(kHead));
         // All of him from the hips up. The hurt drop onto one foot; the blown hang over their knees and heave.
         P3 hips;
         for (int k = 0; k < 3; ++k) hips.x[k] = 0.5f * (l.x[k] + r.x[k]);

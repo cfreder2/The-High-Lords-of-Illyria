@@ -5,6 +5,7 @@
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -154,6 +155,62 @@ TEST(no_two_men_walk_alike_and_none_comes_apart) {
         const bool good = apart < 0.02f && slid < 0.05f && differ > 0.02f;
         if (!good) std::printf("%s: %.3f apart, knees %.3f off, %.3f between two men\n", unit, apart, slid, differ);
         CHECK(good);
+    }
+}
+
+// Men at their ease: each foot soldier has several ways to stand and to fidget; a rank is not all of one mind, and nobody
+// keeps to one for ever or leaps into the next; with a foe about they all stand on guard.
+TEST(a_rank_at_ease_is_not_a_row_of_statues) {
+    for (const char* unit : {"light_infantry", "archers", "giants", "minotaurs", "hero", "dwarf_grenadier", "journeyman", "berserker", "heavy_infantry", "pikemen", "warrior", "wizards", "devils", "demons", "undead", "archons"}) {
+        skinned::Model m;
+        const std::vector<uint8_t> bytes = file(unit);
+        CHECK(skinned::parse(bytes.data(), bytes.size(), m));
+        CHECK(m.stands.size() >= 2 && m.fidgets.size() >= 4);
+        const int idle = m.find("idle");
+        std::set<int> now, his;
+        for (uint32_t id = 0; id < 40; ++id) {
+            now.insert(skinned::standing(m, id, 100, false).clip);
+            CHECK(skinned::standing(m, id, 100, true).clip == idle);
+        }
+        CHECK(now.size() >= 3);
+        skinned::Stance last = skinned::standing(m, 7, 0, false);
+        for (int i = 1; i < 30 * 180; ++i) {
+            const skinned::Stance s = skinned::standing(m, 7, static_cast<float>(i) / 30, false);
+            const skinned::Clip& c = m.clips[static_cast<size_t>(s.clip)];
+            his.insert(s.clip);
+            CHECK(c.standing && s.at >= 0 && s.at <= c.seconds);
+            if (s.clip == last.clip) {
+                float on = s.at - last.at;
+                if (on < 0 && c.loop) on += c.seconds;
+                CHECK(on >= 0 && on < 0.06f);
+            } else if (!c.loop) {
+                CHECK(s.at < 0.05f);  // a fidget from its beginning
+            }
+            last = s;
+        }
+        CHECK(his.size() >= 4);
+    }
+}
+
+// Hair that is the man's own (hair3d.py): there to be coloured on every kind that shows any, and the archers' choice of how to wear it.
+TEST(those_who_show_their_hair_have_it_marked) {
+    for (const char* unit : {"archers", "light_infantry", "pikemen", "warrior", "journeyman", "berserker", "giants", "wizards", "dwarf_grenadier"}) {
+        skinned::Model m;
+        const std::vector<uint8_t> bytes = file(unit);
+        CHECK(skinned::parse(bytes.data(), bytes.size(), m));
+        CHECK(m.styled == (std::string(unit) == "archers"));
+        CHECK(m.hairMid[2] > 0.7f * m.height);
+        for (const skinned::Lod& l : m.lods) {
+            int seen[6] = {};
+            for (size_t i = 0; i < l.vertices.size(); i += skinned::kVertexBytes) {
+                CHECK(l.vertices[i + 15] < 6);
+                ++seen[l.vertices[i + 15] % 6];
+            }
+            // (Under a kettle hat only a lock shows, which the coarsest level, for men far off, does not have.)
+            CHECK(seen[1] > 0 || (&l == &m.lods.back() && seen[2] > 0));
+            if (m.styled)
+                for (int k = 2; k < 6; ++k) CHECK(seen[k] > 0);
+        }
     }
 }
 

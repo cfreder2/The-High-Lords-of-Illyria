@@ -31,6 +31,8 @@ namespace illyria::game {
 // The conquest's soldiers are grouped for drawing past the battle's, by type and
 // by side (a faction 0-7, or 8 for a town's own garrison), in the faction's own colour.
 constexpr int kMapKeyBase = 1 << 20, kMapSides = 9;
+// An arrow's own number, for how it is turned about its length and its colour: over nought and under 0.4, to add to its state (kArrowVs).
+inline float arrowDie(uint32_t seed) { return 0.01f + 0.38f * static_cast<float>((seed * 2654435761u) >> 16) / 65535.0f; }
 float manPulse(uint32_t id, float seconds);  // how hard a man in a fight flashes as a dot (renderer_map.cpp)
 int manSide(uint8_t owner);
 const float* sideColor(int owner);     // a side's colour, by manSide (renderer.cpp)
@@ -162,7 +164,7 @@ private:
         GLint ring = -1, sink = -1, patch = -1, patchSink = -1, siteHole = -1, masonry = -1, grounded = -1, house = -1, owned = -1, rock = -1, camFwd = -1, camUp = -1, proj = -1, flow = -1;
         GLint bakeRight = -1, bakeUp = -1, bakeToward = -1, bakeRect = -1, scratch = -1, resolve = -1;
         GLint lightDepth = -1, lightRight = -1, lightUp = -1, lightToward = -1, lightRect = -1, lightRange = -1, sheetView = -1;
-        GLint cellTable = -1, cloth = -1, grime = -1, sheetSize = -1, toViewer = -1, lift = -1, team = -1, sheet = -1, framesPerView = -1;
+        GLint cellTable = -1, cloth = -1, grime = -1, hair = -1, hairMid = -1, sheetSize = -1, toViewer = -1, lift = -1, team = -1, sheet = -1, framesPerView = -1;
         GLint wrap = -1, detailMask = -1, detailRect = -1, detailFade = -1, lod = -1, decalGrid = -1, flag = -1;
         GLint territory = -1, territoryInfo = -1, uw = -1;
         GLint ripples = -1, dye = -1, waterFx = -1, ringBox = -1, dyeBox = -1;  // the water's rings and blood (renderer_water.cpp)
@@ -392,6 +394,7 @@ private:
         skinned::Model model;
         std::vector<SoldierLod> lods;
         GLuint tex = 0;
+        float hair = 0;  // how light his hair is painted (0: none is)
         sprites::SheetClips clips;  // the model's own, as a sheet would list them
         std::map<uint32_t, skinned::Piece> pieces;  // by the parts it is (skinned::bit)
         ragdoll::Rig rig;
@@ -413,6 +416,9 @@ private:
         V3 at, speed;
         skinned::Manner own;       // and how he carries himself
         skinned::Bearing bearing;
+        float turned = 0;          // round from his front, as he stands at his ease (degrees)
+        float wary = 0;            // of the game's seconds: until then he stands on his guard
+        float looked = -1e9f;      // when he last looked for a foe
     };
     std::unordered_map<size_t, ragdoll::Doll> dolls_;
     // The pose he was last drawn alive in: his clip's, borne his own way.
@@ -597,6 +603,7 @@ private:
         V3 at, way;
         float after = 0;  // seconds after he fell
         bool shield = false;
+        float die = 0;    // arrowDie
     };
     // His: as many of the battle's own (Battle::lodged), and of those in his shield, as have been given a place on him.
     struct Shafts {

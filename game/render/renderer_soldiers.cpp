@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include "renderer.h"
 
@@ -110,6 +111,17 @@ bool Renderer::loadSoldier(ModelKind kind, const uint8_t* mesh, size_t meshBytes
             for (const uint32_t parts : {skinned::limb(s.model, p), skinned::bit(p)})
                 if (!s.pieces.count(parts)) s.pieces[parts] = skinned::measure(s.model, parts);
     s.rig = ragdoll::rigOf(s.model);
+    // How light his hair is painted, on the whole, for colouring it his own way.
+    double sum = 0, locks = 0;
+    for (size_t i = 0; i + skinned::kVertexBytes <= s.model.lods[0].vertices.size(); i += skinned::kVertexBytes) {
+        const uint8_t* v = &s.model.lods[0].vertices[i];
+        if (v[15] != 1) continue;
+        uint16_t uv[2];
+        std::memcpy(uv, v + 16, sizeof uv);
+        const uint8_t* c = rgba + 4 * (static_cast<size_t>(uv[1] * (height - 1) / 65535) * static_cast<size_t>(width) + static_cast<size_t>(uv[0] * (width - 1) / 65535));
+        sum += (0.30 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255, ++locks;
+    }
+    if (locks > 0) s.hair = static_cast<float>(std::max(sum / locks, 0.04));
     for (skinned::Lod& l : s.model.lods) {
         SoldierLod g;
         glGenVertexArrays(1, &g.vao);
@@ -304,7 +316,7 @@ bool Renderer::pushThrown(const Soldier& s, const ManView& v, ManPass& pass, flo
 bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, ManPass& pass) {
     skinned::Memory& m = soldierMemory_[v.index];
     const Soldier* s = soldierFor(v.type);
-    const int clip = s && shown_.clip ? s->model.find(shown_.clip->name) : -1;
+    int clip = s && shown_.clip ? s->model.find(shown_.clip->name) : -1;
     const int lod = clip < 0 ? -1 : skinned::lodFor(s->model.height * soldierPx_ / std::max((v.pos - soldierEye_).length(), 0.1f));
     if (lod < 0 || soldierRows_ >= kMaxMen) {
         m.seen = false;  // met afresh when he is next a model
@@ -324,16 +336,31 @@ bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, 
         g.at = v.pos;
         // And how he bears himself: as he always does, but winded, or favouring a leg.
         const sim::Unit& u = *v.unit;
+        // Standing: on his guard with a foe about or a blow just struck, else as he pleases.
+        if (s->model.clips[static_cast<size_t>(clip)].name == "idle") {
+            constexpr float kLook = 0.5f, kGuard = 6, kFoeNear = 40;  // seconds, seconds, metres
+            const float now = pass.gameSeconds;
+            if (std::fabs(now - g.looked) > kLook) {
+                g.looked = m.seen ? now : now - kLook * diceOf(u.id);  // (not all of a host in one frame)
+                const auto lately = [&](uint32_t tick) { return tick != UINT32_MAX && now - static_cast<float>(tick) / static_cast<float>(sim::kTicksPerSecond) < kGuard; };
+                if (g.wary > now + kGuard) g.wary = 0;  // (another battle's)
+                if (lately(pass.battle.attackTick(v.index)) || lately(pass.battle.hitTick(v.index)) || pass.battle.nearestFoe(u.owner, v.pos, kFoeNear) != sim::kNoEntity) g.wary = now + 2;
+            }
+            const skinned::Stance as = skinned::standing(s->model, u.id, now, now < g.wary);
+            clip = as.clip, shown_.at = as.at;
+        }
         const skinned::Clip& c = s->model.clips[static_cast<size_t>(clip)];
-        const bool going = c.name == "walk" || c.name == "run" || c.name == "sprint", easy = going || c.name == "idle" || c.name == "celebrate";
+        const bool going = c.name == "walk" || c.name == "run" || c.name == "sprint", easy = going || c.standing || c.name == "celebrate";
         const float ease = m.seen ? 1 - std::exp(-pass.sinceLastDraw * 7) : 1.0f, soft = m.seen ? 1 - std::exp(-pass.sinceLastDraw * 1.5f) : 1.0f;
         if (!m.seen) g.own = skinned::mannerOf(u.id);
         g.bearing.now = pass.gameSeconds;
-        g.bearing.stirring += ((c.name == "walk" || c.name == "idle" ? 1.0f : easy ? 0.7f : 0.25f) - g.bearing.stirring) * ease;
+        g.bearing.stirring += ((c.name == "walk" || (c.loop && c.standing) ? 1.0f : easy ? 0.7f : 0.25f) - g.bearing.stirring) * ease;
         g.bearing.blown += (std::clamp((0.55f - static_cast<float>(u.windShare().toDouble())) / 0.45f, 0.0f, 1.0f) * (u.running ? 0.3f : 1.0f) - g.bearing.blown) * soft;
         const float left = static_cast<float>(u.hp) / static_cast<float>(std::max(1, u.stats.maxHp));
         g.bearing.hurt = u.stats.bleeds ? std::clamp((0.55f - left) / 0.4f, 0.0f, 1.0f) : 0.0f;
-        g.bearing.beat = -1;
+        g.bearing.going += ((going ? 1.0f : 0.0f) - g.bearing.going) * ease;
+        g.turned += ((c.standing && pass.gameSeconds >= g.wary ? g.own.turn : 0.0f) - g.turned) * (going ? ease : soft);
+        yaw += g.turned * 0.01745329f;
         if (going) {
             const float share = skinned::limping(shown_.at / c.seconds, g.own.uneven + (g.own.uneven < 0 ? -0.38f : 0.38f) * g.bearing.hurt);
             shown_.at = share * c.seconds;
@@ -415,13 +442,16 @@ void Renderer::drawSoldiers(const Camera& camera, double timeSeconds, float game
         const int lod = std::get<2>(d.key);
         // A shadow is an outline: one level coarser does.
         const SoldierLod& g = s.lods[std::min(static_cast<size_t>(lod + (shadow ? 1 : 0)), s.lods.size() - 1)];
+        const auto kind = static_cast<ModelKind>(std::get<0>(d.key));
+        // His hair: how light it is painted, whether he has a choice how to wear it, and his kind's years (a wizard has seen many winters).
+        glUniform3f(p.hair, s.hair, s.model.styled ? 1.0f : 0.0f, kind == ModelKind::Wizards ? 0.80f : 0.0f);
+        glUniform3fv(p.hairMid, 1, s.model.hairMid);
         if (!shadow) {
             const float* team = sideColor(std::get<1>(d.key));
             const V3 cloth = figures::cloth(team);
             glUniform3f(p.team, team[0], team[1], team[2]);
             glUniform3f(p.cloth, cloth.x, cloth.y, cloth.z);
             glUniform1f(p.lod, static_cast<float>(lod));
-            const auto kind = static_cast<ModelKind>(std::get<0>(d.key));
             glUniform3f(p.grime, grimeOf(kind), 0.31f * std::min(s.model.height, 3.5f), tonesOf(kind));
             glActiveTexture(GL_TEXTURE11);
             glBindTexture(GL_TEXTURE_2D, s.tex);
