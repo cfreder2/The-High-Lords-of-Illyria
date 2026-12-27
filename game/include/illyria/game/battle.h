@@ -745,6 +745,8 @@ public:
         forceKey_ = force;
         marchKey_ = march;
     }
+    // The orders given from now on are run, not walked (a second click on the heels of the first).
+    void setHurry(bool on) { hurry_ = on; }
     // What a tap there would do, for the desktop cursor and the tests.
     // GateSwing: one of our own gates, which a tap opens or shuts.
     enum class Intent : uint8_t { None, Select, Attack, AttackObject, AttackGround, Cannot, Move, ForceMarch, GateSwing };
@@ -1498,6 +1500,8 @@ private:
         ~OrderScope() {
             --b_.scopeDepth_;
             if (!outer_) return;
+            // (Hurried, or breaking away: at a run.)
+            for (size_t i = first_; i < b_.pending_.size(); ++i) b_.pending_[i].run |= b_.hurry_;
             b_.settleOrders(first_);
             b_.appending_ = false;
         }
@@ -1510,6 +1514,7 @@ private:
         bool outer_;
     };
     int scopeDepth_ = 0;
+    bool hurry_ = false;
     bool appending_ = false;
     // Held orders (setPlanning): a man's command, or a conquest's far march of squads; in the order given.
     struct Planned {

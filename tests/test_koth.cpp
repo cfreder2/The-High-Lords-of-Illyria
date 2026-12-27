@@ -69,7 +69,7 @@ TEST(koth_hold_clock) {
     {
         sim::World w(cfg);
         w.spawnUnit(0, at(100, 96), east, man);
-        w.spawnUnit(1, at(96, 96 + sim::HoldRule::kRadiusM + 3), east, man);
+        w.spawnUnit(1, at(96, 96 + sim::HoldRule::kRadiusM + 6), east, man);  // (further than he runs in a second)
         sim::HoldRule h;
         h.place(flag, 2, 100);
         for (int t = 0; t < 30; ++t) {

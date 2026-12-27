@@ -30,6 +30,7 @@ void hashInput(StateHasher& h, const SeatInput& in) {
         hashVec(h, c.marchTo);
         hashVec(h, c.face);
         h.addU64(c.force);
+        h.addU64(c.run);
         h.addU64(c.targetUnit);
         h.addU64(c.rally);
         h.addU64(static_cast<uint64_t>(c.object));

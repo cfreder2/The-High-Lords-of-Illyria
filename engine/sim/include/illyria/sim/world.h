@@ -159,6 +159,10 @@ struct UnitStats {
     Fixed takeoffRun;        // ground run before lifting off
     Fixed minFlight;         // shorter moves are walked
     int32_t staminaTicks = 0;  // flight time on a full rest
+    // On foot: how fast he goes flat out, and the ticks of it he has in him on a full rest (World::breaksIntoRun). Zero: he
+    // never runs (horse and wings have paces of their own; the dead only walk).
+    Fixed runSpeed;
+    int32_t windTicks = 0;
     Fixed mass = Fixed::one();
     bool mounted = false;
     bool bleeds = true;  // false: bones and dust instead of blood
@@ -267,6 +271,8 @@ struct Command {
     // begins: Battle sets it only then): the charge lies there at once, if the place is within World::kPrepareReach of
     // him and no foe is within World::kPrepareClear of it; else he walks there and lays it as ever.
     bool force = false;
+    // Move, AttackUnit: at a run, as long as his wind holds. (Not kept in a save: an order waiting there is walked.)
+    bool run = false;
     // Move: ground to be occupied (a storm's objective, world_siege.cpp): once sent there he comes back to it after a fight
     // or a rout, until he is given another order. (Not the stance below: a man occupying ground still goes to his friends.)
     bool occupy = false;
@@ -509,6 +515,18 @@ struct Unit {
     Flight flight = Flight::Grounded;
     Fixed runway;           // distance run so far while taking off
     int32_t stamina = 0;    // flight ticks left
+
+    // His wind (UnitStats::windTicks): ticks of running left in him, spent as he runs and got back as he walks (faster
+    // standing, not at all in a fight). Out of it, he walks until he has a good part of it back.
+    int32_t wind = 0;
+    bool running = false;   // he ran this tick (or last, until he moves in this one)
+    bool hurrying = false;  // ordered to run (Command::run): while that order lasts
+    uint32_t dice = 0;      // thrown for him as he took the field: his own pace and wind
+    bool closing = false;   // this tick: going in at his foe
+    bool onrush = false;    // on the march, a foe in front of him near enough to run at (World::chargeOn)
+    uint32_t runTick = 0;   // the tick after the one he last chose his pace in
+    // The share of his wind he has, 0 to 1 (one who never runs: 1).
+    Fixed windShare() const;
 
     std::vector<Vec3> path;  // waypoints of the current move order
     uint32_t pathIndex = 0;
@@ -1689,6 +1707,10 @@ private:
     // Whether a flier bound for this place (or this man) takes wing: a long way, or up onto a wall-walk or down off one.
     bool takesWing(const Unit& unit, const Vec3& goal) const;
     void updateAirborne(Unit& unit);
+    // Whether he goes at a run this tick, and a tick of his wind spent if so: sent to (Command::run),
+    // or closing on his foe.
+    bool breaksIntoRun(Unit& u, Fixed footing);
+    void chargeOn(Unit& u);  // on the march with a foe before him: does he run at him? (world_combat.cpp)
     // Walks toward `to` at the unit's ground speed; returns true on arrival.
     bool walk(Unit& unit, const Vec3& to, Fixed speedScale = Fixed::one());
     void planPath(Unit& unit, const Vec3& to);

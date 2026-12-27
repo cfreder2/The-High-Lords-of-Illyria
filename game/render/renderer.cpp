@@ -111,7 +111,7 @@ bool link(const char* vs, const char* fs, GLuint& out) {
 constexpr int kDecalFloats = 11;  // centre 3, params 4, extra 4
 constexpr int kArrowFloats = 8;   // pos 3, dir 3, info 2
 
-constexpr float kDecalBlood = 0, kDecalShadow = 1, kDecalRing = 2, kDecalCrater = 4, kDecalDust = 5, kDecalDot = 7, kDecalArrow = 8;  // (9 a stretch of path, 10 a cross-hair: renderer_orders.cpp)
+constexpr float kDecalBlood = 0, kDecalShadow = 1, kDecalRing = 2, kDecalCrater = 4, kDecalDust = 5, kDecalDot = 7, kDecalArrow = 8, kDecalMan = 20;  // (9 a stretch of path, 10 a cross-hair: renderer_orders.cpp)
 constexpr float kDecalFurrow = 14;  // a stretch of a rolling boulder's track
 // (16: the fire's ground, renderer_fire.cpp)
 constexpr float kPlanBomb = 9, kPlanOrb = 10;
@@ -278,8 +278,13 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
         const float stretch = plan > 0.5f && std::fabs(plan - 6.0f) > 0.5f ? 0.8f : 0.0f;
         p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, v.yaw, radius * (1.3f + stretch * 0.35f), 0, kDecalShadow, stretch, 1, 0, 0});
         pushHealthBar(p.bars, *u, pos, v.selected);
-        if (v.selected) p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, 0, radius * 1.8f, 0, kDecalRing, 0.4f, 0.9f, 1.0f, 0});
-        else if (v.inspected) p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, 0, radius * 1.8f, 0, kDecalRing, 0.62f, 0.62f, 0.62f, 0});
+        if (v.selected || v.inspected) {
+            // His health and his wind, round his feet, from the top of the screen round (kDecalFs).
+            const float hp = std::clamp(static_cast<float>(u->hp) / static_cast<float>(std::max(1, u->stats.maxHp)), 0.0f, 1.0f);
+            const float wind = u->stats.windTicks > 0 ? static_cast<float>(u->windShare().toDouble()) : -1.0f;
+            const float up = std::atan2(p.camRight.y, p.camRight.x);
+            p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, up, radius * 1.1f + 0.45f, 0, kDecalMan, hp, wind, v.selected ? 0.0f : 1.0f, 0});
+        }
         const float strike = figures::attackSeconds(type);
         const sprites::SheetClips* clips = clipsFor(v.type);
         const auto sheet = sheets_.find(v.type);

@@ -4,6 +4,7 @@
  "height_m": 2.05,
  "style": "hero",
  "pace": 2.2,
+ "sprint": 3.6,
  "clear": false,
  "items": [
   {

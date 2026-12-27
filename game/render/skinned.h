@@ -72,6 +72,8 @@ struct Model {
     float girth[kParts] = {};  // metres: how thick each part is where it is cut
     int rootOf[kParts] = {};   // the bone each begins at
     std::vector<Skin> skin;
+    std::vector<float> above;  // a bone: how much of a lean of his body it takes, 0 at his feet .. 1 from his ribs up; empty: he goes on all fours, or sits a horse
+    bool looseLeft = false;    // his left arm holds nothing his right does, so that it may swing as it likes
 
     bool empty() const { return lods.empty(); }
     // The clip of that name, or what a sheet would play for it (sprites::fallbackOf); -1 if neither.
@@ -111,6 +113,31 @@ constexpr float kTurn = 0.09f;      // his drawn facing follows his true one wit
 void advance(Memory& m, const Model& model, int clip, float at, float yaw, float dt);
 // His pose, blended. `scratch` is reused between men.
 void pose(const Model& model, const Memory& m, float* out, std::vector<float>& scratch);
+
+// What makes one man's carriage his own: laid over whatever pose his kind's clip gives him, so that no two of a squad walk
+// alike. Angles in degrees; all of it by his own number (mannerOf), the same all his life.
+struct Manner {
+    float size = 1;                 // of all of him
+    float lean = 0, side = 0;       // his trunk: forward, and to a side
+    float sway = 0, swagger = 0;    // over each foot in turn, and his shoulders against his hips
+    float nod = 0, tilt = 0;        // his head: down, and to a side
+    float looks = 0;                // how far round he looks about him
+    float toes = 0;                 // turned out
+    float swing = 0, splay = 0;     // a free arm: further with each step, and held off from his side
+    float uneven = 0;               // one step longer in the taking than the other
+    float phase = 0;                // of a stride: where in it he begins
+};
+Manner mannerOf(uint32_t id);
+// How he bears himself now. `stirring`: 0 at a stroke or a fall, which are his clip's own .. 1 going about.
+struct Bearing {
+    float stirring = 0;
+    float beat = 0;                 // through his stride, 0 .. 1; -1: standing
+    float blown = 0, hurt = 0;      // out of breath; wounded: 0 .. 1
+    float now = 0;                  // seconds, for looking about
+};
+void carry(const Model& model, const Manner& own, const Bearing& b, float* pose);
+// Where in his clip a man is who favours one leg, `share` of the way through its loop (0 .. 1).
+float limping(float share, float uneven);
 
 // The level drawn for a man so many pixels tall, or -1: too small, he stays a sprite.
 int lodFor(float pixels);

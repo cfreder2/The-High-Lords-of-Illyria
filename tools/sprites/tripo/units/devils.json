@@ -5,6 +5,7 @@
  "scale": 1.5,
  "style": "pikeman",
  "pace": 3.2,
+ "sprint": 4.8,
  "clear": false,
  "items": [
   {

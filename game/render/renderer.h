@@ -411,8 +411,12 @@ private:
     // die; and how many are still falling this frame.
     struct Going {
         V3 at, speed;
+        skinned::Manner own;       // and how he carries himself
+        skinned::Bearing bearing;
     };
     std::unordered_map<size_t, ragdoll::Doll> dolls_;
+    // The pose he was last drawn alive in: his clip's, borne his own way.
+    void poseOf(const Soldier& s, size_t index, float* out);
     // The living who are getting up (sim::Unit::down), as they were last drawn: by the world's axes, from a place in it.
     struct Rising {
         std::vector<float> pose;

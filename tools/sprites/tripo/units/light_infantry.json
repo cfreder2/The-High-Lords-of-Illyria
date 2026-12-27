@@ -4,6 +4,7 @@
  "height_m": 2.0,
  "style": "spearman",
  "pace": 2.4,
+ "sprint": 3.9,
  "clear": false,
  "items": [
   {

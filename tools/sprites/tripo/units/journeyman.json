@@ -4,6 +4,7 @@
  "height_m": 2.0,
  "style": "healer",
  "pace": 2.3,
+ "sprint": 3.5,
  "step": 0.8,
  "items": [
   {

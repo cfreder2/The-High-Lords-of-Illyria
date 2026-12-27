@@ -1147,6 +1147,7 @@ layout(location = 2) in vec4 iExtra;
 uniform float uDecalGrid;
 out vec2 vUv;
 out vec2 vGround;  // where on the land (m)
+out float vHigh;   // and how high
 flat out vec4 vParams;
 flat out vec4 vExtra;
 out float vFog;
@@ -1167,15 +1168,22 @@ void main() {
     vec3 world = vec3(xy, (onField && !onDeck ? groundZ(xy) : iCentre.z) + lift);
     vUv = corner;
     vGround = xy;
+    vHigh = world.z;
     vParams = iParams;
     vExtra = iExtra;
     vFog = uwFogFactor(fogFactor(distance(uEye, world)), distance(uEye, world));
     gl_Position = uViewProj * vec4(world, 1.0);
+    if (iParams.w > 19.5) {
+        // The rings about a man picked out are read through the grass he stands in: as deep as if they lay half a metre nearer.
+        vec4 nearer = uViewProj * vec4(world + normalize(uEye - world) * 0.5, 1.0);
+        gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+    }
 }
 )";
 inline const char* kDecalFs = R"(
 in vec2 vUv;
 in vec2 vGround;
+in float vHigh;
 flat in vec4 vParams;
 flat in vec4 vExtra;
 in float vFog;
@@ -1184,9 +1192,10 @@ out vec4 oColor;
 
 vec3 bloodColor(float age) {
     // Wet red, brown within the minute as it dries, near-black within the hour.
-    vec3 fresh = vec3(0.47, 0.025, 0.02);
-    vec3 brown = vec3(0.25, 0.085, 0.04);
-    vec3 old = vec3(0.13, 0.07, 0.05);
+    // (docs/ART_DIRECTION.md: #4D0303 to #260202. Bright red belongs to a side.)
+    vec3 fresh = vec3(0.235, 0.010, 0.010);
+    vec3 brown = vec3(0.135, 0.040, 0.024);
+    vec3 old = vec3(0.095, 0.052, 0.038);
     return mix(mix(fresh, brown, smoothstep(4.0, 60.0, age)), old, smoothstep(240.0, 3600.0, age));
 }
 float seg(vec2 p, vec2 a, vec2 b) {
@@ -1241,6 +1250,22 @@ void main() {
         soak *= mix(1.0, 0.72 + 0.5 * n2, dry);  // patchy once the soil has drunk it
         vec3 c = type < 0.5 ? bloodColor(age) * (1.0 - 0.3 * rim * (1.0 - dry)) * (0.85 + 0.3 * n2) : vec3(0.62, 0.6, 0.55);
         color = vec4(c, clamp(cover * soak, 0.0, 1.0) * (type < 0.5 ? 1.0 : 0.6));
+        if (type < 0.5 && color.a > 0.01) {
+            // It lies in the light its ground does, thick blood darker than thin; and while it is wet the sky and the sun
+            // lie in it, broken by the grain of what it is spilt on.
+            vec3 at = vec3(vGround, vHigh);
+            float sun = shadowAt(at, vec3(0.0, 0.0, 1.0)) * cloudShade(vGround);
+            color.rgb *= mix(1.18, 0.72, smoothstep(0.35, 1.0, cover)) * mix(0.62, 1.0, sun);
+            float wet = (1.0 - smoothstep(6.0, 75.0, age)) * smoothstep(0.45, 0.95, cover);
+            if (wet > 0.0) {
+                vec2 q = vGround * 9.0;
+                vec3 n = normalize(vec3(valueNoise2(q) - 0.5, valueNoise2(q + 31.7) - 0.5, 2.6));
+                vec3 view = normalize(uEye - at);
+                float sheen = 0.03 + 0.4 * pow(1.0 - max(dot(n, view), 0.0), 4.0);
+                float glint = pow(max(dot(n, normalize(kSun + view)), 0.0), 90.0) * sun;
+                color.rgb += (kSky * sheen + kSunlight * glint * 0.35) * wet * 0.6;
+            }
+        }
     } else if (type < 1.5) {
         // A soldier's shadow (extra.x: how much narrower across his body than
         // along it), darker in the middle where he stands (extra.y: 1; not
@@ -1251,6 +1276,23 @@ void main() {
         // Rings and order markers: extra.w fades them (1 - opacity).
         float ring = smoothstep(0.62, 0.72, r) * (1.0 - smoothstep(0.86, 0.96, r));
         color = vec4(vExtra.rgb, ring * 0.9 * (1.0 - vExtra.w));
+    } else if (type > 19.5) {
+        // About a man picked out: his health in the outer ring, bone white, and his wind in the inner, sea green, each filled
+        // from the top round with the clock as far as he has it, the whole of it faintly behind (extra: health, wind or
+        // below nought if he never runs, 1 if only looked at). No side's colour is either's.
+        float round = fract(atan(vUv.x, vUv.y) / 6.2831853 + 1.0);
+        float soft = fwidth(r) + 0.012;
+        float outer = smoothstep(0.82 - soft, 0.82, r) * (1.0 - smoothstep(0.92, 0.92 + soft, r));
+        float inner = vExtra.y < 0.0 ? 0.0 : smoothstep(0.67 - soft, 0.67, r) * (1.0 - smoothstep(0.75, 0.75 + soft, r));
+        float edge = max(soft / max(r, 0.1) * 0.2, 0.004);
+        float hp = vExtra.x > 0.995 ? 1.0 : 1.0 - smoothstep(vExtra.x - edge, vExtra.x + edge, round);
+        float wind = vExtra.y > 0.995 ? 1.0 : 1.0 - smoothstep(vExtra.y - edge, vExtra.y + edge, round);
+        float low = 1.0 - smoothstep(0.25, 0.4, vExtra.x);
+        vec3 health = vec3(0.93, 0.93, 0.86) * (1.0 - low * 0.35 * (0.5 + 0.5 * sin(uTime * 5.0)));
+        vec3 c = inner > outer ? vec3(0.25, 0.88, 0.80) : health;
+        if (vExtra.z > 0.5) c = mix(c, vec3(dot(c, vec3(0.33))), 0.6) * 0.8;
+        float full = inner > outer ? wind : hp;
+        color = vec4(mix(c * 0.55, c, full), max(inner, outer) * mix(0.34, 0.85, full));
     } else if (type < 3.5) {
         // Corpse seen from above, lying along +x. Fades from team colours to bone over a week.
         vec2 p = vUv;
@@ -2669,7 +2711,9 @@ void houseSurface(inout vec3 albedo, inout vec3 n) {
         // Roof: v up the slope from the eave (the eaves are at x = +-1.15, z = 0.9; the ridge x = 0, z = 1.7).
         vec2 uv = vec2(m.y, length(vec2((1.15 - abs(vObj.x)) * vScale.x, (vObj.z - 0.9) * vScale.z)));
         albedo *= 0.86 + 0.28 * own2;
+        float pitch = n.z;
         roofTiles(albedo, n, uv, 0.85 + 0.6 * own, px);
+        albedo = snowedOn(albedo, snowLying(climateAt(vWorld.xy).r) * 0.85, pitch + 0.2, vWorld.xy);
         albedo *= mix(0.6, 1.0, smoothstep(0.0, 0.09, uv.y));  // the eave course, in the shade of its own overhang
         return;
     }
@@ -2864,7 +2908,9 @@ void main() {
     if (uMasonry > 0.5 && cone) {
         // A tower's cone, a turret's cap: tiles, in its holder's colour.
         vec2 uv = vec2(side.x, vWorld.z / max(length(n.xy), 0.2));
+        float pitch = n.z;
         roofTiles(albedo, n, uv, 1.4, max(fwidth(uv.x), fwidth(uv.y)));
+        albedo = snowedOn(albedo, snowLying(climateAt(vWorld.xy).r) * 0.7, pitch + 0.25, vWorld.xy);
     } else if (uMasonry > 0.5 && drum) {
         // A column's shaft: drums a pace high, a hair's joint between, each its own tone; the weather down its flutes.
         float r = vWorld.z / 1.15, px = fwidth(vWorld.z) / 1.15;
@@ -3006,6 +3052,7 @@ out vec3 vColor;
 out vec3 vWorld;
 out vec3 vLean;  // the way it faces, for the light: near enough up
 out vec2 vUv;
+out float vFoot;  // how high up the plant (m)
 uniform vec4 uHole;  // the battlefield: the close-up land's cover stops at its edge
 int coverGround(vec2 xy) {
     return int(texelFetch(uGround, texCell(floor(xy / uCellSize), uCells - 1.0), 0).r * 16.0 + 0.5);
@@ -3098,10 +3145,12 @@ void main() {
     vWorld = world;
     vLean = vec3(cs.x * aNormal.x - cs.y * aNormal.y, cs.y * aNormal.x + cs.x * aNormal.y, aNormal.z) - vec3(grade, 0.0) * aNormal.z;
     vUv = aUv;
+    vFoot = local.z;
     gl_Position = uViewProj * vec4(world, 1.0);
 }
 )";
 inline const char* kCoverFs = R"(
+in float vFoot;
 in vec3 vColor;
 in vec3 vWorld;
 in vec3 vLean;
@@ -3113,6 +3162,9 @@ void main() {
     vec3 own = vColor;
     if (vUv.x >= 0.0) {
         if (t.a < 0.5) discard;
+        // No straight foot to a tuft: each blade goes into the ground at its own height, so that on snow, mud or blood,
+        // which are not its colour, no cut edge shows.
+        if (vFoot < 0.15 && vFoot < 0.15 * valueNoise2(vWorld.xy * 43.0) * (0.4 + 1.2 * valueNoise2(vWorld.xy * 9.0 + 4.0))) discard;
         own *= t.rgb / 0.7;
     }
     float sun = max(mix(kSun.z, dot(normalize(vLean), kSun), 0.6), 0.0) * shadowAt(vWorld, vec3(0.0, 0.0, 1.0)) * cloudShade(vWorld.xy);
@@ -3318,7 +3370,7 @@ uniform sampler2D uAlbedo;
 uniform vec3 uTeam;
 uniform vec3 uCloth;
 uniform float uLod;
-uniform vec2 uGrime;  // how dirty his kind goes (0 to 1), and how high up him the ground's mud comes (metres)
+uniform vec3 uGrime;  // how dirty his kind goes (0 to 1), how high up him the ground's mud comes (metres), and how far his kind's skins differ (0 to 1)
 in float vCut;
 in vec3 vRest;
 flat in float vBlood;
@@ -3357,6 +3409,20 @@ void main() {
             float k = inversesqrt(len);
             n = normalize(tu * k * b.x - tv * k * b.y + n * sqrt(max(1.0 - dot(b, b), 0.04)));
         }
+    }
+    // His own colouring. What in the picture is skin (warm, and lighter than leather) is his: pale, ruddy or brown, a few very
+    // dark; his leather and hair a shade redder, greyer or darker than the next man's.
+    {
+        float lum = dot(t.rgb, vec3(0.30, 0.59, 0.11)), warm = t.r - t.b;
+        float bare = (1.0 - cloth) * (1.0 - metal);
+        float skin = bare * smoothstep(0.27, 0.42, lum) * smoothstep(0.08, 0.17, warm) * smoothstep(0.03, 0.08, t.r - t.g) * uGrime.z;
+        float tone = fract(vDice * 17.37);
+        vec3 tint = tone < 0.45 ? mix(vec3(1.07, 1.06, 1.05), vec3(1.02, 0.93, 0.89), tone / 0.45)
+                  : tone < 0.80 ? mix(vec3(0.96, 0.86, 0.76), vec3(0.72, 0.58, 0.47), (tone - 0.45) / 0.35)
+                                : mix(vec3(0.62, 0.48, 0.39), vec3(0.36, 0.26, 0.21), (tone - 0.80) / 0.20);
+        c *= mix(vec3(1.0), tint, skin);
+        float hide = bare * (1.0 - smoothstep(0.27, 0.42, lum)) * smoothstep(0.03, 0.09, warm) * step(0.01, uGrime.z);
+        c *= mix(vec3(1.0), mix(vec3(0.68, 0.66, 0.68), vec3(1.34, 1.16, 1.0), fract(vDice * 23.11)), hide);
     }
     // Mud and wear. Each man by his own dice: his cloth faded and stained, his steel dulled and rusting in its creases, and the
     // ground's own mud up his legs. Nearer than a sheet's distance it is drawn in full; farther, only what it comes to on the
@@ -3405,12 +3471,12 @@ void main() {
         float wet = max(vBlood, 0.0);
         float soaked = smoothstep(1.0 - 0.34 * wet, 1.05 - 0.32 * wet, spots * 0.75 + runs * 0.45);
         soaked = max(soaked, smoothstep(0.01, 0.25, vCut) * step(0.0, vBlood));
-        vec3 blood = mix(vec3(0.30, 0.012, 0.01), vec3(0.15, 0.008, 0.008), spots);
+        vec3 blood = mix(vec3(0.175, 0.008, 0.008), vec3(0.085, 0.005, 0.005), spots);
         c = mix(c, blood, soaked * 0.92);
         rough = mix(rough, 0.22, soaked * 0.8);
         metal *= 1.0 - soaked;
         float open = smoothstep(0.35, 0.6, vCut);
-        vec3 flesh = vBlood < 0.0 ? vec3(0.5, 0.46, 0.38) : mix(vec3(0.34, 0.02, 0.018), vec3(0.6, 0.13, 0.1), smoothstep(0.5, 0.75, valueNoise2(at * 60.0)));
+        vec3 flesh = vBlood < 0.0 ? vec3(0.5, 0.46, 0.38) : mix(vec3(0.22, 0.012, 0.012), vec3(0.42, 0.10, 0.08), smoothstep(0.5, 0.75, valueNoise2(at * 60.0)));
         c = mix(c, flesh, open);
         if (vBlood >= 0.0) rough = mix(rough, 0.25, open);
     }
@@ -3919,7 +3985,7 @@ void main() {
     vec3 c = inlandWater(depth, p) * kDay;
     // Blood in it: red where it is thin, dark where it is thick, and thick enough it hides the bed.
     float blood = uWaterFx.y > 0.5 && inBox(p, uDyeBox) ? 1.0 - exp(-1.25 * bloodIn(p, dir, speed, uTime)) : 0.0;
-    c = mix(c, mix(vec3(0.6, 0.08, 0.06), vec3(0.36, 0.02, 0.025), blood) * kDay, blood * 0.86);
+    c = mix(c, mix(vec3(0.36, 0.05, 0.045), vec3(0.17, 0.010, 0.012), blood) * kDay, blood * 0.86);
     // Sky in the surface, more at grazing angles.
     vec3 v = normalize(uEye - vWorld);
     vec3 refl = reflect(-v, n);
@@ -4383,7 +4449,7 @@ void main() {
         float ang = atan(vUv.y, vUv.x);
         float lump = 0.6 + 0.2 * sin(ang * 3.0 + seed * 40.0) + 0.14 * sin(ang * 5.0 + seed * 90.0);
         float a = (1.0 - smoothstep(lump - 0.12, lump, r)) * (1.0 - smoothstep(0.75, 1.0, age));
-        vec3 c = mix(vec3(0.42, 0.015, 0.01), vec3(0.2, 0.008, 0.008), fract(seed * 7.3));
+        vec3 c = mix(vec3(0.27, 0.010, 0.010), vec3(0.13, 0.006, 0.006), fract(seed * 7.3));
         oColor = vec4((c * (0.8 + 0.3 * vUv.y) + vec3(0.25, 0.12, 0.1) * smoothstep(0.25, 0.0, distance(vUv, vec2(-0.2, 0.3)))) * a, a);
     } else {
         // Billows: soot (10), a blast's ball of fire going to smoke (11), thrown earth (12), a tree's smoke (13). A lumpy puff, its edge

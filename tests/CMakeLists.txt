@@ -98,6 +98,7 @@ add_executable(illyria_tests
     test_sprite_clips.cpp
     test_skinned.cpp
     test_ragdoll.cpp
+    test_running.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/sprite_files.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/conquest_ilc8.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/conquest_live.cpp

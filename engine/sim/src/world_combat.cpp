@@ -55,6 +55,9 @@ constexpr int32_t kBlowSwayShare = 8;
 constexpr Fixed kMomentumGain = Fixed::fromRatio(1, 16);
 constexpr Fixed kMomentumStop = Fixed::one();
 constexpr Fixed kMomentumShed = Fixed::fromInt(8);  // m/s lost per second when slowing
+// A man on foot breaks into a run this near his foe, if there is room for a run at all (Unit::closing).
+// (12 m and six light foot beat six bowmen 116 times in 300, where they won 23 with no run at all; at 10 m, 31.)
+constexpr Fixed kRushFrom = Fixed::fromInt(10), kRushLeast = Fixed::fromInt(3);
 // A charge needs this much momentum, and at least this share of its own speed.
 constexpr Fixed kChargeMinSpeed = Fixed::fromRatio(5, 2);
 constexpr Fixed kChargeSpeedShare = Fixed::fromRatio(3, 5);
@@ -441,6 +444,33 @@ int32_t World::blowPct(const Unit& u, const Unit& enemy, Fixed dist, Fixed dz) c
     return std::max(10, pct);
 }
 
+void World::chargeOn(Unit& u) {
+    if (u.stats.windTicks <= 0 || missileTroop(u.stats) || u.forceMarch || u.stationed || u.layOrdered || u.scav.fetching ||
+        shieldWall(u)) {  // (shields locked: the wall goes on at its own pace, and holds)
+        u.onrush = false;
+        return;
+    }
+    // (Looked for five times a second: he runs on meanwhile.)
+    if ((tick_ + u.id) % 6 == 0) {
+        u.onrush = false;
+        const Vec3 way = (u.path.empty() ? u.moveTarget : u.path[std::min<size_t>(u.pathIndex, u.path.size() - 1)]) - u.pos;
+        const Fixed far = way.flat().length();
+        if (far > Fixed::zero()) {
+            const Vec3 ahead = way.flat() / far;
+            nearbyNotOf(u.owner, u.pos.x, u.pos.y, kRushFrom, [&](uint32_t i) {
+                const Unit& o = units_[i];
+                if (u.onrush || !o.alive() || o.fleeing() || o.inAir()) return;
+                const Vec3 to = (o.pos - u.pos).flat();
+                const Fixed dist = to.length();
+                if (dist >= kRushFrom || dist == Fixed::zero() || (to / dist).dot(ahead) < Fixed::fromRatio(4, 5)) return;
+                if (abs(o.pos.z - u.pos.z) > Fixed::fromInt(4) || shutGateBetween(u, o.pos) || (nav_ && !nav_->clearLine(u.pos, o.pos, u.stats.gait))) return;
+                u.onrush = true;
+            });
+        }
+    }
+    u.closing = u.onrush;
+}
+
 void World::fight(Unit& u, Unit& enemy) {
     const Vec3 delta = (enemy.pos - u.pos).flat();
     const Fixed dist = delta.length();
@@ -454,6 +484,8 @@ void World::fight(Unit& u, Unit& enemy) {
     // shoulder, if there is one; else he waits his turn.
     const bool barred = gap <= m.reach && !charging && coveredFrom(enemy, -dir);
     if (gap > m.reach || barred) {
+        // The last of the way he runs, blade first; a bowman drawing steel does not. (Already running, to within a stride.)
+        u.closing = !missileTroop(u.stats) && gap < kRushFrom && gap > m.reach + (u.running ? Fixed::one() : kRushLeast);
         if (shutGateBetween(u, enemy.pos)) return;  // not at a foe the other side of a shut gate (he holds his place)
         // A foe ringed by his full share: no pushing in behind them. He closes to a stand-off and waits his turn, facing him.
         if (!charging && gap <= m.reach + kStandOff && meleeFull(u, enemy)) {

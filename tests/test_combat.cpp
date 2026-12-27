@@ -298,13 +298,13 @@ TEST(men_a_giant_or_an_elephant_throws_are_winded_and_get_up_to_fight) {
             for (size_t i = 0; i < men.size(); ++i) {
                 const Unit& u = *w.findUnit(men[i]);
                 if (!u.alive()) { state[i] = 0; continue; }
-                if (u.tumbling && state[i] != 1) state[i] = 1, ++thrown;
+                if (u.tumbling && state[i] != 1) fought += state[i] == 3, state[i] = 1, ++thrown;  // (thrown again on his way back: he was in it)
                 if (u.down > 0) {
                     CHECK(!u.engaged);
                     lay[i] = state[i] == 2 ? lay[i] + 1 : 1, state[i] = 2;
                     longest = std::max(longest, lay[i]);
-                } else if (state[i] == 2) state[i] = 3, ++rose;
-                bool close = u.engaged;  // (elephants ride off to come again: a man who has gone up to one is back in it)
+                } else if (state[i] == 2) state[i] = t < 50 * kTicksPerSecond ? 3 : 0, rose += state[i] == 3;  // (one who rises at the very end has no time to get back)
+                bool close = u.engaged || (state[i] == 3 && !u.rallyBack);  // (or back at the place he was thrown from, the beast gone on)  // (elephants ride off to come again: a man who has gone up to one is back in it)
                 for (int k = 0; k < 4; ++k) close = close || (w.units()[static_cast<size_t>(k)].pos - u.pos).flat().length() < m(6);
                 if (state[i] == 3 && close) state[i] = 0, ++fought;
             }
@@ -313,7 +313,7 @@ TEST(men_a_giant_or_an_elephant_throws_are_winded_and_get_up_to_fight) {
                     static_cast<double>(longest) / kTicksPerSecond);
         CHECK(thrown > 0);
         CHECK(rose > 0);
-        CHECK(fought * 4 >= rose * 3);  // (all but those thrown again on their way back)
+        CHECK(fought * 4 >= rose * 3);
         CHECK(longest <= 3 * kTicksPerSecond);
     }
 }

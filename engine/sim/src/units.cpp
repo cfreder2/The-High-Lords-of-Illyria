@@ -73,6 +73,30 @@ void flier(UnitStats& s, Fixed altitude, Fixed airSpeed, Fixed takeoffRun, int32
 
 void shield(UnitStats& s, Fixed blockChance) { s.shield.blockChance = blockChance; }
 
+// How fast each goes flat out on foot, and for how many seconds. The speeds are those the models' runs are made for
+// (tools/sprites/tripo/units/*.json "sprint", or the run itself; tests/test_skinned.cpp holds them together).
+void onFoot(UnitStats& s, UnitType type) {
+    using T = UnitType;
+    const auto run = [&](Fixed speed, int32_t seconds) { s.runSpeed = speed, s.windTicks = sec(seconds); };
+    switch (type) {
+        case T::LightInfantry: return run(r(39, 10), 10);
+        case T::Archers: return run(r(39, 10), 9);
+        case T::Warrior: return run(r(18, 5), 8);
+        case T::Pikemen: return run(r(33, 10), 6);
+        case T::HeavyInfantry: return run(r(16, 5), 5);  // mail and a great shield
+        case T::Hero: return run(r(43, 10), 14);
+        case T::Journeyman: return run(r(7, 2), 5);
+        case T::Berserker: return run(m(5), 14);
+        case T::Dwarves: return run(r(9, 4), 9);  // short legs, long wind
+        case T::DwarfGrenadier: return run(r(5, 2), 5);
+        case T::Giants: return run(m(5), 6);
+        case T::Minotaurs: return run(m(5), 8);
+        case T::Devils: return run(r(24, 5), 10);
+        case T::Demons: return run(r(28, 5), 8);
+        default: return;
+    }
+}
+
 // What each type's weapons do to flesh (the death matrix, world_death.cpp).
 DamageType meleeDamageType(UnitType type) {
     using T = UnitType;
@@ -416,6 +440,7 @@ UnitStats unitStats(UnitType type, bool fire) {
             break;
     }
     s.gait = gaitOf(type);
+    onFoot(s, type);
     s.moraleShockPct = moraleShockPct(type);
     s.melee.damageType = meleeDamageType(type);
     s.ranged.damageType = missileDamageType(s.ranged.kind);

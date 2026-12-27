@@ -27,6 +27,8 @@ Late-1990s tactics games (*Myth*) as you remember them, not as they were.
 | **Blood** | dark and wet, `#4D0303` to `#260202`; never bright red, which belongs to a side |
 | **Menus** | near-black, cream text `#EFE8D6`, orange headings `#DB8A35`, gold for what matters `#E8C25A`; stone and iron frames, bold serif |
 
+Roofs are weathered clay and slate with only a cast of their lord's colour; his flags say whose the town is.
+
 Any new side colour must stand apart from the others and from the land (the game checks this in `palette.h`).
 
 ## Light
@@ -58,6 +60,10 @@ plain background.*
 - Can you tell the side and the unit in one second at 60 m? If not, fix the outline before the texture.
 - Does it look lit by the same sun as the grass it stands on?
 - Is anything brighter than fire, or purer in colour than a banner? Then tone it down.
+
+## No two alike
+
+Every man has his own size, lean, sway, swing of the arm, set of the head and turn of the foot, begins his stride at his own moment, and has his own skin, hair and leather, all from his number and laid over his kind's one set of clips and one picture. Small differences, never a caricature: a squad should look like men who drill together.
 
 ## Not there yet
 

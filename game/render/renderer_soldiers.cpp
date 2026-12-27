@@ -39,6 +39,18 @@ float grimeOf(Renderer::ModelKind kind) {
     }
 }
 
+// How far the skins of a kind differ, from pale to dark brown: men by all of it; what is no man, by a shade.
+float tonesOf(Renderer::ModelKind kind) {
+    using K = Renderer::ModelKind;
+    switch (kind) {
+        case K::LightInfantry: case K::HeavyInfantry: case K::Pikemen: case K::Archers: case K::Warrior: case K::Berserker: case K::Hero:
+        case K::Journeyman: case K::Wizards: case K::LightCavalry: case K::HeavyCavalry: return 1.0f;
+        case K::Dwarves: case K::DwarfGrenadier: return 0.5f;
+        case K::Undead: case K::Catapult: return 0.0f;
+        default: return 0.25f;
+    }
+}
+
 constexpr GLenum kMaxAnisotropy = 0x84FE;           // EXT_texture_filter_anisotropic
 }  // namespace
 
@@ -74,6 +86,12 @@ Renderer::ModelKind Renderer::soldierModel(int type) {
         case sim::UnitType::Archons: return ModelKind::Archons;
         default: return ModelKind::Ruin;
     }
+}
+
+void Renderer::poseOf(const Soldier& s, size_t index, float* out) {
+    const skinned::Memory& m = soldierMemory_[index];
+    skinned::pose(s.model, m, out, poseScratch_);
+    skinned::carry(s.model, going_[index].own, going_[index].bearing, out);
 }
 
 bool Renderer::loadSoldier(ModelKind kind, const uint8_t* mesh, size_t meshBytes, const uint8_t* rgba, int width, int height) {
@@ -201,7 +219,7 @@ bool Renderer::pushDoll(const Soldier& s, const ManView& v, ManPass& pass, float
         if (!m.seen || v.died > wait + 0.4f || falling_ >= kMaxFalling) return false;
         if (v.died < wait) return false;
         std::vector<float> from(static_cast<size_t>(s.model.bones) * skinned::kPoseFloats);
-        skinned::pose(s.model, m, from.data(), poseScratch_);
+        poseOf(s, v.index, from.data());
         ragdoll::Blow blow;
         blow.seed = h;
         blow.way = flat(toV3(u.death.dir)).normalized();
@@ -256,7 +274,7 @@ bool Renderer::pushThrown(const Soldier& s, const ManView& v, ManPass& pass, flo
         float yaw = 0;
         if (up != rising_.end()) from = up->second.pose, at = up->second.at;
         else if (it != dolls_.end()) it->second.pose(from.data()), at = it->second.middle();
-        else skinned::pose(s.model, m, from.data(), poseScratch_), yaw = m.yaw;
+        else poseOf(s, v.index, from.data()), yaw = m.yaw;
         rising_.erase(v.index), winded_.erase(v.index);
         dolls_[v.index].start(s.rig, from, at, yaw, 0, blow);
         it = dolls_.find(v.index);
@@ -276,7 +294,7 @@ bool Renderer::pushThrown(const Soldier& s, const ManView& v, ManPass& pass, flo
     Rising& r = rising_[v.index];
     std::vector<float> lying(static_cast<size_t>(s.model.bones) * skinned::kPoseFloats), standing(lying.size());
     doll.pose(lying.data());
-    skinned::pose(s.model, m, standing.data(), poseScratch_);
+    poseOf(s, v.index, standing.data());
     ragdoll::rise(s.rig, lying.data(), doll.middle(), standing.data(), v.pos, m.yaw, 1 - std::max(0.0f, left) / sim::Unit::kRiseTicks, floor, pose);
     r.pose.assign(pose, pose + lying.size()), r.at = v.pos;
     middle = v.pos;
@@ -304,13 +322,30 @@ bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, 
             g.speed = lerp(g.speed, now.length() < 25 ? now : V3{}, m.seen ? std::min(1.0f, dt * 12) : 1.0f);
         }
         g.at = v.pos;
+        // And how he bears himself: as he always does, but winded, or favouring a leg.
+        const sim::Unit& u = *v.unit;
+        const skinned::Clip& c = s->model.clips[static_cast<size_t>(clip)];
+        const bool going = c.name == "walk" || c.name == "run" || c.name == "sprint", easy = going || c.name == "idle" || c.name == "celebrate";
+        const float ease = m.seen ? 1 - std::exp(-pass.sinceLastDraw * 7) : 1.0f, soft = m.seen ? 1 - std::exp(-pass.sinceLastDraw * 1.5f) : 1.0f;
+        if (!m.seen) g.own = skinned::mannerOf(u.id);
+        g.bearing.now = pass.gameSeconds;
+        g.bearing.stirring += ((c.name == "walk" || c.name == "idle" ? 1.0f : easy ? 0.7f : 0.25f) - g.bearing.stirring) * ease;
+        g.bearing.blown += (std::clamp((0.55f - static_cast<float>(u.windShare().toDouble())) / 0.45f, 0.0f, 1.0f) * (u.running ? 0.3f : 1.0f) - g.bearing.blown) * soft;
+        const float left = static_cast<float>(u.hp) / static_cast<float>(std::max(1, u.stats.maxHp));
+        g.bearing.hurt = u.stats.bleeds ? std::clamp((0.55f - left) / 0.4f, 0.0f, 1.0f) : 0.0f;
+        g.bearing.beat = -1;
+        if (going) {
+            const float share = skinned::limping(shown_.at / c.seconds, g.own.uneven + (g.own.uneven < 0 ? -0.38f : 0.38f) * g.bearing.hurt);
+            shown_.at = share * c.seconds;
+            g.bearing.beat = share - std::floor(share);
+        }
     }
     // (A thrown man is let go in the pose he was last seen in; on the ground he is already coming to the one he will stand in.)
     const bool thrown = v.alive && pushThrown(*s, v, pass, pose, body.pos);
     if (thrown && v.unit->down > 0) skinned::advance(m, s->model, clip, shown_.at, yaw, pass.sinceLastDraw);
     if (!thrown && (v.alive || !pushDoll(*s, v, pass, pose, body.pos))) {
         skinned::advance(m, s->model, clip, shown_.at, yaw, pass.sinceLastDraw);
-        skinned::pose(s->model, m, pose, poseScratch_);
+        poseOf(*s, v.index, pose);
         facing = m.yaw;
         if (down > 0) {
             // Lying on a hillside he lies along it, all of him: the ground's slope over his length, not at each inch of him.
@@ -386,7 +421,8 @@ void Renderer::drawSoldiers(const Camera& camera, double timeSeconds, float game
             glUniform3f(p.team, team[0], team[1], team[2]);
             glUniform3f(p.cloth, cloth.x, cloth.y, cloth.z);
             glUniform1f(p.lod, static_cast<float>(lod));
-            glUniform2f(p.grime, grimeOf(static_cast<ModelKind>(std::get<0>(d.key))), 0.31f * std::min(s.model.height, 3.5f));
+            const auto kind = static_cast<ModelKind>(std::get<0>(d.key));
+            glUniform3f(p.grime, grimeOf(kind), 0.31f * std::min(s.model.height, 3.5f), tonesOf(kind));
             glActiveTexture(GL_TEXTURE11);
             glBindTexture(GL_TEXTURE_2D, s.tex);
         }

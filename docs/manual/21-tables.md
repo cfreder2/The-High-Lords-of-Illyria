@@ -187,6 +187,7 @@ A boat sails at 6 m/s. A realm's armies march 15% quicker on foot over its own k
 | Next / previous group | [[Tab]] / [[Shift]] + [[Tab]] |
 | Show or hide the frame rate line (off at the start) | [[I]] |
 | March | right-click |
+| Go at a run | right-click twice |
 | March and face | hold the right button still, then drag |
 | Attack | right-click an enemy |
 | Queue an order | [[Shift]] + right-click |

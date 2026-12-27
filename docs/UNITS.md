@@ -52,6 +52,26 @@ is offered as the ground squad. Their rows below, their rules, sprites and tests
 | Catapults | 3 | 380 | 2.50 | 1.60 | 25.0 | 1.4 | 0 |  | 0.00 s | 0.0 | 0 |  | 110% | no blood;  |
 | Hyena-folk | 3 | 35 | 1.55 | 0.40 | 0.9 | 6.0 | 8 | slash | 1.00 s | 0.9 | 0 |  | never |  |
 
+## Running
+
+Flat out, and for how long on a full rest (docs/GAME_DESIGN.md §3.3.1). Every other kind has no run: it keeps the speed above.
+
+| Unit | Run | Wind |
+|---|---|---|
+| Light Infantry | 3.9 m/s | 10 s |
+| Archers | 3.9 m/s | 9 s |
+| Warriors | 3.6 m/s | 8 s |
+| Pikemen | 3.3 m/s | 6 s |
+| Heavy Infantry | 3.2 m/s | 5 s |
+| Hero | 4.3 m/s | 14 s |
+| Journeymen | 3.5 m/s | 5 s |
+| Berserkers | 5.0 m/s | 14 s |
+| Dwarven Grenadiers | 2.5 m/s | 5 s |
+| Giants | 5.0 m/s | 6 s |
+| Minotaurs | 5.0 m/s | 8 s |
+| Devils | 4.8 m/s | 10 s |
+| Demons | 5.6 m/s | 8 s |
+
 ## Missile troops
 
 Targets beyond **max range** are approached on foot first. Idle units fire on their own inside **auto range**,
