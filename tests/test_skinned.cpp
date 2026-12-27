@@ -1,6 +1,7 @@
 // Soldiers as models (game/render/skinned.h): the shipped file is whole and has every clip the game plays at the
 // length its sprite sheet gives it; a damaged one is refused; a man goes from pose to pose without a jump.
 
+#include <cstring>
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -201,16 +202,39 @@ TEST(those_who_show_their_hair_have_it_marked) {
         CHECK(m.styled == (std::string(unit) == "archers"));
         CHECK(m.hairMid[2] > 0.7f * m.height);
         for (const skinned::Lod& l : m.lods) {
-            int seen[6] = {};
+            int seen[12] = {};  // (hair3d.py: 1 hair, 2 to 7 what some wear, 8 skin, 9 to 11 fuzz)
             for (size_t i = 0; i < l.vertices.size(); i += skinned::kVertexBytes) {
-                CHECK(l.vertices[i + 15] < 6);
-                ++seen[l.vertices[i + 15] % 6];
+                CHECK(l.vertices[i + 15] < 12);
+                ++seen[l.vertices[i + 15] % 12];
             }
             // (Under a kettle hat only a lock shows, which the coarsest level, for men far off, does not have.)
             CHECK(seen[1] > 0 || (&l == &m.lods.back() && seen[2] > 0));
             if (m.styled)
                 for (int k = 2; k < 6; ++k) CHECK(seen[k] > 0);
         }
+    }
+}
+
+// The level for men a few pixels tall: small, whole, and of the same size as he is.
+TEST(the_crowds_level_is_small_and_as_tall_as_the_man) {
+    for (const char* unit : {"archers", "heavy_infantry", "giants", "heavy_cavalry", "elephants", "spiders"}) {
+        skinned::Model m;
+        const std::vector<uint8_t> bytes = file(unit);
+        CHECK(skinned::parse(bytes.data(), bytes.size(), m));
+        const skinned::Lod far = skinned::coarse(m.lods.back(), m.height);
+        const auto top = [](const skinned::Lod& l) {
+            float z = 0;
+            for (size_t i = 0; i < l.vertices.size(); i += skinned::kVertexBytes) {
+                float p[3];
+                std::memcpy(p, &l.vertices[i], sizeof p);
+                z = std::max(z, p[2]);
+            }
+            return z;
+        };
+        std::printf("  %s: %zu triangles for the crowd, %zu at the level before\n", unit, far.indices.size() / 3, m.lods.back().indices.size() / 3);
+        CHECK(far.indices.size() / 3 > 60 && far.indices.size() / 3 < 900);
+        CHECK(far.indices.size() < m.lods.back().indices.size());
+        CHECK(std::fabs(top(far) - top(m.lods.back())) < 0.1f * m.height);
     }
 }
 

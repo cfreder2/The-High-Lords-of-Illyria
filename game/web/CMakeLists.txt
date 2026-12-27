@@ -13,7 +13,7 @@ set(ILLYRIA_NATIVE "${CMAKE_CURRENT_SOURCE_DIR}/../native")
 add_executable(illyria_web platform_web.cpp sdl_web.cpp store_web.cpp audio_web.cpp
     ${ILLYRIA_NATIVE}/input.cpp ${ILLYRIA_NATIVE}/keymap.cpp ${ILLYRIA_NATIVE}/overlay.cpp ${ILLYRIA_NATIVE}/widgets.cpp
     ${ILLYRIA_NATIVE}/hud.cpp ${ILLYRIA_NATIVE}/hud_menu.cpp ${ILLYRIA_NATIVE}/hud_controls.cpp ${ILLYRIA_NATIVE}/hud_war.cpp
-    ${ILLYRIA_NATIVE}/hud_horde.cpp ${ILLYRIA_NATIVE}/hud_koth.cpp ${ILLYRIA_NATIVE}/hud_sandbox.cpp)
+    ${ILLYRIA_NATIVE}/hud_horde.cpp ${ILLYRIA_NATIVE}/hud_koth.cpp ${ILLYRIA_NATIVE}/hud_sandbox.cpp ${ILLYRIA_NATIVE}/hud_roll.cpp)
 target_include_directories(illyria_web SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include")
 set_target_properties(illyria_web PROPERTIES OUTPUT_NAME illyria SUFFIX ".js")
 target_link_libraries(illyria_web PRIVATE illyria_runtime)

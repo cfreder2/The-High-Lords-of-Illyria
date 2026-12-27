@@ -866,6 +866,7 @@ uint64_t Conquest::checksum() const {
             for (const Man& m : a.men) {
                 h.addU64(m.id);
                 h.addI64(m.hp);
+                if (m.mount >= 0) h.addI64(m.mount + 0x40000);
                 h.addI64(m.kills);
                 h.addI64(m.rank);
                 h.addU64(m.placed);

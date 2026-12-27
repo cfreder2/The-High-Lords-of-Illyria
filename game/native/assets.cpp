@@ -9,11 +9,13 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <sstream>
 #include <thread>
 
+#include "../render/model_files.h"
 #include "json.h"
 
 // The page's entry points for what has been fetched (game/app/sheets.cpp, models.cpp).
@@ -149,9 +151,8 @@ void loadSheet(int type, bool closeup, int standIn) {
 }
 
 void loadModel(int kind) {
-    static const char* const kNames[] = {"ruin", "light_infantry", "archers", "light_cavalry", "heavy_cavalry", "giants", "minotaurs", "hero", "dwarf_grenadier", "journeyman", "berserker", "heavy_infantry", "pikemen", "wolf_riders", "spiders", "elephants", "unicorns", "wizards", "devils", "demons", "undead", "warrior", "catapult", "hyena", "dwarves", "griffins", "pegasi", "dragons", "archons"};  // (Renderer::ModelKind)
-    if (kind < 0 || kind >= static_cast<int>(sizeof kNames / sizeof *kNames)) return;
-    const std::string name = kNames[kind];
+    if (kind < 0 || kind >= static_cast<int>(std::size(illyria::game::kModelFiles))) return;
+    const std::string name = illyria::game::kModelFiles[kind];
     auto mesh = std::make_shared<std::vector<uint8_t>>();
     std::vector<uint8_t> file;
     auto px = std::make_shared<Pixels>();

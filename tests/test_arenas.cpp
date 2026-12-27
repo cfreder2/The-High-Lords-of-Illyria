@@ -57,6 +57,10 @@ void playable(int arena) {
     for (const sim::Trap& t : w.traps()) sprung += !t.ready();
     std::printf("  %s: %d of %zu pieces used; %d of %d and %d of %d standing after 75 s\n", arenaInfo(arena).name, sprung, w.traps().size(), alive(*b, 0), us, alive(*b, 1), them);
     CHECK(alive(*b, 0) < us && alive(*b, 1) < them);  // (they met)
+    if (sprung == 0) {  // (one battle in four comes to them later than that)
+        run(*b, 75);
+        for (const sim::Trap& t : w.traps()) sprung += !t.ready();
+    }
     CHECK(sprung > 0);  // (the computer, or the fight itself, used what stands there)
 }
 

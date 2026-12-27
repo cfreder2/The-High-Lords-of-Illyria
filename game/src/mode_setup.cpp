@@ -170,6 +170,7 @@ std::unique_ptr<Battle> makeMatch(const std::string& id, const std::string& opti
         o.place = here.name;
         o.seed = seed;
         o.radiusM = std::clamp(intOf(options, "radius", o.radiusM), 80, 480);
+        o.bare = intOf(options, "bare", 0) != 0;
         SandboxMode::start(*b, o);
         return b;
     }

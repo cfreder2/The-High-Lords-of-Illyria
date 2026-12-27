@@ -34,6 +34,7 @@ SandboxMode& SandboxMode::start(Battle& b, const SandboxOptions& o) {
     mid = b.clearSpot(sim::UnitType::HeavyInfantry, 48, mid, {1, 0, 0}, 240);
     b.setZone(mid, static_cast<float>(o.radiusM), kZonePctPerSecond);
     b.setLocalSide(0);
+    if (o.bare) return m;
     m.spawn(b, sim::UnitType::HeavyInfantry, 0, 12, mid + V3{-18, 0, 0});
     m.spawn(b, sim::UnitType::HeavyInfantry, 1, 12, mid + V3{18, 0, 0});
     return m;
@@ -186,7 +187,7 @@ void SandboxMode::beforeStep(Battle& b, std::vector<sim::Command>&) {
 }
 
 std::string SandboxMode::hudJson(const Battle& b) const {
-    std::string s = "{\"mode\":\"sandbox\",\"place\":\"" + opt_.place + "\",\"arena\":" + std::to_string(opt_.arena) + ",\"side\":" + std::to_string(b.localSide()) +
+    std::string s = std::string(opt_.bare ? "{\"roll\":true," : "{") + "\"mode\":\"sandbox\",\"place\":\"" + opt_.place + "\",\"arena\":" + std::to_string(opt_.arena) + ",\"side\":" + std::to_string(b.localSide()) +
                     ",\"radius\":" + std::to_string(opt_.radiusM) + ",\"fights\":[";
     for (int i = 0; i < kSides; ++i) s += (i ? "," : "") + std::string(fights_[static_cast<size_t>(i)] ? "1" : "0");
     s += "],\"sides\":[";

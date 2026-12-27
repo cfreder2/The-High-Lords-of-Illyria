@@ -2,6 +2,7 @@
 
 #include "gl.h"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <set>
@@ -139,6 +140,7 @@ public:
     // The same by name: one of the sheet's own clips (sprite_clips.h), or
     // what stands in for it (fallbackOf); "" hands them back.
     void playClip(const std::vector<sim::EntityId>& ids, const std::string& clip, bool loop);
+    std::vector<std::string> modelClipNames(int type);  // his model's; none if it has none, or is not here yet
     // The clips a type's sheet plays, by name: its own, or the fixed layout's eight.
     std::vector<std::string> clipNames(int type) const;
     // The clip a type's sheet plays for `name`: itself, else what stands in for it ("" none).
@@ -312,7 +314,8 @@ private:
         float yaw = 0, speed = 0, walked = 0, moved = 0;
         float turn = 0;  // a body the water bears: how far the stream has turned it (renderer_water.cpp)
         float struck = 1e9f, hurt = 1e9f, died = 1e9f;  // seconds since he struck, was hurt, died
-        int type = 0;
+        int type = 0;    // whose picture he has from far off, and
+        int body = 0;    // whose model (bodyOf)
         uint8_t owner = 0;
         bool alive = true, selected = false, inspected = false, aloft = false, moving = false;
     };
@@ -368,9 +371,12 @@ public:
     // (game/web/models.cpp): the ruin. Until one arrives, or if it fails, its
     // sites are drawn with the box model built in code (meshes::ruin).
     // From 1 on, soldiers (renderer_soldiers.cpp), fetched when first wanted.
-    // (Their files: native/assets.cpp kNames, web/platform_web.cpp js_request_model, in this order.)
+    // (Their files: model_files.h, in this order.)
     enum class ModelKind : int { Ruin = 0, LightInfantry, Archers, LightCavalry, HeavyCavalry, Giants, Minotaurs, Hero, DwarfGrenadier, Journeyman, Berserker, HeavyInfantry,
-                                 Pikemen, WolfRiders, Spiders, Elephants, Unicorns, Wizards, Devils, Demons, Undead, Warrior, Catapult, Hyena, Dwarves, Griffins, Pegasi, Dragons, Archons, Count };
+                                 Pikemen, WolfRiders, Spiders, Elephants, Unicorns, Wizards, Devils, Demons, Undead, Warrior, Catapult, Hyena, Dwarves, Griffins, Pegasi, Dragons, Archons,
+                                 LightRider, HeavyRider, Goblin, Count };  // (the last three: riders on foot, their mounts gone)
+    // The models of everybody in the battle, sent for: how many are not here yet.
+    int awaitModels(const Battle& battle);
     void setModelRequest(std::function<void(int)> request) { modelRequest_ = std::move(request); }
     bool soldierLoaded(ModelKind kind) const { return soldiers_.count(static_cast<int>(kind)) != 0; }
     int soldiersDrawn() const { return soldierRows_; }  // as models, in the last frame
@@ -407,7 +413,9 @@ private:
     Program soldier_, soldierDepth_;
     std::map<int, Soldier> soldiers_;  // by ModelKind
     std::function<void(int)> modelRequest_;
-    std::set<int> modelsRequested_;
+    std::map<int, std::chrono::steady_clock::time_point> modelsRequested_;
+    bool modelComing(int body) const;  // asked for, and not so long ago that it must be thought lost
+    std::map<std::tuple<int, int, int>, int> crowdRows_;  // the poses men far off share: model, clip, tenths of a second
     std::map<SoldierKey, std::vector<float>> soldierGroups_;
     std::vector<SoldierDraw> soldierDraws_;
     // The dead that fell by themselves (ragdoll.h), by their place in the world; how the living were going, for when they
@@ -419,6 +427,7 @@ private:
         float turned = 0;          // round from his front, as he stands at his ease (degrees)
         float wary = 0;            // of the game's seconds: until then he stands on his guard
         float looked = -1e9f;      // when he last looked for a foe
+        int body = -1;             // whose model he was drawn as
     };
     std::unordered_map<size_t, ragdoll::Doll> dolls_;
     // The pose he was last drawn alive in: his clip's, borne his own way.
@@ -443,10 +452,24 @@ private:
     float soldierPx_ = 1;  // pixels a metre is tall a metre from the eye
     sprites::Shown shown_;  // the clip and moment the sheet last chose
     static ModelKind soldierModel(int type);  // Ruin: none
+    // Whose model a man has: his type's, or past the types a rider's on foot. And whose picture, from far off.
+    static constexpr int kAfoot = 100;
+    static int bodyOf(const sim::Unit& u);
+    static int pictureOf(const sim::Unit& u);
+    // Mounts without their riders (sim::LooseMount): each as it was last drawn.
+    struct MountShown {
+        skinned::Memory memory;
+        std::vector<float> from;  // the pose it fell from
+        ragdoll::Doll doll;
+        float beat = 0;
+        bool seen = false;
+    };
+    std::unordered_map<uint32_t, MountShown> mounts_;
+    void pushMounts(ManPass& pass);
     bool loadSoldier(ModelKind kind, const uint8_t* mesh, size_t meshBytes, const uint8_t* rgba, int width, int height);
     const Soldier* soldierFor(int type);  // null: off, none, or not come yet (it is asked for)
     void beginSoldiers(const Camera& camera, size_t men);
-    static constexpr int kMaxRows = 2048;  // men and pieces of men a frame
+    static constexpr int kMaxRows = 3072;  // men and pieces of men a frame
     float* newRow(int bones);              // the next row of the palette
     // An instanced textured mesh: indexed vertices (position, normal, uv)
     // and a per-instance buffer laid out as a MeshBatch's (kModelVs), filled

@@ -1,0 +1,29 @@
+{
+ "unit": "goblin",
+ "body": "goblin_warrior",
+ "height_m": 1.35,
+ "style": "spearman",
+ "pace": 2.2,
+ "sprint": 3.8,
+ "clear": false,
+ "items": [
+  {
+   "name": "spear",
+   "model": "spear_9b7e1888",
+   "hand": "Right",
+   "hold": "grip",
+   "size_m": 1.75,
+   "spear": {
+    "shaft": 0.019,
+    "head": 0.4
+   },
+   "grip": [
+    0.5,
+    0.5,
+    0.38
+   ]
+  }
+ ],
+ "exposure": 1.0,
+ "team_hue": 0.62
+}

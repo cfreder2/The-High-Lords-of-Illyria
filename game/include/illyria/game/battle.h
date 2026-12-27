@@ -143,6 +143,7 @@ struct CarriedMan {
     // and what was spent in the last is still spent in the next (sim::World::restoreLoad).
     int satchels = -1, ammo = -1;
     int arrows = -1;  // his fire arrows left (an archer of a squad with the fire option; -1: his full load)
+    bool afoot = false;  // a rider who has lost his mount: he fights on foot from now on
 };
 struct CarriedSquad {
     std::string name;
@@ -445,7 +446,7 @@ public:
         int swing = 0, pin = 0;
         const char* type = "";
         uint8_t owner = 0;
-        int hp = -1, max = -1, rank = 0, morale = 0, hpGate = 0, stack = 0;
+        int hp = -1, max = -1, mount = 0, mountMax = 0, rank = 0, morale = 0, hpGate = 0, stack = 0;
     };
     Glance glance() const;
 
@@ -1023,6 +1024,8 @@ public:
     // Queries.
     const sim::World& world() const { return *world_; }
     sim::World& mutableWorld() { return *world_; }
+    // Men raised in the world since the last tick get their places in the battle's own books (every frame, before it is drawn).
+    void takeIn() { growUnits(); }
     const std::vector<Squad>& squads() const { return squads_; }
     // Test hook: every soldier of a squad raised to this rank (shield pips on the health bars).
     void promoteSquad(size_t squad, int rank) {

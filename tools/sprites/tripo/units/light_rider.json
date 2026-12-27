@@ -1,0 +1,27 @@
+{
+ "unit": "light_rider",
+ "body": "medieval_knight_armor_a83472ab",
+ "height_m": 1.95,
+ "style": "hero",
+ "pace": 2.4,
+ "sprint": 3.9,
+ "clear": false,
+ "items": [
+  {
+   "name": "sword",
+   "model": "fantasy_sword_b7aa65ea",
+   "hand": "Right",
+   "hold": "grip",
+   "tip": "down",
+   "size_m": 0.95,
+   "grip": [
+    0.5,
+    0.5,
+    0.12
+   ],
+   "team": true
+  }
+ ],
+ "exposure": 1.0,
+ "team_hue": 0.62
+}

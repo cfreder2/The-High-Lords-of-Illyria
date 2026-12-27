@@ -31,6 +31,13 @@ void Camera::lookAt(float x, float y, float distance) {
     focusZ_ = groundAt(tx_, ty_);  // a jump to a place: centred on its ground at once
 }
 
+void Camera::portrait(float up, float pitch, float distance) {
+    up_ = up, tilt_ = pitch;
+    if (distance <= 0) return;
+    distance_ = distance;
+    goalLog_ = std::log(distance_);
+}
+
 void Camera::followGround(float dtSeconds) {
     const float ground = groundAt(tx_, ty_);
     const float t = std::clamp((distance_ - kFocusNear) / (kFocusFar - kFocusNear), 0.0f, 1.0f);
@@ -39,7 +46,14 @@ void Camera::followGround(float dtSeconds) {
     else focusZ_ += (ground - focusZ_) * (1.0f - std::exp(-dtSeconds / tau));
 }
 
+float Camera::chest() const {
+    constexpr float kChest = 1.15f, kFrom = 26.0f, kTo = 3.0f;  // metres up; and of distance: where it begins to rise, and is there
+    const float t = std::clamp(std::log(kFrom / distance_) / std::log(kFrom / kTo), 0.0f, 1.0f);
+    return kChest * t * t * (3 - 2 * t);
+}
+
 float Camera::pitch() const {
+    if (tilt_ >= 0) return tilt_;
     // Interpolate on a log scale so each pinch step feels the same; above
     // kTopDownDistance the view stays near top-down like the conquest map.
     constexpr float kTopDownDistance = 3000.0f;
@@ -48,14 +62,40 @@ float Camera::pitch() const {
     return kPitchNear + (kPitchFar - kPitchNear) * s;
 }
 
-V3 Camera::eye() const {
+V3 Camera::eye() const { return eyeAt(aside_); }
+
+V3 Camera::eyeAt(const V3& aside) const {
     const float p = pitch();
     const V3 t = target();
     V3 e{t.x - std::cos(yaw_) * std::cos(p) * distance_, t.y - std::sin(yaw_) * std::cos(p) * distance_,
          t.z + std::sin(p) * distance_};
+    e = e + aside;
     // Never dip below the hills between the camera and its target.
     e.z = std::max(e.z, groundAt(e.x, e.y) + kEyeAboveGround);
     return e;
+}
+
+void Camera::keepClear(const std::vector<Body>& bodies, float dtSeconds) {
+    constexpr float kRoom = 0.45f, kEase = 0.12f;  // metres off his skin; seconds
+    const V3 from = eyeAt({});
+    V3 at = from;
+    for (int pass = 0; pass < 4; ++pass) {  // (out of one may be into the next)
+        bool clear = true;
+        for (const Body& b : bodies) {
+            const float reach = b.radius + kRoom;
+            V3 off{at.x - b.foot.x, at.y - b.foot.y, 0};
+            const float d = off.length();
+            if (d >= reach || at.z > b.foot.z + b.height + kRoom || at.z < b.foot.z - kRoom) continue;
+            // (Right on his axis: back the way the eye came.)
+            off = d > 1e-3f ? off * (1 / d) : V3{-std::cos(yaw_), -std::sin(yaw_), 0};
+            at = {b.foot.x + off.x * reach, b.foot.y + off.y * reach, at.z};
+            clear = false;
+        }
+        if (clear) break;
+    }
+    const V3 want{at.x - from.x, at.y - from.y, 0};
+    aside_ = aside_ + (want - aside_) * (1 - std::exp(-dtSeconds / kEase));
+    if (aside_.length() < 1e-3f && want.length() < 1e-3f) aside_ = {};
 }
 
 M4 Camera::view() const { return M4::lookAt(eye(), target(), {0, 0, 1}); }
@@ -123,7 +163,7 @@ bool Camera::project(const V3& p, float& px, float& py) const {
 
 void Camera::dragGround(float fromX, float fromY, float toX, float toY) {
     anchored_ = false;
-    const float planeZ = target().z;
+    const float planeZ = focusZ_;
     V3 a, b;
     if (!pickPlane(fromX, fromY, planeZ, a) || !pickPlane(toX, toY, planeZ, b)) return;
     tx_ += a.x - b.x;
@@ -149,7 +189,7 @@ void Camera::zoomAt(float factor, float px, float py) {
     if (anchored_ && std::abs(px - anchorPx_) < 2 && std::abs(py - anchorPy_) < 2) return;
     anchorPx_ = px;
     anchorPy_ = py;
-    anchored_ = pickGround(px, py, anchor_) || pickPlane(px, py, target().z, anchor_);
+    anchored_ = pickGround(px, py, anchor_) || pickPlane(px, py, focusZ_, anchor_);
     anchorLeft_ = kAnchorSeconds;
 }
 

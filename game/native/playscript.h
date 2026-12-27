@@ -47,7 +47,8 @@ struct Command {
     int line = 0;  // in the script, from 1
     double a = 0, b = 0, c = 0, d = 0, seconds = 0, hold = 0;  // the numbers, in the order written
     int button = 1;         // 1 left, 2 middle, 3 right (SDL's numbering)
-    bool hasPoint = false;  // Click: X Y given
+    bool hasPoint = false;  // Click: X Y given; Camera: UP and PITCH given
+    double up = 0, pitch = 0;
     bool all = false;       // Select all
     bool full = false;      // Shot: the drawable's pixels, not the window's points
     bool easy = false;      // Start

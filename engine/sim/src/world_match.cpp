@@ -13,6 +13,7 @@ void World::heal(EntityId id, int32_t amount) {
     Unit* u = mutableUnit(id);
     if (!u || !u->alive() || amount <= 0) return;
     u->hp = std::min(u->stats.maxHp, u->hp + amount);
+    if (u->mountHp > 0) u->mountHp = std::min(u->stats.mountHp, u->mountHp + amount);
 }
 
 void World::levelUp(EntityId id) {
@@ -35,6 +36,7 @@ EntityId World::raiseFallen(EntityId fallen, const Vec3& pos, const Vec3& facing
     const Unit was = *f;  // spawning may move the units
     const EntityId id = spawnUnit(was.owner, pos, facing, was.stats);
     Unit* u = mutableUnit(id);
+    u->afoot = was.afoot;
     u->rank = was.rank;
     u->kills = was.kills;
     u->blessings = was.blessings;
@@ -115,8 +117,9 @@ void World::retune(uint8_t type, const UnitStats& stats) {
         if (!u.alive() || u.stats.type != type) continue;
         const int32_t was = std::max<int32_t>(1, u.stats.maxHp);
         u.hp = std::max<int32_t>(1, static_cast<int32_t>(static_cast<int64_t>(u.hp) * stats.maxHp / was));
-        u.stats = stats;
+        u.stats = u.afoot ? unhorsed(stats) : stats;
         u.stats.type = type;
+        u.mountHp = std::min(u.mountHp, u.stats.mountHp);
     }
 }
 

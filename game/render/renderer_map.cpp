@@ -81,7 +81,9 @@ bool Renderer::manOnScreen(const V3& p) const {
     const M4& vp = men_.vp;
     const float x = vp.m[0] * p.x + vp.m[4] * p.y + vp.m[8] * p.z + vp.m[12], y = vp.m[1] * p.x + vp.m[5] * p.y + vp.m[9] * p.z + vp.m[13],
                 w = vp.m[3] * p.x + vp.m[7] * p.y + vp.m[11] * p.z + vp.m[15];
-    return w > 0 && std::fabs(x) <= w * 1.1f && std::fabs(y) <= w * 1.1f;
+    // (p is his feet: he is on the screen while any of him is, though his feet be below it or behind the eye.)
+    constexpr float kTall = 8.0f, kReach = kTall * 2.42f;  // (a giant's height; and that in clip space: 1 / tan(kFovY / 2))
+    return w > -kTall && std::fabs(x) <= w * 1.1f + kReach && std::fabs(y) <= w * 1.1f + kReach;
 }
 
 // Whether a man at p is the battle's sprite (else only a dot): near enough, on the screen, and his sheet baked

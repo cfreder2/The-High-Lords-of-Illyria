@@ -26,6 +26,13 @@ int illyria_sandbox_spawn(int type, int side, int count, float x, float y);
 void illyria_sandbox_side(int side);
 void illyria_sandbox_slow(float share);
 const char* illyria_sandbox_types();
+void illyria_roll_show(int type, int count);  // the Muster Roll (hud_roll.cpp)
+const char* illyria_roll_state();
+int illyria_waiting();
+void illyria_roll_fetch(int type);
+void illyria_roll_play(const char* clip);
+void illyria_roll_kill(int way);
+void illyria_roll_view(float round, float pitch, float up, float distance);
 const char* illyria_arenas();
 const char* illyria_mode_places();  // the grounds a match can be fought on: [{"i","name","kind","recommended"}]
 void illyria_mode_act(int kind, int option);  // Horde, between waves: 0 a squad of those offered, 1 ready, 2 the fallen hero back
@@ -51,6 +58,7 @@ const char* illyria_camera_state();
 const char* illyria_underwater_state();
 void illyria_north_up();
 void illyria_set_camera(float x, float y, float distance, float yaw);
+void illyria_portrait(float x, float y, float distance, float round, float up, float pitch);
 void illyria_set_camera_world(float x, float y, float distance, float yaw);
 const char* illyria_mood(int mood);  // the sky (Renderer::setMood; -1: by place): says which it is
 #ifdef ILLYRIA_DEV_HOOKS

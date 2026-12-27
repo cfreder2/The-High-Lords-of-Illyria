@@ -76,6 +76,12 @@ public:
     // field while a power, a thing or a squad is in hand (true: taken). Esc or a right click puts it away.
     bool sandboxPress(float x, float y, bool left);
     bool sandboxPutAway();
+    // The Muster Roll (hud_roll.cpp): every kind of soldier close up, and all he can do. A page over a bare field; its keys are its own.
+    void rollBegin();
+    bool rollOpen() const;
+    void rollKey(Key k);
+    void rollMen();                  // one of them, or a rank
+    void rollPace();                 // slower, and back
     // The Controls page (hud_controls.cpp): the mouse, the camera, and which key does what.
     void controlsOpen();
     bool bindingKey() const { return menu_ && controlsPage_ && binding_ >= 0; }  // the page waits for a key
@@ -249,6 +255,21 @@ private:
     int sure_ = -1;  // the menu's row that asked "sure?": chosen again, it goes ahead
     std::string said_;
     uint64_t saidMs_ = 0;
+    void drawRoll(Overlay& o, float w, float h);
+    void rollShow(int by);
+    void rollDo(int act);
+    void rollClick(int what);
+    bool rollPress(float x, float y);
+    bool rollTurn(float x, float y);
+    bool rollZoom(float notches);
+    std::vector<std::pair<std::string, std::string>> rollActs() const;  // what he can do: its name, and its clip (or "!n": a death)
+    bool rollOn_ = false, rollStale_ = false;  // the field is the Muster Roll's; nobody has been set on it yet
+    std::vector<std::pair<int, std::string>> rollTypes_;
+    std::vector<std::string> rollClips_;  // what the one shown can play
+    bool rollDead_ = false;
+    bool rollRides_ = false;  // two lives: a rider and his mount
+    int rollAt_ = 0, rollAct_ = 0, rollCount_ = 1, rollPace_ = 0;
+    float rollRound_ = 0.5f, rollPitch_ = 0.08f, rollNear_ = 1, rollX_ = 0, rollY_ = 0;
     void drawSandbox(Overlay& o, const Json& mode, float w, float h);
     void sandboxClick(int what);
     bool sbOn_ = false, sbFights_[4] = {};

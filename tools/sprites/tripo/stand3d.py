@@ -22,7 +22,7 @@ import motion  # noqa: E402
 import stands  # noqa: E402
 import unit as U  # noqa: E402
 
-SLOW, QUICK = 7.0, 11.0                       # poses a second of a stand and of a fidget: enough for a man so slow (the game blends between them)
+SLOW, QUICK = 4.6, 10.0                       # poses a second of a stand and of a fidget: enough for a man so slow (the game blends between them)
 
 
 class Bin:
@@ -125,6 +125,26 @@ def archer(work):
         rig.set_rot('LeftHand', motion.blade_frame(Vector(p['blade']), Vector(p['edge'])) @ held.inverted())
         return rig.snapshot(), got[1]
     fit.pose = pose
+    # The bow stood on its foot: slid through his hand along itself, and to where its limb, not its grip, is in his fist.
+    mid = (top, foot)
+    global slide
+
+    def slide(rows, model):
+        b = points(bow)
+        up = b[mid[0]] - b[mid[1]]
+        up /= np.linalg.norm(up)
+        fist = np.array(rig.fist('Left')) if hasattr(rig, 'fist') else b.mean(0)
+        go = up * (-b[mid[1]][2] / up[2])
+        along = (b + go - fist) @ up
+        near = np.abs(along) < 0.03
+        if near.any():
+            off = (b[near] + go - fist).mean(0)
+            go = go - (off - up * (off @ up))
+            go = go - up * ((b[mid[1]] + go)[2] / up[2])
+        for i in range(len(model.bones)):
+            if model.bones[i][0] == bow_rig:
+                rows[i][:, 3] += go
+        return rows
     return arm, parts, [shaft], rig, fit, stands.archer()[1], (lambda n: n == 'idle')
 
 
@@ -173,7 +193,7 @@ def soldier(unit):
     fit.options(cfg)
     if thing:
         thing['ends'] = [min(v.co.z for v in thing.data.vertices), max(v.co.z for v in thing.data.vertices)]
-    return arm, parts, [], rig, fit, stands.STANDS[cfg['style']](), (lambda n: False)
+    return arm, parts, [], rig, fit, stands.STANDS[cfg.get('stands', cfg['style'])](), (lambda n: False)
 
 
 def plant(ob, still, most=0.4):
@@ -221,15 +241,16 @@ def main():
         for i in range(n if loop else n + 1):
             E.seek(1 + last * i / n)
             bpy.context.view_layer.update()
-            if c.get('plant'):
+            if c.get('plant') and rig.sword:
                 plant(rig.sword, held)
-            rows.append(model.pose(None, hidden))
+            got = model.pose(None, hidden)
+            rows.append(slide(got, model) if c.get('plant') and not rig.sword else got)
         extra = file.bones - model.count      # (what hair3d.py has added goes with his head: it is put on again after this)
         if extra:
             raise SystemExit('take the hair off first: export3d.py, stand3d.py, then hair3d.py')
         file.add(name, rows, c['seconds'], loop, first=name == 'idle')
         if U.arg('--look'):
-            look(U.arg('--look'), unit, name, c['seconds'], file.height, (lambda: plant(rig.sword, held)) if c.get('plant') else None)
+            look(U.arg('--look'), unit, name, c['seconds'], file.height, (lambda: plant(rig.sword, held)) if c.get('plant') and rig.sword else None)
         if held:
             rig.sword.matrix_basis = held
         U.assign(arm, None)

@@ -25,6 +25,7 @@ add_library(illyria_sim
     src/world_traps.cpp
     src/world_scavenge.cpp
     src/world_death.cpp
+    src/world_mounts.cpp
     src/world_drift.cpp
     src/world_works.cpp
     src/world_sortie.cpp

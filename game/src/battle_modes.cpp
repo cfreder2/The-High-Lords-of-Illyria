@@ -48,6 +48,7 @@ void Battle::setMode(std::unique_ptr<BattleMode> mode) { mode_ = std::move(mode)
 
 void Battle::growUnits() {
     const size_t n = world_->units().size();
+    if (squadOfUnit_.size() < n) squadOfUnit_.resize(n, -1);  // (some are of none)
     if (deathTick_.size() >= n) return;
     const size_t old = prevUnitPos_.size();
     deathTick_.resize(n, UINT32_MAX);

@@ -225,10 +225,12 @@ void pushStuckArrows(std::vector<float>& arrows, const sim::Unit& u, const V3& p
 void pushHealthBar(std::vector<float>& bars, const sim::Unit& u, const V3& pos, bool selected) {
     const int pips = sim::veteranGrade(u);
     const float morale = u.routed ? 2.0f : u.wavering() ? 1.0f : 0.0f;
-    if (u.hp >= u.stats.maxHp && pips == 0 && !selected && morale == 0.0f) return;
+    if (u.hp >= u.stats.maxHp && u.mountHp >= u.stats.mountHp && pips == 0 && !selected && morale == 0.0f) return;
     const float height = static_cast<float>(u.stats.height.toDouble());
     const float hp = static_cast<float>(u.hp) / static_cast<float>(std::max(1, u.stats.maxHp));
     bars.insert(bars.end(), {pos.x, pos.y, pos.z + height, hp, static_cast<float>(pips), morale, height});
+    // His mount's, under his own (pips -2: kBarVs).
+    if (u.mountHp > 0) bars.insert(bars.end(), {pos.x, pos.y, pos.z + height, static_cast<float>(u.mountHp) / static_cast<float>(std::max(1, u.stats.mountHp)), -2.0f, 0, height});
 }
 
 }  // namespace
@@ -281,9 +283,11 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
         if (v.selected || v.inspected) {
             // His health and his wind, round his feet, from the top of the screen round (kDecalFs).
             const float hp = std::clamp(static_cast<float>(u->hp) / static_cast<float>(std::max(1, u->stats.maxHp)), 0.0f, 1.0f);
-            const float wind = u->stats.windTicks > 0 ? static_cast<float>(u->windShare().toDouble()) : -1.0f;
+            const float wind = u->mountHp > 0 ? 1.0f : u->stats.windTicks > 0 ? static_cast<float>(u->windShare().toDouble()) : -1.0f;
+            // A rider has his mount's life between the two (from 1 up; 0: nobody under him). It never tires: its wind is whole.
+            const float mount = u->mountHp > 0 ? 1 + std::clamp(static_cast<float>(u->mountHp) / static_cast<float>(std::max(1, u->stats.mountHp)), 0.0f, 1.0f) : 0.0f;
             const float up = std::atan2(p.camRight.y, p.camRight.x);
-            p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, up, radius * 1.1f + 0.45f, 0, kDecalMan, hp, wind, v.selected ? 0.0f : 1.0f, 0});
+            p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, up, radius * 1.1f + 0.45f, 0, kDecalMan, hp, wind, v.selected ? 0.0f : 1.0f, mount});
         }
         const float strike = figures::attackSeconds(type);
         const sprites::SheetClips* clips = clipsFor(v.type);
@@ -301,7 +305,7 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
                                                   p.gameSeconds, v.id);
         }
     }
-    if (const sprites::SheetClips* own = modelClipsFor(v.type)) {
+    if (const sprites::SheetClips* own = modelClipsFor(v.body)) {
         // His sheet has the fixed layout, but he has a model: the model's clip and moment, chosen among its own as on a
         // sheet that lists them. (`frame` stays his picture's, for when he is too far off to be a model.)
         modelClips_ = own;
@@ -1898,6 +1902,7 @@ void Renderer::reset(Battle& battle) {
     soldierMemory_.clear();
     going_.clear();
     dolls_.clear();
+    mounts_.clear();
     seenGen_.clear();
     gatesShown_.clear();
     unitsChecked_ = SIZE_MAX;
@@ -1911,7 +1916,7 @@ void Renderer::bakeMissing(const Battle& battle) {
     std::vector<UnitType> need;
     for (const sim::Unit& u : battle.world().units()) {
         if (!u.present()) continue;
-        const auto t = static_cast<UnitType>(u.stats.type);
+        const auto t = static_cast<UnitType>(pictureOf(u));
         if (!sheets_[static_cast<int>(t)].tex && std::find(need.begin(), need.end(), t) == need.end()) need.push_back(t);
     }
     bakeTypes(need);
@@ -2652,6 +2657,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     GoreLists gore{capsules, spheres};
     moveScraps(battle, gameSeconds, sinceLastDraw);
     ManPass pass{battle, byGroup, decals, arrows, bars, boxes, gore, camRight, toViewer, gameSeconds, sinceLastDraw, won};
+    if (showUnits_) pushMounts(pass);  // (before the men: a mount falls from the pose it was last ridden in)
     for (size_t i = 0; i < (showUnits_ ? units.size() : 0); ++i) {
         const sim::Unit& u = units[i];
         // A place a man was taken out of and another came to: what is kept of the man who stood there is not his.
@@ -2672,7 +2678,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         v.id = u.id;
         v.pos = battle.unitPosition(i);
         v.yaw = std::atan2(static_cast<float>(u.facing.y.toDouble()), static_cast<float>(u.facing.x.toDouble()));
-        v.type = static_cast<int>(u.stats.type);
+        v.type = pictureOf(u), v.body = bodyOf(u);
         v.owner = u.owner;
         v.alive = u.alive();
         v.selected = battle.isSelected(u.id);

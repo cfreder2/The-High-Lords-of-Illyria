@@ -214,6 +214,7 @@ void Battle::seatCarried(const CarriedSquad& c) {
         const sim::Unit* u = world_->findUnit(s.members[i]);
         world_->restoreUnit(s.members[i], static_cast<int32_t>(static_cast<int64_t>(u->stats.maxHp) * std::clamp(m.hp, 1, 1000) / 1000), m.kills, sim::kMoraleFull);
         world_->restoreLoad(s.members[i], m.satchels, m.ammo, m.arrows);
+        if (m.afoot) world_->restoreMount(s.members[i], 0);
         // (The kills he brings are his past: the result's Killed column counts this battle's.)
         const size_t at = s.members[i] - 1;
         if (startKills_.size() <= at) startKills_.resize(at + 1, 0);
@@ -231,7 +232,7 @@ std::vector<CarriedSquad> Battle::carried() const {
             if (!u || !u->alive()) continue;
             c.men.push_back({std::max(1, static_cast<int>(static_cast<int64_t>(u->hp) * 1000 / std::max(1, u->stats.maxHp))), u->rank, u->kills, static_cast<int>(i),
                              u->satchels < u->stats.satchels.count ? u->satchels : -1, u->ammo < u->stats.ranged.ammo ? u->ammo : -1,
-                             u->fireArrows < u->stats.fireArrows ? u->fireArrows : -1});
+                             u->fireArrows < u->stats.fireArrows ? u->fireArrows : -1, u->afoot});
         }
         out.push_back(std::move(c));
     }
@@ -1638,10 +1639,12 @@ int Battle::outcome() const {
 }
 
 V3 Battle::unitPosition(size_t index) const {
+    if (index >= prevUnitPos_.size()) return toV3(world_->units()[index].pos);  // (raised since the last tick was booked)
     return lerp(prevUnitPos_[index], toV3(world_->units()[index].pos), alpha());
 }
 
 bool Battle::unitMoving(size_t index) const {
+    if (index >= prevUnitPos_.size()) return false;
     const V3 d = toV3(world_->units()[index].pos) - prevUnitPos_[index];
     return d.x * d.x + d.y * d.y > 1e-6f;
 }

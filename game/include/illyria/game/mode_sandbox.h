@@ -21,6 +21,7 @@ struct SandboxOptions {
     std::string place;
     int radiusM = 260;  // the field's edge (Battle::setZone)
     uint64_t seed = 1;
+    bool bare = false;  // nobody on it: the Muster Roll's (hud_roll.cpp), who sets down what is looked at
     int arena = 0;  // one of the battlefields with set pieces (arena.h), its pieces laid; 0: the land as it is
 };
 

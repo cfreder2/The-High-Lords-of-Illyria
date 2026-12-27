@@ -1283,7 +1283,11 @@ void main() {
         float round = fract(atan(vUv.x, vUv.y) / 6.2831853 + 1.0);
         float soft = fwidth(r) + 0.012;
         float outer = smoothstep(0.82 - soft, 0.82, r) * (1.0 - smoothstep(0.92, 0.92 + soft, r));
-        float inner = vExtra.y < 0.0 ? 0.0 : smoothstep(0.67 - soft, 0.67, r) * (1.0 - smoothstep(0.75, 0.75 + soft, r));
+        // A rider: his mount's life in a ring of its own between them, saddle brown (extra.w, from 1 up).
+        bool rides = vExtra.w > 0.5;
+        float mountHas = vExtra.w - 1.0, at = rides ? 0.53 : 0.67;
+        float middle = rides ? smoothstep(0.68 - soft, 0.68, r) * (1.0 - smoothstep(0.77, 0.77 + soft, r)) : 0.0;
+        float inner = vExtra.y < 0.0 ? 0.0 : smoothstep(at - soft, at, r) * (1.0 - smoothstep(at + 0.08, at + 0.08 + soft, r));
         float edge = max(soft / max(r, 0.1) * 0.2, 0.004);
         float hp = vExtra.x > 0.995 ? 1.0 : 1.0 - smoothstep(vExtra.x - edge, vExtra.x + edge, round);
         float wind = vExtra.y > 0.995 ? 1.0 : 1.0 - smoothstep(vExtra.y - edge, vExtra.y + edge, round);
@@ -1292,7 +1296,11 @@ void main() {
         vec3 c = inner > outer ? vec3(0.25, 0.88, 0.80) : health;
         if (vExtra.z > 0.5) c = mix(c, vec3(dot(c, vec3(0.33))), 0.6) * 0.8;
         float full = inner > outer ? wind : hp;
-        color = vec4(mix(c * 0.55, c, full), max(inner, outer) * mix(0.34, 0.85, full));
+        if (middle > max(inner, outer)) {
+            c = vec3(0.88, 0.58, 0.24) * (vExtra.z > 0.5 ? 0.75 : 1.0);
+            full = mountHas > 0.995 ? 1.0 : 1.0 - smoothstep(mountHas - edge, mountHas + edge, round);
+        }
+        color = vec4(mix(c * 0.55, c, full), max(middle, max(inner, outer)) * mix(0.34, 0.85, full));
     } else if (type < 3.5) {
         // Corpse seen from above, lying along +x. Fades from team colours to bone over a week.
         vec2 p = vUv;
@@ -3313,10 +3321,13 @@ layout(location = 7) in float iSelected;
 layout(location = 8) in float iDice;  // his own, 0 to 1: no two are worn alike
 layout(location = 9) in float iBlood;  // 0 clean .. 1 drenched; below nought: he has none
 uniform highp sampler2D uCellTable;
-uniform highp vec3 uHair;     // how light his hair is painted (0: none is), 1 if he has a choice how to wear it, his kind's years (0 any .. 1 old)
+uniform highp vec3 uHair;     // how light his hair is painted (0: none is), 1 if he has a choice how to wear it and 2 more if his skin is marked, his kind's years (0 any .. 1 old)
 uniform highp vec3 uHairMid;  // its middle
 flat out vec3 vDye;       // the colour of what of this is hair, or of his cap
 out float vHair;          // how much of this is to be coloured so
+out float vSkin;          // and how much is his skin
+out vec3 vFur;            // of what is made of strands: how high in it this is, how thick it grows (0 to 1); 2 a beard, 3 long hair, 9 fuzz (4: headgear)
+flat out float vTrim;     // how much of its length his beard is left
 out float vCut;  // 1 where a limb was: the skin drawn in over its stump (skinned::carve)
 out vec3 vRest;  // the place on him, whatever his pose
 flat out float vBlood;
@@ -3331,23 +3342,31 @@ flat out float vWarm;
 out float vFog;
 // Black, browns, auburn, ginger, fair, grey, white: by the man, and what his kind's years leave him.
 vec3 hairOf(float dice) {
-    float a = uHair.z + dice * (1.0 - uHair.z);
-    return a < 0.14 ? vec3(0.055, 0.048, 0.046) : a < 0.34 ? vec3(0.130, 0.085, 0.055) : a < 0.52 ? vec3(0.225, 0.145, 0.085) : a < 0.60 ? vec3(0.27, 0.115, 0.055)
+    // (Dark men are dark-haired till they are grey, and brown men seldom fair: kSoldierFs has the same die for his skin. Below
+    // nought, his kind's hair is not all marked, so it keeps to the dark browns and reds that what is painted goes with.)
+    float a = uHair.z < 0.0 ? dice * -uHair.z : uHair.z + dice * (1.0 - uHair.z), tone = fract(iDice * 17.37);
+    if (uHair.z == 0.0 && a < 0.90) a *= tone < 0.45 ? 1.0 : tone < 0.80 ? 0.62 : 0.30;
+    return a < 0.14 ? vec3(0.125, 0.108, 0.102) : a < 0.34 ? vec3(0.180, 0.122, 0.082) : a < 0.52 ? vec3(0.225, 0.145, 0.085) : a < 0.60 ? vec3(0.27, 0.115, 0.055)
          : a < 0.69 ? vec3(0.47, 0.215, 0.075) : a < 0.80 ? vec3(0.36, 0.265, 0.150) : a < 0.90 ? vec3(0.56, 0.43, 0.235) : a < 0.96 ? vec3(0.36, 0.35, 0.34) : vec3(0.66, 0.64, 0.60);
 }
 void main() {
     vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
-    // What of him this is (hair3d.py): 1 his own hair, and what only some wear: 2 a beard, 3 long hair, 4 a cap, 5 a coif.
-    float what = floor(max(aNormal.w, 0.0) * 127.0 + 0.5), style = uHair.y > 0.5 ? fract(iDice * 41.31) : 0.0;
-    bool own = style < 0.26, cropped = style >= 0.26 && style < 0.50, flowing = style >= 0.50 && style < 0.67, capped = style >= 0.67 && style < 0.85;
-    bool bearded = fract(iDice * 53.93) < 0.42;
-    bool worn = what < 1.5 || (what < 2.5 ? bearded : what < 3.5 ? flowing : what < 4.5 ? capped : !(own || cropped || flowing || capped));
+    // What of him this is (hair3d.py): 1 his own hair (9 to 11 its fuzz), 8 his skin, and what only some wear: 2 a beard, 3 long
+    // hair, 4 a cap, 5 a hood, 6 a coif, 7 a hat.
+    float what = floor(max(aNormal.w, 0.0) * 127.0 + 0.5), style = mod(uHair.y, 2.0) > 0.5 ? fract(iDice * 41.31) : 0.0;
+    float wears = style < 0.20 ? 0.0 : style < 0.36 ? 1.0 : style < 0.54 ? 3.0 : style < 0.68 ? 4.0 : style < 0.78 ? 5.0 : style < 0.88 ? 6.0 : 7.0;
+    float beard = fract(iDice * 53.93) / 0.48;  // (below one: he has a beard, and so trimmed)
+    bool locks = what > 0.5 && what < 1.5, fuzz = what > 8.5;
+    bool worn = locks || what < 0.5 || (what > 7.5 && !fuzz) || (what < 2.5 ? beard < 1.0 && wears != 5.0 && wears != 6.0 : fuzz ? wears < 3.5 : abs(what - wears) < 0.5);
     vec3 rest = aPos;
-    if (what > 0.5 && what < 1.5 && !own && !flowing) rest = uHairMid + (rest - uHairMid) * 0.89;  // (hair3d.py CROP)
-    vHair = what > 0.5 ? 1.0 : 0.0;
+    if ((locks || fuzz) && wears > 0.5 && wears != 3.0) rest = uHairMid + (rest - uHairMid) * (wears == 5.0 ? 0.84 : 0.89);  // (hair3d.py CROP)
+    vHair = locks || fuzz ? 1.0 : 0.0;
+    vSkin = what > 7.5 && what < 8.5 ? 1.0 : 0.0;
+    vFur = what > 1.5 && what < 3.5 ? vec3(aUv, what) : fuzz ? vec3((what - 8.5) / 3.0, 1.0, 9.0) : vec3(0.0, 0.0, what > 3.5 && what < 7.5 ? 4.0 : 0.0);
+    vTrim = mix(0.30, 1.0, smoothstep(0.0, 0.8, beard));
     float felt = fract(iDice * 71.7);
-    vDye = what < 3.5 ? hairOf(fract(iDice * 97.13)) * (0.85 + 0.3 * fract(iDice * 11.7))
-         : what > 4.5 ? vec3(0.52, 0.49, 0.42)
+    vDye = what < 3.5 || what > 7.5 ? hairOf(fract(iDice * 97.13)) * (0.85 + 0.3 * fract(iDice * 11.7))
+         : what > 5.5 && what < 6.5 ? vec3(0.50, 0.46, 0.38)
          : felt < 0.35 ? vec3(0.125, 0.150, 0.080) : felt < 0.6 ? vec3(0.21, 0.135, 0.080) : felt < 0.8 ? vec3(0.255, 0.105, 0.065) : vec3(0.19, 0.185, 0.175);
     int row = int(iRow + 0.5);
     float cut = 0.0;
@@ -3401,6 +3420,9 @@ uniform vec3 uGrime;  // how dirty his kind goes (0 to 1), how high up him the g
 uniform highp vec3 uHair;
 flat in vec3 vDye;
 in float vHair;
+in float vSkin;
+in vec3 vFur;
+flat in float vTrim;
 in float vCut;
 in vec3 vRest;
 flat in float vBlood;
@@ -3415,8 +3437,28 @@ flat in float vWarm;
 in float vFog;
 out vec4 oColor;
 void main() {
+    // So near the eye that it would be in him: he thins away, never cut open.
+    float close = distance(uEye, vWorld);
+    if (close < 0.75 && hash12(floor(gl_FragCoord.xy)) > smoothstep(0.2, 0.75, close)) discard;
     vec3 n = normalize(vNormal);
     vec4 t = texture(uAlbedo, vUv);
+    // What is made of strands: skins of it one above another, in each only the strands that grow so high. They run down him, in
+    // locks that wander; thinner towards their tips; seen from too far to be told apart, all one.
+    bool fur = vFur.z > 1.5 && abs(vFur.z - 4.0) > 0.5;
+    float strand = 0.5, deep = 1.0;
+    if (fur) {
+        float round = atan(vRest.y, vRest.x - 0.05) * 84.0;
+        float lock = valueNoise2(vec2(round * 0.11, vRest.z * 16.0)), wander = (lock - 0.5) * 11.0;
+        vec2 grain = vec2(round + wander, vRest.z * (vFur.z > 2.5 ? 9.0 : 34.0));
+        float blur = smoothstep(0.7, 1.8, max(length(vec2(dFdx(round), dFdy(round))), 0.0));
+        strand = mix(valueNoise2(grain) * 0.65 + valueNoise2(grain * vec2(2.3, 1.7) + 7.0) * 0.35, 0.5, blur);
+        float high = vFur.z < 2.5 ? vFur.x / vTrim : vFur.x;
+        if (vFur.z < 2.5 || vFur.z > 8.5) {
+            if (high > 1.0 || strand < 0.10 + 0.50 * high * high + 0.12 * high + 0.62 * (1.0 - vFur.y) - 0.30 * (lock - 0.5) * high) discard;
+        } else if (strand < 0.10 + 0.22 * high + 0.72 * (1.0 - vFur.y) - 0.25 * (lock - 0.5)) discard;
+        deep = 0.62 + 0.62 * high;
+        if (vFur.z < 8.5) t = vec4(vec3(max(uHair.x, 0.04)), 1.0);
+    }
     float cloth = clamp((1.0 - t.a) * 4.0, 0.0, 1.0);
     // The pictures are a studio's flat colour, darker than the sheets, which were drawn a stop up.
     // The side's cloth is brighter the further he is: at a battle's distance it is what tells friend from foe.
@@ -3424,7 +3466,7 @@ void main() {
     c = mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 1.12);  // as deep in colour as the land he stands on
     float rough = 0.8, metal = 0.0;
     vec3 eye = normalize(uEye - vWorld);
-    if (uLod < 1.5) {
+    if (uLod < 1.5 && !fur) {
         // His normal map, on axes found from how the picture lies across the screen.
         vec4 m = texture(uAlbedo, vUv + vec2(0.0, 0.5));
         rough = m.b;
@@ -3445,16 +3487,25 @@ void main() {
     {
         float lum = dot(t.rgb, vec3(0.30, 0.59, 0.11)), warm = t.r - t.b;
         float bare = (1.0 - cloth) * (1.0 - metal);
-        float skin = bare * smoothstep(0.27, 0.42, lum) * smoothstep(0.08, 0.17, warm) * smoothstep(0.03, 0.08, t.r - t.g) * uGrime.z;
+        float skin = uHair.y > 1.5 ? bare * max(smoothstep(0.3, 0.8, vSkin), smoothstep(0.24, 0.34, lum) * smoothstep(0.08, 0.14, warm) * min(vHair + vSkin, 1.0)) * smoothstep(0.01, 0.07, warm) * uGrime.z
+                                   : bare * smoothstep(0.27, 0.42, lum) * smoothstep(0.08, 0.17, warm) * smoothstep(0.03, 0.08, t.r - t.g) * uGrime.z;
+        if (vFur.z > 1.5) skin = 0.0;
         float tone = fract(vDice * 17.37);
         vec3 tint = tone < 0.45 ? mix(vec3(1.07, 1.06, 1.05), vec3(1.02, 0.93, 0.89), tone / 0.45)
                   : tone < 0.80 ? mix(vec3(0.96, 0.86, 0.76), vec3(0.72, 0.58, 0.47), (tone - 0.45) / 0.35)
                                 : mix(vec3(0.62, 0.48, 0.39), vec3(0.36, 0.26, 0.21), (tone - 0.80) / 0.20);
         c *= mix(vec3(1.0), tint, skin);
-        // His hair and beard, or the wool of his cap, in his own colour, as light and dark as it is painted.
+        // His hair and beard in his own colour, as light and dark as it is painted, each strand a little its own; and his headgear.
         float dyed = clamp(vHair * 1.6 - 0.3, 0.0, 1.0) * (1.0 - metal) * (1.0 - smoothstep(0.36, 0.46, lum) * smoothstep(0.12, 0.20, warm)) * step(0.001, uHair.x);
-        c = mix(c, vDye * clamp(0.35 + 0.65 * lum / max(uHair.x, 0.01), 0.45, 1.9) * (uLod < 1.5 ? 0.66 + 0.68 * valueNoise2(vec2((vRest.x * 0.6 + vRest.y) * 190.0, vRest.z * 17.0)) : 1.0), dyed);
-        float hide = bare * (1.0 - smoothstep(0.27, 0.42, lum)) * smoothstep(0.03, 0.09, warm) * step(0.01, uGrime.z) * (1.0 - dyed);
+        if (fur) dyed = 1.0;
+        float grain = fur ? deep * (0.72 + 0.76 * strand) : uLod < 1.5 ? 0.66 + 0.68 * valueNoise2(vec2((vRest.x * 0.6 + vRest.y) * 190.0, vRest.z * 17.0)) : 1.0;
+        c = mix(c, vDye * clamp(0.35 + 0.65 * lum / max(uHair.x, 0.01), 0.45, 1.9) * grain, dyed);
+        // (The light along it, which is most of what is seen of dark hair: strand by strand, stronger where it turns from the eye.)
+        if (uLod < 1.5) c += dyed * grain * (fur ? 0.045 : 0.03) * (0.35 + 0.65 * max(n.z, 0.0));
+        // (A beard thins out to the skin under it; it does not end like a mask.)
+        if (vFur.z > 1.5 && vFur.z < 2.5) c = mix(vec3(0.52, 0.37, 0.29) * tint, c, smoothstep(0.15, 0.95, vFur.y + 0.45 * vFur.x));
+        if (vFur.z > 3.5 && vFur.z < 4.5) c = vDye * clamp(lum / 0.38, 0.12, 1.9), dyed = 1.0;
+        float hide = bare * (1.0 - smoothstep(0.27, 0.42, lum)) * smoothstep(0.03, 0.09, warm) * step(0.01, uGrime.z) * (1.0 - dyed) * (1.0 - vSkin);
         c *= mix(vec3(1.0), mix(vec3(0.68, 0.66, 0.68), vec3(1.34, 1.16, 1.0), fract(vDice * 23.11)), hide);
     }
     // Mud and wear. Each man by his own dice: his cloth faded and stained, his steel dulled and rusting in its creases, and the
@@ -4628,8 +4679,9 @@ void main() {
     // Zoomed out, where soldiers are a few pixels tall, there are no bars.
     if (iInfo.w / px < 14.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     // A gate's bar (no rank: pips -1) three times a soldier's width.
-    float wide = iInfo.y < -0.5 ? 3.0 : 1.0;
-    vec3 world = iPos + vec3(0.0, 0.0, px * 4.0) + uCamRight * ((corner.x - 0.5) * kBarPx.x * wide * px) + vec3(0.0, 0.0, corner.y * kBarPx.y * px);
+    float wide = iInfo.y < -0.5 && iInfo.y > -1.5 ? 3.0 : 1.0;
+    float under = iInfo.y < -1.5 ? -4.0 : 0.0;  // a mount's life, close under its rider's
+    vec3 world = iPos + vec3(0.0, 0.0, px * 4.0) + uCamRight * ((corner.x - 0.5) * kBarPx.x * wide * px) + vec3(0.0, 0.0, (corner.y * kBarPx.y + under) * px);
     vPx = corner * kBarPx;
     vInfo = iInfo;
     gl_Position = uViewProj * vec4(world, 1.0);
@@ -4655,7 +4707,7 @@ void main() {
             return;
         }
         bool filled = (p.x - 1.0) / 24.0 <= hp;
-        vec3 c = mix(vec3(0.9, 0.15, 0.1), vec3(0.25, 0.85, 0.2), smoothstep(0.25, 0.75, hp));
+        vec3 c = mix(vec3(0.9, 0.15, 0.1), pips < -1.5 ? vec3(0.86, 0.62, 0.26) : vec3(0.25, 0.85, 0.2), smoothstep(0.25, 0.75, hp));
         oColor = vec4(filled ? c : vec3(0.2, 0.16, 0.14), 1.0);
         return;
     }

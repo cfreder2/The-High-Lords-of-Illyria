@@ -32,7 +32,7 @@ TEST(playscript_reads_every_command) {
         "quit\n");
     CHECK(s.ok());
     CHECK(s.commands.size() == 23);
-    if (s.commands.size() != 22) return;
+    if (s.commands.size() != 23) return;
     CHECK(s.commands[0].op == Op::Size && s.commands[0].a == 1600 && s.commands[0].b == 900 && s.commands[0].line == 2);
     CHECK(s.commands[1].op == Op::Start && s.commands[1].text == "skirmish ford");
     CHECK(s.commands[2].op == Op::Key && s.commands[2].action == KeyAction::Down && s.commands[2].scancode == 26);

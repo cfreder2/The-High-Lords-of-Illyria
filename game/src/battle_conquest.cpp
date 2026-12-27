@@ -337,7 +337,7 @@ Battle::Glance Battle::glance() const {
         g.any = g.awake = true;
         g.type = sim::unitTypeName(static_cast<sim::UnitType>(u->stats.type));
         g.owner = u->owner;
-        g.hp = u->hp, g.max = u->stats.maxHp, g.rank = sim::veteranGrade(*u);
+        g.hp = u->hp, g.max = u->stats.maxHp, g.mount = u->mountHp, g.mountMax = u->stats.mountHp, g.rank = sim::veteranGrade(*u);
         g.morale = u->routed ? 2 : u->wavering() ? 1 : 0;
     }
     if (u && conquest_)

@@ -49,6 +49,8 @@ inline constexpr int kUnitTypeCount = static_cast<int>(UnitType::Count);
 
 // A soldier of this type as he is raised: plain. `fire`: with the fire option (fireOption), bought for his squad.
 UnitStats unitStats(UnitType type, bool fire = false);
+// A rider of this kind on foot, his mount gone: his own life, arms and nerve, a footman's legs and reach.
+UnitStats unhorsed(const UnitStats& rider);
 // The fire option (docs/GAME_DESIGN.md, "Fire is bought"): a squad of light cavalry or of archers may be raised, or refitted
 // in a town of its own, with fire, for gold (Conquest::firePrice). It is the same squad with a store: one Molotov a rider,
 // kFireArrows fire arrows an archer. A plain squad carries none: a plain rider has his sword, a plain archer his arrows.

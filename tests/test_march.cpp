@@ -134,6 +134,17 @@ TEST(march_saves_to_one_line_and_loads_the_same) {
     March back;
     CHECK(March::load(text, back));
     CHECK(back.save() == text);
+    // A rider who has lost his mount is on foot in every battle after, saved or not.
+    for (March::Squad& q : m.squads)
+        if (illyria::sim::unitStats(q.type).mountHp > 0) {
+            q.men[0].afoot = true;
+            CHECK(March::load(m.save(), back) && back.save() == m.save());
+            for (size_t i = 0; i < m.squads.size(); ++i)
+                if (&m.squads[i] == &q) CHECK(back.squads[i].men[0].afoot && back.squads[i].men[0].hp == q.men[0].hp);
+            q.men[0].afoot = false;
+            CHECK(March::load(text, back));
+            break;
+        }
     CHECK(back.stage == m.stage && back.purse == m.purse && back.budget == m.budget && back.squads.size() == m.squads.size() && back.gone == m.gone);
     CHECK(back.squads[0].men[0].hp == 600 && back.squads[0].men[0].kills == 6 && back.squads[0].kills == m.squads[0].kills && back.squads[0].battles == 1);
     CHECK(back.setup().roster[0].men.size() == m.setup().roster[0].men.size());

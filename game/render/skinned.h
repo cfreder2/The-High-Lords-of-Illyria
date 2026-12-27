@@ -78,6 +78,7 @@ struct Model {
     std::vector<int> stands, fidgets;
     // His hair (tools/sprites/tripo/hair3d.py): its middle, about which it is cropped, and whether he has a choice of how to wear it.
     float hairMid[3] = {0, 0, 0};
+    bool skinned = false;  // his skin is marked, for colouring it
     bool styled = false;
     bool looseLeft = false;    // his left arm holds nothing his right does, so that it may swing as it likes
 
@@ -159,5 +160,8 @@ Stance standing(const Model& model, uint32_t id, float now, bool wary);
 
 // The level drawn for a man so many pixels tall, or -1: too small, he stays a sprite.
 int lodFor(float pixels);
+constexpr int kCrowd = 3;  // the level for men a few pixels tall, and for those past the most that move each his own way
+// That level, made from another when a model is read (no file has it): a couple of hundred triangles, each of one colour.
+Lod coarse(const Lod& from, float height);
 
 }  // namespace illyria::game::skinned

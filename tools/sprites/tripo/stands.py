@@ -9,6 +9,8 @@ A clip's `plant`: what he holds is slid through his hand till its lower end is o
 
 The game picks which (sprite_clips.cpp standing) and turns his head about on top of it (skinned.cpp carry), so a head here is
 level and near enough straight before him, but where the pose is about looking at something."""
+import math
+
 from keyer import lean
 from styles import _smooth
 
@@ -17,45 +19,76 @@ ON_RIGHT = {'Left': (0.20, 0.17, 24), 'Right': (-0.05, -0.12, -14)}          # h
 ON_LEFT = {'Left': (0.00, 0.12, 10), 'Right': (0.12, -0.20, -34)}
 
 
+# In a man at his ease each part moves in its own time: his eyes go first, his hips take his weight over, his chest follows them, and
+# his arms and what is in them come last.
+EASY = {'late': 1.0, 'head': 0.30, 'hips': 0.22, 'chest': 0.06, 'arm': -0.10, 'blade': -0.16, 'free': -0.14}
+
+
+def _alive(clip, seed):
+    """Never quite still: he sways on his feet, his head nods and turns a little, by several slow beats that do not agree (each of
+    them whole in a loop; from nothing and back to nothing in what is done once)."""
+    T, inner, once = clip['seconds'], clip['fn'], clip['kind'] != 'loop'
+
+    def beat(t, *which):
+        w = math.sin(math.pi * t / T) ** 0.7 if once and 0 < t < T else 0.0 if once else 1.0
+        return w * sum(a * math.sin(2 * math.pi * n * t / T + p + seed) for a, n, p in which)
+
+    def fn(t):
+        p = inner(t)
+        x, y, z = p['hips']
+        side = beat(t, (0.0065, 2, 0.4), (0.0035, 5, 2.1))
+        p['hips'] = (x + beat(t, (0.0060, 3, 1.0), (0.0025, 7, 0.2)), y + side, z)
+        p['hips_rot'] = p['hips_rot'] @ lean(turn=beat(t, (1.1, 2, 2.0), (0.5, 5, 0.7)), roll=70 * side)
+        p['chest'] = p['chest'] @ lean(turn=beat(t, (1.5, 3, 0.1), (0.8, 5, 1.3)), roll=-80 * side, pitch=beat(t, (0.8, 2, 2.6)))
+        p['head'] = p['head'] @ lean(turn=beat(t, (2.4, 3, 1.9), (1.4, 7, 0.4)), pitch=beat(t, (1.5, 4, 0.9), (0.9, 7, 2.2)), roll=beat(t, (1.4, 2, 1.1)))
+        return p
+    return dict(clip, fn=fn)
+
+
 def _loop(P, a, b, c, seconds, breath):
-    """From a to b and to c and round again, each held a while."""
+    """His weight goes over from a to b, comes back by way of a, goes to c, and home, never twice for as long."""
     k = seconds / 6.0
-    return _smooth([(0.0, a), (1.3 * k, b), (2.5 * k, b), (3.6 * k, c), (4.9 * k, c), (6.0 * k, a)], P, 'loop', breath=breath, frames=12)
+    T = 10.4 * k
+    c = _smooth([(0.0, a), (1.2 * k, b), (3.6 * k, b), (4.7 * k, a), (5.7 * k, a), (6.9 * k, c), (9.0 * k, c), (T, a)], P, 'loop', lead=EASY, breath=breath, frames=12)
+    return _alive(c, 0.7 * seconds)
 
 
 def _once(P, keys):
-    return _smooth([(t, n) for t, n in keys], P, 'still', breath=2.4, frames=12)
+    return _alive(_smooth([(t, n) for t, n in keys], P, 'still', lead=dict(EASY, late=0.5), breath=2.4, frames=12), len(keys))
 
 
 def archer():
-    """The bow is his `blade` (its upper limb) and `edge` (from the string to the grip: where it would shoot)."""
+    """The bow is his `blade` (its upper limb) and `edge` (from the string to the grip: where it would shoot). In a hanging hand it lies
+    level, fore and aft beside him, string uppermost; else its foot is on the ground (`plant`: he has it by the upper limb), or it
+    lies across before him in both hands. Never through him: clear3d.py measures it."""
     loose = {'Right': 28, 'Left': 0}
-    HOME = dict(feet=EVEN, hips=(0.0, -0.01, 1.005), hips_rot=lean(pitch=1, turn=-10), chest=lean(pitch=1, turn=-6), head=lean(turn=2),
-                sword_hand=(0.205, -0.085, 1.10), sword_elbow=(-0.10, -0.46, 1.20), shield_hand=(0.22, 0.25, 1.02), shield_elbow=(-0.12, 0.44, 1.16),
-                blade=(0.42, 0.16, 0.90), edge=(0.85, 0.3, -0.45), fist=loose)
+    # At his side; his other thumb in his belt.
+    HOME = dict(feet=EVEN, hips=(0.0, -0.01, 1.005), hips_rot=lean(pitch=1, turn=-10), chest=lean(pitch=0, turn=-6), head=lean(turn=2),
+                sword_hand=(0.16, -0.17, 1.06), sword_elbow=(-0.16, -0.48, 1.18), shield_hand=(0.08, 0.37, 0.90), shield_elbow=(-0.12, 0.42, 1.16),
+                blade=(0.93, 0.10, 0.34), edge=(0.34, 0.06, -0.94), fist=loose)
     P = {'HOME': HOME}
-    P['HOME_B'] = dict(HOME, hips=(0.0, -0.035, 1.0), hips_rot=lean(pitch=1, turn=-12, roll=-3), chest=lean(pitch=0, turn=-2, roll=2), head=lean(turn=14),
-                       shield_hand=(0.25, 0.24, 1.05))
-    P['HOME_C'] = dict(HOME, hips=(0.02, 0.03, 1.0), hips_rot=lean(pitch=2, turn=-6, roll=3), chest=lean(pitch=3, turn=-10, roll=-2), head=lean(turn=-14),
-                       shield_hand=(0.21, 0.28, 0.99))
-    # The bow stood on its foot before him, the other hand on his hip.
+    P['HOME_B'] = dict(HOME, hips=(0.0, -0.04, 1.0), hips_rot=lean(pitch=1, turn=-12, roll=-4), chest=lean(pitch=0, turn=2, roll=3), head=lean(turn=20),
+                       shield_hand=(0.11, 0.36, 0.91), blade=(0.90, 0.06, 0.42), edge=(0.42, 0.06, -0.90))
+    P['HOME_C'] = dict(HOME, hips=(0.02, 0.035, 1.0), hips_rot=lean(pitch=2, turn=-6, roll=4), chest=lean(pitch=3, turn=-14, roll=-3), head=lean(turn=-24),
+                       shield_hand=(0.05, 0.38, 0.90), sword_hand=(0.14, -0.20, 1.05))
+    # The bow stood on its foot out before him, the other hand on his hip.
     HIP = dict(HOME, feet=ON_RIGHT, hips=(-0.01, -0.055, 1.0), hips_rot=lean(turn=-12, roll=-5), chest=lean(pitch=-1, turn=2, roll=4), head=lean(turn=4),
-               sword_hand=(0.02, -0.235, 1.10), sword_elbow=(-0.20, -0.50, 1.24), shield_hand=(0.36, 0.26, 1.16), shield_elbow=(0.02, 0.48, 1.20),
-               blade=(0.04, 0.05, 1.0), edge=(0.8, 0.5, 0), fist={'Right': 50, 'Left': 0})
-    P.update(HIP=HIP, HIP_B=dict(HIP, hips=(0.0, -0.045, 1.0), chest=lean(pitch=1, turn=10, roll=3), head=lean(turn=24)),
-             HIP_C=dict(HIP, hips=(-0.01, -0.06, 0.995), chest=lean(pitch=-2, turn=-6, roll=5), head=lean(turn=-16)))
+               sword_hand=(0.02, -0.235, 1.10), sword_elbow=(-0.20, -0.50, 1.24), shield_hand=(0.38, 0.33, 1.20), shield_elbow=(0.06, 0.50, 1.14),
+               blade=(-0.04, 0.02, 1.0), edge=(0.75, 0.66, 0), fist={'Right': 50, 'Left': 0})
+    P.update(HIP=HIP, HIP_B=dict(HIP, hips=(0.0, -0.045, 1.0), chest=lean(pitch=1, turn=12, roll=3), head=lean(turn=30)),
+             HIP_C=dict(HIP, hips=(-0.01, -0.06, 0.995), chest=lean(pitch=-2, turn=-8, roll=5), head=lean(turn=-24)))
     # Leaning on it, one hand over the other.
-    LEAN = dict(HOME, feet=ON_LEFT, hips=(0.03, 0.045, 0.995), hips_rot=lean(pitch=3, turn=4, roll=4), chest=lean(pitch=9, turn=-4, roll=-3), head=lean(pitch=2),
-                shield_hand=(0.40, 0.06, 1.18), shield_elbow=(0.14, 0.40, 1.16), sword_hand=(0.385, -0.02, 1.29), sword_elbow=(0.12, -0.38, 1.20),
-                blade=(-0.05, 0.0, 1.0), edge=(0.7, 0.7, 0), fist={'Right': 45, 'Left': 0})
-    P.update(LEAN=LEAN, LEAN_B=dict(LEAN, chest=lean(pitch=11, turn=6, roll=-3), head=lean(pitch=2, turn=22)),
-             LEAN_C=dict(LEAN, hips=(0.03, 0.03, 0.99), chest=lean(pitch=8, turn=-10, roll=-1), head=lean(pitch=1, turn=-20)))
-    # The bow laid back on his shoulder, a thumb in the strap of his quiver.
-    STRAP = dict(HOME, feet={'Left': (0.02, 0.16, 18), 'Right': (0.02, -0.16, -20)}, hips=(0.0, 0.0, 1.015), hips_rot=lean(turn=2), chest=lean(pitch=-2, turn=2), head=lean(),
-                 sword_hand=(0.20, 0.0, 1.32), sword_elbow=(0.02, -0.40, 1.18), shield_hand=(0.23, 0.22, 1.25), shield_elbow=(0.0, 0.42, 1.12),
-                 blade=(-0.55, 0.22, 0.80), edge=(0.75, 0.3, 0.45), fist={'Right': 60, 'Left': 0})
-    P.update(STRAP=STRAP, STRAP_B=dict(STRAP, hips=(0.0, 0.03, 1.01), hips_rot=lean(turn=4, roll=3), chest=lean(pitch=-1, turn=10, roll=-2), head=lean(turn=22)),
-             STRAP_C=dict(STRAP, hips=(0.0, -0.03, 1.01), hips_rot=lean(turn=0, roll=-3), chest=lean(pitch=0, turn=-8, roll=2), head=lean(turn=-20)))
+    LEAN = dict(HOME, feet=ON_LEFT, hips=(0.0, 0.045, 0.995), hips_rot=lean(pitch=3, turn=4, roll=4), chest=lean(pitch=11, turn=-4, roll=-3), head=lean(pitch=2),
+                shield_hand=(0.48, 0.09, 1.26), shield_elbow=(0.18, 0.40, 1.14), sword_hand=(0.42, -0.055, 1.33), sword_elbow=(0.16, -0.38, 1.18),
+                blade=(-0.12, 0.0, 1.0), edge=(0.55, 0.83, 0), fist={'Right': 45, 'Left': 0})
+    P.update(LEAN=LEAN, LEAN_B=dict(LEAN, chest=lean(pitch=13, turn=7, roll=-3), head=lean(pitch=2, turn=26)),
+             LEAN_C=dict(LEAN, hips=(0.0, 0.03, 0.99), chest=lean(pitch=9, turn=-11, roll=-1), head=lean(pitch=1, turn=-26)))
+    # His hands clasped low before him, the bow in them, its foot out in front of his toes.
+    CRADLE = dict(HOME, feet={'Left': (0.05, 0.17, 20), 'Right': (-0.02, -0.16, -20)}, hips=(-0.01, 0.0, 1.01), hips_rot=lean(turn=2), chest=lean(pitch=-2, turn=2), head=lean(),
+                  shield_hand=(0.40, 0.13, 1.00), shield_elbow=(0.0, 0.44, 1.14), sword_hand=(0.31, 0.03, 1.02), sword_elbow=(-0.02, -0.44, 1.12),
+                  blade=(-0.12, 0.42, 0.90), edge=(0.95, 0.28, 0.0), fist={'Right': 45, 'Left': 0})
+    P.update(CRADLE=CRADLE, CRADLE_B=dict(CRADLE, hips=(-0.01, 0.035, 1.005), hips_rot=lean(turn=5, roll=4), chest=lean(pitch=-1, turn=12, roll=-3), head=lean(turn=28)),
+             CRADLE_C=dict(CRADLE, hips=(-0.01, -0.035, 1.005), hips_rot=lean(turn=-2, roll=-4), chest=lean(pitch=0, turn=-9, roll=3), head=lean(turn=-28)))
 
     # The back of his neck.
     P['NAPE'] = dict(HOME, chest=lean(pitch=2, turn=4, roll=3), head=lean(pitch=9, turn=16, roll=8), Right_lift=12,
@@ -65,10 +98,10 @@ def archer():
     P['SHADE'] = dict(HOME, hips=(0.03, 0.0, 0.995), chest=lean(pitch=6, turn=2), head=lean(pitch=-3, turn=20), Right_lift=8,
                       sword_hand=(0.20, -0.09, 1.72), sword_elbow=(0.18, -0.44, 1.52), fist={'Right': 8, 'Left': 0})
     P['SHADE_B'] = dict(P['SHADE'], chest=lean(pitch=6, turn=-14), head=lean(pitch=-3, turn=-26), sword_hand=(0.19, -0.16, 1.72), sword_elbow=(0.08, -0.48, 1.52))
-    # The bow brought up across him, and the string tried.
-    P['TRY'] = dict(HOME, chest=lean(pitch=5, turn=-8), head=lean(pitch=20, turn=4), shield_hand=(0.40, 0.17, 1.26), shield_elbow=(0.10, 0.44, 1.18),
-                    blade=(0.28, 0.35, 0.90), edge=(0.75, 0.62, -0.2), sword_hand=(0.27, -0.03, 1.27), sword_elbow=(0.0, -0.42, 1.22), fist={'Right': 48, 'Left': 0})
-    P['PLUCK'] = dict(P['TRY'], chest=lean(pitch=4, turn=-14), sword_hand=(0.20, -0.08, 1.28), sword_elbow=(-0.08, -0.44, 1.26))
+    # The bow brought up before him, and the string tried.
+    P['TRY'] = dict(HOME, chest=lean(pitch=5, turn=-8), head=lean(pitch=20, turn=8), shield_hand=(0.46, 0.18, 1.18), shield_elbow=(0.12, 0.44, 1.12),
+                    blade=(0.10, -0.62, 0.78), edge=(0.96, 0.24, 0.08), sword_hand=(0.29, -0.02, 1.24), sword_elbow=(0.0, -0.42, 1.20), fist={'Right': 48, 'Left': 0})
+    P['PLUCK'] = dict(P['TRY'], chest=lean(pitch=4, turn=-14), sword_hand=(0.24, -0.07, 1.25), sword_elbow=(-0.08, -0.44, 1.24))
     # A hand back over his shoulder, to feel how many arrows are left.
     P['COUNT'] = dict(HOME, chest=lean(pitch=0, turn=6, roll=-3), head=lean(pitch=4, turn=-34), Right_lift=22,
                       sword_hand=(-0.09, -0.20, 1.72), sword_elbow=(0.10, -0.42, 1.80), fist={'Right': 20, 'Left': 0})
@@ -77,17 +110,26 @@ def archer():
     P['UP'] = dict(HOME, hips=(0.0, 0.0, 1.015), chest=lean(pitch=-7, turn=-4), head=lean(pitch=-8, turn=0, roll=-9), Left_lift=11, Right_lift=12, Left_shrug=-8, Right_shrug=-10,
                    sword_hand=(0.02, -0.33, 1.00), sword_elbow=(-0.22, -0.44, 1.22))
     P['DOWN'] = dict(P['UP'], chest=lean(pitch=5, turn=-6), head=lean(pitch=8, roll=10), Left_lift=-4, Right_lift=-5, Left_shrug=8, Right_shrug=10, hips=(0.0, 0.0, 1.0))
-    return P, {
+    # A cough into his fist.
+    P['COUGH'] = dict(HOME, chest=lean(pitch=9, turn=-2), head=lean(pitch=13, turn=-10), Right_lift=8, sword_hand=(0.21, -0.05, 1.50), sword_elbow=(0.10, -0.42, 1.30), fist={'Right': 70, 'Left': 0})
+    P['COUGH_B'] = dict(P['COUGH'], chest=lean(pitch=15, turn=-2), head=lean(pitch=21, turn=-10), sword_hand=(0.23, -0.05, 1.46), Right_shrug=6, Left_shrug=6)
+    # A look behind him.
+    P['BEHIND'] = dict(HOME, hips=(0.0, 0.03, 1.0), hips_rot=lean(turn=-26, roll=3), chest=lean(turn=-54, pitch=1), head=lean(turn=-112, pitch=1), sword_hand=(0.0, -0.32, 0.98), sword_elbow=(-0.26, -0.42, 1.18))
+    clips = {
         'idle': _loop(P, 'HOME', 'HOME_B', 'HOME_C', 6.4, 3.2),
         'stand1': _loop(P, 'HIP', 'HIP_B', 'HIP_C', 7.0, 3.5),
         'stand2': _loop(P, 'LEAN', 'LEAN_B', 'LEAN_C', 7.6, 3.8),
-        'stand3': _loop(P, 'STRAP', 'STRAP_B', 'STRAP_C', 6.8, 3.4),
+        'stand3': _loop(P, 'CRADLE', 'CRADLE_B', 'CRADLE_C', 6.8, 3.4),
         'fidget1': _once(P, [(0, 'HOME'), (0.7, 'NAPE'), (0.95, 'NAPE_B'), (1.2, 'NAPE'), (1.45, 'NAPE_B'), (1.8, 'NAPE'), (2.6, 'HOME')]),
         'fidget2': _once(P, [(0, 'HOME'), (0.6, 'SHADE'), (1.5, 'SHADE'), (2.3, 'SHADE_B'), (3.1, 'SHADE_B'), (3.8, 'HOME')]),
         'fidget3': _once(P, [(0, 'HOME'), (0.8, 'TRY'), (1.2, 'TRY'), (1.6, 'PLUCK'), (1.75, 'TRY'), (2.2, 'TRY'), (3.0, 'HOME')]),
         'fidget4': _once(P, [(0, 'HOME'), (0.8, 'COUNT'), (1.2, 'COUNT_B'), (1.6, 'COUNT'), (2.0, 'COUNT_B'), (2.8, 'HOME')]),
         'fidget5': _once(P, [(0, 'HOME'), (0.8, 'UP'), (1.2, 'UP'), (1.8, 'DOWN'), (2.2, 'DOWN'), (2.9, 'HOME')]),
+        'fidget6': _once(P, [(0, 'HOME'), (0.6, 'COUGH'), (0.8, 'COUGH_B'), (1.0, 'COUGH'), (1.2, 'COUGH_B'), (1.6, 'COUGH'), (2.4, 'HOME')]),
+        'fidget7': _once(P, [(0, 'HOME'), (0.9, 'BEHIND'), (1.9, 'BEHIND'), (2.8, 'HOME')]),
     }
+    clips['stand1']['plant'] = clips['stand2']['plant'] = True
+    return P, clips
 
 
 def _sways(P, *names, look=22):
@@ -113,6 +155,9 @@ def _common(P, home, k=1.0):
     P['DOWN'] = dict(H, chest=lean(pitch=5) @ H['chest'], head=lean(pitch=10, roll=11) @ H['head'], Left_lift=-4, Right_lift=-4, Left_shrug=9, Right_shrug=9)
     P['WORD'] = dict(H, hips_rot=lean(turn=8, roll=2) @ H['hips_rot'], chest=lean(turn=24, pitch=2) @ H['chest'], head=lean(turn=62, pitch=2) @ H['head'])
     P['NOD'] = dict(P['WORD'], head=lean(turn=60, pitch=13) @ H['head'], chest=lean(turn=24, pitch=5) @ H['chest'])
+    P['BEHIND'] = dict(H, hips_rot=lean(turn=20, roll=-3) @ H['hips_rot'], chest=lean(turn=44, pitch=1) @ H['chest'], head=lean(turn=100, pitch=1) @ H['head'])
+    P['ARCH'] = dict(H, hips=(H['hips'][0] + 0.03, H['hips'][1], H['hips'][2]), chest=lean(pitch=-13, roll=-3) @ H['chest'], head=lean(pitch=-20, turn=6) @ H['head'], Left_lift=13, Right_lift=13,
+                     Left_shrug=-13, Right_shrug=-13)
     L, R = H['feet']['Left'], H['feet']['Right']
     at = H['hips']
     P['OFF_L'] = dict(H, hips=(at[0], at[1] - 0.055, at[2] - 0.004), hips_rot=lean(roll=-4) @ H['hips_rot'], chest=lean(roll=4) @ H['chest'], head=lean(pitch=8, turn=8) @ H['head'],
@@ -124,7 +169,9 @@ def _common(P, home, k=1.0):
         return _once(P, [(a * k, n) for a, n in keys])
     return {'fidget1': t((0, home), (0.8, 'UP'), (1.2, 'UP'), (1.9, 'DOWN'), (2.3, 'DOWN'), (3.1, home)),
             'fidget2': t((0, home), (0.8, 'WORD'), (1.3, 'WORD'), (1.6, 'NOD'), (1.9, 'WORD'), (2.5, 'WORD'), (3.4, home)),
-            'fidget3': t((0, home), (0.45, 'OFF_L'), (0.65, 'OFF_L'), (0.95, home), (1.15, home), (1.6, 'OFF_R'), (1.8, 'OFF_R'), (2.3, home))}
+            'fidget3': t((0, home), (0.45, 'OFF_L'), (0.65, 'OFF_L'), (0.95, home), (1.15, home), (1.6, 'OFF_R'), (1.8, 'OFF_R'), (2.3, home)),
+            'fidget6': t((0, home), (0.9, 'BEHIND'), (1.8, 'BEHIND'), (2.8, home)),
+            'fidget7': t((0, home), (0.9, 'ARCH'), (1.6, 'ARCH'), (2.1, 'DOWN'), (3.0, home))}
 
 
 def hero():
@@ -200,12 +247,15 @@ def pikeman():
     return clips
 
 
-def longsword():
-    """The great sword back on his shoulder, or its point let down to the ground before him."""
+def longsword(broad=False):
+    """The great sword back on his shoulder, or its point let down to the ground before him. `broad`: he has too much shoulder and wing for
+    that, and holds it up clear of them."""
     one = {'Right': 70, 'Left': 45}
     OVER = dict(feet=ON_RIGHT, hips=(0.0, -0.035, 1.0), hips_rot=lean(pitch=0, turn=-8, roll=-4), chest=lean(pitch=-2, turn=-2, roll=3), head=lean(),
                 sword_hand=(0.19, -0.29, 1.24), sword_elbow=(-0.02, -0.46, 1.08), blade=(-0.62, -0.10, 0.76), edge=(0.75, 0, 0.6),
                 shield_hand=(0.05, 0.27, 1.09), shield_elbow=(-0.18, 0.52, 1.20), fist=one)
+    if broad:
+        OVER.update(sword_hand=(0.36, -0.40, 1.12), sword_elbow=(-0.02, -0.56, 1.10), blade=(0.16, -0.34, 0.93), edge=(0.95, 0, -0.2))
     P = {'OVER': OVER}
     P['POINT'] = dict(OVER, feet=ON_LEFT, hips=(0.0, 0.035, 1.0), hips_rot=lean(pitch=1, turn=-6, roll=4), chest=lean(pitch=3, turn=-8, roll=-3),
                       sword_hand=(0.20, -0.36, 0.96), sword_elbow=(-0.14, -0.46, 1.16), blade=(0.58, 0.06, -0.80), edge=(-0.8, 0, -0.58),
@@ -218,7 +268,12 @@ def longsword():
     P['BEARD'] = dict(OVER, chest=lean(pitch=3, turn=-4), head=lean(pitch=-4, turn=14, roll=4), Left_lift=6, shield_hand=(0.20, 0.09, 1.60), shield_elbow=(0.18, 0.46, 1.28), fist={'Right': 70, 'Left': 35})
     P['BEARD_B'] = dict(P['BEARD'], shield_hand=(0.23, 0.08, 1.52), head=lean(pitch=-6, turn=16, roll=4))
     clips = _stances(P, 6.4, stand1='OVER', stand2='POINT', stand3='BOTH')
-    clips['stand2']['plant'] = True
+    if broad:
+        P['POINT'].update(sword_hand=(0.24, -0.50, 0.92), sword_elbow=(-0.10, -0.60, 1.14), blade=(0.80, -0.34, -0.50))
+        P['BOTH'].update(sword_hand=(0.40, -0.20, 1.08), blade=(0.10, -0.24, 0.97), shield_hand=(0.38, 0.0, 1.0))
+        _sways(P, 'OVER', 'POINT', 'BOTH')
+    clips = _stances(P, 6.4, stand1='OVER', stand2='POINT', stand3='BOTH')
+    clips['stand2']['plant'] = not broad
     clips.update(_common(P, 'OVER'))
     clips['fidget4'] = _once(P, [(0, 'OVER'), (0.7, 'HEFT'), (1.1, 'HEFT_B'), (1.5, 'HEFT'), (1.9, 'HEFT_B'), (2.3, 'HEFT'), (3.1, 'OVER')])
     clips['fidget5'] = _once(P, [(0, 'OVER'), (0.7, 'BEARD'), (1.0, 'BEARD_B'), (1.3, 'BEARD'), (1.6, 'BEARD_B'), (2.4, 'OVER')])
@@ -311,4 +366,8 @@ def minotaur():
     return clips
 
 
-STANDS = {f.__name__: f for f in (hero, spearman, pikeman, longsword, healer, dwarf_thrower, giant, minotaur)}
+def greatsword():
+    return longsword(True)
+
+
+STANDS = {f.__name__: f for f in (hero, spearman, pikeman, longsword, greatsword, healer, dwarf_thrower, giant, minotaur)}

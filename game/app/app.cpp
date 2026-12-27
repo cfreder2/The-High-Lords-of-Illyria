@@ -169,6 +169,7 @@ struct App {
     bool title = false;
     V3 titleAt;
     unsigned frameCount = 0;
+    double waitingTill = 0;  // the game just begun stands still till its soldiers' models are in, and no longer than this (0: it does not)
     std::string saved, error;  // the last save written, and why the last load failed
     // The opening swoop from the whole continent down to the battle.
     double introStartMs = -1;
@@ -1012,7 +1013,7 @@ bool frame() {
     // The blows sound on the frame that shows them: the attack clips' lengths, as the sheets loaded so far give them.
     if (app->battle && app->frameCount % 60 == 0)
         for (int t = 0; t < illyria::sim::kUnitTypeCount; ++t) app->battle->sfx().setBlowSeconds(t, app->renderer.blowSeconds(t));
-    const double dtMs = app->lastMs > 0 ? now - app->lastMs : 16.7;
+    double dtMs = app->lastMs > 0 ? now - app->lastMs : 16.7;
     app->lastMs = now;
     // Smoothed by time, not by frames: at two frames a second a per-frame average takes a minute to say so.
     const double blend = smoothing(dtMs);
@@ -1022,6 +1023,10 @@ bool frame() {
     int ticks = 0;
     adaptResolution(now);
     ++app->frameCount;
+    if (app->waitingTill > 0) {
+        if (now > app->waitingTill || app->renderer.awaitModels(*app->battle) == 0) app->waitingTill = 0;
+        else dtMs = 0;
+    }
     if (app->title) {
         // Behind the menu: half the frames, and no sharper than a pixel a point.
         stepTitle(dtMs);
@@ -1030,6 +1035,22 @@ bool frame() {
     resizeCanvas();
     stepIntro(now);
     app->gestures->update(now);
+    if (app->battle) app->battle->takeIn();
+    {
+        // The eye is kept out of whoever stands (or walks) where it is.
+        std::vector<Camera::Body> bodies;
+        if (app->battle && app->camera.distance() < 80) {
+            const V3 eye = app->camera.eye();
+            const auto& units = app->battle->world().units();
+            for (size_t i = 0; i < units.size(); ++i) {
+                if (!units[i].alive()) continue;
+                const V3 p = app->battle->unitPosition(i);
+                if (std::fabs(p.x - eye.x) > 8 || std::fabs(p.y - eye.y) > 8) continue;
+                bodies.push_back({p, static_cast<float>(units[i].stats.radius.toDouble()), static_cast<float>(units[i].stats.height.toDouble())});
+            }
+        }
+        app->camera.keepClear(bodies, static_cast<float>(std::min(dtMs, 100.0) / 1000));
+    }
     if (app->camp.on) {
         // The battle's thirty ticks a second, times the speed (8x: 240 a second).
         App::ConquestView& cv = app->camp;
@@ -1474,6 +1495,41 @@ ILLYRIA_API void illyria_test_attack(int squad, int foe, float distance) {
     app->camera.lookAt(c.x + (t.x - c.x) * 0.4f, c.y + (t.y - c.y) * 0.4f, distance);
 }
 
+// Kills each of them still standing in one way, as the sim's own blows would (World::testBlow): 1 a satchel's blast beside him, 2 a club's
+// blow, 3 fire, 4 a cleaving cut, 5 an arrow. How many were struck.
+static int strikeDead(illyria::sim::World& w, const std::vector<illyria::sim::EntityId>& ids, int stage) {
+    using namespace illyria::sim;
+    int struck = 0;
+    for (EntityId id : ids) {
+        if (id < 1 || id > w.units().size()) continue;
+        const Unit& u = w.units()[id - 1];
+        if (!u.alive()) continue;
+        ++struck;
+        Blow b;
+        b.dir = Vec3{Fixed::one(), Fixed::zero(), Fixed::zero()};
+        b.at = u.pos + Vec3{Fixed::zero(), Fixed::zero(), u.stats.height / 2};
+        const int32_t hp = u.hp;  // (a little past it: far past, any blow but fire tears the body apart)
+        switch (stage) {
+            case 1: {
+                Explosive ex;
+                ex.radius = Fixed::fromInt(3);
+                ex.damage = 30000;
+                ex.impulse = Fixed::fromInt(9);
+                w.placeSatchel(1, u.pos + Vec3{-Fixed::fromRatio(1, 2), Fixed::zero(), Fixed::zero()}, ex, 2);
+                break;
+            }
+            case 2: b.type = DamageType::Blunt, w.testBlow(id, hp + 4, b); break;
+            case 3: b.type = DamageType::Fire, w.testBlow(id, hp * 3, b); break;
+            // A rider and his mount apart (the roll's): the mount killed under him, or he out of the saddle.
+            case 8: b.type = DamageType::Slash, b.takes = Blow::Takes::Mount, w.testBlow(id, std::max(u.mountHp, 0) + 4, b); break;
+            case 9: b.type = DamageType::Pierce, b.takes = Blow::Takes::Rider, w.testBlow(id, hp + 4, b); break;
+            case 4: b.type = DamageType::Cleave, w.testBlow(id, hp + 9 + static_cast<int32_t>(id % 2) * 12, b); break;  // a limb, or the head
+            default: b.type = DamageType::Pierce, b.missile = true, b.dir = b.dir * Fixed::fromInt(40), w.testBlow(id, hp + 4, b); break;
+        }
+    }
+    return struck;
+}
+
 #ifdef ILLYRIA_DEV_HOOKS
 // Test hook (--paths-demo on the desktop): the player's first three squads sent three ways at once and all
 // selected, to see the three path styles side by side: the first goes after the nearest foe (a hunt), the
@@ -1680,31 +1736,7 @@ ILLYRIA_API const char* illyria_death_demo(int stage, float x, float y) {
         std::snprintf(line, sizeof line, "deaths: %d types at %.0f,%.0f, rows 10 m apart to the south", kUnitTypeCount, x, y);
         return line;
     }
-    int struck = 0;
-    for (EntityId id : men) {
-        if (id < 1 || id > w.units().size()) continue;
-        const Unit& u = w.units()[id - 1];
-        if (!u.alive()) continue;
-        ++struck;
-        Blow b;
-        b.dir = Vec3{Fixed::one(), Fixed::zero(), Fixed::zero()};
-        b.at = u.pos + Vec3{Fixed::zero(), Fixed::zero(), u.stats.height / 2};
-        const int32_t hp = u.hp;  // (a little past it: far past, any blow but fire tears the body apart)
-        switch (stage) {
-            case 1: {
-                Explosive ex;
-                ex.radius = Fixed::fromInt(3);
-                ex.damage = 30000;
-                ex.impulse = Fixed::fromInt(9);
-                w.placeSatchel(1, u.pos + Vec3{-Fixed::fromRatio(1, 2), Fixed::zero(), Fixed::zero()}, ex, 2);
-                break;
-            }
-            case 2: b.type = DamageType::Blunt, w.testBlow(id, hp + 4, b); break;
-            case 3: b.type = DamageType::Fire, w.testBlow(id, hp * 3, b); break;
-            case 4: b.type = DamageType::Cleave, w.testBlow(id, hp + 9 + static_cast<int32_t>(id % 2) * 12, b); break;  // a limb, or the head
-            default: b.type = DamageType::Pierce, b.missile = true, b.dir = b.dir * Fixed::fromInt(40), w.testBlow(id, hp + 4, b); break;
-        }
-    }
+    const int struck = strikeDead(w, men, stage);
     std::snprintf(line, sizeof line, "deaths: stage %d, %d struck", stage, struck);
     return line;
 }
@@ -2457,6 +2489,24 @@ ILLYRIA_API void illyria_set_camera(float x, float y, float distance, float yaw)
     app->introStartMs = -1;
     app->camera.lookAt(x, y, distance);
     app->camera.rotate(yaw - app->camera.yaw());
+    app->camera.portrait(0, -1);
+}
+// Test hook: a portrait of the man nearest (x, y), of a point so far above his feet, from as near as this; `round` is the turn about
+// him from straight before him (radians), `pitch` how far above level the view is.
+ILLYRIA_API void illyria_portrait(float x, float y, float distance, float round, float up, float pitch) {
+    if (!app || !app->battle) return;
+    const auto& units = app->battle->world().units();
+    float best = 1e9f;
+    for (size_t i = 0; i < units.size(); ++i) {
+        if (!units[i].alive()) continue;
+        const V3 p = app->battle->unitPosition(static_cast<uint32_t>(i));
+        const float d = V3{p.x - x, p.y - y, 0}.length();
+        if (d >= best) continue;
+        best = d;
+        const float faces = std::atan2(static_cast<float>(units[i].facing.y.toDouble()), static_cast<float>(units[i].facing.x.toDouble()));
+        illyria_set_camera(p.x, p.y, distance, faces + 3.14159265f + round);
+    }
+    app->camera.portrait(up, pitch, distance);
 }
 
 // The sky the battle is seen under (Renderer::setMood: 0 clear noon, 1 golden evening, 2 misty dawn, 3 storm, 4 snowfall,
@@ -3510,6 +3560,96 @@ ILLYRIA_API void illyria_sandbox_play(const char* clip, int loop) {
     if (sandbox()) app->renderer.playClip(app->battle->selectedAlive(), std::string(clip ? clip : ""), loop != 0);
 }
 
+// The Muster Roll (hud_roll.cpp): a sandbox with nothing in it but the kind of soldier being looked at, `count` of them (one, or
+// a rank), facing south in the middle of the field. Whoever stood there before, or fell there, is taken away.
+static struct { int type = -1, count = 1; std::vector<illyria::sim::EntityId> men; V3 at; int fallen = 0; V3 look; float over = 0; } roll;  // (over: 0 .. 1, seen from above, the grass hiding who lies in it)
+ILLYRIA_API void illyria_roll_show(int type, int count) {
+    using namespace illyria::sim;
+    if (!sandbox() || type < 0 || type >= kUnitTypeCount) return;
+    World& w = app->battle->mutableWorld();
+    std::vector<EntityId> old;
+    for (const Unit& u : w.units())
+        if (u.present()) old.push_back(u.id);
+    for (const EntityId id : old) w.removeUnit(id);
+    const UnitStats stats = unitStats(static_cast<UnitType>(type));
+    // (Where men have died there is blood and worse: the next stands a little way off, on clean grass.)
+    const int fallen = roll.fallen % 8;
+    // (Of the field, the flattest places, as near the middle as may be.)
+    std::vector<std::pair<float, V3>> spots;
+    const V3 mid = app->battle->zoneCentre();
+    for (int i = -7; i <= 7; ++i)
+        for (int j = -7; j <= 7; ++j) {
+            const V3 p = mid + V3{static_cast<float>(i) * 18, static_cast<float>(j) * 18, 0};
+            float low = 1e9f, high = -1e9f;
+            for (int k = 0; k < 9; ++k) {
+                const float z = app->battle->heightAt(p.x + static_cast<float>(k % 3 - 1) * 9, p.y + static_cast<float>(k / 3 - 1) * 9);
+                low = std::min(low, z), high = std::max(high, z);
+            }
+            const V3 clear = app->battle->clearSpot(UnitType::Giants, 12, p, {0, -1, 0});
+            if (V3{clear.x - p.x, clear.y - p.y, 0}.length() < 1.5f) spots.push_back({high - low + (p - mid).length() * 0.004f, p});
+        }
+    std::sort(spots.begin(), spots.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    const V3 at = spots.empty() ? mid : spots[static_cast<size_t>(fallen) % spots.size()].second;
+    roll = {type, std::clamp(count, 1, 12), {}, at, fallen, at};
+    const float gap = std::max(1.6f, static_cast<float>(stats.radius.toDouble()) * 2.6f);
+    const auto fx = [](float v) { return Fixed::fromRatio(static_cast<int64_t>(v * 100), 100); };
+    for (int i = 0; i < roll.count; ++i) {
+        Vec3 p{fx(roll.at.x + (static_cast<float>(i) - 0.5f * static_cast<float>(roll.count - 1)) * gap), fx(roll.at.y), Fixed::zero()};
+        p.z = w.groundHeight(p.x, p.y);
+        roll.men.push_back(w.spawnUnit(0, p, Vec3{Fixed::zero(), -Fixed::one(), Fixed::zero()}, stats));
+    }
+    app->battle->takeIn();  // (now: the mouse may be over them before the next frame)
+}
+// What is shown: {"type","name","height","radius","count","standing","clips":[..]}; the clips are his model's (empty till it is loaded).
+ILLYRIA_API const char* illyria_roll_state() {
+    static std::string s;
+    s = "{}";
+    if (!sandbox() || roll.type < 0) return s.c_str();
+    const illyria::sim::UnitStats stats = illyria::sim::unitStats(static_cast<illyria::sim::UnitType>(roll.type));
+    int standing = 0;
+    for (const auto id : roll.men)
+        if (const illyria::sim::Unit* u = app->battle->world().findUnit(id); u && u->alive()) ++standing;
+    s = "{\"type\":" + std::to_string(roll.type) + ",\"name\":\"" + illyria::sim::unitTypeName(static_cast<illyria::sim::UnitType>(roll.type)) + "\",\"height\":" + std::to_string(stats.height.toDouble()) +
+        ",\"radius\":" + std::to_string(stats.radius.toDouble()) + ",\"count\":" + std::to_string(roll.count) + ",\"standing\":" + std::to_string(standing) + ",\"rides\":" + (stats.mountHp > 0 ? "true" : "false") + ",\"clips\":[";
+    bool first = true;
+    for (const std::string& n : app->renderer.modelClipNames(roll.type)) s += (first ? "\"" : ",\"") + n + "\"", first = false;
+    s += "]}";
+    return s.c_str();
+}
+// That kind's model is sent for, to be there when he is shown.
+ILLYRIA_API void illyria_roll_fetch(int type) {
+    if (sandbox()) app->renderer.modelClipNames(type);
+}
+// They play that clip, over and over; "": what they please, standing about.
+ILLYRIA_API void illyria_roll_play(const char* clip) {
+    if (sandbox()) app->renderer.playClip(roll.men, std::string(clip ? clip : ""), true);
+}
+// They are killed (strikeDead's ways).
+ILLYRIA_API void illyria_roll_kill(int way) {
+    if (!sandbox()) return;
+    app->renderer.playClip(roll.men, std::string(), false);
+    if (strikeDead(app->battle->mutableWorld(), roll.men, way) > 0) ++roll.fallen;
+}
+// The view of them: `round` from straight before, `pitch` above level (radians), of a point `up` metres over their feet.
+ILLYRIA_API void illyria_roll_view(float round, float pitch, float up, float distance) {
+    if (!sandbox() || roll.type < 0) return;
+    // (A rider parted from his mount is followed, from a little further off.)
+    V3 want = roll.at;
+    bool parted = false, standing = false;
+    for (const auto id : roll.men)
+        if (const illyria::sim::Unit* u = app->battle->world().findUnit(id)) {
+            standing = standing || u->alive();
+            if (u->afoot && !parted) want = app->battle->unitPosition(id - 1), parted = true;
+        }
+    roll.over += ((standing ? 0.0f : 1.0f) - roll.over) * (standing ? 0.15f : 0.03f);
+    pitch += (std::max(pitch, 0.95f) - pitch) * roll.over;
+    up *= 1 - 0.8f * roll.over;
+    roll.look = roll.look + (want - roll.look) * 0.08f;
+    distance *= 1 + 0.12f * std::min(4.0f, V3{roll.look.x - roll.at.x, roll.look.y - roll.at.y, 0}.length());
+    illyria_set_camera(roll.look.x, roll.look.y, std::max(distance, 2.0f), -1.5707963f + 3.14159265f + round);
+    app->camera.portrait(up, pitch, distance);
+}
+
 // One line on a kind of soldier, shown on his squad's card the first time the kind is picked ("" for none).
 static const char* squadTip(illyria::sim::UnitType t) {
     using T = illyria::sim::UnitType;
@@ -3797,8 +3937,8 @@ ILLYRIA_API const char* illyria_hud() {
                           g.broken ? "true" : "false", g.ours ? "true" : "false", g.opens ? "true" : "false", g.swing, g.pin);
         else
             std::snprintf(buf, sizeof buf,
-                          ",\"inspect\":{\"kind\":\"man\",\"type\":\"%s\",\"owner\":%d,\"hp\":%d,\"max\":%d,\"rank\":%d,\"morale\":%d,\"awake\":%s,\"stack\":%d}",
-                          g.type, g.owner, g.hp, g.max, g.rank, g.morale, g.awake ? "true" : "false", g.stack);
+                          ",\"inspect\":{\"kind\":\"man\",\"type\":\"%s\",\"owner\":%d,\"hp\":%d,\"max\":%d,\"mount\":%d,\"mountMax\":%d,\"rank\":%d,\"morale\":%d,\"awake\":%s,\"stack\":%d}",
+                          g.type, g.owner, g.hp, g.max, g.mount, g.mountMax, g.rank, g.morale, g.awake ? "true" : "false", g.stack);
         s += buf;
     }
     s += "}";
@@ -3819,8 +3959,10 @@ ILLYRIA_API int illyria_start_mode(const char* id, const char* options) {
     const int ok = startMode(id, options);
     // The player's colour follows the side they lead in what began (palette.h); nothing the simulation reads.
     if (ok && app) illyria::game::palette::bind(illyria::game::sideFactions()[app->battle->localSide() & 7]);
+    if (app) app->waitingTill = ok && !app->title ? platform::nowMs() + 12000 : 0;
     return ok;
 }
+ILLYRIA_API int illyria_waiting() { return app && app->waitingTill > 0; }
 // What a skirmish may buy, at the Conquest's prices: [{"type":N,"name":"...","price":gold,"men":N,"cap":N}] (cap: the most squads of
 // it an army may have, 0 for no limit: Conquest::keepCap), and an army bought for a
 // purse as the page's starting point ("type:squads,...", the "army" option of a skirmish; engines: with catapults).

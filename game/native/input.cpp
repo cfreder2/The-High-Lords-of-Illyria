@@ -255,6 +255,21 @@ void Input::key(const SDL_KeyboardEvent& k) {
         return;
     }
 
+    if (hud_.rollOpen() && c != SDL_SCANCODE_SPACE && c != SDL_SCANCODE_P) {  // (the pause is the game's own)
+        switch (c) {
+            case SDL_SCANCODE_UP: case SDL_SCANCODE_W: hud_.rollKey(Key::Up); break;
+            case SDL_SCANCODE_DOWN: case SDL_SCANCODE_S: hud_.rollKey(Key::Down); break;
+            case SDL_SCANCODE_LEFT: case SDL_SCANCODE_A: hud_.rollKey(Key::Left); break;
+            case SDL_SCANCODE_RIGHT: case SDL_SCANCODE_D: hud_.rollKey(Key::Right); break;
+            case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: hud_.rollKey(Key::Enter); break;
+            case SDL_SCANCODE_ESCAPE: hud_.openMenu(); break;
+            case SDL_SCANCODE_TAB: hud_.rollMen(); break;
+            case SDL_SCANCODE_MINUS: case SDL_SCANCODE_EQUALS: hud_.rollPace(); break;
+            default: break;
+        }
+        return;
+    }
+
     // The Tactics Lab's result card is up: its own keys (before the camera's, which W and S are while a fight runs).
     if (hud_.labResultOpen() && !k.repeat && !ctrl && !alt) {
         switch (c) {
@@ -451,7 +466,7 @@ void Input::handle(const SDL_Event& e) {
             if (hud_.menuOpen()) break;
             pointer(1, e, e.motion.x, e.motion.y, 0);
             hud_.setPointer(e.motion.x, e.motion.y);
-            if (!e.motion.state) SDL_SetCursor(cursorFor(illyria_hover(e.motion.x, e.motion.y)));
+            if (!e.motion.state && !hud_.rollOpen()) SDL_SetCursor(cursorFor(illyria_hover(e.motion.x, e.motion.y)));
             else if (e.motion.state & SDL_BUTTON_RMASK) SDL_SetCursor(SDL_GetDefaultCursor());
             break;
         }

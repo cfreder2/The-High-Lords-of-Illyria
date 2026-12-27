@@ -662,7 +662,7 @@ void World::charge(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) 
         const int32_t amount = scaledDamage(pike.damage, blowPct(enemy, u, dist, -dz), kBracedPct) + impact;
         const Vec3 at = u.pos + up(u.stats.height * 3 / 5);
         const bool killed = damage(u, amount, &enemy, {pike.damageType, -dir, at});
-        knock(u, -dir, weight * kChargeKnock);
+        knock(u, -dir, min(weight * kChargeKnock, kChargeThrowMost * u.stats.mass));
         shakeMorale(u, kBracedShock);
         tell(TacticEvent::Kind::Braced, enemy);
         impacts_.push_back({ImpactEvent::Kind::Hit, at, -dir, kNoEntity, u.id, killed, {}, -1, pike.damageType});

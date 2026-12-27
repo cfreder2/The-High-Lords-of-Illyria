@@ -1,28 +1,41 @@
-"""Hair, so that no two men of a rank have the same: marks what in a finished model is hair, for the game to colour by the man
-(kSoldierFs), and adds what he may wear his own way: a beard, long hair, a cap, a coif (kSoldierVs shows each man what is his).
+"""Hair, so that no two men of a rank have the same: marks what in a finished model is hair and what is skin, for the game to
+colour by the man (kSoldierFs), and adds what he may wear his own way: a beard, long hair, a cap, a hood, a coif, a hat (kSoldierVs
+shows each man what is his).
 
     $BPY -I tools/sprites/tripo/hair3d.py UNIT... [--models game/web/models]
 
-After export3d.py and stand3d.py, on the .bin and its .webp; run again, it takes off what it put on before. It writes the fourth
-number of a vertex's normal, nought till then: 1 his own hair; 2 a beard; 3 long hair; 4 a cap; 5 a coif."""
+After export3d.py and stand3d.py (and hats3d.py), on the .bin and its .webp; run again, it takes off what it put on before. It
+writes the fourth number of a vertex's normal, nought till then: 1 his own hair; 2 a beard; 3 long hair; 4 a cap; 5 a hood; 6 a coif;
+7 a hat; 8 his skin; 9 to 11 the fuzz of his own hair, by its height. Beards and hair are skins of it one above another, in which the
+game leaves only the strands: of a beard's and of long hair's vertices the coordinates are no place in the picture, but how high
+in the skins it is (0 to 1) and how thick it grows there."""
 import math
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
-from PIL import Image, ImageDraw  # noqa: E402
+from PIL import Image  # noqa: E402
+from scipy.spatial import cKDTree  # noqa: E402
 
 from stand3d import Bin  # noqa: E402
 
 VT = np.dtype([('p', '<f4', 3), ('n', 'i1', 4), ('uv', '<u2', 2), ('b', 'u1', 4), ('w', 'u1', 4)])
 HEAD = 1                                       # carve.py's number for it
-OWN, BEARD, LONG, CAP, COIF = 1, 2, 3, 4, 5
+OWN, BEARD, LONG, CAP, HOOD, COIF, HAT, SKIN, FUZZ = 1, 2, 3, 4, 5, 6, 7, 8, 9
 CROP = 0.89                                    # how near its middle kSoldierVs draws the hair in, cropped or under a cap
+WORK = os.path.expanduser(os.environ.get('TRIPO_WORK') or '~/Downloads/tripo_work')
+SLOT = (0.75, 0.25, 0.25)                      # where in the archers' picture the hats' is: its corner and its size, of the whole
+# How each sits: metres to its own unit (fore and aft, across, up), where its crown comes (from the crown of his cropped head), how
+# far forward, and whether it is turned about. (Of a man of two metres.)
+HATS = {
+    CAP: ('cap', (0.335, 0.350, 0.255), 0.012, 0.000, 1), HOOD: ('hood', (0.560, 0.520, 0.560), 0.034, 0.004, 1),
+    COIF: ('coif', (0.375, 0.400, 0.330), 0.010, 0.000, 1), HAT: ('bycocket', (0.400, 0.400, 0.235), 0.030, 0.000, -1),
+}
 KINDS = {                                      # what each may have; `nose`: how high its tip is, where a lock before it hides it; `hair`: which of its colours are hair (r, g, b, height share of the head)
-    'archers': dict(adds=(BEARD, LONG, CAP, COIF), wide=100, lip=-15),
-    'light_infantry': dict(adds=(BEARD,)), 'pikemen': dict(adds=(BEARD,)), 'warrior': dict(adds=(BEARD,), nose=1.856), 'journeyman': dict(adds=(BEARD,), nose=1.817, wide=70),
-    'berserker': dict(), 'giants': dict(lum=0.62), 'wizards': dict(last=True),
+    'archers': dict(adds=(BEARD, LONG, HATS), wide=100, lip=-15, fuzz=True, open=True),
+    'light_infantry': dict(adds=(BEARD,)), 'pikemen': dict(adds=(BEARD,)), 'warrior': dict(adds=(BEARD,), nose=1.856, fuzz=True, behind=0.09), 'journeyman': dict(adds=(BEARD,), nose=1.817, wide=70, fuzz=True),
+    'berserker': dict(fuzz=True, open=True), 'giants': dict(lum=0.62, open=True), 'wizards': dict(last=True),
     'dwarf_grenadier': dict(hair=lambda r, g, b, up: (r - b > 0.19) & (up < 0.52), lum=0.7),
 }
 
@@ -95,137 +108,137 @@ def sheet(at, uv, closed, code, bone):
     return V, T
 
 
-def patch(uv, T, good, img, whole):
-    """A square of the sheet inside what `good` marks, as wide as may be: (centre, half its side)."""
-    h, w = img.shape[:2]
-    m = Image.new('L', (w, h))
-    d = ImageDraw.Draw(m)
-    for t in T[good[T].all(1)]:
-        d.polygon([(uv[i, 0] * w, uv[i, 1] * whole) for i in t], fill=255)
-    a = np.asarray(m, float) / 255
-    s = np.pad(a.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
-    for k in (96, 72, 56, 44, 32, 24, 16, 10, 7, 5):
-        k = k * w // 1024 + 1
-        tot = s[k:, k:] - s[:-k, k:] - s[k:, :-k] + s[:-k, :-k]
-        y, x = np.unravel_index(tot.argmax(), tot.shape)
-        if tot[y, x] > (0.97 if k > 12 else 0.8) * k * k:
-            return np.array([(x + k / 2) / w, (y + k / 2) / whole]), np.array([k / 2 / w, k / 2 / whole]) * 0.94
-    y, x = np.unravel_index(tot.argmax(), tot.shape)      # (mere specks of it: about the best of them)
-    return np.array([(x + k / 2) / w, (y + k / 2) / whole]), np.array([k / 2 / w, k / 2 / whole]) * 0.94
+def finer(P, N, D, T):
+    """Each triangle cut in four."""
+    e = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1)
+    e, back = np.unique(e, axis=0, return_inverse=True)
+    m = back.reshape(3, -1).T + len(P)
+    half = lambda a: np.concatenate([a, (a[e[:, 0]] + a[e[:, 1]]) / 2])  # noqa: E731
+    N = half(N)
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    return half(P), N, half(D), np.concatenate([np.stack([T[:, 0], m[:, 0], m[:, 2]], 1), np.stack([T[:, 1], m[:, 1], m[:, 0]], 1), np.stack([T[:, 2], m[:, 2], m[:, 1]], 1), m])
 
 
-def wear(spot, u, v):
-    """Coordinates on a patch, 0 to 1 and back again."""
-    c, half = spot
-    fold = lambda x: np.abs((x % 2) - 1) * 2 - 1  # noqa: E731
-    return np.stack([c[0] + half[0] * fold(u), c[1] + half[1] * fold(v)], -1)
+def block(P, N, uv, T, code, bone):
+    """Those triangles alone, as vertices of the head's."""
+    used = np.unique(T)
+    V = np.zeros(len(used), VT)
+    V['p'] = P[used]
+    V['n'][:, :3] = np.round(N[used] * 127)
+    V['n'][:, 3] = code
+    V['uv'] = np.round(np.clip(uv[used], 0, 1) * 65535)
+    V['b'][:, 0], V['w'][:, 0] = bone, 255
+    return V, np.searchsorted(used, T)
 
 
-def extras(unit, P, uv, T, head, hair, albedo, normals, whole, height, bone, says, fine, spots):
+def ease(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def extras(unit, P, N, uv, T, head, hair, albedo, normals, whole, height, bone, says, level, spots):
     """The things put on, at this level of detail."""
-    k, adds = height / 2.0, says['adds']
-    # The skull, about where it is widest: the middle of it, not of what hangs from it.
+    k, adds, deg = height / 2.0, says.get('adds', ()), math.radians
     t = at(albedo, uv, whole)
     skin = (t[:, 0] - t[:, 2] > 0.09) & (t[:, 0] - t[:, 1] > 0.03) & (t[:, :3] @ (0.30, 0.59, 0.11) > 0.22) & (at(normals, uv, whole)[:, 3] > 0.7)
     nose = P[head & skin & ~hair & (np.abs(P[:, 1]) < 0.025 * k)]
     if 'nose' in says:
         nose = P[head & (np.abs(P[:, 1]) < 0.03 * k) & (np.abs(P[:, 2] - says['nose']) < 0.014 * k)]
     tip = spots.setdefault('tip', nose[nose[:, 0].argmax()] if len(nose) else None)
-    out_, c = [], np.array([tip[0] - 0.115 * k, 0.0, tip[2] + 0.02 * k])
+    out_ = []
+    if says.get('fuzz') and level == 0:
+        # A soft edge to the hair he has.
+        rim = np.zeros(len(P), bool)
+        own = T[hair[T].all(1)]
+        mixed = T[hair[T].any(1) & ~hair[T].all(1)]
+        rim[mixed.ravel()] = True
+        _, spot = np.unique(np.round(P, 5), axis=0, return_inverse=True)
+        rim = np.bincount(spot.reshape(-1), rim)[spot.reshape(-1)] > 0
+        for i in range(3):
+            up = np.where(rim, 0.0005, 0.0025 + 0.0030 * i)[:, None] * k
+            out_.append(block(P + N * up - np.array([0, 0, 0.0012 * i * k]) * ~rim[:, None], N, uv, own, FUZZ + i, bone))
+    if not adds:
+        return out_
+    # The skull, about where it is widest: the middle of it, not of what hangs from it.
+    c = np.array([tip[0] - 0.115 * k, 0.0, tip[2] + 0.02 * k])
     ht = T[head[T].any(1)]
-    deg = math.radians
-    mid = P[hair].mean(0) if hair.any() else c
+    mid = spots.setdefault('mid', P[hair].mean(0) if hair.any() else c)
     drawn = np.where(hair[:, None], mid + (P - mid) * CROP, P)
-    # (What they are made of is chosen at the finest level, and is the same at them all.)
-    strands = spots.setdefault('hair', None) or patch(uv, T, hair, albedo, whole)
-    spots['hair'] = strands
-
-    def ease(x):
-        x = np.clip(x, 0, 1)
-        return x * x * (3 - 2 * x)
-
     if BEARD in adds:
-        n, m = fine(11, 17)
-        a, b = np.meshgrid(np.linspace(0, 1, n), np.linspace(-1, 1, m), indexing='ij')
-        az = b * deg(says.get('wide', 92))
-        # From under his nose, up to his ears, down round the jaw to his throat.
-        upper = deg(says.get('lip', -18)) - 0.09 * np.sin(np.clip(np.abs(b) / 0.4, 0, 1) * math.pi) + ease((np.abs(b) - 0.35) / 0.65) * deg(24)
-        lower = deg(-68) + np.abs(b) ** 2 * deg(38)
-        el = upper + (lower - upper) * a
-        w = way(az, el)
-        # (On his face, not on the hood or the helmet about it.)
+        def grows(p):
+            """How thick a beard is there (0 to 1), and how long."""
+            v = p - c
+            az, el = np.arctan2(v[:, 1], v[:, 0]), np.arctan2(v[:, 2], np.hypot(v[:, 0], v[:, 1]))
+            b = np.abs(az) / deg(says.get('wide', 92))
+            # From under his nose, up to his ears, down round the jaw to his throat; not on his lips.
+            upper = deg(says.get('lip', -18) - 2) - 0.07 * np.sin(np.clip(b / 0.4, 0, 1) * math.pi) + ease((b - 0.35) / 0.65) * deg(24)
+            lower = deg(-66) + np.minimum(b, 1) ** 2 * deg(34)
+            d = ease((upper - el) / deg(7)) * ease((el - lower) / deg(12)) * ease((1 - b) / 0.12)
+            lip = np.hypot(az / deg(15), (el - deg(says.get('lip', -18) - 14)) / deg(2.6))
+            d *= ease((lip - 0.7) / 0.5)
+            chin = ease((deg(-30) - el) / deg(22)) * np.clip(1.15 - b * 1.3, 0, 1)
+            return d, (0.007 + 0.021 * chin) * k
         face = (t[:, 0] - t[:, 2] > 0.05) | hair
-        r = cast(P, ht[face[ht].all(1)], c, w.reshape(-1, 3)).reshape(n, m)
-        there = r > 0
-        r = np.where(there, r, r[there].mean())
-        for _ in range(40):
-            r = np.where(there, r, smooth(r, 1, False))
-        r = smooth(r, 1, False)
-        edge = ease(np.minimum(a / 0.22, (1 - a) / 0.25)) * ease((1 - np.abs(b)) / 0.2)
-        full = 0.016 * edge * (0.45 + 0.55 * ease(a / 0.6)) * (1 - 0.5 * np.abs(b)) - 0.004 * (1 - edge)
-        q = c + w * (r + full * k)[..., None]
-        q[..., 2] -= 0.026 * k * edge * ease((a - 0.35) / 0.5) * (1 - np.abs(b)) ** 0.7 * (1 + 0.30 * np.sin(b * 29) + 0.2 * np.sin(b * 53))
-        out_.append(sheet(q, wear(strands, b * 1.6, a * 1.3), False, BEARD, bone))
+        d, _ = grows(P)
+        F = ht[(d[ht] > 0).any(1) & face[ht].all(1)]
+        used = np.unique(F)
+        p, n, a, F = P[used], N[used], np.zeros((len(used), 1)), np.searchsorted(used, F)
+        for _ in range((2, 1, 0)[level]):
+            p, n, a, F = finer(p, n, a, F)
+        d, long_ = grows(p)
+        F = F[(d[F] > 0.02).any(1)]
+        layers = (14, 5, 2)[level]
+        for i in range(layers):
+            h = (i + 0.35) / layers
+            up = n * (0.0012 * k + long_ * h * (0.35 + 0.65 * d))[:, None]
+            up[:, 2] -= long_ * h * h * d * 0.75
+            keep = F[(d[F] > h * 0.25).any(1)]
+            out_.append(block(p + up, n, np.stack([0 * d + h, d], 1), keep, BEARD, bone))
     if LONG in adds:
-        n, m = fine(15, 21)
+        n, m = ((17, 33), (9, 17), (5, 9))[level]
         a, b = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, m), indexing='ij')
-        # Parted at the crown, drawn back from the face and down to the shoulders.
-        front = deg(70) + 0 * a
+        # Parted at the crown, drawn back from the face behind the ears and down to the shoulders.
+        front, brow = deg(82), 0.40
         az = front + b * (2 * math.pi - 2 * front)
-        brow = 0.40
         el = np.where(a < brow, deg(88) - a / brow * deg(88), 0.0)
         r = cast(drawn, ht, c, way(az, el).reshape(-1, 3)).reshape(n, m)
         r = smooth(np.where(r > 0, r, 0.1 * k), 2, False)
         fall = np.clip((a - brow) / (1 - brow), 0, 1)
-        lock = 0.006 * np.sin(b * 41) * (0.3 + a)
-        out = r + (0.017 + lock) * k
         side = way(az, 0 * el)
-        q = c + way(az, el) * out[..., None]
-        q -= side * (0.028 * k * ease(fall * 1.6) * (0.4 + 0.6 * np.abs(np.cos(az))))[..., None]
-        q[..., 2] -= fall * (0.185 + 0.022 * np.sin(b * 37) + 0.014 * np.sin(b * 83)) * k * (0.86 + 0.14 * np.sin(b * math.pi))
-        q[..., 2] = np.where(a < brow, q[..., 2], q[..., 2])
-        got = sheet(q, wear(strands, b * 5, a * 1.9), False, LONG, bone)
-        out_.append(got)
-        out_.append(turned(got))
-    if CAP in adds or COIF in adds:
-        body = ~head & (P[:, 2] < c[2])
-        lum = t[:, :3] @ (0.30, 0.59, 0.11)
-        metal = at(normals, uv + (0, 0), whole)[:, 3]
-        wool = spots.get('wool') or patch(uv, T, body & (t[:, 3] > 0.98) & (metal > 0.95) & (lum > 0.13) & (lum < 0.45) & (np.abs(t[:, 0] - t[:, 2]) < 0.16), albedo, whole)
-        spots['wool'] = wool
-    if CAP in adds:
-        n, m = fine(9, 25)
-        a, b = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, m), indexing='ij')
-        az = b * 2 * math.pi
-        rim = deg(21) - deg(5) * np.cos(az)
-        el = deg(89) + (rim - deg(89)) * a
-        r = smooth(cast(drawn, ht, c, way(az, el).reshape(-1, 3)).reshape(n, m), 3, True)
-        q = c + way(az, el) * (r + (0.012 + 0.016 * np.sin(a * math.pi)) * k)[..., None]
-        q[..., 2] += 0.030 * k * (1 - a ** 2)
-        q[..., 0] -= 0.012 * k * (1 - a)
-        got = sheet(q, wear(wool, b * 6, a * 2), True, CAP, bone)
-        out_.append(got)
-        # Its brim turned up all round, and out to a peak before.
-        last, down = q[-1], fine(5, 25)[0]
-        s = np.linspace(0, 1, down)[:, None]
-        flat = way(az[0], 0 * az[0])
-        peak = np.maximum(np.cos(az[0]), 0) ** 6
-        over = (0.004 + 0.018 * np.sin(s * 2.2) + 0.052 * peak * s) * k
-        lift = (-0.014 * np.sin(s * math.pi) + 0.040 * s * s * (1 - 0.8 * peak)) * k
-        rim_ = last[None] + flat[None] * over[..., None] + np.array([0, 0, 1.0]) * lift[..., None]
-        got = sheet(rim_, wear(wool, b[:down] * 6, s + 0 * b[:down]), True, CAP, bone)
-        out_.append(got)
-        out_.append(turned(got))
-    if COIF in adds:
-        n, m = fine(11, 25)
-        a, b = np.meshgrid(np.linspace(0, 1, n), np.linspace(-1, 1, m), indexing='ij')
-        az = b * math.pi                      # (its seam at the back)
-        s = np.abs(az)
-        rim = deg(34) - ease((s - deg(38)) / deg(32)) * deg(80) + ease((s - deg(80)) / deg(60)) * deg(8)
-        el = deg(89) + (rim - deg(89)) * a
-        r = smooth(cast(drawn, ht, c, way(az, el).reshape(-1, 3)).reshape(n, m), 2, False)
-        q = c + way(az, el) * (r + (0.009 - 0.007 * (a > 0.999)) * k)[..., None]
-        out_.append(sheet(q, wear(wool, b * 4, a * 2.5), False, COIF, bone))
+        layers = (5, 3, 1)[level]
+        for i in range(layers):
+            h = (i + 0.5) / layers
+            out = r + (0.006 + 0.016 * h + (0.0035 * np.sin(b * 41 + i * 1.7) + 0.0025 * np.sin(b * 73 + i * 2.9)) * (0.3 + a)) * k
+            q = c + way(az, el) * out[..., None]
+            q -= side * ((0.030 - 0.010 * h) * k * ease(fall * 1.6) * (0.4 + 0.6 * np.abs(np.cos(az))))[..., None]
+            drop = 0.20 - 0.035 * h + 0.016 * np.sin(b * 23 + i * 2.1) + 0.010 * np.sin(b * 57 + i)
+            q[..., 2] -= fall * drop * k * (0.42 + 0.58 * np.sin(b * math.pi) ** 0.6)
+            thick = ease(np.minimum(b, 1 - b) / 0.10) * (1 - 0.95 * ease((fall - 0.30) / 0.70)) * ease(a / 0.10 + 0.25)
+            got = sheet(q, np.stack([0 * a + h, thick], -1), False, LONG, bone)
+            out_.append(got)
+            if i == 0:
+                out_.append(turned(got))
+    if HATS in adds:
+        art = spots.setdefault('hats', dict(np.load(os.path.join(WORK, 'hats', 'hats.npz'))))
+        crown = spots.setdefault('crown', drawn[head][:, 2].max())
+        skull = spots.setdefault('skull', (drawn, ht, (drawn[head][:, :2].max(0) + drawn[head][:, :2].min(0)) / 2))
+        for code, (name, size, up, on, turn) in HATS.items():
+            rows, F = art['%s%d' % (name, level)], art['%s%dt' % (name, level)]
+            p, n = rows[:, :3] * (turn, turn, 1), rows[:, 3:6] * (turn, turn, 1)
+            top = art[name + '0'][:, 2].max()
+            q = (p - (0, 0, top)) * size * k + (skull[2][0] + on * k, 0.0, crown + up * k)
+            n = n / size
+            n /= np.linalg.norm(n, axis=1, keepdims=True)
+            # Nothing of his head through it: let out where it is tight.
+            v = q - c
+            far = np.linalg.norm(v, axis=1)
+            w = v / far[:, None]
+            r = cast(skull[0], skull[1], c, w)
+            need = r + np.where((n * w).sum(1) > 0, 0.016 if code == HOOD else 0.010, 0.004) * k
+            inside = (r > 0) & (far < need) & (v[:, 2] > (-0.02 if code in (CAP, HAT) else -0.12) * k)
+            q = np.where(inside[:, None], c + w * need[:, None], q)
+            place = rows[:, 6:8] * (SLOT[2], SLOT[2] ) + SLOT[:2]
+            out_.append(block(q, n, place, F, code, bone))
     return out_
 
 
@@ -248,7 +261,7 @@ def dress(unit, models):
     for level, ((v, n), raw) in enumerate(zip(file.sizes, file.lods)):
         V = np.frombuffer(raw, VT, v).copy()
         T = np.frombuffer(raw, '<u2', n, v * 28).reshape(-1, 3).astype(int)
-        T = T[V['n'][T, 3].max(1) < BEARD]             # (what was put on before)
+        T = T[((V['n'][T, 3] < BEARD) | (V['n'][T, 3] == SKIN)).all(1)]             # (what was put on before)
         kept = np.unique(T)
         V, T = V[kept], np.searchsorted(kept, T)
         P, uv = V['p'].astype(float), V['uv'] / 65535.0
@@ -264,6 +277,8 @@ def dress(unit, models):
             hair = head & (metal > 0.7) & (t[:, 3] > 0.9) & (lum < says.get('lum', 0.30)) & (t[:, 0] - t[:, 2] < 0.45)
             if 'hair' in says:
                 hair &= says['hair'](t[:, 0], t[:, 1], t[:, 2], up)
+            if says.get('behind'):
+                hair &= P[:, 0] < says['behind']                      # (the beard he is painted with is let be)
         # A place is hair if most about it is: no lone lock left behind when the rest is drawn in.
         _, spot = np.unique(np.round(P, 5), axis=0, return_inverse=True)
         spot = spot.reshape(-1)
@@ -281,22 +296,49 @@ def dress(unit, models):
             fineP, fineHair = spots['of']
             near = np.array([((fineP - p) ** 2).sum(1).argmin() if h else 0 for p, h in zip(P, head)])
             hair = head & fineHair[near] & (metal > 0.5)
-        V['n'][:, 3] = np.where(hair, OWN, 0)
-        if says.get('adds'):
-            fine = (lambda a, b: (a, b)) if level == 0 else (lambda a, b: (a // 2 + 2, b // 2 + 2)) if level == 1 else (lambda a, b: (max(3, a // 4 + 1), b // 4 + 3))
-            more = extras(unit, P, uv, T, head & (metal > 0.7) if unit != 'archers' else head, hair, albedo, normals, whole, file.height, bone, says, fine, spots)
-            for mv, mt in more:
-                T = np.concatenate([T, mt + len(V)])
-                V = np.concatenate([V, mv])
+        # His skin, wherever it is bare, marked as the hair is: by what most about a place is, so that its colour has no holes.
+        warm = (t[:, 0] - t[:, 2] > 0.10) & (t[:, 0] - t[:, 1] > 0.045) & (lum > 0.30) & (lum < 0.85) & (metal > 0.9) & (t[:, 3] > 0.97) & ~hair & (table['part'][main] < 6)
+        share = np.bincount(spot, warm) / np.bincount(spot)
+        for _ in range(3):
+            near = np.bincount(e[:, 0], share[e[:, 1]], len(share)) + np.bincount(e[:, 1], share[e[:, 0]], len(share))
+            share = np.where(near / many > 0.55, 1.0, np.where(near / many < 0.25, 0.0, share))
+        bare = (share[spot] > 0.5) & ~hair & (metal > 0.7)
+        if says.get('open'):
+            bare |= head & ~hair & (metal > 0.7) & (t[:, 3] > 0.9)      # (all of a bare head is one or the other)
+        if level == 0:
+            spots['bare'] = P, bare
+        else:
+            near = cKDTree(spots['bare'][0]).query(P)[1]
+            bare = spots['bare'][1][near] & ~hair
+        V['n'][:, 3] = np.where(hair, OWN, np.where(bare, SKIN, 0))
+        N = V['n'][:, :3] / np.maximum(np.linalg.norm(V['n'][:, :3].astype(float), axis=1, keepdims=True), 1e-9)
+        for mv, mt in extras(unit, P, N, uv, T, head & (metal > 0.7) if unit != 'archers' else head, hair, albedo, normals, whole, file.height, bone, says, level, spots):
+            T = np.concatenate([T, mt + len(V)])
+            V = np.concatenate([V, mv])
+        assert len(V) < 65536
         raw = V.tobytes() + T.astype('<u2').tobytes()
         lods.append(raw + b'\0' * (-len(raw) % 4))
         sizes.append((len(V), T.size))
-        print('%s level %d: %d of hair, %d of %d added' % (unit, level, hair.sum(), (V['n'][:, 3] > 1).sum(), len(V)), flush=True)
+        print('%s level %d: %d of hair, %d of skin, %d of %d added, %d triangles' % (unit, level, hair.sum(), bare.sum(), ((V['n'][:, 3] > 1) & (V['n'][:, 3] != SKIN)).sum(), len(V), len(T)), flush=True)
     file.lods, file.sizes = lods, sizes
+    if HATS in says.get('adds', ()):
+        # The hats' picture, in the corner that is free.
+        path_ = os.path.join(models, unit + '.webp')
+        page, hats = np.asarray(Image.open(path_).convert('RGBA')).copy(), np.asarray(Image.open(os.path.join(WORK, 'hats', 'hats.webp')).convert('RGBA'))
+        side = hats.shape[1]
+        x, y, half = int(SLOT[0] * page.shape[1]), int(SLOT[1] * page.shape[0]), page.shape[0] // 2
+        new = page.copy()
+        new[y:y + side, x:x + side], new[y + half:y + half + side, x:x + side] = hats[:side], hats[side:]
+        if (np.abs(new.astype(int) - page) > 24).mean() > 1e-4:
+            Image.fromarray(new).save(path_, quality=92, method=6, exact=True)
     file.write(path)
 
 
 if __name__ == '__main__':
     models = sys.argv[sys.argv.index('--models') + 1] if '--models' in sys.argv else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../game/web/models')
-    for name in [a for a in sys.argv[1:] if a in KINDS] or KINDS:
+    asked = [a for k, a in enumerate(sys.argv[1:], 1) if not a.startswith('--') and sys.argv[k - 1] != '--models']
+    for name in asked:
+        if name not in KINDS:
+            print('%s: nothing of his to dress' % name)
+    for name in [a for a in asked if a in KINDS] if asked else KINDS:
         dress(name, models)

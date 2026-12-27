@@ -96,6 +96,7 @@ struct MeleeWeapon {
     Fixed knockback;              // m/s given to a 1-mass target
     int32_t bonusVsMountedPct = 0;
     DamageType damageType = DamageType::Slash;
+    bool spear = false;  // long enough to reach a rider in his saddle (world_mounts.cpp)
 };
 
 // A physical shield covering a frontal arc (§3.2). Blows and arrows from
@@ -165,6 +166,8 @@ struct UnitStats {
     int32_t windTicks = 0;
     Fixed mass = Fixed::one();
     bool mounted = false;
+    // The beast under a rider has a life of its own (world_mounts.cpp); maxHp is then the rider's. Zero: no such pair.
+    int32_t mountHp = 0;
     bool bleeds = true;  // false: bones and dust instead of blood
     // Morale (world_morale.cpp): how hard shocks shake it, in percent of a
     // man's; 0 never breaks (the mindless dead, heroes).
@@ -425,6 +428,8 @@ struct Unit {
     PlayerId owner = 0;
     UnitStats stats;
     int32_t hp = 0;
+    int32_t mountHp = 0;  // what is left in the beast under him (UnitStats::mountHp)
+    bool afoot = false;   // a rider whose mount is gone: he fights on on foot (his stats are unhorsed()'s)
     // Veterancy, earned by kills (World::promote). Soldiers rise from recruit
     // (0) through regular and veteran to elite (3); a hero's rank is their
     // level less one (0-8). Each rank hits harder, blocks more often and
@@ -850,13 +855,34 @@ struct DeathEvent {
     RemainKind severed = RemainKind::None;
 };
 
-// The killing blow's character, for the death matrix.
+class StateHasher;
+
+// A blow's character, for the death matrix and for which of a rider and his mount it takes.
 struct Blow {
     DamageType type = DamageType::Blunt;
     Vec3 dir;  // travel of the blow or missile (missiles: their velocity)
     Vec3 at;   // where it struck
     bool missile = false;  // an arrow (or other missile) rather than a hand blow
     bool blast = false;    // a blast or stone: explode() throws the pieces itself
+    // Which of a rider and his mount it takes: by the weapon (World::struckOf), or as said.
+    enum class Takes : uint8_t { ByWeapon, Rider, Mount, Both };
+    Takes takes = Takes::ByWeapon;
+};
+
+// A mount parted from its rider (world_mounts.cpp): fallen under him, or, he being dead, loose and running from the field.
+// Nobody's soldier: it is not counted, fought or in anyone's way.
+struct LooseMount {
+    uint32_t id = 0;    // for ever its own
+    uint8_t type = 0;   // UnitType it was ridden as
+    PlayerId owner = 0;
+    EntityId rider = kNoEntity;  // who rode it
+    Vec3 pos;
+    Vec3 facing;
+    Vec3 going;          // m/s, this tick
+    bool fallen = false;
+    uint32_t since = 0;  // the tick they parted
+    uint32_t fellTick = 0;
+    DamageType cause = DamageType::Blunt;
 };
 // Thresholds of the death matrix (world_death.cpp): the overkill at which a
 // cut takes off a limb (twice that, the head), and at which a blast, or any
@@ -1007,6 +1033,11 @@ public:
     void testQueue(EntityId id, const Command& c) { if (Unit* u = mutableUnit(id)) u->queue.push_back(c); }  // (tests)
     // A blow dealt to a man at the start of the next step, as a weapon's would be (tests, and the desktop's `deaths` demo:
     // docs/PLAYTEST.md). No game calls it; the blows waiting are not state.
+    // Riders' mounts, dead or loose (LooseMount).
+    const std::vector<LooseMount>& looseMounts() const { return mounts_; }
+    // A rider's mount as it was left by an earlier fight: so much life in it, or (0) none: he is on foot, and stays so.
+    // Below nought: whole.
+    void restoreMount(EntityId id, int32_t mountHp);
     void testBlow(EntityId id, int32_t amount, const Blow& blow) { testBlows_.push_back({id, amount, blow}); }
     // Taking a man out of the world leaves his place in the list, empty (Unit::removed), and the next man to come takes the
     // lowest empty place (so that a world with fights always going on does not grow for ever): a unit's place is his id less
@@ -2201,6 +2232,12 @@ private:
     bool damage(Unit& target, int32_t amount, Unit* attacker = nullptr, const Blow& blow = {});
     // The death matrix (world_death.cpp): how the killing blow leaves the body.
     void resolveDeath(Unit& victim, const Blow& blow, int32_t overkill, const Unit* killer);
+    // Riders and mounts (world_mounts.cpp).
+    Blow::Takes struckOf(const Unit& target, const Unit* attacker, const Blow& blow) const;
+    void part(Unit& rider, const Blow& blow, bool mountFell);
+    void stepMounts();
+    static int32_t wholeWind(const Unit& u);
+    void hashMounts(StateHasher& h) const;
     bool shieldBlocks(const Unit& target, const Vec3& incomingDir, Fixed chanceScale);
     void knock(Unit& target, const Vec3& dir, Fixed impulse);
     void knockOutOfFight(Unit& target, const Vec3& dir, Fixed impulse);  // by a blow hand to hand: he will be back (Unit::tossed)
@@ -2474,6 +2511,8 @@ private:
         int32_t amount;
         Blow blow;
     };
+    std::vector<LooseMount> mounts_;
+    uint32_t nextMount_ = 1;
     std::vector<TestBlow> testBlows_;  // (testBlow)
     ObstacleGrid obstacleGrid_;
     Fixed obstacleReach_;  // the largest obstacle's reach from its middle (grid queries look this far)

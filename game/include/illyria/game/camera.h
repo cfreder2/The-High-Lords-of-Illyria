@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <vector>
 
 #include "illyria/game/gmath.h"
 
@@ -58,6 +59,13 @@ public:
     void zoomAt(float factor, float px, float py);
     // Glides the distance toward the ask, critically damped on its logarithm.
     void advance(float dtSeconds);
+    // What stands near the eye (a man, a horse): an upright round of `radius` and `height` on `foot`.
+    struct Body {
+        V3 foot;
+        float radius = 0, height = 0;
+    };
+    // Keeps the eye out of them: pushed aside to stand clear of any it would be in, and let back as they go. Once a frame.
+    void keepClear(const std::vector<Body>& bodies, float dtSeconds);
     // Ends the glide where it was going: the distance at the ask, the zoom's anchor held, the view's centre on its
     // ground. A press does this first, so the ground under the pointer is the ground the view settles on, and
     // what is clicked is what is ordered.
@@ -69,7 +77,11 @@ public:
     // The point the view is centred on. Close to the ground its height is the ground's; from high above it follows
     // the ground slowly (a low-pass), so crossing mountains does not bob the view. The eye alone is lifted at once
     // where it would meet the ground (eye()).
-    V3 target() const { return {tx_, ty_, focusZ_}; }
+    // Among the men it rises from the ground to a man's chest, so that he and not his feet fills the closest view.
+    V3 target() const { return {tx_, ty_, focusZ_ + (tilt_ >= 0 ? up_ : chest())}; }
+    // For portraits (scripts): the view's centre so far above the ground; the pitch, if not negative, in place of the zoom's own;
+    // and a distance, nearer than a player may come, till the next lookAt.
+    void portrait(float up, float pitch, float distance = 0);
     float distance() const { return distance_; }
     float yaw() const { return yaw_; }
     float pitch() const;
@@ -110,6 +122,10 @@ private:
     float maxDistance_ = kMaxDistance;
     float cx_ = 0, cy_ = 0, radius_ = 0;
     float yaw_ = 0.0f;
+    float up_ = 0, tilt_ = -1;
+    V3 aside_{};  // keepClear's push on the eye
+    V3 eyeAt(const V3& aside) const;
+    float chest() const;
     float focusZ_ = 0;  // the height the view is centred on (target().z)
     void followGround(float dtSeconds);
 };

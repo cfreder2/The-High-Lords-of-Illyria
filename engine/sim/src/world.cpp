@@ -187,6 +187,7 @@ void hashStats(StateHasher& h, const UnitStats& s) {
     h.addI64(s.windTicks);
     h.addI64(s.mass.raw);
     h.addU64(s.mounted);
+    if (s.mountHp > 0) h.addI64(s.mountHp);
     h.addU64(s.bleeds);
     h.addI64(s.moraleShockPct);
     // Only for bowmen who draw, so battles without them hash as before.
@@ -359,6 +360,7 @@ EntityId World::spawnUnit(PlayerId owner, const Vec3& pos, const Vec3& facing,
     u.owner = owner;
     u.stats = stats;
     u.hp = stats.maxHp;
+    u.mountHp = stats.mountHp;
     u.healCharges = stats.healing.charges;
     u.stamina = stats.staminaTicks;
     uint64_t throwOf = (config_.seed + 0x9E3779B97F4A7C15ull) * 0xBF58476D1CE4E5B9ull + u.id;
@@ -457,6 +459,8 @@ void World::clearFight(uint64_t seed) {
     unitGrid_.clear();
     broadValid_ = false;
     pathCache_.clear();
+    mounts_.clear();
+    nextMount_ = 1;
     remainsAdded_ = 0;
     packs_ = 0;
     tick_ = 0;
@@ -579,7 +583,9 @@ void World::step(std::span<const Command> commands) {
     for (const TestBlow& t : testBlows_)
         if (Unit* u = mutableUnit(t.id); u && u->alive()) {
             // Announced as a weapon's blow is (world_combat.cpp), so the presentation sees him struck and fall.
-            const bool killed = damage(*u, t.amount, nullptr, t.blow);
+            Blow blow = t.blow;
+            if (blow.takes == Blow::Takes::ByWeapon) blow.takes = Blow::Takes::Both;
+            const bool killed = damage(*u, t.amount, nullptr, blow);
             impacts_.push_back({ImpactEvent::Kind::Hit, t.blow.at, t.blow.dir, kNoEntity, u->id, killed, {}, -1, t.blow.type});
         }
     testBlows_.clear();
@@ -621,6 +627,7 @@ void World::step(std::span<const Command> commands) {
     separateBodies();
     updateTraps();
     updateProjectiles();
+    stepMounts();
     updateFires();
     driftAfloat();
     updateWorks();
@@ -1437,6 +1444,8 @@ constexpr int32_t kWindRestWalking = 4, kWindRestStanding = 2;  // a tick of win
 constexpr int32_t kSecondWindPct = 40;                          // blown, he walks until he has this much of it back
 
 }  // namespace
+
+int32_t World::wholeWind(const Unit& u) { return fullWind(u); }
 
 Fixed Unit::windShare() const {
     const int32_t full = fullWind(*this);
@@ -2433,7 +2442,7 @@ bool World::tryHeal(Unit& u) {
     nearby(u.pos.x, u.pos.y, kHealSeekRange, [&](uint32_t i) {
         Unit& other = units_[i];
         if (!other.alive() || other.owner != u.owner || other.id == u.id || other.inAir()) return;
-        if (other.hp > other.stats.maxHp - h.amount / 2) return;
+        if (other.hp > other.stats.maxHp - h.amount / 2 && (other.mountHp == 0 || other.mountHp > other.stats.mountHp - h.amount / 2)) return;
         const Fixed d = (other.pos - u.pos).flat().lengthSq();
         if (d < bestDistSq || (best != nullptr && d == bestDistSq && i < bestIndex)) {
             best = &other;
@@ -2450,6 +2459,7 @@ bool World::tryHeal(Unit& u) {
         walk(u, u.pos + u.facing * min(gap - h.range, u.stats.moveSpeed));
     } else if (u.healCooldown == 0) {
         best->hp = std::min(best->stats.maxHp, best->hp + h.amount);
+        if (best->mountHp > 0) best->mountHp = std::min(best->stats.mountHp, best->mountHp + h.amount);
         --u.healCharges;
         u.healCooldown = h.cooldownTicks;
         impacts_.push_back({ImpactEvent::Kind::Heal, best->pos + up(best->stats.height / 2), u.facing,
@@ -2464,6 +2474,17 @@ bool World::damage(Unit& target, int32_t amount, Unit* attacker, const Blow& blo
     // A raider shot at knows where from, seen or not (world_scavenge.cpp).
     if (target.scav.raiding && blow.missile && attacker != nullptr && attacker->owner != target.owner) target.scav.shotBy = attacker->id;
     const int32_t dealt = defendedDamage(target, amount);
+    if (target.mountHp > 0) {
+        // A rider: the blow is his, his mount's or both's; and if it is the end of either, they part.
+        const Blow::Takes takes = struckOf(target, attacker, blow);
+        if (takes != Blow::Takes::Rider) target.mountHp = std::max(target.mountHp - dealt, 0);
+        const bool dies = takes != Blow::Takes::Mount && dealt >= target.hp;
+        // (Both blown to pieces are blown to pieces together.)
+        const bool torn = dies && target.mountHp == 0 && (blow.blast || dealt - target.hp >= kObliterateOverkill);
+        if (torn) target.mountHp = 0;
+        else if (dies || target.mountHp == 0) part(target, blow, target.mountHp == 0);
+        if (takes == Blow::Takes::Mount) return false;
+    }
     const int32_t overkill = dealt - target.hp;
     target.hp = std::max(target.hp - dealt, 0);
     if (target.alive()) return false;
@@ -3438,6 +3459,8 @@ uint64_t World::checksum() const {
         // Only when ordered, so battles without facing orders hash as before.
         if (u.arriveFacing != Vec3{}) hashVec(h, u.arriveFacing);
         h.addU64(u.gibbed);
+        if (u.stats.mountHp > 0) h.addI64(u.mountHp);  // only for riders
+        if (u.afoot) h.addU64(0xAF007);
         // Only once someone has died or caught an arrow in his shield, so older battles hash alike.
         if (u.death.kind != DeathKind::None) {
             h.addU64(static_cast<uint64_t>(u.death.kind));
@@ -3578,6 +3601,7 @@ uint64_t World::checksum() const {
             }
         }
     }
+    hashMounts(h);
     h.addU64(gates_.size());
     // The timber works (world_works.cpp): only once one has been touched or a barricade raised, so battles without hash as before.
     for (size_t i = 0; i < works_.size(); ++i) {

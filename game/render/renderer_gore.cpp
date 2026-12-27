@@ -191,7 +191,7 @@ bool Renderer::pushGore(const GibLook& look, const V3& pos, float down, GoreList
 }
 
 void Renderer::tearApart(const sim::Unit& u, const V3& pos, float now) {
-    const Soldier* s = soldierFor(static_cast<int>(u.stats.type));
+    const Soldier* s = soldierFor(bodyOf(u));
     if (!s || s->model.cuts.empty()) return;
     const skinned::Model& m = s->model;
     const int thrown = std::clamp(static_cast<int>(u.stats.mass.toDouble()) + 1, 2, 6);  // the sim's gobbets (World::spawnGibs)
@@ -201,7 +201,7 @@ void Renderer::tearApart(const sim::Unit& u, const V3& pos, float now) {
         Scrap c;
         const uint32_t h = mixed(u.id * 977u + k * 131u);
         const float a = unit(h) * kTau, out = hard * (1.2f + 4.2f * unit(h + 1));
-        c.type = static_cast<int>(u.stats.type), c.owner = u.owner, c.parts = parts, c.seed = h, c.born = now;
+        c.type = bodyOf(u), c.owner = u.owner, c.parts = parts, c.seed = h, c.born = now;
         c.dry = !u.stats.bleeds;
         c.size = std::clamp(height * (0.04f + 0.06f * unit(h + 2)), 0.07f, 0.45f);
         c.pos = pos + V3{std::cos(a) * 0.25f, std::sin(a) * 0.25f, height * (0.25f + 0.55f * unit(h + 3))};

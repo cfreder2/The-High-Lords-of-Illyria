@@ -255,6 +255,8 @@ void Runner::execute(const Command& c) {
                 for (int t = 1; t < c.teams; ++t) seats += ",\"computer\"", teams += "," + std::to_string(t);
                 std::snprintf(buf, sizeof buf, "{\"site\":%d,\"teams\":%d,\"seats\":[%s],\"seatTeams\":[%s],\"local\":0,\"seed\":%d}", c.site, c.teams, seats.c_str(), teams.c_str(), c.seed);
                 hud_.start("koth", buf);
+            } else if (c.text == "roll") {
+                hud_.rollBegin();
             } else if (c.text == "sandbox" && c.arena > 0) {
                 hud_.start(c.text, "{\"arena\":" + std::to_string(c.arena) + "}");
             } else {
@@ -383,7 +385,10 @@ void Runner::execute(const Command& c) {
             break;
         }
         case Op::Mood: std::printf("%s\n", illyria_mood(static_cast<int>(c.a))); break;
-        case Op::Camera: illyria_set_camera(static_cast<float>(c.a), static_cast<float>(c.b), static_cast<float>(c.c), static_cast<float>(c.d)); break;
+        case Op::Camera:
+            (c.hasPoint ? illyria_portrait(static_cast<float>(c.a), static_cast<float>(c.b), static_cast<float>(c.c), static_cast<float>(c.d), static_cast<float>(c.up), static_cast<float>(c.pitch))
+                        : illyria_set_camera(static_cast<float>(c.a), static_cast<float>(c.b), static_cast<float>(c.c), static_cast<float>(c.d)));
+            break;
         case Op::Print:
             std::printf("play: %s\n", c.text.c_str()), std::fflush(stdout);
             SDL_SetWindowTitle(window_, c.text.c_str());  // (for whoever is watching)

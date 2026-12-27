@@ -192,6 +192,22 @@ TEST(a_camera_high_above_mountains_does_not_shake_and_one_near_the_ground_still_
     }
 }
 
+TEST(the_eye_is_never_left_inside_a_soldier) {
+    Camera cam;
+    cam.setViewport(1200, 800);
+    cam.lookAt(100, 100, Camera::kMinDistance);
+    const V3 bare = cam.eye();
+    // A man where the eye is, one looked at, and one far off.
+    const std::vector<Camera::Body> men = {{{bare.x + 0.1f, bare.y, 0}, 0.4f, 1.8f}, {{100, 100, 0}, 0.4f, 1.8f}, {{140, 100, 0}, 0.4f, 1.8f}};
+    for (int i = 0; i < 120; ++i) cam.keepClear(men, 1 / 60.0f);
+    const V3 e = cam.eye();
+    for (const Camera::Body& b : men) CHECK(std::hypot(e.x - b.foot.x, e.y - b.foot.y) > b.radius + 0.3f);
+    CHECK((e - bare).length() < 1.5f);
+    // He walks on: the eye goes back to its place.
+    for (int i = 0; i < 240; ++i) cam.keepClear({}, 1 / 60.0f);
+    CHECK((cam.eye() - bare).length() < 0.01f);
+}
+
 TEST(camera_never_goes_below_the_terrain_at_the_closest_zoom) {
     Camera c = flatCamera();
     const auto hills = [](float x, float y) { return 3.0f + 2.0f * std::sin(x * 0.4f) + 2.0f * std::cos(y * 0.5f); };
@@ -264,4 +280,18 @@ TEST(gestures_a_quick_right_click_on_the_move_is_still_an_order) {
     swipe(3000, 90, 90);
     CHECK(orders == 1);
     CHECK(std::abs(c.yaw() - yaw) > 0.1f);
+}
+
+// Men raised in the world by themselves are of no squad; the battle has a place for each at once, and the mouse may be over them.
+TEST(men_of_no_squad_may_be_looked_at_as_soon_as_they_are_raised) {
+    namespace sim = illyria::sim;
+    Battle b(3);
+    sim::World& w = b.mutableWorld();
+    const V3 at = b.zoneCentre();
+    std::vector<sim::EntityId> men;
+    for (int i = 0; i < 40; ++i)
+        men.push_back(w.spawnUnit(0, {sim::Fixed::fromInt(static_cast<int>(at.x) + i % 8 * 2), sim::Fixed::fromInt(static_cast<int>(at.y) + i / 8 * 2), sim::Fixed::zero()},
+                                  {sim::Fixed::one(), sim::Fixed::zero(), sim::Fixed::zero()}, sim::unitStats(sim::UnitType::Warrior)));
+    b.takeIn();
+    for (const sim::EntityId id : men) CHECK(b.squadOf(id) == -1 && !b.unitMoving(id - 1) && (b.unitPosition(id - 1) - at).length() < 200);
 }

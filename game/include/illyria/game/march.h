@@ -35,6 +35,7 @@ struct March {
         int rank = 0, kills = 0, battles = 0;
         int satchels = -1, ammo = -1;  // what he still carries (-1: his full load); made up in camp for gold (resupply)
         int arrows = -1;               // his fire arrows left (an archer of a squad with the fire option; -1: full)
+        bool afoot = false;            // a rider who has lost his mount, for good
     };
     struct Squad {
         std::string name;

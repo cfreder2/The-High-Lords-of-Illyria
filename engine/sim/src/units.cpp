@@ -267,9 +267,10 @@ UnitStats unitStats(UnitType type, bool fire) {
             s.terrain.openPct = 3;  // Warlords II: +1 in the open; a small edge here (edges.h)
             break;
         case T::LightCavalry:
-            s = base(type, r(9, 10), r(5, 2), m(7), 85);
+            s = base(type, r(9, 10), r(5, 2), m(7), 50);  // (and his horse 65)
             melee(s, 13, r(4, 5), sec(6, 5), m(3));
             s.mounted = true;
+            s.mountHp = 65;
             s.mass = m(3);
             s.aggroRange = m(30);
             s.terrain.openPct = 3;  // +1 in the open
@@ -277,10 +278,11 @@ UnitStats unitStats(UnitType type, bool fire) {
             if (fire) molotov(s, kFireBottles);
             break;
         case T::HeavyCavalry:
-            s = base(type, r(19, 20), r(27, 10), r(11, 2), 130);
+            s = base(type, r(19, 20), r(27, 10), r(11, 2), 75);  // (and his horse 100)
             melee(s, 20, r(4, 5), sec(3, 2), m(5));
             shield(s, r(2, 5));
             s.mounted = true;
+            s.mountHp = 100;
             s.mass = m(4);
             s.aggroRange = m(30);
             s.terrain.openPct = 5;  // +2 in the open
@@ -293,9 +295,10 @@ UnitStats unitStats(UnitType type, bool fire) {
             s.terrain.hillsPct = 4;  // +1 in the hills
             break;
         case T::WolfRiders:
-            s = base(type, r(4, 5), r(19, 10), r(15, 2), 75);
+            s = base(type, r(4, 5), r(19, 10), r(15, 2), 40);  // (and his wolf 60)
             melee(s, 12, r(3, 5), sec(11, 10), m(2));
             s.mounted = true;
+            s.mountHp = 60;
             s.mass = m(2);
             s.aggroRange = m(30);
             break;
@@ -324,10 +327,11 @@ UnitStats unitStats(UnitType type, bool fire) {
             s.aggroRange = m(30);
             break;
         case T::Pegasi:  // winged horses with riders
-            s = base(type, r(11, 10), r(23, 10), r(9, 2), 95);
+            s = base(type, r(11, 10), r(23, 10), r(9, 2), 55);  // (and his horse 70)
             melee(s, 14, r(4, 5), sec(6, 5));
             flier(s, m(7), m(14), m(18), sec(40));
             s.mounted = true;
+            s.mountHp = 70;
             s.mass = r(5, 2);
             s.aggroRange = m(30);
             break;
@@ -443,7 +447,30 @@ UnitStats unitStats(UnitType type, bool fire) {
     onFoot(s, type);
     s.moraleShockPct = moraleShockPct(type);
     s.melee.damageType = meleeDamageType(type);
+    s.melee.spear = type == T::LightInfantry || type == T::Pikemen || type == T::HeavyCavalry || type == T::WolfRiders || type == T::Pegasi || type == T::Devils;
     s.ranged.damageType = missileDamageType(s.ranged.kind);
+    return s;
+}
+
+UnitStats unhorsed(const UnitStats& rider) {
+    UnitStats s = rider;
+    const bool goblin = rider.type == static_cast<uint8_t>(UnitType::WolfRiders), light = rider.type == static_cast<uint8_t>(UnitType::LightCavalry);
+    s.mounted = false;
+    s.mountHp = 0;
+    s.gait = Gait::Foot;
+    s.radius = goblin ? r(7, 20) : r(2, 5);
+    s.height = goblin ? r(13, 10) : r(9, 5);
+    s.mass = goblin ? r(7, 10) : light ? Fixed::one() : r(6, 5);
+    s.moveSpeed = goblin ? r(11, 5) : light ? r(12, 5) : m(2);
+    s.runSpeed = goblin ? r(19, 5) : light ? r(39, 10) : r(16, 5);
+    s.windTicks = sec(goblin || light ? 9 : 5);
+    s.aggroRange = m(20);
+    s.flyAltitude = s.flySpeed = s.takeoffRun = s.minFlight = Fixed::zero();
+    s.staminaTicks = 0;
+    s.melee.knockback = {};
+    s.melee.reach = r(3, 5);
+    s.melee.spear = goblin;
+    if (!goblin) s.melee.damageType = DamageType::Slash;  // (the lance lies with the horse: his sword)
     return s;
 }
 

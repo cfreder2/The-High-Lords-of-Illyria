@@ -36,6 +36,7 @@ constexpr Entry kEntries[kRows] = {
     {"King of the Hill", "One flag in a ring. Hold the ring alone, longer than the others. Two to four teams."},
     {"Tactics Lab", "Short drills, six or twelve men a side. Each shows one thing about winning a fight."},
     {"Sandbox", "Boulders, powder, storms. Set armies down and break them."},
+    {"The Muster Roll", "Every kind of soldier and beast, one at a time and close up: standing, walking, fighting, dying."},
     {"Preferences", "Sound, graphics and the screen."},
     {"Controls", "The mouse, the camera, and which key does what."},
     {"Manual", "The book of the game: every unit, every town, every trick. It opens beside this."},

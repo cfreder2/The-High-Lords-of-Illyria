@@ -31,6 +31,7 @@ namespace illyria::sim {
 struct Man {
     uint32_t id = 0;       // for ever his own
     int32_t hp = -1;       // -1: whole; 0: fallen
+    int32_t mount = -1;    // a rider's beast: -1 whole, 0 lost (he goes on foot, for good)
     int32_t kills = 0;
     int32_t morale = 1000;
     int32_t rank = 0;

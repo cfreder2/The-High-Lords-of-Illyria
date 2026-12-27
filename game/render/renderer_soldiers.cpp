@@ -8,14 +8,19 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 
+#include "model_files.h"
 #include "renderer.h"
 
 namespace illyria::game {
 
+static_assert(std::size(kModelFiles) == static_cast<size_t>(Renderer::ModelKind::Count), "every model has its file (model_files.h)");
+
 namespace {
 constexpr int kRowTexels = skinned::kMaxBones * 3;  // three texels a bone
-constexpr int kMaxMen = 1024;                       // whoever is past them is a sprite; the other rows are for pieces of men
+constexpr int kMaxMen = 1536;                       // whoever is past them is of the crowd (skinned::kCrowd), sharing poses
+constexpr int kMaxCrowd = 2560;                     // ... which may take so many rows; the others are for pieces of men
 constexpr int kMaxFalling = 60;                     // bodies falling by themselves at once: the next play their clip
 constexpr int kInstanceFloats = 8;                  // feet (3), facing, row, mark, dice, blood
 // A man's own number, 0 to 1, for how he is worn: the same all his life, and for what is cut from him.
@@ -85,8 +90,22 @@ Renderer::ModelKind Renderer::soldierModel(int type) {
         case sim::UnitType::Pegasi: return ModelKind::Pegasi;
         case sim::UnitType::Dragons: return ModelKind::Dragons;
         case sim::UnitType::Archons: return ModelKind::Archons;
+        default: break;
+    }
+    switch (static_cast<sim::UnitType>(type - kAfoot)) {
+        case sim::UnitType::LightCavalry: return ModelKind::LightRider;
+        case sim::UnitType::HeavyCavalry:
+        case sim::UnitType::Pegasi: return ModelKind::HeavyRider;
+        case sim::UnitType::WolfRiders: return ModelKind::Goblin;
         default: return ModelKind::Ruin;
     }
+}
+
+int Renderer::bodyOf(const sim::Unit& u) { return u.afoot ? kAfoot + u.stats.type : u.stats.type; }
+
+int Renderer::pictureOf(const sim::Unit& u) {
+    if (!u.afoot) return u.stats.type;
+    return static_cast<int>(u.stats.type == static_cast<uint8_t>(sim::UnitType::HeavyCavalry) || u.stats.type == static_cast<uint8_t>(sim::UnitType::Pegasi) ? sim::UnitType::HeavyInfantry : sim::UnitType::Warrior);
 }
 
 void Renderer::poseOf(const Soldier& s, size_t index, float* out) {
@@ -111,6 +130,8 @@ bool Renderer::loadSoldier(ModelKind kind, const uint8_t* mesh, size_t meshBytes
             for (const uint32_t parts : {skinned::limb(s.model, p), skinned::bit(p)})
                 if (!s.pieces.count(parts)) s.pieces[parts] = skinned::measure(s.model, parts);
     s.rig = ragdoll::rigOf(s.model);
+    while (s.model.lods.size() < skinned::kCrowd) s.model.lods.push_back(s.model.lods.back());
+    s.model.lods.push_back(skinned::coarse(s.model.lods.back(), s.model.height));
     // How light his hair is painted, on the whole, for colouring it his own way.
     double sum = 0, locks = 0;
     for (size_t i = 0; i + skinned::kVertexBytes <= s.model.lods[0].vertices.size(); i += skinned::kVertexBytes) {
@@ -179,8 +200,26 @@ const Renderer::Soldier* Renderer::soldierFor(int type) {
     if (kind == ModelKind::Ruin) return nullptr;
     const auto it = soldiers_.find(static_cast<int>(kind));
     if (it != soldiers_.end()) return &it->second;
-    if (modelRequest_ && modelsRequested_.insert(static_cast<int>(kind)).second) modelRequest_(static_cast<int>(kind));
+    if (modelRequest_ && modelsRequested_.insert({static_cast<int>(kind), std::chrono::steady_clock::now()}).second) modelRequest_(static_cast<int>(kind));
     return nullptr;
+}
+
+bool Renderer::modelComing(int body) const {
+    if (!(features_ & kSoldiers3d)) return false;
+    const auto it = modelsRequested_.find(static_cast<int>(soldierModel(body)));
+    return it != modelsRequested_.end() && !soldiers_.count(it->first) && std::chrono::steady_clock::now() - it->second < std::chrono::seconds(12);
+}
+
+int Renderer::awaitModels(const Battle& battle) {
+    std::set<int> bodies;
+    for (const sim::Unit& u : battle.world().units()) {
+        if (!u.present()) continue;
+        bodies.insert(bodyOf(u));
+        if (u.stats.mountHp > 0) bodies.insert(kAfoot + u.stats.type);
+    }
+    int waiting = 0;
+    for (const int b : bodies) waiting += !soldierFor(b) && modelComing(b);
+    return waiting;
 }
 
 const sprites::SheetClips* Renderer::modelClipsFor(int type) {
@@ -188,11 +227,19 @@ const sprites::SheetClips* Renderer::modelClipsFor(int type) {
     return s && !clipsFor(type) ? &s->clips : nullptr;
 }
 
+std::vector<std::string> Renderer::modelClipNames(int type) {
+    std::vector<std::string> names;
+    if (const Soldier* s = soldierFor(type))
+        for (const skinned::Clip& c : s->model.clips) names.push_back(c.name);
+    return names;
+}
+
 void Renderer::beginSoldiers(const Camera& camera, size_t men) {
     if (soldierMemory_.size() != men) soldierMemory_.resize(men);
     if (going_.size() != men) going_.resize(men);
     falling_ = 0;
     soldierGroups_.clear();
+    crowdRows_.clear();
     soldierRows_ = soldierBones_ = 0;
     soldierEye_ = camera.eye();
     soldierPx_ = camera.height() / (2.0f * std::tan(Camera::kFovY / 2));
@@ -315,12 +362,43 @@ bool Renderer::pushThrown(const Soldier& s, const ManView& v, ManPass& pass, flo
 
 bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, ManPass& pass) {
     skinned::Memory& m = soldierMemory_[v.index];
-    const Soldier* s = soldierFor(v.type);
+    const Soldier* s = soldierFor(v.body);
+    if (v.unit->stats.mountHp > 0) soldierFor(kAfoot + v.type);  // (fetched now, not when he is thrown)
+    if (Going& g = going_[v.index]; g.body != v.body) {
+        // Out of the saddle: another body, let go from where he sat.
+        if (g.body >= 0 && s && m.seen) {
+            m = {};
+            dolls_.erase(v.index), rising_.erase(v.index), winded_.erase(v.index);
+            if (const int stood = s->model.find("idle"); stood >= 0) skinned::advance(m, s->model, stood, 0, yaw, 0);
+        }
+        g.body = v.body;
+    }
     int clip = s && shown_.clip ? s->model.find(shown_.clip->name) : -1;
-    const int lod = clip < 0 ? -1 : skinned::lodFor(s->model.height * soldierPx_ / std::max((v.pos - soldierEye_).length(), 0.1f));
-    if (lod < 0 || soldierRows_ >= kMaxMen) {
-        m.seen = false;  // met afresh when he is next a model
-        return false;
+    if (!s) {
+        m.seen = false;
+        return modelComing(v.body);  // (not there for the moment it takes, rather than there as a flat picture)
+    }
+    if (clip < 0) clip = std::max(0, s->model.find("idle")), shown_.at = 0;
+    const int lod = skinned::lodFor(s->model.height * soldierPx_ / std::max((v.pos - soldierEye_).length(), 0.1f));
+    if (lod >= skinned::kCrowd || soldierRows_ >= kMaxMen) {
+        // Of the crowd: he does what his clip does to a tenth of a second, as whoever else of his kind is at the same.
+        m.seen = false;  // met afresh when he is next near
+        const skinned::Clip& c = s->model.clips[static_cast<size_t>(clip)];
+        const float beat = v.alive ? shown_.at + (c.loop && c.stride <= 0 ? 0.7f * static_cast<float>(v.unit->id % 7) : 0.0f) : shown_.at;
+        const int tenth = static_cast<int>((c.loop ? std::fmod(std::max(beat, 0.0f), std::max(c.seconds, 0.1f)) : std::clamp(beat, 0.0f, c.seconds)) * 10);
+        const int kind = static_cast<int>(soldierModel(v.body));
+        auto it = crowdRows_.find({kind, clip, tenth});
+        if (it == crowdRows_.end()) {
+            if (soldierRows_ >= kMaxCrowd) return false;
+            it = crowdRows_.insert({{kind, clip, tenth}, soldierRows_}).first;
+            float* pose = newRow(s->model.bones);
+            skinned::Memory one;
+            skinned::advance(one, s->model, clip, static_cast<float>(tenth) * 0.1f, 0, 0);
+            skinned::pose(s->model, one, pose, poseScratch_);
+        }
+        std::vector<float>& g = soldierGroups_[{kind, manSide(v.owner), skinned::kCrowd}];
+        g.insert(g.end(), {v.pos.x, v.pos.y, v.pos.z, yaw, static_cast<float>(it->second), mark, diceOf(v.unit->id), v.unit->stats.bleeds ? (v.alive ? 0.1f : 0.6f) : -1.0f});
+        return true;
     }
     const int row = soldierRows_;
     float* pose = newRow(s->model.bones);
@@ -336,8 +414,15 @@ bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, 
         g.at = v.pos;
         // And how he bears himself: as he always does, but winded, or favouring a leg.
         const sim::Unit& u = *v.unit;
+        // Made to play a clip (playClip), he plays his model's own, whatever his sheet has.
+        bool told = false;
+        if (const auto p = played_.find(u.id); p != played_.end() && p->second.loop) {
+            const std::vector<skinned::Clip>& all = s->model.clips;
+            const auto own = std::find_if(all.begin(), all.end(), [&](const skinned::Clip& c) { return c.name == p->second.clip; });
+            if ((told = own != all.end())) clip = static_cast<int>(own - all.begin()), shown_.at = std::fmod(std::max(0.0f, pass.gameSeconds - p->second.start), own->seconds);
+        }
         // Standing: on his guard with a foe about or a blow just struck, else as he pleases.
-        if (s->model.clips[static_cast<size_t>(clip)].name == "idle") {
+        if (!told && s->model.clips[static_cast<size_t>(clip)].name == "idle") {
             constexpr float kLook = 0.5f, kGuard = 6, kFoeNear = 40;  // seconds, seconds, metres
             const float now = pass.gameSeconds;
             if (std::fabs(now - g.looked) > kLook) {
@@ -403,9 +488,72 @@ bool Renderer::pushSoldier(const ManView& v, float yaw, float mark, float down, 
             skinned::carve(s->model, keep, pose);
         }
     }
-    std::vector<float>& g = soldierGroups_[{static_cast<int>(soldierModel(v.type)), manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
+    std::vector<float>& g = soldierGroups_[{static_cast<int>(soldierModel(v.body)), manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
     g.insert(g.end(), {body.pos.x, body.pos.y, body.pos.z, facing, static_cast<float>(row), mark, diceOf(v.unit->id), blood});
     return true;
+}
+
+// Mounts whose riders are gone: running from the field, or lying where they fell. The rider's part of the model is cut away.
+void Renderer::pushMounts(ManPass& pass) {
+    const Battle& battle = pass.battle;
+    const auto& loose = battle.world().looseMounts();
+    if (loose.empty()) {
+        mounts_.clear();
+        return;
+    }
+    std::erase_if(mounts_, [&](const auto& kept) { return std::none_of(loose.begin(), loose.end(), [&](const sim::LooseMount& m) { return m.id == kept.first; }); });
+    constexpr uint32_t kMan = (1u << (skinned::kShinR + 1)) - 1;  // (parts 0 to 9: a man's)
+    for (const sim::LooseMount& l : loose) {
+        const Soldier* s = soldierFor(l.type);
+        V3 pos = toV3(l.pos) - toV3(l.going) * ((1 - battle.alpha()) / static_cast<float>(sim::kTicksPerSecond));
+        if (!l.fallen) pos.z = battle.floorAt(pos);
+        if (!s || !battle.sees(l.owner, pos.x, pos.y) || !manIsSprite(pos, l.type) || soldierRows_ >= kMaxMen) continue;
+        const int lod = skinned::lodFor(s->model.height * soldierPx_ / std::max((pos - soldierEye_).length(), 0.1f));
+        if (lod < 0) continue;
+        MountShown& m = mounts_[l.id];
+        const float yaw = std::atan2(static_cast<float>(l.facing.y.toDouble()), static_cast<float>(l.facing.x.toDouble()));
+        const uint32_t rider = s->model.parts & (kMan | skinned::bit(skinned::kWeapon) | skinned::bit(skinned::kShield)), keep = s->model.parts & ~rider;
+        const size_t was = l.rider - 1;
+        if (!m.seen && l.rider != sim::kNoEntity && was < going_.size() && going_[was].body == l.type) m.memory = soldierMemory_[was];  // (as the two were last drawn)
+        int clip = l.fallen ? m.memory.clip : s->model.find("run");
+        if (clip < 0 || static_cast<size_t>(clip) >= s->model.clips.size()) clip = std::max(0, s->model.find("idle"));
+        const skinned::Clip& c = s->model.clips[static_cast<size_t>(clip)];
+        const int row = soldierRows_;
+        float* pose = newRow(s->model.bones);
+        float facing = 0;
+        V3 middle = pos;
+        const float age = (static_cast<float>(battle.world().tick() - l.since)) / static_cast<float>(sim::kTicksPerSecond);
+        if (l.fallen && !m.doll.started() && !s->rig.bodies.empty() && age < 1 && falling_ < kMaxFalling) {
+            if (!m.memory.seen) skinned::advance(m.memory, s->model, clip, 0, yaw, 0);
+            m.from.resize(static_cast<size_t>(s->model.bones) * skinned::kPoseFloats);
+            skinned::pose(s->model, m.memory, m.from.data(), poseScratch_);
+            ragdoll::Blow blow;
+            blow.seed = cutPick(l.id * 31u + 7u), blow.way = V3{std::cos(yaw), std::sin(yaw), 0}, blow.push = 1.2f, blow.tone = 0.4f;
+            if (was < going_.size()) blow.going = going_[was].speed;
+            m.doll.start(s->rig, m.from, pos, m.memory.yaw, rider, blow);
+        }
+        if (m.doll.started()) {
+            if (!m.doll.asleep()) {
+                ++falling_;
+                m.doll.step(pass.sinceLastDraw, [&](const V3& p) { return battle.floorAt(p); }, pos);
+            }
+            m.doll.pose(pose);
+            middle = m.doll.middle();
+        } else {
+            // (Nobody saw it fall: it lies as its kind's fall leaves it.)
+            const int lain = l.fallen ? s->model.find("die_crumple") : -1;
+            if (lain >= 0) clip = lain, m.beat = s->model.clips[static_cast<size_t>(lain)].seconds;
+            else m.beat = std::fmod(m.beat + pass.sinceLastDraw * (c.stride > 0 ? toV3(l.going).length() / c.stride * c.seconds : 1.0f), std::max(c.seconds, 0.1f));
+            skinned::advance(m.memory, s->model, clip, m.beat, yaw, pass.sinceLastDraw);
+            skinned::pose(s->model, m.memory, pose, poseScratch_);
+            facing = m.memory.yaw;
+        }
+        m.seen = true;
+        skinned::carve(s->model, keep, pose);
+        std::vector<float>& g = soldierGroups_[{static_cast<int>(soldierModel(l.type)), manSide(l.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
+        g.insert(g.end(), {middle.x, middle.y, middle.z, facing, static_cast<float>(row), 0, diceOf(l.rider), l.fallen ? 0.6f : 0.15f});
+        if (!l.fallen) pass.decals.insert(pass.decals.end(), {pos.x, pos.y, battle.floorAt(pos), yaw, 1.4f, 0, 1 /* (a shadow: renderer.cpp, kDecalShadow) */, 0.8f, 1, 0, 0});
+    }
 }
 
 void Renderer::uploadSoldiers() {
@@ -444,7 +592,8 @@ void Renderer::drawSoldiers(const Camera& camera, double timeSeconds, float game
         const SoldierLod& g = s.lods[std::min(static_cast<size_t>(lod + (shadow ? 1 : 0)), s.lods.size() - 1)];
         const auto kind = static_cast<ModelKind>(std::get<0>(d.key));
         // His hair: how light it is painted, whether he has a choice how to wear it, and his kind's years (a wizard has seen many winters).
-        glUniform3f(p.hair, s.hair, s.model.styled ? 1.0f : 0.0f, kind == ModelKind::Wizards ? 0.80f : 0.0f);
+        // (A giant's and a dwarf's keep the colour they are painted in: only some of it is marked, and dyed it would be in patches.)
+        glUniform3f(p.hair, kind == ModelKind::Giants || kind == ModelKind::DwarfGrenadier ? 0.0f : s.hair, (s.model.styled ? 1.0f : 0.0f) + (s.model.skinned ? 2.0f : 0.0f), kind == ModelKind::Wizards ? 0.80f : kind == ModelKind::Berserker ? -0.55f : 0.0f);
         glUniform3fv(p.hairMid, 1, s.model.hairMid);
         if (!shadow) {
             const float* team = sideColor(std::get<1>(d.key));

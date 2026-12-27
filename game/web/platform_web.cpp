@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@
 #include "../native/input.h"
 #include "../native/overlay.h"
 #include "../render/gl.h"
+#include "../render/model_files.h"
 #include "illyria/game/underwater_audio.h"
 #include "sdl_web.h"
 
@@ -115,9 +117,8 @@ EM_JS(void, js_request_sheet, (int type, int closeup, int standIn), {
 // texture), decoded and handed to the renderer (renderer_models.cpp). Until a model arrives, or if its fetch
 // fails, the renderer draws its stand-in built in code.
 // clang-format off
-EM_JS(void, js_request_model, (int kind), {
-    const name = ['ruin', 'light_infantry', 'archers', 'light_cavalry', 'heavy_cavalry', 'giants', 'minotaurs', 'hero', 'dwarf_grenadier', 'journeyman', 'berserker', 'heavy_infantry', 'pikemen', 'wolf_riders', 'spiders', 'elephants', 'unicorns', 'wizards', 'devils', 'demons', 'undead', 'warrior', 'catapult', 'hyena', 'dwarves', 'griffins', 'pegasi', 'dragons', 'archons'][kind];  // (Renderer::ModelKind)
-    if (!name) return;
+EM_JS(void, js_request_model, (int kind, const char* file), {
+    const name = UTF8ToString(file);
     const at = (path) => (Module.locateFile ? Module.locateFile(path) : path);
     const ok = (r) => { if (!r.ok) throw new Error(r.status + ' ' + r.url); return r; };
     Promise.all([
@@ -232,7 +233,9 @@ void minimapLand(const uint8_t* rgba, int w, int h) {
 }
 void modeStarted(const char*) {}
 void requestSheet(int type, bool closeup, int standIn) { js_request_sheet(type, closeup ? 1 : 0, standIn); }
-void requestModel(int kind) { js_request_model(kind); }
+void requestModel(int kind) {
+    if (kind >= 0 && kind < static_cast<int>(std::size(illyria::game::kModelFiles))) js_request_model(kind, illyria::game::kModelFiles[kind]);
+}
 
 }  // namespace illyria::platform
 

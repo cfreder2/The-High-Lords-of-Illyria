@@ -63,6 +63,7 @@ set(ILLYRIA_APP_SOURCES
     hud_horde.cpp
     hud_koth.cpp
     hud_sandbox.cpp
+    hud_roll.cpp
     hud_controls.cpp
     keymap.cpp
     audio.cpp

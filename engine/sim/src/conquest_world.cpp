@@ -444,6 +444,7 @@ void Conquest::seat(Stack& s) {
             world_->setSquad(m.unit, a.id, musterFormation(a.type));  // (its army is its squad: formations, calls for help)
             world_->setVeterancy(m.unit, m.rank, a.blessings + arms + command);
             world_->restoreUnit(m.unit, m.hp < 0 ? INT32_MAX : m.hp, m.kills, m.morale);
+            if (m.mount >= 0) world_->restoreMount(m.unit, m.mount);
             world_->restoreLoad(m.unit, m.satchels, m.ammo, m.arrows);
             m.ax = m.bx = toMm(at.x + origin.x);
             m.ay = m.by = toMm(at.y + origin.y);
@@ -495,6 +496,7 @@ void Conquest::release(Army& a) {
         const Unit* u = world_ ? world_->findUnit(m.unit) : nullptr;
         if (m.alive() && u && u->alive()) {
             m.hp = u->hp == u->stats.maxHp ? -1 : u->hp;
+            m.mount = u->afoot ? 0 : u->mountHp == u->stats.mountHp ? -1 : u->mountHp;
             m.kills = u->kills;
             m.morale = u->morale;
             m.rank = u->rank;
@@ -579,8 +581,10 @@ void Conquest::syncMen(Stack& s) {
                 continue;
             }
             const int32_t before = m.hp < 0 ? u->stats.maxHp : m.hp;
-            if (u->hp < before) m.hurtTick = tick_;
+            const int32_t mount = u->afoot ? 0 : u->mountHp == u->stats.mountHp ? -1 : u->mountHp;
+            if (u->hp < before || (mount != m.mount && mount >= 0)) m.hurtTick = tick_;
             m.hp = u->hp;
+            m.mount = mount;
             if (u->meleeCooldown > m.lastCool || u->reloadRemaining > m.lastReload) m.struckTick = tick_;
             m.lastCool = u->meleeCooldown;
             m.lastReload = u->reloadRemaining;

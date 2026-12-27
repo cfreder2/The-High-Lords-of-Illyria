@@ -83,7 +83,7 @@ SkirmishSetup March::setup() const {
     for (const Squad& q : squads) {
         CarriedSquad c{q.name, q.type, q.full, {}, q.fire};
         for (size_t i = 0; i < q.men.size(); ++i)
-            c.men.push_back({q.men[i].hp, q.men[i].rank, q.men[i].kills, static_cast<int>(i), q.men[i].satchels, q.men[i].ammo, q.men[i].arrows});
+            c.men.push_back({q.men[i].hp, q.men[i].rank, q.men[i].kills, static_cast<int>(i), q.men[i].satchels, q.men[i].ammo, q.men[i].arrows, q.men[i].afoot});
         s.roster.push_back(std::move(c));
     }
     return s;
@@ -108,6 +108,7 @@ void March::settle(int outcome, const std::vector<CarriedSquad>& after) {
                 Man m = q.men[static_cast<size_t>(c.slot)];
                 const int was = m.rank;
                 m.hp = std::clamp(c.hp, 1, 1000);
+                m.afoot = c.afoot;
                 m.hp += (1000 - m.hp) / kHealShare;  // wounds partly mended on the road
                 gained += std::max(0, c.kills - m.kills);
                 m.kills = std::max(m.kills, c.kills);
@@ -265,7 +266,7 @@ std::string March::save() const {
         s += ";S|" + q.name + "|" + std::to_string(static_cast<int>(q.type)) + "|" + std::to_string(q.full) + "|" + std::to_string(q.kills) + "|" + std::to_string(q.battles) + "|" + (q.fire ? "1|" : "0|");
         for (size_t i = 0; i < q.men.size(); ++i) {
             const Man& m = q.men[i];
-            s += (i ? "," : "") + std::to_string(m.hp) + "." + std::to_string(m.rank) + "." + std::to_string(m.kills) + "." + std::to_string(m.battles);
+            s += (i ? "," : "") + std::to_string(m.hp) + (m.afoot ? "f." : ".") + std::to_string(m.rank) + "." + std::to_string(m.kills) + "." + std::to_string(m.battles);
             // (What he carries, only once something is spent: two more numbers, his satchels and his missiles left. A line
             // written before loads were kept has four, and reads as a full load.)
             // (And a seventh once an archer with the fire option has loosed a fire arrow: those he has left.)
@@ -335,8 +336,9 @@ bool March::load(const std::string& text, March& out) {
         if (!old && !number(p[6], 0, 1, fire)) return false;
         q.fire = sim::fireOption(q.type) && (old || fire != 0);  // (an old line's riders and archers keep what they carried)
         for (const std::string& man : split(p[old ? 6 : 7], ',')) {
-            const std::vector<std::string> v = split(man, '.');
+            std::vector<std::string> v = split(man, '.');
             Man one;
+            if (!v.empty() && !v[0].empty() && v[0].back() == 'f') v[0].pop_back(), one.afoot = sim::unitStats(q.type).mountHp > 0;  // (his mount is gone)
             if ((v.size() != 4 && v.size() != 6 && v.size() != 7) || !number(v[0], 1, 1000, one.hp) || !number(v[1], 0, 8, one.rank) || !number(v[2], 0, 1000000, one.kills) || !number(v[3], 0, 1000, one.battles)) return false;
             if (v.size() >= 6 && (!number(v[4], 0, 1000, one.satchels) || !number(v[5], 0, 1000, one.ammo))) return false;
             if (v.size() == 7 && !number(v[6], 0, sim::kFireArrows, one.arrows)) return false;

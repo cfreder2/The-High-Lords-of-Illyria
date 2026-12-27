@@ -68,7 +68,7 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
         c.a = v[0], c.b = v[1];
     } else if (verb == "start") {
         c.op = Op::Start;
-        static const char* kUsage = "start conquest | skirmish ford|siege|capital|field|ARENA | sandbox [arena ARENA] (ARENA: pass, loggers, mill, stones, bridge, bowl) | march | horde | ctf | koth [site N] [teams 2-4] [watch] [seed N] [lord 0-7] [easy] [budget GOLD] [defend] [deploy]";
+        static const char* kUsage = "start conquest | skirmish ford|siege|capital|field|ARENA | sandbox [arena ARENA] (ARENA: pass, loggers, mill, stones, bridge, bowl) | roll | march | horde | ctf | koth [site N] [teams 2-4] [watch] [seed N] [lord 0-7] [easy] [budget GOLD] [defend] [deploy]";
         if (n < 1) return usage(kUsage);
         size_t i = 1;
         std::string mode = w[i++];
@@ -79,7 +79,7 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
             mode = "skirmish " + mode;
         } else if (mode == "conquest") {
             mode = "conquest";
-        } else if (mode != "conquest" && mode != "horde" && mode != "ctf" && mode != "koth" && mode != "march" && mode != "sandbox") {
+        } else if (mode != "conquest" && mode != "horde" && mode != "ctf" && mode != "koth" && mode != "march" && mode != "sandbox" && mode != "roll") {
             return why = "unknown mode '" + mode + "'", false;
         }
         c.text = mode;
@@ -260,9 +260,10 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
         c.a = v[0];
     } else if (verb == "camera") {
         c.op = Op::Camera;
-        if (n != 4) return usage("camera X Y DISTANCE YAW");
-        if (!nums(1, 4)) return false;
+        if (n != 4 && n != 6) return usage("camera X Y DISTANCE YAW [UP PITCH]");
+        if (!nums(1, n)) return false;
         c.a = v[0], c.b = v[1], c.c = v[2], c.d = v[3];
+        if (n == 6) c.hasPoint = true, c.up = v[4], c.pitch = v[5];
     } else if (verb == "focus") {
         c.op = Op::Focus;
         if (n != 1 || (w[1] != "away" && w[1] != "back")) return usage("focus away | back");

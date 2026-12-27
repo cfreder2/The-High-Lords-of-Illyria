@@ -247,6 +247,8 @@ bool Hud::start(const std::string& mode, const std::string& options) {
     miniLandStale_ = true;
     modeWas_ = mode;
     // The island's ground is made at the start of a conquest, a few seconds: say so first, as the page does.
+    if (rollOn_) illyria_mood(-1);
+    rollOn_ = false;
     pendingMode_ = mode;
     pendingOptions_ = options;
     busyFrames_ = 2;
@@ -261,7 +263,7 @@ bool Hud::start(const std::string& mode, const std::string& options) {
 void Hud::tick() {
     if (busyFrames_ > 0 && --busyFrames_ == 0) {
         const bool ok = illyria_start_mode(pendingMode_.c_str(), pendingOptions_.c_str()) != 0;
-        notice_.clear();
+        if (!ok) notice_.clear();
         playing_ = ok;
         if (!ok) {
             error_ = illyria_mode_error();
@@ -270,11 +272,12 @@ void Hud::tick() {
         }
         savedDay_ = -1;
     }
+    if (busyFrames_ == 0 && !notice_.empty() && !illyria_waiting()) notice_.clear();  // (its soldiers' models are in)
 }
 
 void Hud::activate(int row) {
     // What would throw a fight away asks first.
-    if ((row == kSandbox || row == kContinue) && menu_ && fightLive() && sure_ != row) {
+    if ((row == kSandbox || row == kRoll || row == kContinue) && menu_ && fightLive() && sure_ != row) {
         sure_ = row;
         error_ = "That ends the game you are in. Choose it again to go ahead.";
         return;
@@ -292,6 +295,7 @@ void Hud::activate(int row) {
         case kKoth: kothOpen(); break;
         case kLab: labOpen(); break;
         case kSandbox: start("sandbox", "{\"arena\":" + std::to_string(sbArena_) + "}"); break;
+        case kRoll: rollBegin(); break;
         case kContinue: {
             std::string save;
             if (loadSave(slot_, save)) start("conquest", "{\"save\":\"" + save + "\",\"speed\":1}");
@@ -489,6 +493,7 @@ bool Hud::wheel(float x, float y, float notches) {
         if (skirmishPage_ && notches != 0 && px >= skListX_ && py >= skListY_ && px < skListX_ + skListW_ && py < skListY_ + skListH_) skirmishClick(notches > 0 ? kSkUp : kSkDown);
         return true;
     }
+    if (rollOpen()) return rollZoom(notches);
     if (!stripPaged_ || x < stripX_ || y < stripY_ || x >= stripX_ + stripW_ || y >= stripY_ + stripH_ || notches == 0) return false;
     cardPage_ = std::clamp(cardPage_ + (notches > 0 ? -1 : 1), 0, std::max(0, cardPages_ - 1));  // (a roll away from you: back a page)
     return true;
@@ -514,6 +519,11 @@ bool Hud::click(float x, float y, bool left) {
     for (const Rect& r : hits_) {
         if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h) continue;
         if (r.what >= 1000 && !left) continue;  // (a right click on a town, or on the flag of the men in it, is an order, not a tap)
+        if (rollOpen()) {
+            rollClick(r.what);
+            audio::uiCue("snd_ui_click");
+            return true;
+        }
         if (!menu_ && r.what <= kSbHit && r.what > kSbHit - 200) {
             if (left) sandboxClick(kSbHit - r.what);
             audio::uiCue("snd_ui_click");
@@ -583,6 +593,7 @@ bool Hud::click(float x, float y, bool left) {
         if (pageUp() != before) hits_.clear();  // (another page: what was where on the last is not pressed before the next is drawn)
         return true;
     }
+    if (rollOpen()) return rollPress(x, y);
     if (!menu_ && sbOn_) return sandboxPress(x, y, left);
     return false;
 }
@@ -710,6 +721,7 @@ bool Hud::drag(float x, float y) {
         slideTo(x / menuZoom_);
         return slide_ >= 0;
     }
+    if (rollOpen()) return rollTurn(x, y);
     if (!minimapOn_ || menu_ || miniW0_ <= 0) return false;
     // Only a press that began on the map keeps steering (Input hands every move of a captured press here; a card's press is far off).
     if (x < miniX_ - 40 || x > miniX_ + miniW0_ + 40 || y < miniY_ - 40 || y > miniY_ + miniH0_ + 40) return false;
@@ -1116,6 +1128,7 @@ void Hud::draw(Overlay& o, float w, float h) {
         return;
     }
     menuZoom_ = 1;
+    if (rollOpen()) return drawRoll(o, w, h);
     const Json hud = read(illyria_hud());
     // The clean picture: nothing over the field but what must be answered (a deployment, a result) or read (paused, said).
     if (hidden_ && !hud.flag("deploy") && !hud.find("result") && !help_) {
@@ -1704,6 +1717,9 @@ void Hud::draw(Overlay& o, float w, float h) {
             else
                 std::snprintf(buf, sizeof buf, "Gate  %d / %d%s", static_cast<int>(in->num("hp")), static_cast<int>(in->num("max")), in->flag("broken") ? "  broken" : "");
         }
+        else if (in->num("mountMax") > 0)
+            std::snprintf(buf, sizeof buf, "%s  rider %d / %d  mount %d / %d  morale %d", in->str("type").c_str(), static_cast<int>(in->num("hp")), static_cast<int>(in->num("max")),
+                          static_cast<int>(in->num("mount")), static_cast<int>(in->num("mountMax")), static_cast<int>(in->num("morale")));
         else
             std::snprintf(buf, sizeof buf, "%s  hp %d / %d  morale %d", in->str("type").c_str(), static_cast<int>(in->num("hp")), static_cast<int>(in->num("max")),
                           static_cast<int>(in->num("morale")));

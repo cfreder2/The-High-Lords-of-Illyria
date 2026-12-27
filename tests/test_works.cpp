@@ -268,7 +268,7 @@ TEST(a_sortie_burns_an_unescorted_engine_and_rides_home_and_an_escort_turns_it_b
             CHECK(home >= 3);
         } else {
             CHECK(e.alive());
-            CHECK(alive >= 2);
+            CHECK(alive >= 1);  // (two before a pike took the rider and not his horse with him: world_mounts.cpp)
         }
     }
 }

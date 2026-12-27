@@ -30,7 +30,7 @@ constexpr Lord kLords[8] = {
 };
 
 // The menu's rows. (kResume: only with a game in play. kContinue: only with a war saved and no game in play.)
-enum Row { kResume, kContinue, kConquest, kSkirmish, kMarch, kHorde, kKoth, kLab, kSandbox, kSettings, kControls, kManual, kQuit, kRows };
+enum Row { kResume, kContinue, kConquest, kSkirmish, kMarch, kHorde, kKoth, kLab, kSandbox, kRoll, kSettings, kControls, kManual, kQuit, kRows };
 constexpr int kSoundRows = 4;
 constexpr const char* kVolumeName[kSoundRows] = {"Master", "Effects", "Voices", "Ambience"};
 constexpr const char* kVolumeKey[kSoundRows] = {"vol_master", "vol_sfx", "vol_voice", "vol_ambience"};

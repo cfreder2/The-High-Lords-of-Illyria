@@ -43,6 +43,20 @@ constexpr uint32_t kFormatBeforeOption = 9;
 constexpr uint32_t kFormatBeforeFire = 8;
 constexpr uint32_t kFormatBeforeStores = 7;
 
+// A rider's mount goes in one number with his own life (what a save from before mounts had lives of their own reads as: whole).
+constexpr int32_t kMountPlace = 1 << 14, kWholeRider = kMountPlace - 1;
+int32_t packedLife(const Man& m) {
+    if (m.mount < 0 || m.hp == 0) return m.hp;
+    return (m.hp < 0 ? kWholeRider : m.hp) + (m.mount + 1) * kMountPlace;
+}
+void unpackLife(Man& m, int32_t v) {
+    m.hp = v;
+    m.mount = -1;
+    if (v < kMountPlace) return;
+    m.mount = v / kMountPlace - 1;
+    m.hp = v % kMountPlace == kWholeRider ? -1 : v % kMountPlace;
+}
+
 class Writer {
 public:
     void u(uint64_t v) {
@@ -240,7 +254,7 @@ void writeArmy(Writer& w, const Army& a) {
     w.u(a.men.size());
     for (const Man& m : a.men) {
         w.u(m.id);
-        w.i(m.hp);
+        w.i(packedLife(m));
         w.i(m.kills);
         w.i(m.morale);
         w.i(m.rank);
@@ -278,7 +292,7 @@ Army readArmy(Reader& r, bool history) {
     a.men.resize(r.count());
     for (Man& m : a.men) {
         m.id = r.u32();
-        m.hp = r.i32();
+        unpackLife(m, r.i32());
         m.kills = r.i32();
         m.morale = r.i32();
         m.rank = r.i32();
