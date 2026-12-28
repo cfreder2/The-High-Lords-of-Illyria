@@ -30,11 +30,12 @@ constexpr Fixed kAlertRange = Fixed::fromInt(70);
 // Foes this near outside the doors may be drawn in, and counted inside this near.
 constexpr Fixed kLureRange = Fixed::fromInt(14);
 constexpr Fixed kInsideRange = Fixed::fromInt(20);
-// How long the doors stand open for a lure (seconds), and the most foes at a door to a man of its foot for it to be opened to
-// them. A host of more than that to a man of all the foot is overwhelming: the garrison does not go out to it through open
-// doors or a breach, it holds the horseshoe behind them (docs/BALANCE.md: the rush is not met in the open).
+// How long the doors stand open for a lure (seconds), and the odds a garrison wants before it opens them, or goes out through
+// a breach: this many men of its foot to every two of the whole host outside, near any of its doors. Against more it keeps the
+// doors shut and holds the horseshoe behind them. (It was one man to two foes at the door: a storming host stood in the
+// doorway, the doors could not be shut on it, and a capital fell through a gate at 72%: docs/BALANCE.md.)
 constexpr int32_t kLureOpenSeconds = 4;
-constexpr int32_t kLureOddsPerMan = 2;
+constexpr int32_t kSallyFootPerTwo = 3;
 // The foot are formed when this share of them (percent) stand at their places.
 constexpr int32_t kFormedPct = 70;
 // ... and this share (percent) of the archers stand at their embrasures.
@@ -386,11 +387,11 @@ void World::keepDoors(const std::vector<size_t>& doors) {
     }
 
     // A foe who is in reach, inside the walls or through open doors, is met by the foot who stand idle, of whichever door (then
-    // back to the places); the foe outside a shut gate is not walked at, nor is an overwhelming host outside any gate, shut,
-    // open or broken: it is waited for behind the doors.
+    // back to the places); the foe outside a shut gate is not walked at, nor is a host outside any gate, shut, open or broken,
+    // that the garrison does not clearly outnumber: it is waited for behind the doors.
     int64_t host = 0;
     for (size_t d = 0; d < nd; ++d) host += coming[d];
-    const bool overwhelmed = host > static_cast<int64_t>(foot.size()) * kLureOddsPerMan;
+    const bool favoured = host * kSallyFootPerTwo <= static_cast<int64_t>(foot.size()) * 2;
     // (A door whose barrier stands out on its causeway: the foe beyond it is the barrier's to keep. Nobody walks out at
     // him and the doors are not opened to draw him in: he cannot come.)
     std::vector<Fixed> barred(nd, Fixed::zero());
@@ -406,7 +407,7 @@ void World::keepDoors(const std::vector<size_t>& doors) {
             bool reach = false;
             for (size_t d = 0; d < nd && !reach; ++d)
                 reach = (f.pos - mids[d]).flat().lengthSq() <= kMeetRange * kMeetRange &&
-                        ((gates_[doors[d]].passable() && !overwhelmed && !(barred[d] > Fixed::zero() && (f.pos - mids[d]).flat().dot(rg.gates()[doors[d]].out) > barred[d] - Fixed::one())) ||
+                        ((gates_[doors[d]].passable() && favoured && !(barred[d] > Fixed::zero() && (f.pos - mids[d]).flat().dot(rg.gates()[doors[d]].out) > barred[d] - Fixed::one())) ||
                          townSide(rg.gates()[doors[d]], ring, f.pos));
             if (!reach) continue;
             const Fixed d2 = (f.pos - u->pos).flat().lengthSq();
@@ -424,9 +425,9 @@ void World::keepDoors(const std::vector<size_t>& doors) {
     // crowd: the breach is held from behind).
     for (size_t d = 0; d < nd; ++d) {
         GateState& st = gates_[doors[d]];
-        if (st.broken() || footAt[d] == 0 || outside[d] == 0 || inside[d] >= footAt[d] || overwhelmed || barred[d] > Fixed::zero()) continue;
+        if (st.broken() || footAt[d] == 0 || outside[d] == 0 || inside[d] >= footAt[d] || !favoured || barred[d] > Fixed::zero()) continue;
         const bool formedUp = formed[d] * 100 >= footAt[d] * kFormedPct && manned[d] * 100 >= archersAt[d] * kMannedPct;
-        if (formedUp && coming[d] <= footAt[d] * kLureOddsPerMan)
+        if (formedUp)
             st.openUntil = std::max(st.openUntil, tick_ + static_cast<uint32_t>(kLureOpenSeconds * kTicksPerSecond));
     }
 }
@@ -479,7 +480,7 @@ const Rampart* World::lastStand(const std::vector<size_t>& doors) {
     if (men.empty()) return &keep;
     // The doors open to them, and stay open while they come (World::updateGates: the holder's men bound through ask it).
     GateState& st = gates_[bailey];
-    if (!st.broken()) st.openUntil = std::max(st.openUntil, tick_ + static_cast<uint32_t>(6 * kTicksPerSecond));
+    if (!st.broken() && !gatePressed(bailey)) st.openUntil = std::max(st.openUntil, tick_ + static_cast<uint32_t>(6 * kTicksPerSecond));
     if (!st.passable()) return &keep;
     const Vec3 mid = (bg.a + bg.b) * Fixed::fromRatio(1, 2);
     const Vec3 along = (bg.b - bg.a).flat() / max(Fixed::fromRatio(1, 10), (bg.b - bg.a).flat().length());

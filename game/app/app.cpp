@@ -14,6 +14,7 @@
 
 #include "../render/renderer.h"
 #include "platform.h"
+#include "illyria/game/first_battle.h"
 #include "illyria/game/arena.h"
 #include "illyria/game/battle.h"
 #include "illyria/game/camera.h"
@@ -184,6 +185,41 @@ App* app = nullptr;
 double shaderTimeSkew = 0;  // illyria_set_shader_time
 #endif
 
+// The whole of the player's host in the view, and (`goal`) the pole it fights for, looking toward the foe: as near as they all fit into the band of
+// the screen the bars above and the cards below leave clear.
+void frameHost(bool goal) {
+    const Battle& b = *app->battle;
+    std::vector<V3> in;
+    V3 mid;
+    for (const illyria::sim::Unit& u : b.world().units())
+        if (u.alive() && u.owner == b.localSide()) in.push_back(toV3(u.pos)), mid = mid + in.back();
+    if (in.empty()) return;
+    mid = mid * (1.0f / static_cast<float>(in.size()));
+    if (goal && b.capturePoint().active() && b.capturePoint().neutral()) {
+        V3 pole = toV3(b.capturePoint().at());
+        pole.z = b.heightAt(pole.x, pole.y) + 18;  // (its top, and the arrow over it: clear of the banner)
+        in.push_back(pole);
+    }
+    V3 foes;
+    int nFoes = 0;
+    for (const illyria::sim::Unit& u : b.world().units())
+        if (u.alive() && u.owner != b.localSide()) foes = foes + toV3(u.pos), ++nFoes;
+    if (goal && nFoes > 0) app->camera.rotate(std::atan2(foes.y / static_cast<float>(nFoes) - mid.y, foes.x / static_cast<float>(nFoes) - mid.x) - app->camera.yaw());
+    const float vw = app->camera.width(), vh = app->camera.height();
+    const V3 ahead{std::cos(app->camera.yaw()), std::sin(app->camera.yaw()), 0};
+    if (vw > 1 && vh > 1)
+        for (float d = 45; d <= 330; d *= 1.05f)
+            for (float k = -0.3f; k <= 0.81f; k += 0.05f) {
+                app->camera.lookAt(mid.x + ahead.x * d * k, mid.y + ahead.y * d * k, d);
+                if (std::all_of(in.begin(), in.end(), [&](const V3& p) {
+                        float x, y;
+                        return app->camera.project(p, x, y) && x > vw * 0.05f && x < vw * 0.95f && y > vh * 0.26f && y < vh * 0.82f;
+                    }))
+                    return;
+            }
+    app->camera.lookAt(mid.x + ahead.x * 10, mid.y + ahead.y * 10, 160);
+}
+
 void frameCamera() {
     const Battle& b = *app->battle;
     // A siege: over the castle from the road's side, high enough for the whole wall (a capital's two doors both in view) and
@@ -195,9 +231,8 @@ void frameCamera() {
         app->camera.rotate(std::atan2(-out.y, -out.x) - app->camera.yaw());
         return;
     }
-    // Open just behind the first squad of the player's line, close enough to see soldiers, looking east toward the other host.
-    const V3 c = b.squadCentre(b.squads()[0]);
-    app->camera.lookAt(c.x + 10, c.y, 55);
+    // Behind the player's line, looking toward the other host.
+    frameHost(true);
 }
 
 // Start over the whole continent and swoop down to the battle.
@@ -239,6 +274,17 @@ void startOpening() {
     app->introStartMs = 0;
 }
 
+// A short glide to a place, the view's height and heading kept (the first battle's next step is out of sight).
+void glideTo(const V3& at) {
+    app->introFrom = app->camera.target();
+    app->introTo = {at.x, at.y, 0};
+    app->introFromDist = app->introToDist = app->camera.distance();
+    app->introFromYaw = app->introToYaw = app->camera.yaw();
+    app->introHoldMs = 0, app->introMoveMs = 900;
+    app->introSettles = false;  // (a press leaves the view where it is)
+    app->introStartMs = 0;
+}
+
 // The camera where the glide was taking it (a press during a skirmish's opening).
 void settleIntro() {
     if (app->introStartMs >= 0 && app->introSettles) {
@@ -272,8 +318,12 @@ bool gDeploy = false;  // the skirmish waits for the player to set his line, and
 std::unique_ptr<March> gMarch;
 bool gMarchBattle = false, gMarchSettled = false;
 int gMarchStage = 0;
+// The first battle (first_battle.h): whether the battle on the screen is it, and the step it is at.
+bool gFirst = false;
+illyria::game::FirstBattle gGuide;
 
 void newBattle() {
+    gGuide = {};
     app->battle = std::make_unique<Battle>(kBattleSeed + (gMarchBattle ? static_cast<uint64_t>(gMarchStage) : 0), gScenario, gSetup);
     app->battle->setAiSkill(gSkill);
     app->battle->setDeploying(gDeploy);
@@ -602,6 +652,14 @@ void placeFlags(float dt) {
             const PoleTarget t = cap.neutral() ? PoleTarget{illyria::game::factionColor(static_cast<uint8_t>(cap.attacker())), p}
                                                : contestedPole(illyria::game::factionColor(1), illyria::game::factionColor(0), p);
             put(kSiegePole, {base, 14, t.level, 3.4f, t.colour});
+            // (The pole stands there whether or not a flag is on it: a bare one is what both hosts are after.)
+            if (flags.empty()) flags.push_back({base, 14, 0, 0, t.colour});
+            for (Renderer::Flag& f : flags) f.girth = 1.8f;
+        }
+        // The first battle: a gold flag where the step sends them (the isle has its pole).
+        if (V3 at; gFirst && gGuide.step() != illyria::game::FirstBattle::Step::Isle && gGuide.mark(*app->battle, at)) {
+            at.z = app->battle->heightAt(at.x, at.y);
+            flags.push_back({at, 11, 1, 6.0f, {0.95f, 0.70f, 0.16f}});
         }
     }
     app->poles.endFrame();
@@ -893,7 +951,8 @@ bool startOtherMode(const std::string& id, const std::string& options) {
             c = app->battle->squadCentre(q);
             break;
         }
-    app->camera.lookAt(c.x, c.y, id == "sandbox" ? 60 : 120);  // the sandbox: near enough to watch them move
+    if (id == "sandbox") app->camera.lookAt(c.x, c.y, 60);  // near enough to watch them move
+    else frameHost(false);
     platform::modeStarted(id.c_str());
     return true;
 }
@@ -1032,6 +1091,15 @@ bool frame() {
     }
     resizeCanvas();
     stepIntro(now);
+    if (gFirst && !app->battle->over() && app->introStartMs < 0 && gGuide.update(*app->battle)) {
+        V3 at;
+        float x = 0, y = 0;
+        if (gGuide.mark(*app->battle, at)) {
+            at.z = app->battle->heightAt(at.x, at.y);
+            const float w = app->camera.width(), h = app->camera.height();
+            if (!app->camera.project(at, x, y) || x < w * 0.1f || x > w * 0.9f || y < h * 0.22f || y > h * 0.75f) glideTo(at);
+        }
+    }
     app->gestures->update(now);
     if (app->battle) app->battle->takeIn();
     {
@@ -1288,6 +1356,9 @@ ILLYRIA_API const char* illyria_camera_state() {
     return buf;
 }
 
+ILLYRIA_API void illyria_toggle_squad(int index) {
+    if (app) app->battle->toggleSquad(index);
+}
 ILLYRIA_API void illyria_select_squad(int index) {
     if (app) app->battle->selectSquad(index);
 }
@@ -3664,6 +3735,34 @@ static void endState(const Battle& b, std::string& s) {
     std::snprintf(buf, sizeof buf, ",\"deploy\":%s,\"brief\":\"%s\",\"routed\":%d,\"pursuit\":%d,\"over\":%s,\"ending\":\"%s\"", b.deploying() ? "true" : "false", brief.c_str(),
                   b.routedSide() == illyria::sim::RoutRule::kNobody ? -1 : static_cast<int>(b.routedSide()), b.pursuitSeconds(), b.over() ? "true" : "false", b.endingLine().c_str());
     s += buf;
+    if (gFirst) s += ",\"first\":true";
+    if (!gFirst && b.deploying() && b.capturePoint().active() && b.capturePoint().neutral()) {  // where the flag is to go up, while he sets his line
+        V3 at = toV3(b.capturePoint().at());
+        at.z = b.heightAt(at.x, at.y) + 15.0f;
+        float x = 0, y = 0;
+        if (app->camera.project(at, x, y)) {
+            std::snprintf(buf, sizeof buf, ",\"goal\":{\"x\":%.0f,\"y\":%.0f}", static_cast<double>(x / app->pixelRatio), static_cast<double>(y / app->pixelRatio));
+            s += buf;
+        }
+    }
+    if (gFirst && !b.over()) {  // the first battle's step: what to do, the cards it is about, where on the screen it sends them
+        std::snprintf(buf, sizeof buf, ",\"guide\":{\"step\":%d,\"of\":%d,\"text\":\"%s\",\"squads\":[", static_cast<int>(gGuide.step()) + 1, static_cast<int>(illyria::game::FirstBattle::Step::Count),
+                      gGuide.text().c_str());
+        s += buf;
+        bool first = true;
+        for (const int i : gGuide.squads(b)) s += (first ? "" : ",") + std::to_string(i), first = false;
+        s += "]";
+        V3 at;
+        float x = 0, y = 0;
+        if (gGuide.mark(b, at)) {
+            at.z = b.heightAt(at.x, at.y) + (gGuide.step() == illyria::game::FirstBattle::Step::Isle ? 15.0f : 12.0f);
+            if (app->camera.project(at, x, y)) {
+                std::snprintf(buf, sizeof buf, ",\"x\":%.0f,\"y\":%.0f", static_cast<double>(x / app->pixelRatio), static_cast<double>(y / app->pixelRatio));
+                s += buf;
+            }
+        }
+        s += "}";
+    }
     {  // The tip: the kind selected (one kind only), the first time it is picked since the game was opened; shown eight seconds.
         static uint64_t seen = 0;
         static int tipType = -1;
@@ -3702,9 +3801,9 @@ static void endState(const Battle& b, std::string& s) {
     // (A siege says it in its own words: the keep taken, the besiegers gone. Battle::siegeResult.)
     const std::string siegeWhy = b.mode() && !b.mode()->resultLine().empty() ? b.mode()->resultLine() : b.siegeResult();  // (or a match's: BattleMode::resultLine)
     const char* line = r.conquest && r.how == Battle::Result::How::Wiped ? (r.outcome == 1 ? "The field is yours." : "None of yours is left standing.") : kLine[static_cast<int>(r.how)][r.outcome == 1 ? 0 : 1];
-    std::snprintf(buf, sizeof buf, ",\"result\":{\"outcome\":%d,\"conquest\":%s,\"how\":\"%s\",\"line\":\"%s\",\"seconds\":%d,\"killed\":%d,\"lost\":%d,\"promoted\":%d,\"best\":\"%s\",\"withdrew\":%s,\"fallen\":[", r.outcome,
+    std::snprintf(buf, sizeof buf, ",\"result\":{\"outcome\":%d,\"conquest\":%s,\"how\":\"%s\",\"line\":\"%s\",\"seconds\":%d,\"killed\":%d,\"lost\":%d,\"promoted\":%d,\"best\":\"%s\",\"withdrew\":%s,\"advice\":\"%s\",\"fallen\":[", r.outcome,
                   r.conquest ? "true" : "false", kHow[static_cast<int>(r.how)], siegeWhy.empty() || r.conquest ? line : siegeWhy.c_str(), r.seconds, r.killed, r.lost, r.promoted, r.best.c_str(),
-                  !r.conquest && b.siegeWithdrew() ? "true" : "false");
+                  !r.conquest && b.siegeWithdrew() ? "true" : "false", r.advice.c_str());
     s += buf;
     for (size_t i = 0; i < r.fallen.size(); ++i) s += (i ? ",\"" : "\"") + r.fallen[i] + "\"";
     s += "],\"rows\":[";
@@ -3997,6 +4096,7 @@ static int startMode(const char* id, const char* options) {
     if (!app) return 0;
     const std::string mode = id ? id : "", opts = options ? options : "{}";
     app->error.clear();
+    gFirst = false;
     if (mode == "march") {
         // {"army":"type:squads,...","hard":0|1}: a new march, and its first battle. {}: the next battle of the march in
         // the book (illyria_march_load puts a saved one there). Each battle is a skirmish set up by the book (March::setup).
@@ -4036,6 +4136,19 @@ static int startMode(const char* id, const char* options) {
     gMarchBattle = false;
     if (mode == "title") {
         startTitle();
+        return 1;
+    }
+    if (mode == "first") {
+        stopPlaying();
+        app->title = false;
+        gFirst = true;
+        gScenario = Scenario::Ford;
+        gSetup = illyria::game::FirstBattle::setup();
+        gSkill = Battle::AiSkill::Easy;
+        gDeploy = true;
+        newBattle();
+        app->renderer.reset(*app->battle);
+        startOpening();
         return 1;
     }
     if (mode == "skirmish") {

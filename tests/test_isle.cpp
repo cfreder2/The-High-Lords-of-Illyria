@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "illyria/game/battle.h"
+#include "illyria/game/first_battle.h"
 #include "illyria/sim/nav.h"
 #include "test.h"
 
@@ -269,4 +270,79 @@ TEST(oakhaven_ford_the_computer_takes_the_isle_holds_a_bridge_with_its_pikes_kee
     CHECK(b.outcome() == 2);
     CHECK(b.result().how == Battle::Result::How::Flag);
     CHECK(b.siegeResult() == "Their flag flies over the isle.");
+}
+
+// ---------------------------------------------------------------- the first battle (first_battle.h)
+
+TEST(the_first_battle_done_as_it_says_is_won) {
+    using illyria::sim::kTicksPerSecond;
+    using Step = FirstBattle::Step;
+    int won = 0;
+    for (uint64_t seed = 1; seed <= 6; ++seed) {
+        Battle b(seed, Scenario::Ford, FirstBattle::setup());
+        b.setAiSkill(Battle::AiSkill::Easy);
+        b.setDeploying(true);
+        FirstBattle g;
+        // What a player does: the glowing cards with Shift, and a right click on the place. At the pole the click finds a foe
+        // as often as the ground (the odd seeds).
+        const auto pick = [&] {
+            b.select({});
+            for (int i : g.squads(b)) b.toggleSquad(i);
+        };
+        const auto send = [&] {
+            V3 at;
+            CHECK(g.mark(b, at));
+            if (g.step() == Step::Isle && seed % 2)
+                for (const illyria::sim::Unit& u : b.world().units())
+                    if (u.alive() && u.owner != b.localSide() && (toV3(u.pos) - at).length() < 14) return b.orderAttackUnit(u.id);
+            b.orderMove(at);
+        };
+        CHECK(g.step() == Step::Pick && g.squads(b).size() == 4);
+        CHECK(!g.update(b));  // nobody is picked yet
+        pick();
+        CHECK(b.selectedAlive().size() == 48);
+        b.toggleSquad(g.squads(b)[0]);
+        CHECK(b.selectedAlive().size() == 36);  // (again: out of it)
+        b.toggleSquad(g.squads(b)[0]);
+        CHECK(g.update(b) && g.step() == Step::Line);
+        send();
+        CHECK(g.update(b) && g.step() == Step::Bows && g.squads(b).size() == 2);
+        pick();
+        send();
+        CHECK(g.update(b) && g.step() == Step::Begin);
+        b.beginBattle();
+        CHECK(g.update(b) && g.step() == Step::Shoot);
+        // He reads for ten seconds before he does what the step says.
+        int landings = 0, landedAt = 0, readUntil = -1;
+        for (int t = 0; t < 420 * kTicksPerSecond && b.outcome() == 0; ++t) {
+            b.advance(1.0 / kTicksPerSecond + 1e-6);
+            if (g.update(b)) readUntil = g.step() == Step::Isle ? t + 10 * kTicksPerSecond : -1;
+            if (t != readUntil) continue;
+            pick();
+            send();
+            if (landings++ == 0) landedAt = t / kTicksPerSecond;
+        }
+        const Battle::Result r = b.result();
+        std::printf("  seed %d: %s in %d s, killed %d, lost %d; %d landings, the first at %d s\n", static_cast<int>(seed), r.outcome == 1 ? "won" : r.outcome == 2 ? "lost" : "undecided", r.seconds, r.killed,
+                    r.lost, landings, landedAt);
+        won += r.outcome == 1;
+    }
+    CHECK(won == 6);
+}
+
+TEST(a_lost_battle_says_what_lost_it) {
+    // Everyone at the isle at once: the order a newcomer gives, and the ford punishes.
+    SkirmishSetup setup;
+    setup.budget = 300;
+    setup.foePurse = 400;
+    Battle b(1, Scenario::Ford, setup);
+    b.setAiSkill(Battle::AiSkill::Normal);
+    for (const Squad& q : b.squads())
+        if (q.owner == b.localSide())
+            for (illyria::sim::EntityId id : q.members) b.issueCommand({b.localSide(), id, illyria::sim::Command::Type::Move, b.capturePoint().at()});
+    for (int t = 0; t < 420 * illyria::sim::kTicksPerSecond && b.outcome() == 0; ++t) b.advance(1.0 / illyria::sim::kTicksPerSecond + 1e-6);
+    const Battle::Result r = b.result();
+    std::printf("  outcome %d, killed %d, lost %d: %s\n", r.outcome, r.killed, r.lost, r.advice.c_str());
+    CHECK(r.outcome == 2);
+    CHECK(!r.advice.empty());
 }

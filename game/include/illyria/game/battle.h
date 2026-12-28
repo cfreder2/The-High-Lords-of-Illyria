@@ -469,6 +469,8 @@ public:
     // The mouse scheme: a box that ends where it began is a selectTap, not a tap.
     void setMouseScheme(bool on) { mouseScheme_ = on; }
     void selectSquad(int index);
+    // Shift on a card: that squad is added to the selection, or, wholly selected already, taken out of it.
+    void toggleSquad(int index);
     void select(std::vector<sim::EntityId> units);
     void clearSelection();
     // Every living soldier of ours of this type that the camera can see.
@@ -1091,6 +1093,7 @@ public:
         std::vector<Row> rows;
         std::string best;                 // the squad with the most kills ("" with none)
         std::vector<std::string> fallen;  // heroes fallen, the local side's first
+        std::string advice;               // lost: what cost him most, and what to do about it (battle_end.cpp)
     };
     Result result() const;
     // A Conquest has no end of battle, but its fights end (battle_events.cpp, observeFight): when the local side's
@@ -1147,6 +1150,9 @@ public:
     int aliveCount(const Squad& s) const;
     Standing standing(const Squad& s) const;
     V3 squadCentre(const Squad& s, bool interpolated = true) const;
+    // Where a squad will stand once its orders are done: the middle of its men's marks, those given and not yet taken up (a
+    // deployment's) counted, and of the men with none where they are.
+    V3 headedFor(const Squad& s) const;
     int squadOf(sim::EntityId id) const { return squadOfUnit_[id - 1]; }
 
     // Ground height anywhere: the battlefield exactly, the rest of the continent coarsely.
@@ -1665,6 +1671,11 @@ private:
     };
     std::vector<Bleeder> bleeders_;  // the wounded leaving a trail (battle_water.cpp)
     CapturePoint capture_;
+    // The blows the local side took with the ground or its facing against it, by what it was (battle_tactics.cpp).
+    struct Ills {
+        int water = 0, flank = 0, mud = 0, uphill = 0;
+    } ills_;
+    std::string defeatAdvice(const Result& r) const;
     // The end (battle_end.cpp): the rout rule, when the battle was decided, and the squads that ever broke.
     sim::RoutRule rout_;
     // The lull and the limit (sim::LullRule): what it called (Ending), the flag as it stood a step ago.

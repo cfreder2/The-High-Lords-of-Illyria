@@ -127,6 +127,7 @@ public:
         V3 base;
         float height = 10, raised = 1, size = 3;
         V3 colour{1, 1, 1};
+        float girth = 1;  // the pole's thickness, over what its height gives it
     };
     void setFlags(const std::vector<Flag>& flags);
     // The sandbox (mode_sandbox.h): these soldiers play the clip of that name (motion.h), or what stands in for it

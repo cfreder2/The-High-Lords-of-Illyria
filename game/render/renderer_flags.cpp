@@ -25,7 +25,7 @@ void Renderer::setFlags(const std::vector<Flag>& flags) {
     // pole is scaled by its height, the cloth by its length.
     std::vector<float> poles, cloths;
     for (const Flag& f : flags) {
-        push(poles, f.base, kFlyYaw, {f.height, f.height, f.height}, {1, 1, 1});
+        push(poles, f.base, kFlyYaw, {f.height * f.girth, f.height * f.girth, f.height}, {1, 1, 1});
         const float s = f.size / meshes::kBannerClothLength, drop = meshes::kBannerClothDrop * s;
         // Its top edge: under the collar when fully raised, its foot on the ground when down.
         const float top = f.height * 0.93f;

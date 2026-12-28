@@ -1827,6 +1827,7 @@ private:
     // routeOf's cut: the way up to the first door that is not passable.
     void stopAtShutGate(const Unit& u, std::vector<Vec3>& way, const std::vector<uint8_t>* hidden) const;
     void updateGates();  // a gate opens to its holder's men who are bound through it, and shuts behind them
+    bool gatePressed(size_t gate) const;  // foes hold the ground before a garrison's gate: it is not held open for stragglers
     void keepGates();    // garrisoned gates: stations by role, the lure (world_keep.cpp)
     // The garrison of one ring's doors (all of them, the first of the ring's gates thinking for the rest): shared among the
     // doors by where the foes are, each door's keepers in their stations.

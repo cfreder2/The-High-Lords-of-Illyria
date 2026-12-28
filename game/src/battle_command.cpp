@@ -395,6 +395,20 @@ void Battle::selectSquad(int index) {
     select(squads_[static_cast<size_t>(index)].members);
 }
 
+void Battle::toggleSquad(int index) {
+    if (index < 0 || index >= static_cast<int>(squads_.size()) || squads_[static_cast<size_t>(index)].owner != local_) return;
+    if (orderMode_ == OrderMode::Guard) return selectSquad(index);
+    const std::vector<sim::EntityId>& his = squads_[static_cast<size_t>(index)].members;
+    std::vector<sim::EntityId> now = selectedAlive();
+    const auto picked = [&](sim::EntityId id) { return std::find(now.begin(), now.end(), id) != now.end(); };
+    const bool whole = std::all_of(his.begin(), his.end(), [&](sim::EntityId id) { return !world_->units()[id - 1].alive() || picked(id); });
+    if (whole) std::erase_if(now, [&](sim::EntityId id) { return std::find(his.begin(), his.end(), id) != his.end(); });
+    else
+        for (sim::EntityId id : his)
+            if (!picked(id)) now.push_back(id);
+    select(std::move(now));
+}
+
 int Battle::selectedSquad() const {
     const std::vector<sim::EntityId> alive = selectedAlive();
     // The squad of the first selected man, and every selected man of it.

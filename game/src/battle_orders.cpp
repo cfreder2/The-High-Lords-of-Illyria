@@ -256,6 +256,21 @@ void Battle::orderLaySatchels(const V3& at, bool queue) {
     answer(Situation::Attack, layers);
 }
 
+V3 Battle::headedFor(const Squad& s) const {
+    V3 sum;
+    int n = 0;
+    for (sim::EntityId id : s.members) {
+        const sim::Unit& u = world_->units()[id - 1];
+        if (!u.alive()) continue;
+        V3 at = toV3(u.hasMoveTarget ? u.moveTarget : u.pos);
+        for (const sim::Command& c : pending_)
+            if (c.unit == id && c.type == sim::Command::Type::Move) at = toV3(c.target);
+        sum = sum + at;
+        ++n;
+    }
+    return n ? sum * (1.0f / static_cast<float>(n)) : sum;
+}
+
 bool Battle::selectionRaids() const {
     for (sim::EntityId id : selectedAlive())
         if (world_->units()[id - 1].stats.scavenge.sight > sim::Fixed::zero()) return true;

@@ -868,9 +868,51 @@ TEST(the_doors_are_swung_open_to_draw_a_few_foes_in_when_the_foot_are_formed) {
     CHECK(l.swung);
     CHECK(l.formedPct >= 70);       // only when the foot are formed
     CHECK(l.mannedPct >= 50);       // and the archers are up
-    CHECK(l.outside >= 1 && l.outside <= 10 * 2);  // foes at the doors, and not more than two to a man of the foot (or the doors were failing)
+    CHECK(l.outside >= 1 && l.outside * 3 <= 10 * 2);  // foes at the doors, and clearly fewer than the foot
     CHECK(l.foesLeft == 0);         // the lured foes died
     CHECK(l.footLeft >= 5);
+}
+
+TEST(the_doors_open_only_to_a_host_the_foot_clearly_outnumber) {
+    // As many foes as foot, and then twice as many: the odds a storming host has. The doors wait until the bows have thinned them.
+    for (const int foes : {10, 20}) {
+        Keep k = keepField(9, 60, 10, foes);
+        const Lure l = besiege(k, 180);
+        std::printf("  %d foes on 10 foot: the doors %s, %d foes at them\n", foes, l.swung ? "swung open" : "stayed shut", l.outside);
+        CHECK(!l.swung || l.outside * 3 <= 10 * 2);
+    }
+}
+
+TEST(a_garrisons_open_doors_are_shut_on_a_host_that_comes_for_them) {
+    // The doors stand open for a man of the garrison far outside, bound back in; twelve foes come at them first. A garrison shuts
+    // them, with foes in the doorway or not; without the rule he held them open, and the twelve walked in.
+    Keep k = keepField(9, 24, 4, 0);
+    World& w = *k.f.w;
+    const Vec3 at = k.f.centre + k.f.out * m(4);
+    const EntityId stray = w.spawnUnit(1, {at.x, at.y, w.groundHeight(at.x, at.y)}, k.f.out, unitStats(UnitType::Pikemen));
+    w.setGatePin(k.f.gate, Command::GatePin::Open);
+    for (int t = 0; t < 4 * kTicksPerSecond; ++t) w.step({});
+    CHECK(gateOf(k.f).opened());
+    const Vec3 across{k.f.out.y, -k.f.out.x, Fixed::zero()};
+    for (int i = 0; i < 12; ++i) {
+        const Vec3 p = k.f.centre + k.f.out * m(8 + i / 4 * 2) + across * m(i % 4 * 2 - 3);
+        k.foes.push_back(w.spawnUnit(0, {p.x, p.y, w.groundHeight(p.x, p.y)}, -k.f.out, unitStats(UnitType::Pikemen)));
+    }
+    w.setGatePin(k.f.gate, Command::GatePin::Auto);
+    const Vec3 yard = local(town().castle.courtyard);
+    std::vector<Command> go{{1, stray, Command::Type::Move, yard}};
+    for (EntityId id : k.foes) go.push_back({0, id, Command::Type::Move, yard});
+    w.step(go);
+    int shutAt = -1;
+    for (int t = 0; t < 30 * kTicksPerSecond && shutAt < 0; ++t) {
+        w.step({});
+        if (!gateOf(k.f).passable()) shutAt = t;
+    }
+    int in = 0;
+    for (EntityId id : k.foes) in += w.findUnit(id)->alive() && (w.findUnit(id)->pos - k.f.centre).flat().dot(k.f.out) < Fixed::zero();
+    std::printf("  shut after %.1f s, %d of 12 foes inside\n", shutAt / static_cast<double>(kTicksPerSecond), in);
+    CHECK(shutAt >= 0);
+    CHECK(in <= 6);
 }
 
 TEST(a_garrisons_foot_meet_a_foe_who_gets_in_and_a_man_driven_out_falls_back) {

@@ -10,7 +10,7 @@ The game is for a computer with a mouse and a keyboard: an app for the Mac, or t
 
 ## The main menu and the preferences {#title-screen}
 
-The game opens on its main menu, where you choose what to play: **Continue** (your latest saved war, once there is one), the **Conquest** (a new war, or one you saved), a **Skirmish** (a battle on its own: Oakhaven Ford, a siege, or open ground), **The March**, **Horde**, **King of the Hill** (chapter [](#other-wars)), the **Tactics Lab**, the **Sandbox** (set any army down and let them fight), the **Preferences** and the **Controls** (every key, and any of them changed). The panel beside the list says what each one is. The mouse alone will do, or the keys alone: the arrows, [[Enter]], and [[Esc]] to go back. While you play, [[Esc]] opens the same menu over the field, and the game waits; **Back to the Game** goes on. The manual opens in a tab of its own.
+The game opens on its main menu, where you choose what to play: **Continue** (your latest saved war, once there is one), the **First Battle** (a short battle that tells you what to do at each step), the **Conquest** (a new war, or one you saved), a **Skirmish** (a battle on its own: Oakhaven Ford, a siege, or open ground), **The March**, **Horde**, **King of the Hill** (chapter [](#other-wars)), the **Tactics Lab**, the **Sandbox** (set any army down and let them fight), the **Preferences** and the **Controls** (every key, and any of them changed). The panel beside the list says what each one is. The mouse alone will do, or the keys alone: the arrows, [[Enter]], and [[Esc]] to go back. While you play, [[Esc]] opens the same menu over the field, and the game waits; **Back to the Game** goes on. The manual opens in a tab of its own.
 
 The **Preferences** are one page, and the game keeps your choices:
 
@@ -22,21 +22,24 @@ The **Preferences** are one page, and the game keeps your choices:
 
 ## Your first battle, in five minutes {#first-battle}
 
-Choose **Skirmish**, then **Oakhaven Ford**, and start the battle. You are where the old east road crosses the Aldwater. Your host stands on the west bank in blue; across the river another host, the same size as yours, is forming in red on ground the image of your own. In the middle of the ford is an **isle** with a bare flagpole on it. Above and below the ford the river is too deep to wade, and further up and down stream a timber **bridge** crosses it. The battle waits for you: look, give your first orders, then press **Enter** (or **Begin**).
+Choose **First Battle**. A gold box at the top says what to do, the cards it speaks of glow, and a gold flag on the ground shows where to send them. It is a real battle and nothing is done for you: ignore the box whenever you like. For the same field without it, against a host your own size, choose **Skirmish**, then **Oakhaven Ford**. The rest of this part explains the ground.
+
+You are where the old east road crosses the Aldwater. Your host stands on the west bank in blue; across the river another host, much like yours, is forming in red on ground the image of your own. In the middle of the ford is an **isle** with a bare flagpole on it. Above and below the ford the river is too deep to wade, and further up and down stream a timber **bridge** crosses it. The battle waits for you: look, give your first orders, then press **Enter** (or **Begin**).
 
 ![The field at Oakhaven Ford as the battle opens: the two hosts either side of the river, the isle in the ford between them, a bridge up and down stream.](images/shots/ford_start.jpg)
 
 **Raise your flag on the isle and you have won.** A host with men at the pole and none of the other's there raises its flag: a minute to the top. The line beside the map says how it stands ("Your flag 40%, rising"). You also win if the other host quits the field.
 
 1. **Look around.** Turn the mouse wheel to zoom, hold [[W]] [[A]] [[S]] [[D]] or drag with the middle button to move over the land, and drag with the right button to turn the view. You can come down until one soldier fills the screen, or go up until the whole island is a map.
-2. **Pick a squad.** Double-click one soldier of your **heavy infantry** in the front rank: every heavy infantryman in view is selected. They wear blue rings. (Or drag a box round them, or click their card.)
-3. **March to the isle.** Right-click the isle. They march down to the ford, wade the shallows and form up at the pole. Yellow rings on the ground show where each man will stand. Men in the water fight badly and are easy marks: get them over quickly, and do not stop to fight in the ford.
+2. **Pick your line.** Click a squad's card, then hold [[Shift]] and click the others: your foot, which is every squad but the archers, the horse and the lord. They wear blue rings. (Or drag a box round them, or double-click one soldier for all of his kind in view.)
+3. **Hold your own bank first.** Right-click the grass on your side of the ford. Yellow rings on the ground show where each man will stand. Men in the water strike weaker and are struck harder: let the other host do the wading. Sending everyone at the isle at once is the surest way to lose here.
 4. **Cover them.** Double-click one of your **archers**, press and **hold** the right button on your bank above the ford, and when a gold ghost of the formation appears, **drag** toward the river. They form up across that line facing the isle, and shoot whoever comes onto it. Watch the arrows: they fly, and they can miss.
-5. **Hold a bridge.** Send your **pikemen** to your end of one bridge, facing it the same way. A bridge is six metres wide: a squad of pikes on Hold stops anything that comes over it.
-6. **Go round.** Send your horse over the other bridge and at the archers on the far bank.
-7. **Find the fight.** **Fight!** brings the camera to the fiercest fighting, on the field or on the Conquest map. **Pause** stops the battle while you think (and orders can still be given); **1×** cycles the speed.
+5. **Then take the isle.** When the bows have thinned the men on it, send your foot over to the pole, all together, and get them across quickly.
+6. **Hold a bridge.** Send your **pikemen** to your end of one bridge, facing it the same way. A bridge is six metres wide: a squad of pikes on Hold stops anything that comes over it.
+7. **Go round.** Send your horse over the other bridge and at the archers on the far bank.
+8. **Find the fight.** **Fight!** brings the camera to the fiercest fighting, on the field or on the Conquest map. **Pause** stops the battle while you think (and orders can still be given); **1×** cycles the speed.
 
-When it is over you may fight it again, change your army, or go back to the main menu. To learn the walls and gates instead, choose **Skirmish** and a siege: a host with its catapults before the gate of the walled town nearest the ford, against a garrison on its walls (chapter [](#sieges)).
+When it is over the sheet says what it cost, and if you lost, what lost it. You may fight it again, change your army, or go back to the main menu. To learn the walls and gates instead, choose **Skirmish** and a siege: a host with its catapults before the gate of the walled town nearest the ford, against a garrison on its walls (chapter [](#sieges)).
 
 ## Your first Conquest, in ten minutes {#first-conquest}
 

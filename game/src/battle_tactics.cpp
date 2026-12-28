@@ -65,6 +65,13 @@ void Battle::collectTactics() {
     const uint32_t now = world_->tick();
     std::erase_if(floats_, [&](const Float& f) { return now - f.tick > kFloatShown; });
     for (const sim::TacticEvent& e : world_->tactics()) {
+        if (e.owner == local_) {
+            using K = sim::TacticEvent::Kind;
+            ills_.water += e.kind == K::Ford || e.kind == K::Volley;
+            ills_.flank += e.kind == K::Flanked || e.kind == K::Rear || e.kind == K::Broken;
+            ills_.mud += e.kind == K::Mire;
+            ills_.uphill += e.kind == K::Uphill;
+        }
         if (wordOf(e.kind)[0] == 0) continue;
         const V3 at = toV3(e.pos);
         // Fog: a word over men the viewer cannot see would tell him of them.

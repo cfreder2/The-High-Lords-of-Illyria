@@ -180,7 +180,7 @@ A boat sails at 6 m/s. A realm's armies march 15% quicker on foot over its own k
 | Select a hero or a group | its card, or the group's number |
 | Everyone in view | [[Ctrl]] / [[⌘]] + [[A]]; with [[Shift]], the whole army |
 | Box select | drag |
-| Add or remove one | shift-click |
+| Add or remove one, a soldier or a squad | shift-click him, or its card |
 | The heroes | [[H]] |
 | Make / recall a group | [[G]] or [[Alt]] + number / the number |
 | Ungroup | [[U]] |

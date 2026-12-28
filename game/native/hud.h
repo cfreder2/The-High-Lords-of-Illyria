@@ -328,6 +328,7 @@ private:
     int lastDay_ = 0;
     // The first-order hint: shown until the first order is given (kept on the device), fading over the frames after.
     bool hintSeen_ = false;
+    bool firstDone_ = false;  // the first battle has been won on this device (until then the menu opens on it)
     int hintFade_ = -1;
     bool townWas_ = false, resultWas_ = false;  // a sheet that was up last frame (its opening turns a page)
 };

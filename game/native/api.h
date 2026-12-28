@@ -83,6 +83,7 @@ int illyria_order_mode();
 int illyria_hover(float x, float y);
 
 void illyria_select_squad(int index);
+void illyria_toggle_squad(int index);
 void illyria_focus_squad(int index);
 void illyria_clear_selection();
 void illyria_select_heroes();

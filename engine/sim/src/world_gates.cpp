@@ -53,6 +53,24 @@ int32_t GateState::swing(uint32_t now) const {
     return 0;
 }
 
+bool World::gatePressed(size_t gate) const {
+    // Foes at a garrison's gate, on its outer side: three at least, and more than the holder's own men there. Its doors are not
+    // held open then for the men still outside, who would bring the foe in with them. (A person's gate is his own to mind.)
+    constexpr int32_t kPressedM = 12, kPressedLeast = 3;
+    const GateState& st = gates_[gate];
+    if (!st.garrisoned || !st.recalls) return false;
+    const Gate& g = config_.region->gates()[gate];
+    const Vec3 mid = (g.a + g.b) * Fixed::fromRatio(1, 2);
+    int32_t foes = 0, own = 0;
+    unitGrid_.query(mid.x, mid.y, Fixed::fromInt(kPressedM), [&](uint32_t j) {
+        const Unit& u = units_[j];
+        if (!u.alive() || u.routed || u.inAir() || u.flight != Unit::Flight::Grounded || u.pos.z >= g.top) return;
+        if ((u.pos - mid).flat().dot(g.out) < -g.halfThick || (u.pos - mid).flat().lengthSq() > Fixed::fromInt(kPressedM * kPressedM)) return;
+        ++(u.owner == st.holder ? own : foes);
+    });
+    return foes >= kPressedLeast && foes > own;
+}
+
 void World::updateGates() {
     if (!config_.region || !nav_) return;
     using Mode = GateState::Mode;
@@ -70,16 +88,18 @@ void World::updateGates() {
         const Rampart& ring = config_.region->ramparts()[static_cast<size_t>(g.ring)];
         const Vec3 mid = (g.a + g.b) * Fixed::fromRatio(1, 2);
         const Fixed reach = (g.b - g.a).flat().length() / 2 + kHaltQueue;
-        bool bound = false, inPassage = false;
+        bool bound = false, inPassage = false, ownIn = false;
         unitGrid_.query(mid.x, mid.y, reach, [&](uint32_t j) {
             const Unit& u = units_[j];
             if (!u.alive() || u.inAir() || u.flight != Unit::Flight::Grounded || u.pos.z >= g.top) return;
-            if ((u.pos - nearestOnGate(g, u.pos)).flat().lengthSq() <= (g.halfThick + u.stats.radius + Fixed::fromInt(2)) * (g.halfThick + u.stats.radius + Fixed::fromInt(2))) inPassage = true;
+            if ((u.pos - nearestOnGate(g, u.pos)).flat().lengthSq() <= (g.halfThick + u.stats.radius + Fixed::fromInt(2)) * (g.halfThick + u.stats.radius + Fixed::fromInt(2)))
+                inPassage = true, ownIn = ownIn || u.owner == st.holder;
             if (u.owner != st.holder || !u.hasMoveTarget) return;
             if (withinRing(ring, u.moveTarget) != townSide(g, ring, u.pos)) bound = true;
         });
         // Only the holder's men bound through it ask it open (a foe never does); his hand, when laid on it, overrules.
-        if (bound) st.openUntil = tick_ + 3 * kTicksPerSecond;
+        const bool pressed = (bound || inPassage) && gatePressed(i);
+        if (bound && !pressed) st.openUntil = tick_ + 3 * kTicksPerSecond;
         const bool want = st.pin == Command::GatePin::Open || (st.pin == Command::GatePin::Auto && tick_ < st.openUntil);
         // A swing turned back goes back from where it is: dated as if it had begun from the other end.
         const auto reverse = [&](Mode to) {
@@ -97,8 +117,9 @@ void World::updateGates() {
                 if (!want) reverse(Mode::Closing);
                 break;
             case Mode::Open:
-                // Closed on the way only when nobody stands in the passage (the doors would sweep him).
-                if (!want && !inPassage) {
+                // Closed on the way only when nobody stands in the passage (the doors would sweep him); but a garrison pressed
+                // by foes shuts them on the foe, if none of its own is there: he is put out on the side he is nearer (keepOutOfGates).
+                if (!want && (!inPassage || (pressed && !ownIn))) {
                     st.mode = Mode::Closing;
                     st.since = tick_;
                     nav_->shutGate(i);

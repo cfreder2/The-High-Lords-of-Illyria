@@ -244,7 +244,34 @@ Battle::Result Battle::result() const {
     int credited = 0;
     for (const Result::Row& row : r.rows) credited += row.kills;
     if (r.killed > credited) r.rows.push_back({"Others (fled the field, blasts, fire)", 0, 0, r.killed - credited, false});
+    if (r.outcome == 2) r.advice = defeatAdvice(r);
     return r;
+}
+
+std::string Battle::defeatAdvice(const Result& r) const {
+    // What cost him most, in the order of the blows it told on, two at most; and with none to speak of, what decided it.
+    constexpr int kTold = 6;  // blows before a thing is worth saying
+    int brought = 0;
+    for (const Result::Row& row : r.rows) brought += row.total;
+    if (r.how == Result::How::Flag && capture_.neutral() && r.lost * 5 < brought)
+        return "Their flag went up unopposed. Send foot to the isle before it reaches the top.";
+    struct Ill {
+        int blows;
+        const char* say;
+    };
+    Ill all[] = {{ills_.water, "Your men were caught in the water, where they hit weaker and are hit harder. Hold the bank and let the enemy wade."},
+                 {ills_.flank, "Your men were hit from the side and behind. Keep a squad back to guard the flanks."},
+                 {ills_.mud, "Your men fought in the mud, which slows them. Go round it."},
+                 {ills_.uphill, "Your men fought uphill. Take the high ground first, or make the enemy climb."}};
+    std::stable_sort(std::begin(all), std::end(all), [](const Ill& a, const Ill& b) { return a.blows > b.blows; });
+    std::string out;
+    int said = 0;
+    for (const Ill& i : all)
+        if (i.blows >= kTold && i.blows * 3 >= all[0].blows && said++ < 2) out += (out.empty() ? "" : " ") + std::string(i.say);
+    if (!out.empty()) return out;
+    if (scenario_ == Scenario::Siege || scenario_ == Scenario::Capital)
+        return capture_.attacker() == local_ ? "Break a gate with catapults, and shoot the men off the walls, before the foot go in." : "Keep the foot behind the gate and the archers on the walls.";
+    return "They met you with more men where it mattered. Send your squads in together, and keep the archers behind them.";
 }
 
 }  // namespace illyria::game

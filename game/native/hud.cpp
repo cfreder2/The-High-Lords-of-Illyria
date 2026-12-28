@@ -101,9 +101,18 @@ bool Hud::mayQuit() {
     return false;
 }
 
+// A gold arrow bobbing over a place on the ground (`at`: where it is on the screen), unless what stands above `top` would cover it.
+static void placeArrow(Overlay& o, const Json& at, float top) {
+    const float x = static_cast<float>(at.num("x")), y = static_cast<float>(at.num("y")) - 6 - 6 * std::fabs(std::sin(static_cast<float>(SDL_GetTicks() % 1257) / 200.0f));
+    if (y <= top) return;
+    const Colour dark = rgba(0x000000, 200);
+    o.triangle(x, y, dark, x - 13, y - 21, dark, x + 13, y - 21, dark);
+    o.triangle(x, y - 3, kGold, x - 10, y - 19, kGold, x + 10, y - 19, kGold);
+}
+
 void Hud::openMenu() {
     if (menu_) return;
-    row_ = playing_ ? kResume : menuRowShown(row_) && row_ != kResume ? row_ : menuRowShown(kContinue) ? kContinue : kConquest;  // (Enter, pressed without looking, goes back to the fight)
+    row_ = playing_ ? kResume : menuRowShown(row_) && row_ != kResume ? row_ : menuRowShown(kContinue) ? kContinue : firstDone_ ? kConquest : kFirst;  // (Enter, pressed without looking, goes back to the fight)
     sure_ = -1;
     error_.clear();
     menu_ = true;
@@ -169,6 +178,7 @@ void Hud::loadSettings(const std::string& text) {
         if (volume || keyMap().load(key, value) || controls().load(key, value)) continue;
         if (key == "minimap") minimapOn_ = value != "0";
         else if (key == "hint") hintSeen_ = value != "0";
+        else if (key == "first") firstDone_ = value != "0";
         else if (key == "stats") showStats_ = value != "0";
         else if (key == "graphics") gfx_ = std::atoi(value.c_str());
         else if (key == "full_resolution") gfxFull_ = value != "0";
@@ -192,6 +202,7 @@ std::string Hud::settingsText() const {
     std::ostringstream f;
     f << "minimap=" << (minimapOn_ ? 1 : 0) << "\n";
     f << "hint=" << (hintSeen_ ? 1 : 0) << "\n";
+    f << "first=" << (firstDone_ ? 1 : 0) << "\n";
     f << "stats=" << (showStats_ ? 1 : 0) << "\n";
     f << "graphics=" << gfx_ << "\nfull_resolution=" << (gfxFull_ ? 1 : 0) << "\nfollow_speed=" << (gfxFollow_ ? 1 : 0) << "\n";
     f << "slot=" << slot_ << "\n";
@@ -285,6 +296,7 @@ void Hud::activate(int row) {
     sure_ = row == kQuit ? sure_ : -1;
     switch (row) {
         case kResume: if (playing_) closeMenu(); break;
+        case kFirst: start("first", "{}"); break;
         case kConquest: conquestOpen(); break;
         case kSkirmish:
             skMarch_ = false;
@@ -575,7 +587,8 @@ bool Hud::click(float x, float y, bool left) {
         } else if (r.what == kRallyHit) {
             illyria_rally();
         } else if (r.what <= -1 && r.what > -1000) {
-            illyria_select_squad(-1 - r.what);
+            if (SDL_GetModState() & SDL_KMOD_SHIFT) illyria_toggle_squad(-1 - r.what);
+            else illyria_select_squad(-1 - r.what);
         } else if (r.what >= kAfterBattle && r.what < kAfterBattle + 3) {
             afterBattle(static_cast<After>(r.what - kAfterBattle));
         } else if (r.what >= kWarSearch) {
@@ -998,10 +1011,11 @@ void Hud::drawResult(Overlay& o, const Json& hud, float w, float h) {
     const Json* r = hud.find("result");
     if (!r) return;
     const bool won = r->num("outcome") == 1;
+    if (won && hud.flag("first") && !firstDone_) firstDone_ = true, saveSettings();
     const std::string line = r->str("line");
     const std::vector<Json>& rows = r->list("rows");
     constexpr float kRow = 18, kPad = 30;
-    const size_t room = static_cast<size_t>(std::max(4.0f, (h - 360) / kRow));
+    const size_t room = static_cast<size_t>(std::max(4.0f, (h - 360 - (r->str("advice").empty() ? 0 : 65)) / kRow));
     const size_t shown = std::min(rows.size(), room);
     std::string fallen;
     for (const Json& f : r->list("fallen")) fallen += (fallen.empty() ? "" : ", ") + f.string;
@@ -1031,7 +1045,10 @@ void Hud::drawResult(Overlay& o, const Json& hud, float w, float h) {
         // (A skirmish's men each have a rank; a Conquest's squad has one.)
         carry.push_back(std::to_string(promoted) + (r->flag("conquest") ? (promoted == 1 ? " squad promoted." : " squads promoted.") : promoted == 1 ? " man promoted." : " men promoted."));
     }
-    const float ph = 262 + static_cast<float>(shown) * kRow + (rows.size() > shown ? kRow : 0) + (fallen.empty() ? 0 : 20) + static_cast<float>(carry.size()) * 18;
+    // Lost: what cost him most, and what to do about it.
+    const std::vector<std::string> advice = r->str("advice").empty() ? std::vector<std::string>{} : wrap(o, r->str("advice"), 14, pw - 2 * kPad);
+    const float adviceH = advice.empty() ? 0.0f : static_cast<float>(advice.size()) * 19 + 8;
+    const float ph = 262 + adviceH + static_cast<float>(shown) * kRow + (rows.size() > shown ? kRow : 0) + (fallen.empty() ? 0 : 20) + static_cast<float>(carry.size()) * 18;
     const float x0 = (w - pw) / 2, y0 = std::max(40.0f, (h - ph) / 2 - 20);
     ui::panel(o, x0, y0, pw, ph);
     const std::string title = won ? "Victory" : r->flag("withdrew") ? "Withdrawn" : "Defeat";  // (a siege called off with light losses)
@@ -1043,7 +1060,9 @@ void Hud::drawResult(Overlay& o, const Json& hud, float w, float h) {
     o.text(x0 + (pw - o.width(buf, 14)) / 2, y0 + kPad + 64, buf, kInk, 14);
     // The squads: name, men left of its strength, killed, and whether it broke.
     const float cName = x0 + kPad, cLeft = x0 + pw - 362, cKilled = x0 + pw - 268, cRank = x0 + pw - 208, cBroke = x0 + pw - 72;
-    float y = y0 + kPad + 96;
+    float y = y0 + kPad + 92;
+    for (const std::string& l : advice) o.text(x0 + (pw - o.width(l, 14)) / 2, y, l, kGold, 14), y += 19;
+    y = y0 + kPad + 96 + adviceH;
     o.text(cName, y, "Squad", kOrange, 12);
     o.text(cLeft, y, "Left", kOrange, 12);
     o.text(cKilled, y, "Killed", kOrange, 12);
@@ -1211,14 +1230,42 @@ void Hud::draw(Overlay& o, float w, float h) {
     o.text(hintX, showStats_ ? 18 : 11, hint, kDim, 12);
 
     // A battle's start and end: the deployment and its one-line briefing; a host chased off the field.
+    // The box beside the minimap (the flag, a siege's doors: drawn below) and how wide it is; a banner as wide as `bw` stands in the
+    // middle of the screen, or as near it as leaves that box clear.
+    const auto captureWidth = [&](const Json& cap) {
+        float nameW = 0;
+        for (const Json& g : cap.list("gates")) nameW = std::max(nameW, o.width(g.str("name") + " 100%", 14));
+        return std::max(nameW + 110 + 3 * 8, o.width(cap.str("text"), 14) + 2 * 8);
+    };
+    const auto clearMid = [&](float bw) {
+        const Json* cap = hud.find("capture");
+        if (!cap || !cap->flag("on")) return w / 2;
+        const float right = w - std::clamp(h * 0.18f, 96.0f, 260.0f) - 30 - captureWidth(*cap) - 8;
+        return std::max(8 + bw / 2, std::min(w / 2, right - bw / 2));
+    };
     if (inLab) {
         drawLabPlay(o, lab, hud, w);
+    } else if (const Json* g = hud.find("guide"); g && hud.num("routed", -1) < 0) {
+        // The first battle: the step, what to do, and an arrow over the place it is about.
+        const std::vector<std::string> lines = wrap(o, g->str("text"), 17, std::min(w - 60, 560.0f));
+        std::snprintf(buf, sizeof buf, "First battle  %d of %d", static_cast<int>(g->num("step")), static_cast<int>(g->num("of")));
+        float bw = o.width(buf, 13);
+        for (const std::string& l : lines) bw = std::max(bw, o.width(l, 17));
+        bw += 44;
+        const float bh = 40 + 23 * static_cast<float>(lines.size()), mid = clearMid(bw), bx = mid - bw / 2;
+        o.rect(bx, 64, bw, bh, rgba(0x000000, 200));
+        o.frame(bx, 64, bw, bh, 1.5f, kGold);
+        o.text(mid - o.width(buf, 13) / 2, 71, buf, kGold, 13);
+        float ty = 92;
+        for (const std::string& l : lines) o.text(mid - o.width(l, 17) / 2, ty, l, kInk, 17), ty += 23;
+        if (g->find("x")) placeArrow(o, *g, 64 + bh + 24);
     } else if (hud.flag("deploy")) {
+        if (const Json* goal = hud.find("goal")) placeArrow(o, *goal, 130);
         const std::string t = "Place your line. Enter to begin", brief = hud.str("brief");
-        const float bw = std::max(o.width(t, 22), o.width(brief, 14)) + 40;
-        o.rect((w - bw) / 2, 78, bw, brief.empty() ? 40 : 64, rgba(0x000000, 170));
-        o.text((w - o.width(t, 22)) / 2, 86, t, kGold, 22);
-        if (!brief.empty()) o.text((w - o.width(brief, 14)) / 2, 118, brief, kInk, 14);
+        const float bw = std::max(o.width(t, 22), o.width(brief, 14)) + 40, mid = clearMid(bw);
+        o.rect(mid - bw / 2, 78, bw, brief.empty() ? 40 : 64, rgba(0x000000, 170));
+        o.text(mid - o.width(t, 22) / 2, 86, t, kGold, 22);
+        if (!brief.empty()) o.text(mid - o.width(brief, 14) / 2, 118, brief, kInk, 14);
     } else if (const int routed = static_cast<int>(hud.num("routed", -1)); routed >= 0 && !hud.find("result")) {
         const bool mine = routed == static_cast<int>(hud.num("side"));
         const std::string t = mine ? "Your host has quit the field" : "The enemy has quit the field";
@@ -1243,9 +1290,7 @@ void Hud::draw(Overlay& o, float w, float h) {
         const float mh = std::clamp(h * 0.18f, 96.0f, 260.0f);
         constexpr float kRowH = 22, kBarW = 110, kPad = 8;
         const std::string line = cap->str("text");
-        float nameW = 0;
-        for (const Json& g : gates) nameW = std::max(nameW, o.width(g.str("name") + " 100%", 14));
-        const float pw = std::max(nameW + kBarW + 3 * kPad, o.width(line, 14) + 2 * kPad);
+        const float pw = captureWidth(*cap);
         const float ph = kRowH * static_cast<float>(gates.size() + 2) + kPad, px = w - mh - 30 - pw, py = 42;
         o.rect(px, py, pw, ph, rgba(0x000000, 150));
         float y = py + kPad;
@@ -1499,7 +1544,7 @@ void Hud::draw(Overlay& o, float w, float h) {
             saveSettings();
         }
         // Not under a sheet: the results, a town's screen, the keys (the menus and setup pages draw nothing of a battle).
-        const bool sheetUp = hud.find("result") != nullptr || (conquest && camp.find("city") != nullptr) || help_;
+        const bool sheetUp = hud.find("result") != nullptr || hud.find("guide") != nullptr || (conquest && camp.find("city") != nullptr) || help_;
         if (!hintSeen_ && !sheetUp) {
             const std::string hint = conquest ? "Right-click a town to march there. Hold the right button, then drag, to face." : "Right-click to march or attack, twice to run. Hold the right button, then drag, to face.";
             const float hw = o.width(hint, 14), alpha = hintFade_ < 0 ? 1.0f : static_cast<float>(hintFade_) / 45.0f;
@@ -1512,6 +1557,8 @@ void Hud::draw(Overlay& o, float w, float h) {
     bool tipDrawn = false;
     const float cw = cards.width, ch = cards.height;
     const std::vector<Json>& marksLow = hud.list("marksLow");
+    const Json* guide = hud.find("guide");
+    const std::vector<Json> guideSquads = guide ? guide->list("squads") : std::vector<Json>{};
     // The lord's Rally button stands over the cards' right end (below): the tip keeps clear of it.
     float rallyRoom = 0;
     if (const Json* rally = hud.find("rally"); rally && rally->flag("lord") && squadCards) rallyRoom = o.width("Rally 00 broken  (" + keyNow(SDL_SCANCODE_Y) + ")", 13) + 20 + 8;
@@ -1528,6 +1575,12 @@ void Hud::draw(Overlay& o, float w, float h) {
         const bool overMark = std::any_of(marksLow.begin(), marksLow.end(), [&](const Json& m) { return at.has(static_cast<float>(m.num("x")), static_cast<float>(m.num("y"))); });
         o.rect(x, y, cw, ch, rgba(0x0E0B08, overMark ? 50 : 190));
         o.frame(x, y, cw, ch, sq == 2 ? 3.0f : 1.5f, sq ? kGold : mine ? rgba(0x7C6E50) : rgba(0x4A4A4A));
+        // The first battle's step is about this squad: its card glows until it is picked.
+        if (guide && !sq && std::any_of(guideSquads.begin(), guideSquads.end(), [&](const Json& g) { return static_cast<int>(g.number) == i; })) {
+            const float beat = 0.5f + 0.5f * std::sin(static_cast<float>(SDL_GetTicks() % 1257) / 200.0f);
+            o.rect(x, y, cw, ch, rgba(0xF2B33C, static_cast<uint8_t>(30 + 50 * beat)));
+            o.frame(x - 2, y - 2, cw + 4, ch + 4, 3, rgba(0xF2B33C, static_cast<uint8_t>(130 + 125 * beat)));
+        }
         // The card's slots (card_face.h): the fields of the squad's state that are there are drawn, each in its own place.
         ig::CardFacts facts;
         facts.rallyIn = static_cast<int>(q.num("rallyIn"));
@@ -1754,7 +1807,7 @@ void Hud::draw(Overlay& o, float w, float h) {
             {"Mouse",
              {{"Click", "select (again: all of his kind in view)"},
               {"Drag", "a box (Shift adds)"},
-              {"Shift + click", "add or drop one"},
+              {"Shift + click", "add or drop one (or a squad, by its card)"},
               {"Right click", "march there / attack what is there"},
               {"Right hold, drag", "hold still, then drag: march, facing the drag"},
               {"Shift + right click", "queue it after the order in hand"},

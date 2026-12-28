@@ -29,6 +29,7 @@ struct Entry {
 constexpr Entry kEntries[kRows] = {
     {"Back to the Game", "The fight waits as you left it."},
     {"Continue", ""},
+    {"First Battle", "Start here. Two small armies, a river and a flag, and a word at each step: where to stand, when to shoot, when to cross. About four minutes."},
     {"Conquest", "The war for all Illyria. Eight lords, one island. Hold towns, train armies, march them across the land, and fight every battle yourself, man by man."},
     {"Skirmish", "One battle. Choose the field, the side and the gold, buy your army, and fight."},
     {"The March", "Five battles, one army. The dead stay dead, the living learn their trade, and the purse is small."},
