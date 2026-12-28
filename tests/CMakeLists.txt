@@ -23,10 +23,6 @@ foreach(i RANGE ${_last})
         endif()
     endforeach()
 endforeach()
-# The sprite manifest's file list (tools/sprites/templates.py), for tests/test_sprite_layout.cpp.
-set(ILLYRIA_SPRITE_FILES_FILE "${CMAKE_SOURCE_DIR}/docs/sprite_templates/files.txt")
-file(READ "${ILLYRIA_SPRITE_FILES_FILE}" ILLYRIA_SPRITE_FILES)
-configure_file(sprite_files.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/sprite_files.cpp" @ONLY)
 # A Conquest saved in the layout before this one (ILC8), which must still load: tests/test_conquest_save.cpp.
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conquest_ilc8.txt" ILLYRIA_CONQUEST_ILC8)
 configure_file(conquest_ilc8.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/conquest_ilc8.cpp" @ONLY)
@@ -35,7 +31,6 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conquest_live_6250d6a.txt" ILLYRIA_CONQUEST_LIVE)
 configure_file(conquest_live.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/conquest_live.cpp" @ONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conquest_live_6250d6a.txt")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ILLYRIA_SPRITE_FILES_FILE}")
 
 add_executable(illyria_tests
     test_main.cpp
@@ -69,7 +64,6 @@ add_executable(illyria_tests
     test_walls.cpp
     test_conquest.cpp
     test_conquest_march.cpp
-    test_figures.cpp
     test_detail_land.cpp
     test_conquest_quests.cpp
     test_conquest_sea.cpp
@@ -94,13 +88,11 @@ add_executable(illyria_tests
     test_card_layout.cpp
     test_territory.cpp
     test_realm_land.cpp
-    test_sprite_layout.cpp
-    test_sprite_clips.cpp
+    test_motion.cpp
     test_skinned.cpp
     test_ragdoll.cpp
     test_mounts.cpp
     test_running.cpp
-    ${CMAKE_CURRENT_BINARY_DIR}/sprite_files.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/conquest_ilc8.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/conquest_live.cpp
     test_markers.cpp
@@ -148,4 +140,4 @@ else()
 endif()
 # The manifest is one long string; every compiler here takes it.
 set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/voice_manifest.cpp" "${CMAKE_CURRENT_BINARY_DIR}/sfx_manifest.cpp"
-                            "${CMAKE_CURRENT_BINARY_DIR}/sprite_files.cpp" "${CMAKE_CURRENT_BINARY_DIR}/conquest_ilc8.cpp" "${CMAKE_CURRENT_BINARY_DIR}/conquest_live.cpp" PROPERTIES COMPILE_OPTIONS -Wno-overlength-strings)
+                            "${CMAKE_CURRENT_BINARY_DIR}/conquest_ilc8.cpp" "${CMAKE_CURRENT_BINARY_DIR}/conquest_live.cpp" PROPERTIES COMPILE_OPTIONS -Wno-overlength-strings)

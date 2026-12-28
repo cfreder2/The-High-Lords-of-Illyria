@@ -199,7 +199,6 @@ void Renderer::drawWeather(const Camera& camera, double timeSeconds, float gameS
     setCommon(weather_, camera, timeSeconds, gameSeconds);
     const V3 fwd = (camera.target() - camera.eye()).normalized();
     glUniform3f(weather_.camFwd, fwd.x, fwd.y, fwd.z);
-    if (!emptyVao_) glGenVertexArrays(1, &emptyVao_);
     glBindVertexArray(emptyVao_);
     part_ = Part::Effects;
     drawArrays(GL_TRIANGLE_STRIP, 0, 4, drops);

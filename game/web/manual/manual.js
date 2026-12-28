@@ -84,7 +84,7 @@
           const [title, pic] = args.split("|").map((s) => s.trim());
           const head = ctx.heading(3, title, "", MD.inline(title));
           return `<section class="unit">${head}<div class="unit-top">` +
-            (pic ? `<img class="sprite" src="${BOOK}images/units/${MD.attr(pic)}.png" alt="${MD.attr(title)}">` : "") +
+            (pic ? `<img class="portrait" src="${BOOK}images/units/${MD.attr(pic)}.png" alt="${MD.attr(title)}">` : "") +
             statsCard(title) + `</div>${parse(body)}</section>`;
         }
         default: return `<div class="${MD.attr(name)}">${parse(body)}</div>`;

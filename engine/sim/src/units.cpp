@@ -74,7 +74,7 @@ void flier(UnitStats& s, Fixed altitude, Fixed airSpeed, Fixed takeoffRun, int32
 void shield(UnitStats& s, Fixed blockChance) { s.shield.blockChance = blockChance; }
 
 // How fast each goes flat out on foot, and for how many seconds. The speeds are those the models' runs are made for
-// (tools/sprites/tripo/units/*.json "sprint", or the run itself; tests/test_skinned.cpp holds them together).
+// (tools/models/soldiers/units/*.json "sprint", or the run itself; tests/test_skinned.cpp holds them together).
 void onFoot(UnitStats& s, UnitType type) {
     using T = UnitType;
     const auto run = [&](Fixed speed, int32_t seconds) { s.runSpeed = speed, s.windTicks = sec(seconds); };
@@ -255,7 +255,7 @@ UnitStats unitStats(UnitType type, bool fire) {
         case T::Archers:  // Warlords' Elven Archers, here young men with longbows
             s = base(type, r(2, 5), r(9, 5), r(12, 5), 45);
             bow(s, m(42), sec(4), 16, m(6), m(55), m(70));
-            s.ranged.drawTicks = sec(22, 15);  // 1.47 s: the draw his sheet plays before the release
+            s.ranged.drawTicks = sec(22, 15);  // 1.47 s: the draw he is seen to make before the release
             melee(s, 5, r(1, 2), sec(6, 5));
             s.aggroRange = m(6);
             if (fire) s.fireArrows = kFireArrows;  // (the fire option) tow and pitch, for timber only (world_works.cpp)

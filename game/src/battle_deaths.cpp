@@ -95,9 +95,20 @@ void Battle::presentDeaths() {
         const uint32_t age = tick - s.since;
         const sim::Unit& u = world_->units()[s.unit - 1];
         const uint32_t h = hashMix(s.unit, tick);
+        // The burned bleed too, from where the skin has split, once they are down: a pool wider than they are, and splats round it.
+        if (age == 2 * sim::kTicksPerSecond && u.stats.bleeds) {
+            const float height = static_cast<float>(u.stats.height.toDouble());
+            const V3 under = toV3(u.pos) + toV3(u.death.dir) * (0.4f * height);
+            for (uint32_t i = 0; i < 2; ++i) {
+                const uint32_t k = hashMix(h, i);
+                addMark(GroundMark::Kind::Blood, under + V3{unitOf(k) - 0.5f, unitOf(k >> 8) - 0.5f, 0} * (0.5f * height), unitOf(k >> 4) * 6.2832f, (0.5f + 0.15f * unitOf(k >> 16)) * height, k);
+            }
+            pool(under, 0.45f * height, h);
+        }
         const V3 at = toV3(u.pos) + V3{unitOf(h) - 0.5f, unitOf(h >> 8) - 0.5f, 0.2f};
         if (age < 5 * sim::kTicksPerSecond && (tick + s.unit) % 2 == 0)
-            emit(Particle::Kind::Flame, at + V3{0, 0, -0.15f}, {}, 0.4f + unitOf(h >> 10) * 0.35f, (0.22f + unitOf(h >> 6) * 0.2f) * (1.0f - static_cast<float>(age) / (7.0f * sim::kTicksPerSecond)));
+            // (All up him while he stands, then along the ground where he lies.)
+            emit(Particle::Kind::Flame, at + V3{0, 0, -0.15f + (age < sim::kTicksPerSecond ? 0.75f * unitOf(h >> 14) * static_cast<float>(u.stats.height.toDouble()) : 0.0f)}, {}, 0.4f + unitOf(h >> 10) * 0.35f, (0.22f + unitOf(h >> 6) * 0.2f) * (1.0f - static_cast<float>(age) / (7.0f * sim::kTicksPerSecond)));
         const uint32_t every = age < 5 * sim::kTicksPerSecond ? 4 : age < 15 * sim::kTicksPerSecond ? 7 : 12;
         if ((tick + s.unit) % every != 0) continue;
         emit(Particle::Kind::Soot, at + V3{0, 0, 0.3f}, {0.3f + (unitOf(h >> 4) - 0.5f) * 0.4f, 0.2f + (unitOf(h >> 12) - 0.5f) * 0.4f, 0.9f + unitOf(h >> 16) * 0.7f}, 2.2f + unitOf(h >> 20) * 1.4f,

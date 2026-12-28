@@ -1,8 +1,8 @@
 #pragma once
 
-// A soldier as a model that moves (tools/sprites/tripo/export3d.py writes the file): its levels of detail, and every
-// clip as poses, a 3x4 matrix a bone. The clips have the names and the seconds of the type's sprite sheet
-// (sprite_clips.h), so whatever chooses a sheet's frame chooses the pose; between two poses, and from one clip into the
+// A soldier as a model that moves (tools/models/soldiers/export3d.py writes the file): its levels of detail, and every
+// clip as poses, a 3x4 matrix a bone. Which clip he plays, and the moment of it, is
+// chosen by name (motion.h); between two poses, and from one clip into the
 // next, he is blended. No GL here (renderer_soldiers.cpp draws it): tests/test_skinned.cpp checks it natively.
 
 #include <cstddef>
@@ -22,7 +22,7 @@ struct Clip {
     int first = 0, poses = 0;
     float seconds = 1;
     bool loop = false;
-    float stride = 0;  // metres of ground a loop covers (0: not given; his sheet has it)
+    float stride = 0;  // metres of ground a loop covers (0: not given)
     float lands = -1;  // seconds in at which the blow lands or the missile leaves (<0: not given)
     bool standing = false;  // his idle, or one of the ways he stands about (Model::stands, fidgets): gone into and out of without haste
 };
@@ -33,7 +33,7 @@ struct Lod {
 };
 
 // What of a body a bone carries: what a blade takes off and a blast throws. A beast's forelegs are its arms and its hind
-// legs its legs; what a rider sits on has numbers of its own (tools/sprites/tripo/carve.py writes them).
+// legs its legs; what a rider sits on has numbers of its own (tools/models/soldiers/carve.py writes them).
 enum Part : uint8_t {
     kTrunk, kHead, kUpperArmL, kForearmL, kUpperArmR, kForearmR, kThighL, kShinL, kThighR, kShinR, kWingL, kWingR, kTail,
     kMount, kMountHead, kMountLegs,  // the mount's four legs, upper then lower: 15 .. 22 (a spider's other four, if it has no mount)
@@ -74,16 +74,16 @@ struct Model {
     int rootOf[kParts] = {};   // the bone each begins at
     std::vector<Skin> skin;
     std::vector<float> above;  // a bone: how much of a lean of his body it takes, 0 at his feet .. 1 from his ribs up; empty: he goes on all fours, or sits a horse
-    // How he passes the time at his ease (tools/sprites/tripo/stands.py): the clips he may stand in, and what he does now and then, once over. Empty: his idle.
+    // How he passes the time at his ease (tools/models/soldiers/stands.py): the clips he may stand in, and what he does now and then, once over. Empty: his idle.
     std::vector<int> stands, fidgets;
-    // His hair (tools/sprites/tripo/hair3d.py): its middle, about which it is cropped, and whether he has a choice of how to wear it.
+    // His hair (tools/models/soldiers/hair3d.py): its middle, about which it is cropped, and whether he has a choice of how to wear it.
     float hairMid[3] = {0, 0, 0};
     bool skinned = false;  // his skin is marked, for colouring it
     bool styled = false;
     bool looseLeft = false;    // his left arm holds nothing his right does, so that it may swing as it likes
 
     bool empty() const { return lods.empty(); }
-    // The clip of that name, or what a sheet would play for it (sprites::fallbackOf); -1 if neither.
+    // The clip of that name, or what stands in for it (motion::fallbackOf); -1 if neither.
     int find(std::string_view name) const;
     // The pose `at` seconds into a clip, blended from the two about it: bones x kPoseFloats floats.
     void sample(int clip, float at, float* out) const;
@@ -158,10 +158,8 @@ struct Stance {
 };
 Stance standing(const Model& model, uint32_t id, float now, bool wary);
 
-// The level drawn for a man so many pixels tall, or -1: too small, he stays a sprite.
+// The level drawn for a man so many pixels tall.
 int lodFor(float pixels);
-constexpr int kCrowd = 3;  // the level for men a few pixels tall, and for those past the most that move each his own way
-// That level, made from another when a model is read (no file has it): a couple of hundred triangles, each of one colour.
-Lod coarse(const Lod& from, float height);
+constexpr int kCrowd = 3;  // the level for men a few pixels tall (tools/models/soldiers/lods3d.py makes it and the one before)
 
 }  // namespace illyria::game::skinned

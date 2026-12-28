@@ -20,7 +20,7 @@ if(NOT SDL3_FOUND)
     FetchContent_MakeAvailable(SDL3)
 endif()
 
-# libwebp decodes the sprite sheets and model textures (they are .webp, the browser's own format).
+# libwebp decodes the model textures (they are .webp, the browser's own format).
 find_package(WebP QUIET)
 if(NOT TARGET WebP::webp AND NOT TARGET webp)
     set(WEBP_BUILD_ANIM_UTILS OFF CACHE BOOL "" FORCE)
@@ -95,11 +95,10 @@ endif()
 # Run from the source tree without copying: the folders the browser build serves.
 target_compile_definitions(illyria_app PRIVATE ILLYRIA_VERSION="${ILLYRIA_VERSION}" ILLYRIA_SOURCE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/../web")
 
-# The same files the browser fetches: sprite sheets, models, sound effects, voices (game/web/CMakeLists.txt).
+# The same files the browser fetches: models, sound effects, voices (game/web/CMakeLists.txt).
 # Its own target, not a step after linking: a model or a sound made anew goes in though no code changed.
 add_custom_target(illyria_app_assets
     COMMAND ${CMAKE_COMMAND} -E make_directory "${ILLYRIA_ASSET_DIR}"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../web/sprites" "${ILLYRIA_ASSET_DIR}/sprites"
     COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../web/models" "${ILLYRIA_ASSET_DIR}/models"
     COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../web/sfx" "${ILLYRIA_ASSET_DIR}/sfx"
     COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../web/voice" "${ILLYRIA_ASSET_DIR}/voice"

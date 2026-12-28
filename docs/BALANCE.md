@@ -2232,4 +2232,4 @@ pegasi by unicorns, archons by devils, a dragon by demons (no ground type is 9: 
 Old saves load with what they had: a Conquest's armies of fliers keep their wings and fight with them (they are the player's
 men, and a stack of wings alone may stand over water or a peak where no walker could be put down), and what its towns and
 heroes offered of them (a levy not yet raised, a hero's band) is offered as the stand-in. A March save is of trained
-troops and never held a flier. The fliers' rules, sprites, sheets and tests stay in the tree; the tests build fliers directly.
+troops and never held a flier. The fliers' rules, models and tests stay in the tree; the tests build fliers directly.

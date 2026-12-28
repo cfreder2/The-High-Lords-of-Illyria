@@ -4,10 +4,8 @@
 #include <array>
 #include <cmath>
 #include <cstring>
-#include <map>
-#include <set>
 
-#include "sprite_clips.h"
+#include "motion.h"
 
 namespace illyria::game::skinned {
 
@@ -216,7 +214,7 @@ bool parse(const uint8_t* data, size_t bytes, Model& out) {
 }
 
 int Model::find(std::string_view name) const {
-    for (int k = 0; k < 8 && !name.empty(); ++k, name = sprites::fallbackOf(name))
+    for (int k = 0; k < 8 && !name.empty(); ++k, name = motion::fallbackOf(name))
         for (size_t i = 0; i < clips.size(); ++i)
             if (clips[i].name == name) return static_cast<int>(i);
     return -1;
@@ -560,55 +558,6 @@ void carry(const Model& m, const Manner& own, const Bearing& b, float* pose) {
     for (int k = 0, n = m.bones * kPoseFloats; k < n; ++k) pose[k] *= own.size;
 }
 
-int lodFor(float pixels) { return pixels >= 170 ? 0 : pixels >= 55 ? 1 : pixels >= 12 ? 2 : kCrowd; }
-
-Lod coarse(const Lod& from, float height) {
-    // Every point goes to the middle one of its cell, of those its bone moves; the triangles left with three corners stay, once
-    // each. What only some of them wear (hair3d.py: 2 to 7) is too small to miss.
-    Lod out;
-    const float cell = std::max(height, 0.1f) / 13;
-    const size_t n = from.vertices.size() / kVertexBytes;
-    const uint8_t* v = from.vertices.data();
-    std::map<std::array<int, 4>, uint32_t> cells;
-    std::vector<uint32_t> to(n);
-    using P = std::array<float, 3>;
-    std::vector<P> sum;
-    std::vector<int> many;
-    const auto at = [&](size_t i) {
-        P p;
-        std::memcpy(p.data(), v + i * kVertexBytes, sizeof p);
-        return p;
-    };
-    const auto what = [&](size_t i) { return v[i * kVertexBytes + 15]; };
-    std::vector<uint32_t> first;
-    for (size_t i = 0; i < n; ++i) {
-        const P p = at(i);
-        const auto [it, fresh] = cells.insert({{static_cast<int>(std::floor(p[0] / cell)), static_cast<int>(std::floor(p[1] / cell)), static_cast<int>(std::floor(p[2] / cell)), v[i * kVertexBytes + 20]}, static_cast<uint32_t>(sum.size())});
-        if (fresh) sum.push_back({}), many.push_back(0), first.push_back(static_cast<uint32_t>(i));
-        to[i] = it->second;
-        for (int k = 0; k < 3; ++k) sum[to[i]][static_cast<size_t>(k)] += p[static_cast<size_t>(k)];
-        ++many[to[i]];
-    }
-    std::set<std::array<uint32_t, 3>> had;
-    for (size_t t = 0; t + 2 < from.indices.size(); t += 3) {
-        const uint32_t c[3] = {from.indices[t], from.indices[t + 1], from.indices[t + 2]};
-        if (what(c[0]) >= 2 && what(c[0]) <= 7) continue;
-        std::array<uint32_t, 3> k = {to[c[0]], to[c[1]], to[c[2]]};
-        if (k[0] == k[1] || k[1] == k[2] || k[0] == k[2]) continue;
-        std::rotate(k.begin(), std::min_element(k.begin(), k.end()), k.end());  // (the other side of a thin thing is another)
-        if (!had.insert(k).second || out.indices.size() + 3 > 65000) continue;
-        for (const uint32_t i : c) {
-            const size_t w = out.vertices.size();
-            out.vertices.insert(out.vertices.end(), v + first[to[i]] * kVertexBytes, v + (first[to[i]] + 1) * kVertexBytes);
-            P p = sum[to[i]];
-            for (float& x : p) x /= static_cast<float>(many[to[i]]);
-            std::memcpy(&out.vertices[w], p.data(), sizeof p);
-            std::memcpy(&out.vertices[w + 12], v + i * kVertexBytes + 12, 4);          // its own shade, and
-            std::memcpy(&out.vertices[w + 16], v + c[0] * kVertexBytes + 16, 4);       // one place in the picture for all three
-            out.indices.push_back(static_cast<uint16_t>(out.indices.size()));
-        }
-    }
-    return out;
-}
+int lodFor(float pixels) { return pixels >= 170 ? 0 : pixels >= 70 ? 1 : pixels >= 16 ? 2 : kCrowd; }
 
 }  // namespace illyria::game::skinned

@@ -351,9 +351,8 @@ void Input::key(const SDL_KeyboardEvent& k) {
         }
         case SDL_SCANCODE_V: setMode(orderMode_ == 2 ? 0 : 2); break;
         case SDL_SCANCODE_M: hud_.toggleMinimap(); break;  // the map in the corner
-        case SDL_SCANCODE_BACKSLASH:  // the screen's text away, for a clean picture; with Shift, soldiers as 3D models or as sprites
-            if (shift) illyria_toggle_soldiers3d();
-            else hud_.toggleHud();
+        case SDL_SCANCODE_BACKSLASH:  // the screen's text away, for a clean picture
+            hud_.toggleHud();
             break;
         case SDL_SCANCODE_I: hud_.toggleStats(); break;    // the developer line: frame rate and where the frame went
         case SDL_SCANCODE_T: illyria_special(); break;   // a grenadier's next tap lays a satchel (Shift+tap: a line); the hyena-folk raid

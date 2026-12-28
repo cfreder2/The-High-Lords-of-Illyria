@@ -99,4 +99,3 @@ comes back from git and the manifests, docs and credits follow.
 2. `git status` shows exactly what the editor changed. `git add game/web/sfx game/web/voice docs` and
    commit when you are content; `git checkout -- game/web docs` (or Undo in the page) if not.
 
-From the sprite audit, a unit's Sounds panel has *Open in Sound Editor* links to its effects and its voice set.

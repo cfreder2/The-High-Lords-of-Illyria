@@ -1,7 +1,7 @@
 #pragma once
 
-// A small JSON reader for the files the page reads with fetch().json(): the sprite
-// indexes and cell tables, the sound manifest, and the HUD text the game itself
+// A small JSON reader for the files the page reads with fetch().json(): the sound
+// manifest, and the HUD text the game itself
 // writes (illyria_hud). Numbers are doubles; there is no writer.
 
 #include <cctype>

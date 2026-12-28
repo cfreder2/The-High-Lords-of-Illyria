@@ -468,13 +468,13 @@ int Battle::groupSelection(int slot) const {
 int Battle::unitAt(const Camera& camera, float x, float y, float pixelScale) const {
     int best = -1;
     const auto& units = world_->units();
-    // His picture under the tap, the nearest to the eye of those it is under.
-    if (spriteBoxes_.size() >= units.size() * 6) {
+    // The man under the tap, the nearest to the eye of those it is under.
+    if (manBoxes_.size() >= units.size() * 6) {
         const V3 eye = camera.eye();
         const float margin = 3 * pixelScale;
         float nearest = 1e30f;
         for (size_t i = 0; i < units.size(); ++i) {
-            const float* b = &spriteBoxes_[i * 6];
+            const float* b = &manBoxes_[i * 6];
             if (!units[i].alive() || std::isnan(b[0])) continue;
             float x0 = 1e30f, x1 = -1e30f, y0 = 1e30f, y1 = -1e30f;
             bool seen = true;

@@ -186,9 +186,9 @@ section.cover .orn { color: #d6b46e; }
 /* The compendium: a unit to a page. */
 section.unit h3 { font-size: 1.3em; color: var(--gold); margin-top: 0; font-variant: small-caps; }
 .unit-top { display: flex; gap: 0.8em; align-items: flex-start; margin-bottom: 0.7em; break-inside: avoid; -webkit-column-break-inside: avoid; }
-.unit-top .sprite {
+.unit-top .portrait {
   flex: 0 0 34%; width: 34%; max-height: calc(var(--pageh) * 0.32); object-fit: contain; object-position: center top;
-  image-rendering: pixelated; filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.35));
   background: radial-gradient(ellipse at 50% 92%, rgba(0, 0, 0, 0.18), transparent 55%); padding: 4px 0;
 }
 dl.stats { flex: 1 1 auto; margin: 0; font-size: 0.7em; line-height: 1.25; text-align: left; -webkit-hyphens: manual; hyphens: manual; }

@@ -2,7 +2,7 @@
 
 // The one seam between the game and the machine it runs on. app.cpp (the game
 // loop, the input and HUD functions the shell calls), the
-// renderer and the sheet and model loaders are the same code everywhere; what
+// renderer and the model loader are the same code everywhere; what
 // differs lives behind these functions:
 //   game/web/platform_web.cpp    the browser: one canvas, and scripts for sound and pictures only
 //                                (audio, minimap, title screen), fetch
@@ -61,11 +61,8 @@ void sfxUnderwaterCue(bool entering);
 void minimapLand(const uint8_t* rgba, int w, int h);
 void modeStarted(const char* id);
 
-// Pre-rendered sprite sheets and 3D models are looked for by the platform (the site's sprites/ and models/
-// folders) and handed back through illyria_sheet_loaded3 / illyria_sheet_closeup_listed / illyria_model_loaded
-// (sheets.cpp, models.cpp), whenever they have come. `type` is a unit type; `standIn` the type whose sheet
-// serves where there is none of its own (sprite_layout.h sheetStandIn); a closeup is the high resolution sheet.
-void requestSheet(int type, bool closeup, int standIn);
+// 3D models are looked for by the platform (the site's models/ folder) and handed back through illyria_model_loaded
+// (models.cpp), whenever they have come. `kind`: Renderer::ModelKind.
 void requestModel(int kind);
 
 }  // namespace illyria::platform

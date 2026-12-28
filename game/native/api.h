@@ -45,7 +45,6 @@ void illyria_hide_parts(unsigned mask);
 void illyria_set_graphics(int features, double maxPixelRatio);
 void illyria_set_dynamic_resolution(int on);
 int illyria_graphics_preset(int level);
-int illyria_toggle_soldiers3d();
 
 void illyria_pointer(int type, int id, float x, float y, int button, double timeMs);
 void illyria_wheel(float deltaY, float x, float y);

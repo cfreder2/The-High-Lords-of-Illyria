@@ -4,8 +4,7 @@
 // arrows went in and the smaller scraps are made up here, the same each time from the soldier's id.
 //
 // A piece is the whole model with every bone it does not have drawn to a point at the cut (skinned::carve), one more row
-// of bones and one more instance of the same mesh. Where the soldiers are too small to be models it is a piece of the
-// sheet's picture, as before (renderer_gibs.cpp).
+// of bones and one more instance of the same mesh.
 #include <algorithm>
 #include <cmath>
 
@@ -127,7 +126,6 @@ void Renderer::pushStumps(const Soldier& s, uint32_t keep, const float* pose, co
 bool Renderer::pushPiece(int type, uint8_t owner, uint32_t parts, const V3& pos, float heading, float tumble, float down, bool dry, GoreLists& out) {
     const Soldier* s = soldierFor(type);
     if (!s) return false;
-    if (soldierPx_ * s->model.height / std::max((pos - soldierEye_).length(), 0.1f) < 12) return false;  // his fellows are pictures there: so is it
     const auto it = s->pieces.find(parts);
     if (it == s->pieces.end() || it->second.vertices < 3) return false;
     const Piece& piece = it->second;
@@ -179,10 +177,10 @@ void Renderer::pushFlesh(uint32_t seed, float size, const V3& pos, float turn, G
 }
 
 bool Renderer::pushGore(const GibLook& look, const V3& pos, float down, GoreLists& out) {
-    if (look.type < 0) return false;
-    const Soldier* s = soldierFor(look.type);
+    // The men's level of detail (renderer_map.cpp): where the dead are no longer drawn, neither are the pieces of them.
+    if (!nearForMen(pos)) return true;
+    const Soldier* s = look.type < 0 ? nullptr : soldierFor(look.type);
     if (!s || s->model.cuts.empty()) return false;
-    if (!men_.near || std::hypot(pos.x - men_.at.x, pos.y - men_.at.y) > men_.reach) return true;
     const bool dry = look.kind == sim::RemainKind::Bone;
     if (const uint32_t parts = partsOf(*s, look)) return pushPiece(look.type, look.owner, parts, pos, look.heading, look.tumble, down, dry, out);
     if (dry) return false;
@@ -242,7 +240,7 @@ void Renderer::moveScraps(const Battle& battle, float now, float dt) {
 
 void Renderer::pushScraps(float now, GoreLists& out) {
     for (const Scrap& s : scraps_) {
-        if (!men_.near || std::hypot(s.pos.x - men_.at.x, s.pos.y - men_.at.y) > men_.reach) continue;
+        if (!nearForMen(s.pos)) continue;
         const V3 at = s.pos - V3{0, 0, 0.5f * std::max(0.0f, now - s.born - kScrapSeconds + 4) / 4};
         if (s.parts) pushPiece(s.type, s.owner, s.parts, at, s.heading, s.tumble, s.still ? 1.0f : 0.0f, s.dry, out);
         else if ((at - soldierEye_).length() < soldierPx_ * s.size / 5) pushFlesh(s.seed, s.size, at, s.tumble, out);

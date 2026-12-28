@@ -87,10 +87,10 @@ Made custom maps for *Myth II* as a teenager; now a software engineer.
 
 ### 12. Jordan, 33 — The Retro Aesthetic Fan
 Loves the "boomer shooter" revival and HD-2D games.
-- **Hooks:** Sprite soldiers in a modern-lit 3D world; the late-90s look done right.
+- **Hooks:** The late-90s tactics game as it is remembered, in modern-lit 3D.
 - **Turn-offs:** Generic Unity-store realism; muddy art.
 - **Wants:** Strong art direction, crunchy sound, chunky gore.
-- **Appeal:** ★★★★☆ — the hybrid sprite style is a marketing asset, not just a performance trick.
+- **Appeal:** ★★★★☆ — the look is a marketing asset.
 
 ### 13. The Discord Crew — four friends, 24–27
 Play co-op games together on weekends.

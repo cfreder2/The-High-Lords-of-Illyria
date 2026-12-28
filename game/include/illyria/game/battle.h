@@ -421,7 +421,7 @@ public:
     // `owner` at battle-local x, y that it refuses is not drawn, picked or looked at. A skirmish's field sees all.
     bool sees(uint8_t owner, float x, float y) const;
     // The man nearest the finger on the screen within `tapPx` pixels, at any height and any distance (a dot is as
-    // much a man as a sprite): a unit of the world (his id).
+    // much a man as his model): a unit of the world (his id).
     struct ManPick {
         enum class Kind : uint8_t { None, Unit } kind = Kind::None;
         uint32_t id = 0;
@@ -724,7 +724,7 @@ public:
     // its bottom-left and top-right corners in the world (6 floats; NaN when
     // not drawn as a picture). unitAt picks a man by it: one lying down is
     // drawn across the ground, not above his feet.
-    void setSpriteBoxes(std::vector<float> boxes) { spriteBoxes_ = std::move(boxes); }
+    void setManBoxes(std::vector<float> boxes) { manBoxes_ = std::move(boxes); }
     // At a gate, a wall or a house or tree: who can, attacks it (missile
     // troops shoot a gate and the rest go to hack it; only engines,
     // grenadiers and wizards harm anything at a wall, house or tree).
@@ -1536,7 +1536,7 @@ private:
     void settleOrders(size_t first);
     void queuedRoutes(std::vector<RouteIn>& routes) const;  // pathLines: the legs of the queues
     std::vector<sim::EntityId> selection_;  // ascending, so orders go out in one order everywhere
-    std::vector<float> spriteBoxes_;  // setSpriteBoxes
+    std::vector<float> manBoxes_;  // setManBoxes
     std::vector<uint8_t> selectedFlag_;     // by EntityId - 1
     Formation selFormation_ = Formation::Line;
     bool selKeep_ = true;  // as they stand (keepShape), not selFormation_

@@ -2,6 +2,7 @@
 
 #include "gl.h"
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -19,13 +20,11 @@
 #include "illyria/game/owner_look.h"
 #include <map>
 
-#include "figures.h"
 #include "foliage.h"
 #include "meshes.h"
+#include "motion.h"
 #include "ragdoll.h"
 #include "skinned.h"
-#include "sprite_clips.h"
-#include "sprite_layout.h"
 
 namespace illyria::game {
 
@@ -64,11 +63,11 @@ public:
         kAtmosphere = 32,    // sky, haze and drifting cloud shadows
         kCoverDense = 64,    // denser, wider ground cover
         kFilm = 128,         // the film look: bloom, a grim grade, darkened corners, grain (renderer_post.cpp)
-        kSoldiers3d = 256,   // soldiers near the camera as 3D models where their type has one (renderer_soldiers.cpp), else their sprites; in every preset
+        // (256 was the soldiers as 3D models, now always: old settings files may still have it.)
     };
-    static constexpr int kHigh = kGroundDetail | kGroundCover | kShadows | kShadowsHigh | kFarDetail | kAtmosphere | kCoverDense | kFilm | kSoldiers3d;
-    static constexpr int kMedium = kGroundDetail | kGroundCover | kShadows | kFarDetail | kAtmosphere | kFilm | kSoldiers3d;
-    static constexpr int kLow = kSoldiers3d;
+    static constexpr int kHigh = kGroundDetail | kGroundCover | kShadows | kShadowsHigh | kFarDetail | kAtmosphere | kCoverDense | kFilm;
+    static constexpr int kMedium = kGroundDetail | kGroundCover | kShadows | kFarDetail | kAtmosphere | kFilm;
+    static constexpr int kLow = 0;
     void setFeatures(int features);
     // Where the frame is drawn: the window's own framebuffer (0), or one the platform shows scaled (a lower resolution).
     void setScreenFramebuffer(GLuint fbo) {
@@ -110,7 +109,6 @@ public:
     float dotReachPx() const { return mapDotPx_ * 0.9f; }
     void setShowUnits(bool show) {
         showUnits_ = show;
-        unitsChecked_ = SIZE_MAX;
     }
     // Conquest map dressing, in battle-local metres, drawn only while the map
     // is shown: boats on the water (a sail in the side's colour) and piers at
@@ -131,22 +129,16 @@ public:
         V3 colour{1, 1, 1};
     };
     void setFlags(const std::vector<Flag>& flags);
-    // The sandbox (mode_sandbox.h): these soldiers play clip `clip`
-    // (sprites::Clip) from now, in game time (so pausing, slow motion and the
-    // frame step hold it too), once or over and over; -1 hands them back to
-    // what they are doing. A clip played once ends where it began, except a
-    // death, which stays on its last frame.
-    void playClip(const std::vector<sim::EntityId>& ids, int clip, bool loop);
-    // The same by name: one of the sheet's own clips (sprite_clips.h), or
-    // what stands in for it (fallbackOf); "" hands them back.
+    // The sandbox (mode_sandbox.h): these soldiers play the clip of that name (motion.h), or what stands in for it
+    // (fallbackOf), from now, in game time (so pausing, slow motion and the frame step hold it too), once or over and over;
+    // "" hands them back to what they are doing. A clip played once ends where it began, except a death, which stays as it left him.
     void playClip(const std::vector<sim::EntityId>& ids, const std::string& clip, bool loop);
-    std::vector<std::string> modelClipNames(int type);  // his model's; none if it has none, or is not here yet
-    // The clips a type's sheet plays, by name: its own, or the fixed layout's eight.
-    std::vector<std::string> clipNames(int type) const;
-    // The clip a type's sheet plays for `name`: itself, else what stands in for it ("" none).
-    std::string clipPlayed(int type, std::string_view name) const;
-    // How many of the men were drawn as sprites and as dots in the last frame (tests).
-    size_t mapSprites() const { return men_.sprites; }
+    // The clips a kind's model has, by name; none if it is not here yet (it is sent for).
+    std::vector<std::string> clipNames(int body);
+    // The clip a kind's model plays for `name`: itself, else what stands in for it ("" none).
+    std::string clipPlayed(int body, std::string_view name);
+    // How many of the men were near enough to be drawn themselves, and how many as dots, in the last frame (tests).
+    size_t mapNear() const { return men_.close; }
     int mapDots() const { return dots_.count; }
     // The towns in each holder's colours (by city index; owner_look.h): the castles' tower and keep banners, the
     // houses' tiles, the towers' and keep turrets' conical roofs.
@@ -164,9 +156,7 @@ private:
         GLint water = -1, sway = -1, ground = -1, road = -1, waterTex = -1, hole = -1;
         GLint features = -1, shadowMap = -1, lightViewProj = -1, shadowInfo = -1, shadowMore = -1, focus = -1, canopy = -1, cover = -1;
         GLint ring = -1, sink = -1, patch = -1, patchSink = -1, siteHole = -1, masonry = -1, grounded = -1, house = -1, owned = -1, rock = -1, camFwd = -1, camUp = -1, proj = -1, flow = -1;
-        GLint bakeRight = -1, bakeUp = -1, bakeToward = -1, bakeRect = -1, scratch = -1, resolve = -1;
-        GLint lightDepth = -1, lightRight = -1, lightUp = -1, lightToward = -1, lightRect = -1, lightRange = -1, sheetView = -1;
-        GLint cellTable = -1, cloth = -1, grime = -1, hair = -1, hairMid = -1, sheetSize = -1, toViewer = -1, lift = -1, team = -1, sheet = -1, framesPerView = -1;
+        GLint cellTable = -1, cloth = -1, grime = -1, hair = -1, hairMid = -1, gear = -1, team = -1;
         GLint wrap = -1, detailMask = -1, detailRect = -1, detailFade = -1, lod = -1, decalGrid = -1, flag = -1;
         GLint territory = -1, territoryInfo = -1, uw = -1;
         GLint ripples = -1, dye = -1, waterFx = -1, ringBox = -1, dyeBox = -1;  // the water's rings and blood (renderer_water.cpp)
@@ -265,7 +255,7 @@ private:
     size_t fallenShown_ = 0;
     bool fallenMoving_ = false;  // one was moving last frame (laid out once more when the last stops)
     void uploadSceneryFire(const Battle& battle, float gameSeconds);
-    // The fires' light on the men this frame (kUnitVs uFireLights): xyz and reach, at most eight, the nearest the view.
+    // The fires' light on the men this frame (kSoldierFs uFireLights): xyz and reach, at most eight, the nearest the view.
     float fireLight_[32] = {};
     int fireLights_ = 0;
     void uploadRemains(Battle& battle);
@@ -280,44 +270,43 @@ private:
     void uploadWorks(const Battle& battle, float gameSeconds);
     void drawMeshes(const std::vector<MeshBatch*>& batches, const Camera& camera, double timeSeconds, float gameSeconds);
 
-    Program motes_, sky_, terrain_, decal_, arrow_, arrowNear_, sprite_, particle_, mesh_, water_, far_, ribbon_, falls_, cover_, meshDepth_, terrainDepth_;
-    Program figure_, resolve_, unit_, figureDepth_, sheetView_;
+    Program motes_, sky_, terrain_, decal_, arrow_, arrowNear_, orb_, particle_, mesh_, water_, far_, ribbon_, falls_, cover_, meshDepth_, terrainDepth_;
     Program bar_;  // health bars with veterans' shield pips
     Batch bars_;
-    // Men at every distance (renderer_map.cpp): those too far to be sprites are drawn as dots (dot_, dots_:
-    // position, colour, whether selected and how hard they flash in a fight), those near the camera as the
-    // battle's sprites; the frame's level of detail is worked out once (beginMen) for the whole pass.
+    // Men at every distance (renderer_map.cpp): those far off are drawn as dots (dot_, dots_:
+    // position, colour, whether selected and how hard they flash in a fight), those near the camera as
+    // themselves (renderer_soldiers.cpp); the frame's level of detail is worked out once (beginMen) for the whole pass.
     Program dot_;
     Batch dots_;
     struct MenLod {
-        bool near = false, looked = false;
-        V3 at;
-        float reach = 0, spriteDot = 1, lift = 1, seconds = 0, dt = 0.016f;
+        bool looked = false;
+        float lift = 1, seconds = 0, dt = 0.016f;
         M4 vp;
         std::vector<float> dots;
-        std::vector<sim::UnitType> need;
         std::vector<V3> selected;
-        std::vector<std::pair<int, V3>> seen;  // the sprites' types and places, for sizing the close-up sheets next frame
-        size_t sprites = 0;
+        size_t close = 0;
     } men_;
     void beginMen(const Camera& camera, float seconds);
+    float menDepth(const V3& p) const;
+    bool nearForMen(const V3& p) const;
     bool manOnScreen(const V3& p) const;
-    bool manIsSprite(const V3& p, int type);
-    void manDot(const V3& p, const V3& colour, bool owned, bool selected, bool inspected, float pulse, bool alsoSprite);
-    // One man, drawn by one function whoever he is: a unit of the world presented (his sim state to hand). A dot or the
-    // battle's sprite by the level of detail, his shadow, his ring, his frame, his place in the sheet's group.
+    bool manIsNear(const V3& p, int body);
+    void manDot(const V3& p, const V3& colour, bool owned, bool selected, bool inspected, float pulse, bool alsoNear);
+    // One man, drawn by one function whoever he is: a unit of the world presented (his sim state to hand). A dot or his
+    // model by the level of detail, his shadow, his ring, what he is doing.
+    struct Soldier;
     struct ManView {
         const sim::Unit* unit = nullptr;  // the world's man
         size_t index = 0;                 // his place among the world's units (for the boxes picking uses)
         uint32_t id = 0;
         V3 pos;
-        float yaw = 0, speed = 0, walked = 0, moved = 0;
+        float yaw = 0, moved = 0;  // (metres since the last frame)
         float turn = 0;  // a body the water bears: how far the stream has turned it (renderer_water.cpp)
         float struck = 1e9f, hurt = 1e9f, died = 1e9f;  // seconds since he struck, was hurt, died
-        int type = 0;    // whose picture he has from far off, and
-        int body = 0;    // whose model (bodyOf)
+        int type = 0;    // his kind, and
+        int body = 0;    // whose model he has (bodyOf)
         uint8_t owner = 0;
-        bool alive = true, selected = false, inspected = false, aloft = false, moving = false;
+        bool alive = true, selected = false, inspected = false;
     };
     // What stumps and gobbets are made of, for the frame's plain meshes (pushInstance's layout).
     struct GoreLists {
@@ -325,47 +314,24 @@ private:
     };
     struct ManPass {
         const Battle& battle;
-        std::map<int, std::vector<float>>& groups;
         std::vector<float>& decals;
         std::vector<float>& arrows;
         std::vector<float>& bars;
         std::vector<float>& boxes;
         GoreLists& gore;
         V3 camRight;
-        float toViewer = 0, gameSeconds = 0, sinceLastDraw = 0;
+        float gameSeconds = 0, sinceLastDraw = 0;
         std::function<uint32_t()> won;
     };
     void drawMan(const ManView& v, ManPass& pass);
-    bool pushSoldier(const ManView& v, float yaw, float mark, float down, ManPass& pass);  // false: he is a sprite
+    void pushSoldier(const Soldier& s, const ManView& v, float yaw, float mark, float down, ManPass& pass);
     void uploadSoldiers();
     void drawSoldiers(const Camera& camera, double timeSeconds, float gameSeconds, bool shadow);
     std::vector<float> bigDecalData_;  // this frame's decals big enough to need a fine grid (the selection's ring)
     void endMen(const Battle& battle, const Camera& camera, std::vector<float>& decals);
     void drawDots(const Camera& camera, double timeSeconds, float gameSeconds);
+    GLuint emptyVao_ = 0;
     float mapDotPx_ = 4;  // a dot's width, in device pixels
-    // The soldiers' sprite sheets, one per unit type and side, baked on the
-    // GPU from figures::build when a battle first needs them.
-    struct Sheet {
-        GLuint tex = 0, cells = 0;  // the pictures; where each cell is (see kUnitVs)
-        int texW = 0, texH = 0;
-        float lift = 0.5f;
-        bool prerendered = false;  // loaded from tools/blender's sheets, not baked
-        std::vector<float> table;  // the cells, as uploaded (for readSheet)
-        // The layout (sprite_layout.h): 26 frames a view and no gibs for the old one.
-        int framesPerView = figures::kFramesPerView, cellCount = figures::kViews * figures::kFramesPerView;
-        sprites::SheetClips clips;  // its own clips, if it lists them (sprite_clips.h): played by name
-        float ppm = figures::kPixelsPerMetre;  // as uploaded (less if halved)
-        double fullTexels = 0;                 // before any halving
-    };
-    std::map<int, Sheet> sheets_;  // by unit type
-    GLuint scratchFbo_ = 0, scratchTex_ = 0, scratchDepth_ = 0, sheetFbo_ = 0, figureVao_ = 0, figureVbo_ = 0, emptyVao_ = 0;
-    GLuint lightFbo_ = 0, lightTex_ = 0;  // the figure's own shadow map while baking
-    static constexpr int kScratch = 512, kSheetMax = 2048, kGutter = 2;
-    // Texels all the sheets may use (four bytes each, plus mipmaps).
-    static constexpr double kSheetBudget = 26e6;
-    double sheetTexels_ = 0;
-    void bakeSheet(Sheet& s, sim::UnitType type, const figures::Plan& plan, float scale);
-    int debugSheet_ = -1;  // a sheet drawn over the screen, for looking at it
 public:
     // 3D models made by tools/models (renderer_models.cpp), fetched by the page
     // (game/web/models.cpp): the ruin. Until one arrives, or if it fails, its
@@ -401,7 +367,7 @@ private:
         std::vector<SoldierLod> lods;
         GLuint tex = 0;
         float hair = 0;  // how light his hair is painted (0: none is)
-        sprites::SheetClips clips;  // the model's own, as a sheet would list them
+        motion::Clips clips;  // the model's own
         std::map<uint32_t, skinned::Piece> pieces;  // by the parts it is (skinned::bit)
         ragdoll::Rig rig;
     };
@@ -413,7 +379,11 @@ private:
     Program soldier_, soldierDepth_;
     std::map<int, Soldier> soldiers_;  // by ModelKind
     std::function<void(int)> modelRequest_;
-    std::map<int, std::chrono::steady_clock::time_point> modelsRequested_;
+    struct Asked {
+        std::chrono::steady_clock::time_point at;
+        int times = 0;
+    };
+    std::map<int, Asked> modelsRequested_;
     bool modelComing(int body) const;  // asked for, and not so long ago that it must be thought lost
     std::map<std::tuple<int, int, int>, int> crowdRows_;  // the poses men far off share: model, clip, tenths of a second
     std::map<SoldierKey, std::vector<float>> soldierGroups_;
@@ -449,13 +419,15 @@ private:
     GLuint paletteTex_ = 0, soldierInstances_ = 0;
     int soldierRows_ = 0, soldierBones_ = 0;  // men this frame, and the bones of the largest
     V3 soldierEye_;
+    static constexpr float kMenBand = 5;   // metres
+    std::array<int, 80> menAt_{};          // how many men this frame so far off, by the band
+    float ownReach_ = 1e9f;                // whoever is farther shares his pose with others (pushSoldier)
     float soldierPx_ = 1;  // pixels a metre is tall a metre from the eye
-    sprites::Shown shown_;  // the clip and moment the sheet last chose
+    motion::Shown shown_;  // the clip and moment last chose
     static ModelKind soldierModel(int type);  // Ruin: none
-    // Whose model a man has: his type's, or past the types a rider's on foot. And whose picture, from far off.
+    // Whose model a man has: his type's, or past the types a rider's on foot.
     static constexpr int kAfoot = 100;
     static int bodyOf(const sim::Unit& u);
-    static int pictureOf(const sim::Unit& u);
     // Mounts without their riders (sim::LooseMount): each as it was last drawn.
     struct MountShown {
         skinned::Memory memory;
@@ -467,7 +439,7 @@ private:
     std::unordered_map<uint32_t, MountShown> mounts_;
     void pushMounts(ManPass& pass);
     bool loadSoldier(ModelKind kind, const uint8_t* mesh, size_t meshBytes, const uint8_t* rgba, int width, int height);
-    const Soldier* soldierFor(int type);  // null: off, none, or not come yet (it is asked for)
+    const Soldier* soldierFor(int type);  // null: none, or not come yet (it is asked for)
     void beginSoldiers(const Camera& camera, size_t men);
     static constexpr int kMaxRows = 3072;  // men and pieces of men a frame
     float* newRow(int bones);              // the next row of the palette
@@ -487,100 +459,33 @@ private:
     void uploadRuins(const std::vector<float>& instances);
     void drawModel(const Program& p, Model& m, const Camera& camera, double timeSeconds, float gameSeconds);
 public:
-    void showSheet(int type) { debugSheet_ = type; }
-    // Pre-rendered sheets (tools/blender, renderer_sheets.cpp): the first time a
-    // battle needs a type, request(type) is called so the page can fetch its
-    // sheet; until it arrives, or if there is none, the type is baked as before.
-    // How long after a strike this kind's attack clip shows the blow land: half the clip (docs/SPRITE_SPEC.md: frame 3
-    // of 6), by the sheet's own length when it names one. For the sounds (Sfx::setBlowSeconds).
-    float blowSeconds(int type) const;
-    void setSheetRequest(std::function<void(int)> request) { sheetRequest_ = std::move(request); }
-    // A fetched sheet: RGBA rows top first (as image files store them), and
-    // cellCount cells of 8 floats (x, y from the bottom, w, h in pixels; u0, v0, w,
-    // h in metres), framesPerView frames a view (sprite_layout.h: 26 the old
-    // layout, 44 the new, gib cells after the views'; or as many as `clips`
-    // list, for a sheet of its own clips). Replaces the type's baked sheet,
-    // or with closeup its close-up sheet. False if malformed.
-    bool loadSheet(int type, const uint8_t* rgba, int width, int height, const float* cells, int cellCount = sprites::kLegacyCells,
-                   int framesPerView = sprites::kLegacyFramesPerView, bool closeup = false,
-                   const sprites::SheetClips& clips = sprites::SheetClips{});
-    // Close-up sheets (closeup.h, renderer_sheets.cpp): the page lists the types
-    // that have one (its size), the renderer asks for it with request(type)
-    // when the camera comes close to that type and drops it when it pulls back.
-    void listCloseup(int type, int width, int height, float ppm);
-    void setCloseupRequest(std::function<void(int)> request) { closeupRequest_ = std::move(request); }
-    // The screen height, in pixels, sheets should look sharp at (the canvas's
-    // CSS height times the device pixel ratio, at most two); 0: the camera's.
-    void setCloseupScreen(float px) { closeupScreen_ = px; }
-    // The closest the camera should come to its target now, so the sheets of
-    // the soldiers there are never magnified past closeup::kMaxMagnification.
-    float closeupMinDistance() const { return closeupMinDistance_; }
-    // For tests: the close-up sheets held ("Name=WxH", comma separated).
-    std::string closeupReport() const;
-    // For before/after comparisons: off, no close-up sheets and no zoom limit (as before them).
-    void enableCloseups(bool on) { closeupsOn_ = on; }
-    // A type's sheet read back (baked first if need be), for tests and tools:
-    // RGBA bottom row first, and the cells as uCellTable holds them.
-    bool readSheet(int type, std::vector<uint8_t>& rgba, int& width, int& height, std::vector<float>& table);
-    // The sheets held now, for tests: "Name=pre" (tools/blender) or "Name=baked", comma separated.
-    std::string sheetReport() const;
-    // One type's sheet: 1 pre-rendered, 0 baked, -1 none yet.
-    int sheetSource(int type) const;
+    // How long after a strike this kind's attack clip shows the blow land. For the sounds (Sfx::setBlowSeconds).
+    float blowSeconds(int type);
+    // The screen's height, in CSS pixels times the device's ratio (at most two): what a dot's width is measured against. 0: the camera's.
+    void setScreenHeight(float px) { screenHeight_ = px; }
 private:
-    std::function<void(int)> sheetRequest_;
-    std::set<int> sheetsRequested_;
-    double prerenderedTexels_ = 0;  // of the loaded sheets, against kSheetBudget
-    void uploadSheet(Sheet& sh, const uint8_t* rgba, const float* table);
-    // Close-up sheets by type, those the page has, and their texels.
-    std::map<int, Sheet> closeups_;
-    struct Listed {
-        double texels = 0;
-        float ppm = 0;
-    };
-    std::map<int, Listed> closeupListed_;
-    std::set<int> closeupsRequested_;
-    std::function<void(int)> closeupRequest_;
-    float closeupScreen_ = 0, closeupMinDistance_ = Camera::kMinDistance;
-    bool closeupsOn_ = true;
-    void updateCloseups(const Battle& battle, const Camera& camera);
-    void dropSheet(Sheet& sh, bool closeup);
-    // The sheet a type is drawn with now: its close-up one if held.
-    const Sheet& sheetFor(int type);
-    // Frame i of clip c in the cell table of the type's sheet now (falling back
-    // to the clips an old sheet has); the dying soldier's frame by how he died.
-    int clipFrame(int type, sprites::Clip c, int i);
-    // The clips of the sheet a type is drawn with now, if it lists its own; else null.
-    const sprites::SheetClips* clipsFor(int type) const;
-    // A soldier whose sheet lists no clips (the fixed layout) but who has a model: the model's, else null. While
-    // modelClips_ is set clipsFor gives those, so that what is shown is chosen among them.
-    const sprites::SheetClips* modelClipsFor(int type);
-    const sprites::SheetClips* modelClips_ = nullptr;
-    // The frame of a clip a soldier is made to play (playClip), or -1 when none is (or it ended).
-    // `down`, if given: how far he has fallen, 0 standing .. 1 lying (a death clip).
-    int playedFrame(int type, sim::EntityId id, float gameSeconds, float* down = nullptr);
+    float screenHeight_ = 0;
+    // The clips of a body's model; null while it is not here.
+    const motion::Clips* clipsFor(int body);
+    // What shown_ is to be: for a living man, for one made to play a clip (playClip; false: he is not, or it ended), and
+    // for a dead one. `down`: how far he has fallen, 0 standing .. 1 lying.
+    void showLiving(const Battle& battle, size_t i, const motion::Clips& clips, float gameSeconds, float moved, float dt, uint32_t victors);
+    bool showPlayed(const motion::Clips& clips, int type, sim::EntityId id, float gameSeconds, float& down);
+    void showDead(const motion::Clips& clips, const sim::Unit& u, float secondsDead, float& down);
     struct Played {
-        std::string clip;  // by name: a fixed layout's clip, or one of a sheet's own
+        std::string clip;
         bool loop = false;
         float start = 0;
     };
     std::map<sim::EntityId, Played> played_;
     float gameSeconds_ = 0;  // at the last draw
-    int deathFrame(int type, const sim::Unit& u, float secondsDead, float* down = nullptr);
-    // How long his fall takes: figures::kDieSeconds, or his sheet's own clip's.
-    float deathSeconds(int type, const sim::Unit& u) const;
-    void bakeMissing(const Battle& battle);
-    void bakeTypes(const std::vector<sim::UnitType>& need);
-    // Body parts drawn as pieces of their soldier's own picture (the sheet's
-    // gib cells, sprite_layout.h; renderer_gibs.cpp). Every shipped sheet has
-    // them (tools/sprites/sheet_gibs.py); only a sheet baked at run time while
-    // its own is fetched has none, and its parts are 3D until then (pushPart). Each flying part, by projectile id,
-    // and each landed one, by remain slot, keeps the type it came from, its
-    // cell, mirrored or not, and its turn in the picture's plane.
+    // Body parts, flying and landed (renderer_gibs.cpp), each a piece of the model of the soldier it came from
+    // (renderer_gore.cpp). Each flying part, by projectile id, and each landed one, by remain slot, keeps whose it was and how it lies.
     struct GibLook {
-        int type = -1, cell = -1;
-        bool mirror = false, seen = false;
-        float angle = 0, spin = 0;
-        // As a piece of his model (renderer_gore.cpp): the way it lies, its turning end over end; which of its kind of that
+        int type = -1;  // whose model; -1: nobody knows
+        bool seen = false;
+        float spin = 0;
+        // The way it lies, its turning end over end; which of its kind of that
         // body it is; and whether it was cut off (the same `pick` as the body's) or torn.
         float heading = 0, tumble = 0;
         int nth = 0;
@@ -594,8 +499,7 @@ private:
     std::map<sim::EntityId, GibLook> debrisLooks_;
     std::vector<GibLook> remainLooks_;
     std::vector<GibLook> landed_;              // parts that stopped flying this frame, for the remains they became
-    std::map<sim::EntityId, int> gibChunks_;  // gobbets given out per blown-apart soldier: the first are his weapon, shield, mount's head, a wing
-    std::map<sim::EntityId, std::map<int, int>> gibCounts_;  // the same by kind, for the pieces of a model
+    std::map<sim::EntityId, std::map<int, int>> gibCounts_;  // pieces given out per blown-apart soldier, by kind
     // The dead of the 3D soldiers (renderer_gore.cpp).
     static uint32_t cutPick(sim::EntityId id);                            // which arm, which leg: the body and the part agree
     static uint32_t missing(const Soldier& s, const sim::Unit& u);        // the parts cut off him
@@ -603,7 +507,7 @@ private:
     void pushStumps(const Soldier& s, uint32_t keep, const float* pose, const V3& pos, float yaw, bool dry, GoreLists& out) const;
     bool pushPiece(int type, uint8_t owner, uint32_t parts, const V3& pos, float heading, float tumble, float down, bool dry, GoreLists& out);
     static void pushFlesh(uint32_t seed, float size, const V3& pos, float turn, GoreLists& out);
-    bool pushGore(const GibLook& look, const V3& pos, float down, GoreLists& out);  // false: its type has no model here
+    bool pushGore(const GibLook& look, const V3& pos, float down, GoreLists& out);  // false: whose it was has no model here
     // The scraps of the blown apart the sim keeps no count of: seen to fly, fall and lie a while.
     struct Scrap {
         int type = 0;
@@ -647,10 +551,6 @@ private:
     std::vector<float> nearArrowData_;
     GLuint arrowMesh_ = 0;
     GLsizei arrowCorners_ = 0;
-    bool hasGibCell(int type, int cell) const;
-    // The slot a part of a type is drawn with: its own, or what stands in for it in his sheet (sprite_layout.h gibSlotFor); -1 if none.
-    int gibCellFor(int type, sprites::Gib g, int variant) const;
-    bool gibWide(int type, int slot) const;  // whether the part's picture is wider than it is tall (it lies as drawn)
     // Follows the flying parts (before uploadRemains, which hands their looks to the remains they become).
     void trackDebris(const Battle& battle, float dt);
     // The catapults' boulders (renderer_gibs.cpp), by projectile id: each one's turning, a slow tumble in the air and
@@ -664,16 +564,6 @@ private:
     void trackStones(const Battle& battle, float dt);
     GibLook gibLookFor(const Battle& battle, const sim::Projectile& p);
     GibLook restingLook(const Battle& battle, const sim::Remain& r, uint32_t slot);
-    // The instance (units_ layout) drawing a part, into its sheet's group; false if it has no cell.
-    bool pushGib(std::map<int, std::vector<float>>& groups, const GibLook& look, const V3& pos);
-    // Soldiers to draw this frame, by sheet: feet (3), facing, frame, selected, down.
-    // A body part: its lowest point, its turn, -(gib cell + 1), 0, mirrored (kUnitVs).
-    Batch units_;
-    std::vector<std::pair<int, std::pair<size_t, size_t>>> unitGroups_;  // type x 2 + side, first instance, count
-    void drawUnits(const Camera& camera, double timeSeconds, float gameSeconds, V3 viewDir, V3 right, bool shadow);
-    // Presentation per soldier: metres walked, for the stride; and, for a
-    // sheet of its own clips, his pace, gait, stride and deeds as last seen.
-    std::vector<float> walked_;
     // The water in a fight (renderer_water.cpp): the rings and the blood nearest the view, packed as kWaterFs reads
     // them; and each body in the water, the height it is drawn at (it rises to the surface as he falls and sinks to
     // the bed when the water lets him go) and how far the stream has turned it.
@@ -689,13 +579,8 @@ private:
     std::vector<Adrift> adrift_;
     V3 bodyInWater(const Battle& battle, size_t index, const sim::Unit& u, V3 pos, float dt, float gameSeconds, float& turn);
     std::vector<V3> lastSeen_;
-    std::vector<sprites::ClipMemory> clipMemory_;
+    std::vector<motion::ClipMemory> clipMemory_;  // his pace, gait, stride and deeds as last seen
     std::vector<uint32_t> seenGen_;  // World::generation of each place, as last drawn
-    // A living soldier's frame on a sheet of its own clips (sprite_clips.h chooseFrame):
-    // `moved` metres since the last frame, `dt` game seconds; `victors` the sides that have won.
-    int listedFrame(const Battle& battle, size_t i, const sprites::SheetClips& clips, float gameSeconds, float moved, float dt,
-                    uint32_t victors);
-    size_t unitsChecked_ = SIZE_MAX;  // the unit count sheets were last checked for
     // A ground-cover mesh drawn on a camera-following grid (see kCoverVs).
     struct CoverLayer {
         GLuint vao = 0, vbo = 0;
@@ -774,7 +659,7 @@ private:
     int cells_ = 0;
     float cellSize_ = 1;
 
-    Batch ribbons_, waterfalls_, rockRings_, detailRockRings_, marks_, remainArrows_, dynamicDecals_, bigDecals_, flyingArrows_, sprites_, particles_, sceneryShadows_;
+    Batch ribbons_, waterfalls_, rockRings_, detailRockRings_, marks_, remainArrows_, dynamicDecals_, bigDecals_, flyingArrows_, orbs_, particles_, sceneryShadows_;
     Batch footShade_;  // the shade on the ground at the foot of every town structure (uploadSettlements; kDecalFs type 12)
     MeshBatch houses_, pillars_, capsules_, spheres_, boulders_;
     MeshBatch kegs_, trunks_, columns_;  // the set pieces' (renderer_traps.cpp)

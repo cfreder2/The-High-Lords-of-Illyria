@@ -12,7 +12,7 @@ Vocabulary: **Conquest** is the whole island with many computer lords (once call
 
 ## 1. One game, one code
 
-- One battle system: one `sim::World`, one `Battle` presenting it, one renderer pass over the men, one selection and inspection, one order and command UI, one effects, sound and voice path, one level of detail (dots when far, sprites near, dots pulse in a fight).
+- One battle system: one `sim::World`, one `Battle` presenting it, one renderer pass over the men, one selection and inspection, one order and command UI, one effects, sound and voice path, one level of detail (dots when far, models near, dots pulse in a fight).
 - Conquest and Skirmish differ only in what is truly different: the size of the ground, the economy, the town screens and the win conditions. Nothing else may fork.
 - No `if (conquest) ... else ...` for selection, orders, HUD, camera, effects, audio or drawing, unless the reason is written in a comment beside it and in the doc.
 - The command bar (As they stand / Attack / Scatter / Hold / Find, Charge, formations, squad and hero cards) appears for the player's men in Conquest exactly as in Skirmish. A sleeping man is selectable and orderable like an awake one.
@@ -36,7 +36,7 @@ Vocabulary: **Conquest** is the whole island with many computer lords (once call
 ## 4. Fog-ready
 
 - There is ONE visibility question (`Conquest::canSee(viewer, owner, x, y)`, taking the viewer's sight from own men, towns and heroes). The simulation stays whole-world; fog is in what is drawn, told and inspectable.
-- Everything shown of another side calls it: the men drawn (dots and sprites), picks, inspection, tooltips, the minimap, the Fight! button, event messages, unit and town lists, and the computer lords' difficulty (Easy sees its own, Medium points, Hard all).
+- Everything shown of another side calls it: the men drawn (dots and models), picks, inspection, tooltips, the minimap, the Fight! button, event messages, unit and town lists, and the computer lords' difficulty (Easy sees its own, Medium points, Hard all).
 - The viewer is a parameter, never a literal `0`.
 - A test hides a side through the seam and checks that no surface mentions it.
 

@@ -18,7 +18,7 @@ always the tactical game, seen from as high or as low as you like.*
 - **Every fight is physical.** Two armies that meet fight where they meet, with the same
   rules as any battle today, whether or not anyone is watching. Nothing is settled by dice.
 - **Only what is on screen is drawn.** The simulation runs everywhere; drawing follows the
-  camera. Moving towards a fight prepares it for drawing (its ground, sprites and sounds
+  camera. Moving towards a fight prepares it for drawing (its ground, models and sounds
   stream in ahead of the camera), as the close-up land already does in 64 m chunks.
 - **Marching takes real time.** Tell an army to march to a town and the route planner
   finds the fastest way; the men set off in their formation, and it may legitimately take
@@ -29,7 +29,7 @@ always the tactical game, seen from as high or as low as you like.*
 | | Now (after steps 1 to 3) | One world |
 |---|---|---|
 | Clock | The Conquest runs on the battle's 30 ticks a second, a day is 2 minutes, and fights are stepped on that same clock | One 30 Hz clock for everything |
-| Armies | Squads of real men on the land. A stack is a group of squads that march together (up to eight); any number may stand in a place. Drawn as points far out, sprites near (step 2), and stepped fully where they meet (step 3) | Squads of soldiers on the land, in formation, fully stepped where they meet, with orders to the squads themselves |
+| Armies | Squads of real men on the land. A stack is a group of squads that march together (up to eight); any number may stand in a place. Drawn as points far out, models near (step 2), and stepped fully where they meet (step 3) | Squads of soldiers on the land, in formation, fully stepped where they meet, with orders to the squads themselves |
 | Moving | The battle's gaits and speeds over the 44 m Conquest grid (step 1), at the pace of the slowest army | The battle's own route planner, gaits and terrain speeds, refined on the 4 m grid as they go |
 | Fights | Fought where the armies meet, always physically (step 3): the battle's own rules, on the whole island's ground. No prompt, no window, no dice | The same, with the computer lords in real time |
 | Zoomed out | Every soldier a point in his side's colour, flashing while he fights; no flags over armies. Towns' banners and outposts still fly flags | Points in side colours; no flags |
@@ -346,7 +346,7 @@ the one renderer pass over the men. Nothing the battle has is copied for the Con
   with no code of the conquest's in the way and finds the battle's blood, deaths, sounds and shouts in it.
 - **The men are drawn once.** `Renderer::drawMan` draws every man of every battle at every distance: a dot in his
   side's colour from far off (pulsing, rapidly and at random, while he fights; a town's own garrison hollow), the
-  battle's sprite near, the two cross-fading between 380 m and 170 m; his shadow, ring, frame, picking box and
+  battle's soldier near, the two cross-fading between 380 m and 170 m; his shadow, ring, frame, picking box and
   place in the sheet's group are the same code. Every man is a unit of the world, and goes through that one function.
   One side-colour scheme serves every battle (`factions.h` `sideFactions`: a skirmish's seats are the Moonward blue,
   the Ironhold red, gold and green; a conquest's seats play their lords).
@@ -387,7 +387,7 @@ the one renderer pass over the men. Nothing the battle has is copied for the Con
 
 **What still differs, and why.** The conquest's clock and its speeds (1, 2, 4 and 8) are the conquest's own, not the
 battle's (1, 2, 4 and slow motion): the page keeps both (`illyria_conquest_pause`, `illyria_toggle_pause`). Saved groups (keys 1 to 9) are of men: in a skirmish their unit ids, in a conquest their man ids (a unit is a place in the world that a man leaves when he boards a boat), found again among the men each time.
-The renderer's one fork on whether the world is the conquest's is that a skirmish's field bakes sprite sheets for
+The renderer's one fork on whether the world is the conquest's is that a skirmish's field asks for the models of
 the kinds of soldier it has at once, and a conquest's only for those near the camera (`Renderer::draw`). The town
 screens (what a town trains, its boats, where its new armies go) are the conquest's own, and so is the tap that
 opens them (`townTap` in the page): everything else is the battle's.

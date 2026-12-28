@@ -1,7 +1,7 @@
 #pragma once
 
 // What the renderer reads off a battle, read-only, for the clips a soldier
-// plays on a sheet that lists its own (sprite_clips.h): which sides have won,
+// plays of its own (motion.h): which sides have won,
 // and whether a missile soldier will loose when his reload ends. Nothing here
 // touches the simulation or its hashed state.
 

@@ -1,6 +1,6 @@
-# The cost of 3D soldiers: 400 light infantry in view at once, drawn turn and turn about as sprites and as models.
+# The cost of 3D soldiers: 400 light infantry in view at once, for timing them.
 #
-#   Illyria --play tools/playtest/soldiers-3d-bench.txt --play-out out --novsync --ratio 1 --cycle 255,511
+#   Illyria --play tools/playtest/soldiers-3d-bench.txt --play-out out --novsync --ratio 1
 
 size 1920 1080
 start sandbox

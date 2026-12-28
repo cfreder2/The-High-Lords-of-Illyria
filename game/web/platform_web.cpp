@@ -1,5 +1,5 @@
-// The browser's side of platform.h: the canvas, the scripts that play the sound (voice.js, sfx.js), and fetch for the sprite
-// sheets and models. Also the entry point, and the browser's mouse and keyboard made into the events the desktop's window
+// The browser's side of platform.h: the canvas, the scripts that play the sound (voice.js, sfx.js), and fetch for the
+// models. Also the entry point, and the browser's mouse and keyboard made into the events the desktop's window
 // gives (native/input.cpp): the HUD and the menus are the engine's own, the same code as the desktop's (native/hud.h), drawn
 // into the canvas over the frame. The page (index.html) is the canvas and nothing else.
 
@@ -59,59 +59,6 @@ EM_JS(void, js_sfx_synth, (const char* id, const float* stereo, int frames, int 
 EM_JS(void, js_sfx_underwater_cue, (int entering), {
     if (window.IllyriaSfx && window.IllyriaSfx.underwaterCue) window.IllyriaSfx.underwaterCue(!!entering);
 });
-
-// The site's sprites/index.json maps unit type numbers to sheet names; for each type a battle needs, the page
-// fetches <name>.json (the cell table) and <name>.webp (the atlas), decodes the picture and hands both to the
-// renderer, which swaps them in for the sheet it baked meanwhile. Types without a sheet, or whose fetch fails,
-// keep the baked one. sprites/index_hd.json lists the close-up sheets with their sizes.
-// clang-format off
-EM_JS(void, js_request_sheet, (int type, int closeup, int standIn), {
-    const at = (path) => (Module.locateFile ? Module.locateFile(path) : path);
-    if (!Module.illyriaSheetIndex)
-        Module.illyriaSheetIndex = fetch(at('sprites/index.json')).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
-    if (!Module.illyriaCloseupIndex) {
-        // Tell the renderer which close-up sheets exist, and how big they are.
-        Module.illyriaCloseupIndex = fetch(at('sprites/index_hd.json')).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
-        Module.illyriaCloseupIndex.then(index => {
-            for (const k in index) _illyria_sheet_closeup_listed(+k, index[k].size[0], index[k].size[1], index[k].ppm);
-        });
-    }
-    (closeup ? Module.illyriaCloseupIndex : Module.illyriaSheetIndex).then(index => {
-        // Its own sheet once the index lists it, else its stand-in's (sprite_layout.h sheetStandIn).
-        const entry = index[type] !== undefined ? index[type] : index[standIn];
-        const name = closeup ? (entry && entry.name) : entry;
-        if (!name) return;
-        return Promise.all([
-            fetch(at('sprites/' + name + '.json')).then(r => r.json()),
-            fetch(at('sprites/' + name + '.webp')).then(r => r.blob()).then(b => createImageBitmap(b, {premultiplyAlpha: 'none', colorSpaceConversion: 'none'})),
-        ]).then(([meta, bmp]) => {
-            const canvas = document.createElement('canvas');
-            canvas.width = bmp.width;
-            canvas.height = bmp.height;
-            const g = canvas.getContext('2d', {willReadFrequently: true});
-            g.drawImage(bmp, 0, 0);
-            const px = g.getImageData(0, 0, bmp.width, bmp.height).data;
-            const cells = new Float32Array(meta.cells.flat());
-            // A sheet of its own clips lists them (tools/sprites/import.py): a clip a line,
-            // "name first frames seconds loop stride release [times...]" (sprite_clips.h parseClips).
-            const num = (v, none) => (typeof v === 'number' && isFinite(v) ? v : none);
-            const clips = (meta.clips || []).map(k => [k.name, k.first, k.frames, num(k.seconds, 0), k.loop ? 1 : 0, num(k.stride, 0),
-                                                      num(k.release, -1)].concat(k.times || []).join(' ')).join('\n');
-            const text = new TextEncoder().encode(clips + '\0');
-            const p = _malloc(px.length), c = _malloc(cells.length * 4), t = _malloc(text.length);
-            HEAPU8.set(px, p);
-            HEAPF32.set(cells, c >> 2);
-            HEAPU8.set(text, t);
-            // Old sheets have 26 frames a view and say nothing; new ones say 44 (sprite_layout.h), or as their clips list.
-            if (!_illyria_sheet_loaded3(type, p, bmp.width, bmp.height, c, meta.cells.length, meta.framesPerView || 26, closeup, t))
-                console.warn('sprite sheet ' + name + ' rejected');
-            _free(p);
-            _free(c);
-            _free(t);
-        });
-    }).catch(e => console.warn('sprite sheet ' + type + ': ' + e));
-});
-// clang-format on
 
 // The 3D models made by tools/models: the site's models/<name>.bin (the mesh) and models/<name>.webp (its
 // texture), decoded and handed to the renderer (renderer_models.cpp). Until a model arrives, or if its fetch
@@ -232,7 +179,6 @@ void minimapLand(const uint8_t* rgba, int w, int h) {
     if (gHud != nullptr && rgba != nullptr && w > 0 && h > 0) gHud->setMinimapLand(rgba, w, h);
 }
 void modeStarted(const char*) {}
-void requestSheet(int type, bool closeup, int standIn) { js_request_sheet(type, closeup ? 1 : 0, standIn); }
 void requestModel(int kind) {
     if (kind >= 0 && kind < static_cast<int>(std::size(illyria::game::kModelFiles))) js_request_model(kind, illyria::game::kModelFiles[kind]);
 }

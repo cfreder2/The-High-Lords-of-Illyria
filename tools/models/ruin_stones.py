@@ -22,7 +22,7 @@ ground at z = 0), at the game's size (Continent::Site::kRuinSize), it
   3. finds the base, the stepped plinth the floor stands on: solid to the
      ground and wider than the floor, out to where each side's step ends;
   4. takes as solid whatever stone stands higher than LOW above the ground
-     (a sprite's feet go out of sight behind anything higher), outside the
+     (a man's feet go out of sight behind anything higher), outside the
      base and the stair, and up on the floor whatever stands higher than
      LOW_FLOOR above it, and the pit in it;
   5. covers the solid with stones: compact, round, tall pieces as columns (a

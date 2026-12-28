@@ -175,12 +175,11 @@ Under `tools/playtest/`. Each starts its own game and ends with `quit`.
 | `deaths.txt` | the death demo: every unit type on open grass, blown apart, shots close up of the pieces flying and lying (change one word for the other deaths). |
 | `arrows.txt` | archers shooting at foot and horse who stand and take it, close to: the arrows in the men, in their shields, in the ground and in the dead. |
 | `menus.txt` | every page of the main menu, one picture each. |
-| `soldiers-3d.txt` | light infantry as sprites and as 3D models (the `\` key; Settings, "3D soldiers"): the same men close and at a squad's distance, then a fight and a fall in 3D. |
-| `soldiers-3d-bench.txt` | 400 light infantry in view, for timing the two: `--novsync --ratio 1 --cycle 255,511`. |
+| `soldiers-3d-bench.txt` | 400 light infantry in view, for timing them: `--novsync --ratio 1`. |
 | `soldiers-3d-mixed.txt` | the same with a mixed host, horse and giants among them. |
 | `deaths-show.txt` | to watch, not for pictures: each type in turn, close to, shot, cut, blown apart, burned and felled one after another (about nine minutes; the window's title says which). |
 | `deaths-close.txt` | one death of every type, each close to: cut as it stands; change `deaths cut` to `blast`, `shot`, `fell` or `burn` for the others. |
-| `soldiers-3d-kinds.txt` | the pikes, warriors, wizards, hyena-folk, monsters, beasts and catapults as 3D models: close, two kinds of view each, and in a fight. |
+| `soldiers-3d-kinds.txt` | the pikes, warriors, wizards, hyena-folk, monsters, beasts and catapults as 3D models: close, two views each, and in a fight. |
 | `boulder-level.txt`, `boulder-line.txt`, `boulder-downhill.txt`, `boulder-uphill.txt`, `boulder-ford.txt`, `boulder-own.txt` | the boulder demo on the open ground skirmish: a stone thrown at a file of sixteen on the level, at a rank across its way, down a hillside, up it, at a bank before the ford, and through your own men behind the foe; a frame every five ticks at quarter speed from just before it comes down, then the toll (`boulder count`) and a close look at where it lies. Figures in docs/BALANCE.md, "The boulder". |
 | `boulder-gate.txt` | a village's siege: the catapults selected and a ground attack aimed before the gate (the forecast ring and roll line under the pointer), the order given, and the stones that land short rolling into the doors. |
 | `outworks-look.txt` | Grathmaw's outworks close: the ditch and bank, the palisade, the abatis, the watchtowers with their bowmen. |

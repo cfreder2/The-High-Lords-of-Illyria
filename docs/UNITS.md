@@ -13,14 +13,14 @@ Scale: metres and seconds. A man is 1.8 m tall; a steady run is about 2.2 m/s an
 
 **Morale** is how hard shocks shake the type, in percent of a man's (lower is steadier); "never" types never break.
 
-Retired, no longer raised anywhere (the type number is kept for old saves and sprite sheets; old saves' armies of it load as grenadiers): Dwarven Legion.
+Retired, no longer raised anywhere (the type number is kept for old saves; old saves' armies of it load as grenadiers): Dwarven Legion.
 
 **Out of the game for now:** Griffins, Pegasi, Dragons, Archons. The fliers are left out until they can be balanced better (`kFliersInPlay` in
 `engine/sim/include/illyria/sim/units.h`, the one switch). No game a player can start raises one, on either side: no
 buying list, muster, levy, reward, wave or drill offers one, and where one stood a ground squad of the same strength
 stands in its place (by default Griffins by Minotaurs, Pegasi by Unicorns, Dragons by Demons, Archons by Devils; a realm may name its own, docs/manual/02-realms.md).
 An old Conquest save's fliers keep their wings and fight with them; what a save's towns and heroes offered of them
-is offered as the ground squad. Their rows below, their rules, sprites and tests are kept for when they return.
+is offered as the ground squad. Their rows below, their rules, models and tests are kept for when they return.
 
 HP of the mounted kinds is the rider's and his mount's, two lives: docs/GAME_DESIGN.md, "Rider and Mount".
 

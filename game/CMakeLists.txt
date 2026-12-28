@@ -72,11 +72,9 @@ target_sources(illyria_game PRIVATE ${ILLYRIA_LAB_GROUPS} "${CMAKE_CURRENT_BINAR
 target_include_directories(illyria_game PUBLIC include)
 target_link_libraries(illyria_game PUBLIC illyria_sim)
 
-# The soldiers' articulated figures (no GL): built into the sprite sheets by
-# the renderer, previewed by tools/spritesheet and checked by the tests; and
-# the renderer's other pure parts (close-up sheets, sheets' own clips, what a
-# soldier is seen doing).
-add_library(illyria_figures render/figures.cpp render/closeup.cpp render/sprite_clips.cpp render/skinned.cpp render/ragdoll.cpp render/unit_deeds.cpp)
+# The renderer's pure parts (no GL), checked by the tests: which clip a soldier plays and when, his skeleton and
+# its poses, how he falls, what he is seen doing.
+add_library(illyria_figures render/motion.cpp render/skinned.cpp render/ragdoll.cpp render/unit_deeds.cpp)
 target_include_directories(illyria_figures PUBLIC render)
 target_link_libraries(illyria_figures PUBLIC illyria_game)
 target_compile_options(illyria_figures PRIVATE -Wno-conversion)
@@ -93,11 +91,10 @@ endif()
 if(EMSCRIPTEN OR ILLYRIA_BUILD_APP)
     add_library(illyria_runtime OBJECT
         app/app.cpp
-        app/sheets.cpp
         app/models.cpp
         render/renderer.cpp
         render/renderer_detail.cpp
-        render/renderer_sheets.cpp
+        render/renderer_motion.cpp
         render/renderer_orders.cpp
         render/renderer_flags.cpp
         render/renderer_map.cpp

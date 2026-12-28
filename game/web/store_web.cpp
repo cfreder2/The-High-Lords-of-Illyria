@@ -32,7 +32,7 @@ EM_JS(char*, js_store_read, (const char* pathPtr), {
             const gl = window.illyriaGL || { set: 0, software: false };
             const gfx = json(get("illyria.graphics.v1")) || { preset: gl.software ? 0 : gl.set > 0 ? 1 : 2, fullRes: false };
             const lines = [];
-            lines.push("graphics=" + (gfx.preset >= 0 ? _illyria_graphics_preset(gfx.preset) : (gfx.features | 0) | (gfx.soldiers3d ? 0 : 256)));
+            lines.push("graphics=" + (gfx.preset >= 0 ? _illyria_graphics_preset(gfx.preset) : gfx.features | 0));
             // (not full: a retina screen at full resolution is four times the pixels, and in a browser on a Mac the land's shaders
             // cost several times what they do on the desktop)
             lines.push("full_resolution=" + (gfx.fullRes ? 1 : 0), "follow_speed=" + (gfx.dynamicRes === false ? 0 : 1), "stats=" + (gfx.perfAsked && gfx.showPerf ? 1 : 0));

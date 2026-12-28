@@ -42,7 +42,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     print(f"Audit:   http://localhost:{port}/tools/audit/")
-    print(f"Sprites: http://localhost:{port}/tools/audit/sprites.html")
     print(f"Sounds:  http://localhost:{port}/tools/audit/sounds.html")
     print(f"Tactics: http://localhost:{port}/tools/audit/tactics.html")
     http.server.ThreadingHTTPServer.request_queue_size = 128  # (a page asks for some sixty files at once)

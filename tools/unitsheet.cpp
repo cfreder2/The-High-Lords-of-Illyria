@@ -58,7 +58,7 @@ int main() {
     for (int t = 0; t < kUnitTypeCount; ++t)
         if (retired(static_cast<UnitType>(t))) gone += std::string(gone.empty() ? "" : ", ") + unitTypeName(static_cast<UnitType>(t));
     if (!gone.empty())
-        std::printf("Retired, no longer raised anywhere (the type number is kept for old saves and sprite sheets; old saves' armies of it load as grenadiers): %s.\n\n",
+        std::printf("Retired, no longer raised anywhere (the type number is kept for old saves; old saves' armies of it load as grenadiers): %s.\n\n",
                     gone.c_str());
     // The fliers, out of the game for now (units.h kFliersInPlay): their rows are kept, marked.
     std::string out, standIns;
@@ -74,7 +74,7 @@ int main() {
                     "buying list, muster, levy, reward, wave or drill offers one, and where one stood a ground squad of the same strength\n"
                     "stands in its place (by default %s; a realm may name its own, docs/manual/02-realms.md).\n"
                     "An old Conquest save's fliers keep their wings and fight with them; what a save's towns and heroes offered of them\n"
-                    "is offered as the ground squad. Their rows below, their rules, sprites and tests are kept for when they return.\n\n",
+                    "is offered as the ground squad. Their rows below, their rules, models and tests are kept for when they return.\n\n",
                     out.c_str(), standIns.c_str());
     std::printf("| Unit | Strength | HP | Height | Radius | Mass | Speed | Melee dmg | Blow | Every | Reach | Knockback | Shield | Morale | Notes |\n");
     std::printf("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");

@@ -78,7 +78,7 @@ void usage() {
         "    --easy              the computer lords play Easy (default Hard)\n"
         "  --continue            carry on the saved conquest\n"
         "  --skirmish            a skirmish at the Ford at once;  --siege  the siege\n"
-        "  --assets DIR          the folder holding sprites/, models/, sfx/\n"
+        "  --assets DIR          the folder holding models/, sfx/\n"
         "  --size WxH, --fullscreen, --no-sound\n"
         "  --log-cues            a line on stderr for every sound cue, voice cue and ambience change (or ILLYRIA_CUE_LOG=1)\n"
         "  --stats               print the frame rate and its split every two seconds\n"
@@ -335,7 +335,6 @@ void minimapLand(const uint8_t* rgba, int w, int h) {
     if (gHud != nullptr && rgba != nullptr && w > 0 && h > 0) gHud->setMinimapLand(rgba, w, h);
 }
 void modeStarted(const char*) {}
-void requestSheet(int type, bool closeup, int standIn) { native::requestSheet(type, closeup, standIn); }
 void requestModel(int kind) { native::requestModel(kind); }
 
 }  // namespace illyria::platform
@@ -405,11 +404,11 @@ int runApp(int argc, char** argv) {
     }
     std::printf("OpenGL %s on %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
 
-    // Where the sprite sheets, models and sounds are: the bundle's Resources, an assets/ beside the program, or
+    // Where the models and sounds are: the bundle's Resources, an assets/ beside the program, or
     // the source tree the program was built from.
     const std::string base = SDL_GetBasePath() ? SDL_GetBasePath() : "";
     if (!native::findAssets({opt.assets, base + "../Resources", base + "assets", ILLYRIA_SOURCE_ASSETS})) {
-        std::fprintf(stderr, "The game's files (sprites, models, sfx) are not found; name them with --assets DIR\n");
+        std::fprintf(stderr, "The game's files (models, sfx) are not found; name them with --assets DIR\n");
         return 1;
     }
     std::printf("Files from %s\n", native::assetRoot().c_str());

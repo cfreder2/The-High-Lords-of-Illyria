@@ -69,7 +69,7 @@ int warlordsStrength(UnitType type);
 const char* unitTypeName(UnitType type);
 // How this type gets over the ground (gait.h).
 Gait gaitOf(UnitType type);
-// A type no longer raised anywhere: kept so its number (sprite sheets,
+// A type no longer raised anywhere: kept so its number (in
 // conquest saves) keeps its meaning. The Dwarven Legion is retired: the
 // grenadiers are the one dwarf, and old saves' legions load as grenadiers.
 constexpr bool retired(UnitType type) { return type == UnitType::Dwarves; }
@@ -79,7 +79,7 @@ constexpr bool winged(UnitType type) {
 }
 // FLIERS ARE OUT OF THE GAME FOR NOW, until they can be balanced better (docs/UNITS.md, "Fliers"). This is the one switch:
 // nothing a player can start raises a flier, on either side, because every roster, muster, buying list, levy, reward,
-// wave and drill asks unitAvailable or fielded. Their rules, sprites and tests stay in the tree, and tests build them
+// wave and drill asks unitAvailable or fielded. Their rules, models and tests stay in the tree, and tests build them
 // directly. Set it true and they are back everywhere, in the places they had.
 inline constexpr bool kFliersInPlay = false;
 // Whether any game offers or fields this type: not retired, and not a flier while fliers are out.

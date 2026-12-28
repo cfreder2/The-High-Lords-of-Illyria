@@ -1,7 +1,7 @@
 #pragma once
 
 // The one place a side's colour comes from. Everything that draws a side (the banner, the roofs, flags, cones, dots,
-// health bars, the squad cards' bars, the minimap, the sprites' team key, the corpses) asks factionColor
+// health bars, the squad cards' bars, the minimap, the soldiers' cloth, the corpses) asks factionColor
 // (factions.h) or teamColour (mode.h), and both end here.
 //
 // A side's colour is cosmetic: the player may choose their own from a curated palette (or, with a check, a colour of

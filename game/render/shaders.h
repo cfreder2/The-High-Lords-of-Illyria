@@ -1688,729 +1688,32 @@ void main() {
 }
 )";
 
-// ---------------------------------------------------------------- sprites
-// Per instance: feet position, team colour, info (plan, moving, mirror, phase),
-// style (weapon, head, shield, flags), body colour, size (height, width), selected.
-inline const char* kSpriteVs = R"(
-layout(location = 0) in vec3 iPos;
-layout(location = 1) in vec3 iColor;
-layout(location = 2) in vec4 iInfo;
-layout(location = 3) in vec4 iStyle;
-layout(location = 4) in vec3 iBody;
-layout(location = 5) in vec2 iSize;
-layout(location = 6) in float iSelected;
+// ---------------------------------------------------------------- fireballs
+// A wizard's fire, or a stone burning as it falls: a ball of light, turned to the eye whatever way it is seen.
+inline const char* kOrbVs = R"(
+layout(location = 0) in vec3 iPos;  // its middle
+layout(location = 1) in float iSize;
 out vec2 vUv;
-flat out vec3 vColor;
-flat out vec4 vInfo;
-flat out vec4 vStyle;
-flat out vec3 vBody;
-flat out float vAspect;
-flat out float vDot;
-flat out float vSelected;
 out float vFog;
-flat out float vShade;
 void main() {
-    float height = iSize.x;
     float dist = distance(uEye, iPos);
-    float px = uPxScale * dist;
-    // Never smaller than a few pixels: zoomed out, armies read as ants.
-    float minSize = px * 4.5;
-    float size = max(height, minSize);
-    bool isUnit = iInfo.x < 8.5;
-    vDot = (isUnit && height < minSize * 1.6) ? 1.0 : 0.0;
-    vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
-    float aspect = vDot > 0.5 ? 1.0 : iSize.y;
-    float width = size * aspect;
-    // Projectiles and gibs are centred on their position; units stand on it.
-    vec3 base = iPos + (vDot > 0.5 ? vec3(0.0, 0.0, size * 0.25) : vec3(0.0)) - (isUnit ? vec3(0.0) : vec3(0.0, 0.0, size * 0.5));
-    vec3 world = base + uCamRight * ((corner.x - 0.5) * width) + vec3(0.0, 0.0, corner.y * size);
+    float size = max(iSize, uPxScale * dist * 4.5);  // never smaller than a few pixels
+    vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) - 0.5;
+    vec3 up = normalize(cross(uCamRight, iPos - uEye));
     vUv = corner;
-    vColor = iColor;
-    vInfo = iInfo;
-    vStyle = iStyle;
-    vBody = iBody;
-    vAspect = aspect;
-    vSelected = iSelected;
     vFog = uwFogFactor(fogFactor(dist), dist);
-    vShade = 0.72 + 0.28 * shadowAt(iPos + vec3(0.0, 0.0, height * 0.6), vec3(0.0, 0.0, 1.0)) * cloudShade(iPos.xy);
-    gl_Position = uViewProj * vec4(world, 1.0);
+    gl_Position = uViewProj * vec4(iPos + (uCamRight * corner.x + up * corner.y) * size, 1.0);
 }
 )";
-inline const char* kSpriteFs = R"(
+inline const char* kOrbFs = R"(
 in vec2 vUv;
-flat in vec3 vColor;
-flat in vec4 vInfo;
-flat in vec4 vStyle;
-flat in vec3 vBody;
-flat in float vAspect;
-flat in float vDot;
-flat in float vSelected;
 in float vFog;
-flat in float vShade;
-out vec4 oColor;
-
-vec3 gCol;
-float gA;
-// Paint a shape (signed distance d < 0 inside) with a thin dark outline.
-void paint(float d, vec3 c) {
-    if (d < 0.0) { gCol = d > -0.012 ? c * 0.45 : c; gA = 1.0; }
-}
-float sdSeg(vec2 p, vec2 a, vec2 b, float r) {
-    vec2 pa = p - a, ba = b - a;
-    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)) - r;
-}
-float sdBox(vec2 p, vec2 c, vec2 h) {
-    vec2 d = abs(p - c) - h;
-    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-}
-float sdCircle(vec2 p, vec2 c, float r) { return length(p - c) - r; }
-float sdEll(vec2 p, vec2 c, vec2 r) { return (length((p - c) / r) - 1.0) * min(r.x, r.y); }
-float sdTri(vec2 p, vec2 a, vec2 b, vec2 c) {
-    vec2 e0 = b - a, e1 = c - b, e2 = a - c;
-    vec2 v0 = p - a, v1 = p - b, v2 = p - c;
-    vec2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
-    vec2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
-    vec2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
-    float s = sign(e0.x * e2.y - e0.y * e2.x);
-    vec2 d = min(min(vec2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
-                     vec2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
-                 vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
-    return -sqrt(d.x) * sign(d.y);
-}
-bool flag(float flags, float bit) { return mod(floor(flags / bit), 2.0) > 0.5; }
-
-const vec3 kSkin = vec3(0.86, 0.68, 0.55);
-const vec3 kSteel = vec3(0.66, 0.68, 0.72);
-const vec3 kWood = vec3(0.45, 0.30, 0.15);
-const vec3 kLeg = vec3(0.24, 0.19, 0.14);
-const vec3 kGold = vec3(0.95, 0.78, 0.25);
-
-// Weapon held in the front hand at h.
-void weapon(vec2 q, float w, vec2 h, float bulk) {
-    if (w < 0.5) return;
-    if (w < 1.5) { paint(sdSeg(q, h, h + vec2(0.1, 0.34), 0.018), kSteel); paint(sdSeg(q, h - vec2(0.03, 0.0), h + vec2(0.03, 0.0), 0.014), kGold); }
-    else if (w < 2.5) { paint(sdSeg(q, h - vec2(0.02, 0.06), h + vec2(0.07, 0.3), 0.016), kWood); paint(sdEll(q, h + vec2(0.1, 0.27), vec2(0.07, 0.055) * bulk), kSteel); }
-    else if (w < 3.5) { paint(sdSeg(q, h - vec2(0.09, 0.25), h + vec2(0.13, 0.43), 0.013), kWood); paint(sdTri(q, h + vec2(0.11, 0.39), h + vec2(0.16, 0.39), h + vec2(0.15, 0.47)), kSteel); }
-    else if (w < 4.5) {
-        float br = length(q - (h + vec2(-0.08, 0.04)));
-        if (q.x > h.x - 0.02 && br > 0.2 && br < 0.235) { gCol = vec3(0.52, 0.34, 0.16); gA = 1.0; }
-        if (abs(q.x - (h.x - 0.06)) < 0.007 && abs(q.y - h.y - 0.04) < 0.19) { gCol = vec3(0.92); gA = 1.0; }
-    }
-    else if (w < 5.5) { paint(sdSeg(q, vec2(h.x + 0.02, 0.04), h + vec2(0.04, 0.36), 0.016), kWood); paint(sdCircle(q, h + vec2(0.04, 0.39), 0.045), vec3(1.0, 0.6, 0.15)); }
-    else if (w < 6.5) { paint(sdSeg(q, h, h + vec2(0.05, 0.12), 0.012), kWood); paint(sdEll(q, h + vec2(0.09, 0.13), vec2(0.05, 0.02)), kSteel); paint(sdEll(q, h + vec2(-0.12, -0.05), vec2(0.06, 0.05)), vec3(0.4, 0.3, 0.15)); }
-    else if (w < 7.5) {
-        paint(sdCircle(q, h + vec2(0.02, 0.02), 0.06), vec3(0.32, 0.22, 0.12));
-        paint(sdSeg(q, h + vec2(0.04, 0.07), h + vec2(0.08, 0.12), 0.006), vec3(0.8));
-        if (sdCircle(q, h + vec2(0.085, 0.13), 0.02 + 0.01 * sin(uTime * 30.0)) < 0.0) { gCol = vec3(1.0, 0.85, 0.3); gA = 1.0; }
-    }
-    else if (w < 8.5) { paint(sdSeg(q, h - vec2(0.02, 0.05), h + vec2(0.12, 0.34), 0.04 * bulk), vec3(0.38, 0.26, 0.14)); }
-    else if (w < 9.5) { paint(sdSeg(q, h - vec2(0.05, 0.2), h + vec2(0.08, 0.42), 0.014), vec3(0.2)); paint(sdBox(q, h + vec2(0.08, 0.43), vec2(0.05, 0.008)), vec3(0.2)); paint(sdSeg(q, h + vec2(0.03, 0.43), h + vec2(0.03, 0.5), 0.008), vec3(0.2)); paint(sdSeg(q, h + vec2(0.13, 0.43), h + vec2(0.13, 0.5), 0.008), vec3(0.2)); }
-    else if (w < 10.5) { paint(sdSeg(q, h - vec2(0.02, 0.04), h + vec2(0.16, 0.48), 0.026), kSteel * 1.1); paint(sdSeg(q, h + vec2(-0.04, 0.02), h + vec2(0.06, -0.01), 0.016), kGold); }
-    else { paint(sdSeg(q, h - vec2(0.15, 0.04), h + vec2(0.45, 0.12), 0.02), kWood); paint(sdTri(q, h + vec2(0.4, 0.1), h + vec2(0.4, 0.14), h + vec2(0.52, 0.125)), kSteel); }
-}
-
-// Standing figure, facing +x, feet at y = 0, top of head near y = 1.
-void humanoid(vec2 q, vec3 team, vec4 style, vec3 body, bool moving, float phase) {
-    float flags = style.w;
-    float bulk = flag(flags, 4.0) ? 1.35 : 1.0;
-    bool robe = flag(flags, 1.0);
-    bool monster = flag(flags, 4.0) && (style.y > 2.5 && style.y < 3.5 || style.y > 6.5 && style.y < 7.5 || style.x > 7.5 && style.x < 8.5);
-    vec3 skin = body;
-    float swing = moving ? sin(uTime * 9.0 + phase) * 0.07 : 0.0;
-    if (flag(flags, 2.0)) {
-        float flap = sin(uTime * 6.0 + phase) * 0.06;
-        vec3 wing = style.y > 5.5 && style.y < 6.5 ? vec3(0.96, 0.95, 0.9) : vec3(0.18, 0.08, 0.12);
-        paint(sdEll(q, vec2(-0.22, 0.74 + flap), vec2(0.3, 0.1)), wing);
-        paint(sdEll(q, vec2(-0.1, 0.84 + flap), vec2(0.22, 0.08)), wing * 0.9);
-    }
-    if (flag(flags, 32.0)) paint(sdSeg(q, vec2(-0.08, 0.45), vec2(-0.28, 0.2 + swing), 0.018), skin * 0.8);
-    if (!robe) {
-        vec3 legC = monster || style.x > 7.5 && style.x < 8.5 ? skin * 0.8 : kLeg;
-        paint(sdSeg(q, vec2(-0.05, 0.46), vec2(-0.07 + swing, 0.04), 0.045 * bulk), legC * 0.85);
-        paint(sdSeg(q, vec2(0.05, 0.46), vec2(0.07 - swing, 0.04), 0.045 * bulk), legC);
-    }
-    // Back arm.
-    paint(sdSeg(q, vec2(-0.1 * bulk, 0.72), vec2(-0.15 * bulk, 0.5), 0.035 * bulk), monster ? skin * 0.85 : team * 0.7);
-    if (robe) {
-        float hw = 0.11 + (0.66 - q.y) * 0.14;
-        paint(max(sdBox(q, vec2(0.0, 0.34), vec2(0.3, 0.32)), abs(q.x) - hw), team * 0.75);
-    }
-    vec3 torso = monster ? skin : (flag(flags, 64.0) ? kSkin : team);
-    paint(sdBox(q, vec2(0.0, 0.6), vec2(0.12 * bulk, 0.15)) - 0.02, torso);
-    if (monster || flag(flags, 64.0)) paint(sdBox(q, vec2(0.0, 0.47), vec2(0.13 * bulk, 0.05)), team);
-    else paint(sdBox(q, vec2(0.0, 0.47), vec2(0.125 * bulk, 0.02)), vec3(0.3, 0.22, 0.12));
-    // Head.
-    float head = style.y;
-    vec3 face = (head > 4.5 && head < 5.5) ? vec3(0.86, 0.83, 0.72) : (monster ? skin : kSkin);
-    vec2 hc = vec2(0.0, 0.85);
-    float hr = 0.085 * (bulk > 1.0 ? 1.1 : 1.0);
-    if (head > 2.5 && head < 3.5) {
-        paint(sdEll(q, hc, vec2(0.1, 0.085)), skin);
-        paint(sdEll(q, hc + vec2(0.08, -0.03), vec2(0.06, 0.045)), skin * 0.7);
-        paint(sdSeg(q, hc + vec2(-0.04, 0.06), hc + vec2(-0.13, 0.13), 0.016), vec3(0.9, 0.86, 0.75));
-        paint(sdSeg(q, hc + vec2(0.03, 0.06), hc + vec2(0.11, 0.14), 0.016), vec3(0.9, 0.86, 0.75));
-    } else {
-        paint(sdCircle(q, hc, hr), face);
-        if (head > 4.5 && head < 5.5) {
-            vec3 eye = flag(flags, 16.0) ? vec3(0.4, 1.0, 0.6) : vec3(0.1);
-            if (length(q - hc - vec2(0.035, 0.01)) < 0.018) { gCol = eye; gA = 1.0; }
-        }
-    }
-    if (head > 0.5 && head < 1.5) { paint(max(sdCircle(q, hc + vec2(0.0, 0.005), hr + 0.012), hc.y - q.y), kSteel); paint(sdBox(q, hc + vec2(0.05, -0.02), vec2(0.008, 0.04)), kSteel); }
-    else if (head > 1.5 && head < 2.5) { paint(max(sdCircle(q, hc + vec2(-0.01, 0.01), hr + 0.02), (hc.y - 0.02) - q.y + (q.x - hc.x) * 0.6), team * 0.55); }
-    else if (head > 3.5 && head < 4.5) { paint(sdTri(q, hc + vec2(-0.12, 0.05), hc + vec2(0.12, 0.05), hc + vec2(-0.02, 0.2)), team * 0.6); }
-    else if (head > 5.5 && head < 6.5) { float d = abs(length((q - hc - vec2(0.0, 0.13)) / vec2(1.0, 0.35)) - 0.07); if (d < 0.012) { gCol = kGold; gA = 1.0; } }
-    else if (head > 6.5 && head < 7.5) { paint(sdTri(q, hc + vec2(-0.06, 0.05), hc + vec2(-0.02, 0.06), hc + vec2(-0.08, 0.15)), vec3(0.15)); paint(sdTri(q, hc + vec2(0.02, 0.06), hc + vec2(0.06, 0.05), hc + vec2(0.08, 0.15)), vec3(0.15)); }
-    else if (head > 7.5 && head < 8.5) { paint(max(sdCircle(q, hc, hr + 0.014), hc.y - q.y), kSteel); paint(sdEll(q, hc + vec2(0.03, -0.07), vec2(0.07, 0.07)), vec3(0.62, 0.36, 0.16)); }
-    else if (head > 8.5) { paint(sdBox(q, hc + vec2(0.0, 0.07), vec2(0.07, 0.02)), kGold); paint(sdTri(q, hc + vec2(-0.07, 0.08), hc + vec2(-0.03, 0.08), hc + vec2(-0.05, 0.13)), kGold); paint(sdTri(q, hc + vec2(0.03, 0.08), hc + vec2(0.07, 0.08), hc + vec2(0.05, 0.13)), kGold); }
-    // Front arm, weapon, shield.
-    vec2 hand = vec2(0.16 * bulk, 0.55);
-    paint(sdSeg(q, vec2(0.1 * bulk, 0.72), hand, 0.035 * bulk), monster ? skin : (flag(flags, 64.0) ? kSkin : team * 0.85));
-    weapon(q, style.x, hand, bulk);
-    if (style.z > 0.5) {
-        vec2 sc = vec2(0.13 * bulk, 0.55);
-        float d = style.z < 1.5 ? sdCircle(q, sc, 0.11) : sdEll(q, sc - vec2(0.0, 0.03), vec2(0.13, 0.19));
-        if (d < 0.0) { gCol = d > -0.025 ? kSteel * 0.8 : team * 0.65; gA = 1.0; }
-        paint(sdCircle(q, sc, 0.03), kSteel);
-    }
-}
-
-// A horse (or unicorn) facing +x, hooves at y = 0, back near y = 0.55.
-void horse(vec2 q, vec3 coat, bool moving, float phase, bool barding, vec3 team) {
-    float g = moving ? sin(uTime * 12.0 + phase) : 0.0;
-    paint(sdSeg(q, vec2(-0.4, 0.5), vec2(-0.55, 0.28 + g * 0.03), 0.03), coat * 0.5);
-    paint(sdSeg(q, vec2(-0.3, 0.4), vec2(-0.32 - g * 0.1, 0.02), 0.04), coat * 0.8);
-    paint(sdSeg(q, vec2(0.28, 0.4), vec2(0.3 + g * 0.1, 0.02), 0.04), coat * 0.8);
-    paint(sdEll(q, vec2(-0.02, 0.45), vec2(0.42, 0.13)), coat);
-    paint(sdSeg(q, vec2(-0.24, 0.4), vec2(-0.22 + g * 0.1, 0.02), 0.04), coat * 0.9);
-    paint(sdSeg(q, vec2(0.22, 0.4), vec2(0.2 - g * 0.1, 0.02), 0.04), coat * 0.9);
-    paint(sdSeg(q, vec2(0.3, 0.5), vec2(0.44, 0.69), 0.07), coat);
-    paint(sdSeg(q, vec2(0.45, 0.69), vec2(0.6, 0.62), 0.055), coat);
-    paint(sdTri(q, vec2(0.4, 0.74), vec2(0.45, 0.74), vec2(0.42, 0.8)), coat * 0.8);
-    if (barding) paint(max(sdEll(q, vec2(-0.02, 0.45), vec2(0.43, 0.14)), q.y - 0.47), team * 0.8);
-}
-
-void rider(vec2 q, vec3 team, vec4 style, vec2 seat, bool lance) {
-    paint(sdSeg(q, seat + vec2(0.0, 0.0), seat + vec2(0.08, -0.14), 0.035), kLeg);
-    paint(sdBox(q, seat + vec2(0.0, 0.13), vec2(0.07, 0.12)) - 0.015, team);
-    vec2 hc = seat + vec2(0.0, 0.31);
-    paint(sdCircle(q, hc, 0.06), kSkin);
-    if (style.y > 0.5 && style.y < 1.5) paint(max(sdCircle(q, hc, 0.07), hc.y - q.y), kSteel);
-    vec2 hand = seat + vec2(0.12, 0.1);
-    paint(sdSeg(q, seat + vec2(0.05, 0.2), hand, 0.028), team * 0.85);
-    weapon(q, style.x, hand, 1.0);
-    if (style.z > 0.5) { paint(sdCircle(q, seat + vec2(0.07, 0.1), 0.08), team * 0.65); paint(sdCircle(q, seat + vec2(0.07, 0.1), 0.02), kSteel); }
-}
-
-void wings(vec2 q, vec2 root, vec3 c, float phase, float span) {
-    float flap = sin(uTime * 7.0 + phase);
-    vec2 tip = root + vec2(-0.25 * span, (0.3 + flap * 0.18) * span);
-    paint(sdTri(q, root + vec2(0.12, 0.0), root - vec2(0.12, 0.02), tip), c);
-    paint(sdTri(q, root + vec2(0.08, 0.02), root - vec2(0.18, 0.0), tip + vec2(-0.12, -0.12 * span)), c * 0.85);
-}
-
-void main() {
-    vec3 team = vColor * (vSelected > 0.5 ? 1.35 : 1.0);
-    if (vDot > 0.5) {
-        float r = length(vUv - 0.5);
-        if (r > 0.5) discard;
-        oColor = vec4(mix(team * (r > 0.38 ? 0.45 : 1.0), uwSky(), uwFull(vFog * 0.5, vFog)), 1.0);
-        return;
-    }
-    float plan = vInfo.x;
-    bool moving = vInfo.y > 0.5;
-    float phase = vInfo.w;
-    // Local space: x across (centred, in units of height), y up from the feet.
-    vec2 q = vec2((vUv.x - 0.5) * vAspect, vUv.y);
-    if (vInfo.z > 0.5) q.x = -q.x;
-    gCol = vec3(0.0);
-    gA = 0.0;
-    vec3 body = vBody;
-
-    if (plan < 0.5) {
-        humanoid(q, team, vStyle, body, moving, phase);
-    } else if (plan < 1.5) {
-        horse(q, body, moving, phase, flag(vStyle.w, 8.0), team);
-        rider(q, team, vStyle, vec2(-0.02, 0.6), vStyle.x > 10.5);
-    } else if (plan < 2.5) {
-        // Wolf rider: grey wolf, small goblin rider.
-        float g = moving ? sin(uTime * 13.0 + phase) : 0.0;
-        paint(sdSeg(q, vec2(-0.32, 0.4), vec2(-0.45, 0.58), 0.04), body * 0.8);
-        paint(sdSeg(q, vec2(-0.22, 0.3), vec2(-0.25 - g * 0.1, 0.02), 0.04), body * 0.75);
-        paint(sdSeg(q, vec2(0.2, 0.3), vec2(0.23 + g * 0.1, 0.02), 0.04), body * 0.75);
-        paint(sdEll(q, vec2(0.0, 0.35), vec2(0.34, 0.11)), body);
-        paint(sdSeg(q, vec2(-0.16, 0.3), vec2(-0.14 + g * 0.1, 0.02), 0.035), body * 0.9);
-        paint(sdSeg(q, vec2(0.14, 0.3), vec2(0.12 - g * 0.1, 0.02), 0.035), body * 0.9);
-        paint(sdEll(q, vec2(0.38, 0.44), vec2(0.11, 0.075)), body);
-        paint(sdTri(q, vec2(0.44, 0.42), vec2(0.44, 0.47), vec2(0.56, 0.42)), body * 0.85);
-        paint(sdTri(q, vec2(0.32, 0.5), vec2(0.37, 0.5), vec2(0.33, 0.6)), body * 0.7);
-        if (length(q - vec2(0.42, 0.46)) < 0.015) { gCol = vec3(1.0, 0.8, 0.1); gA = 1.0; }
-        vec4 st = vStyle;
-        rider(q, team, st, vec2(-0.03, 0.47), false);
-        if (sdCircle(q, vec2(-0.03, 0.78), 0.06) < 0.0) { gCol = vec3(0.45, 0.6, 0.25); gA = 1.0; }
-    } else if (plan < 3.5) {
-        horse(q, body, moving, phase, false, team);
-        paint(sdBox(q, vec2(-0.04, 0.58), vec2(0.16, 0.035)), team);
-        paint(sdSeg(q, vec2(0.58, 0.68), vec2(0.7, 0.86), 0.012), kGold);
-        paint(sdSeg(q, vec2(0.36, 0.72), vec2(0.28, 0.55), 0.03), vec3(0.95, 0.9, 1.0));
-    } else if (plan < 4.5) {
-        wings(q, vec2(-0.05, 0.55), vec3(0.97, 0.97, 1.0), phase, 1.0);
-        horse(q, body, moving, phase, false, team);
-        rider(q, team, vStyle, vec2(-0.02, 0.6), false);
-    } else if (plan < 5.5) {
-        // Elephant with a howdah.
-        vec3 c = body;
-        paint(sdSeg(q, vec2(-0.36, 0.45), vec2(-0.45, 0.25), 0.02), c * 0.6);
-        paint(sdSeg(q, vec2(-0.25, 0.35), vec2(-0.25, 0.02), 0.07), c * 0.8);
-        paint(sdSeg(q, vec2(0.2, 0.35), vec2(0.2, 0.02), 0.07), c * 0.8);
-        paint(sdEll(q, vec2(-0.02, 0.45), vec2(0.38, 0.2)), c);
-        paint(sdSeg(q, vec2(-0.12, 0.35), vec2(-0.12, 0.02), 0.07), c * 0.9);
-        paint(sdSeg(q, vec2(0.1, 0.35), vec2(0.1, 0.02), 0.07), c * 0.9);
-        paint(sdCircle(q, vec2(0.34, 0.5), 0.14), c);
-        paint(sdSeg(q, vec2(0.44, 0.45), vec2(0.5, 0.1), 0.04), c * 0.95);
-        paint(sdSeg(q, vec2(0.4, 0.4), vec2(0.52, 0.3), 0.015), vec3(0.95, 0.93, 0.85));
-        paint(sdEll(q, vec2(0.28, 0.52), vec2(0.08, 0.12)), c * 0.8);
-        paint(sdBox(q, vec2(-0.06, 0.7), vec2(0.17, 0.07)), team);
-        paint(sdBox(q, vec2(-0.06, 0.78), vec2(0.18, 0.012)), kGold);
-        paint(sdCircle(q, vec2(-0.04, 0.88), 0.05), kSkin);
-    } else if (plan < 6.5) {
-        // Giant spider.
-        for (int i = 0; i < 4; ++i) {
-            float fx = -0.3 + float(i) * 0.2;
-            float lift = moving ? 0.04 * sin(uTime * 14.0 + float(i) * 1.7 + phase) : 0.0;
-            vec2 knee = vec2(fx * 0.9, 0.78 + lift);
-            paint(sdSeg(q, vec2(fx * 0.4, 0.42), knee, 0.022), body * 1.4);
-            paint(sdSeg(q, knee, vec2(fx * 1.9, 0.02), 0.018), body * 1.4);
-        }
-        paint(sdEll(q, vec2(-0.18, 0.46), vec2(0.24, 0.2)), body);
-        paint(sdTri(q, vec2(-0.24, 0.42), vec2(-0.12, 0.42), vec2(-0.18, 0.55)), team);
-        paint(sdTri(q, vec2(-0.24, 0.42), vec2(-0.12, 0.42), vec2(-0.18, 0.3)), team);
-        paint(sdEll(q, vec2(0.12, 0.4), vec2(0.13, 0.11)), body * 1.2);
-        if (length(q - vec2(0.2, 0.43)) < 0.02 || length(q - vec2(0.17, 0.45)) < 0.015) { gCol = vec3(0.9, 0.1, 0.05); gA = 1.0; }
-    } else if (plan < 7.5) {
-        // Griffin: lion body, eagle head, great wings.
-        wings(q, vec2(-0.05, 0.5), vec3(0.45, 0.32, 0.18), phase, 1.2);
-        horse(q, vec3(0.72, 0.58, 0.35), moving, phase, false, team);
-        paint(sdCircle(q, vec2(0.5, 0.66), 0.09), vec3(0.95, 0.94, 0.9));
-        paint(sdTri(q, vec2(0.56, 0.68), vec2(0.56, 0.62), vec2(0.67, 0.62)), vec3(0.95, 0.75, 0.15));
-        paint(sdBox(q, vec2(0.38, 0.6), vec2(0.07, 0.025)), team);
-    } else {
-        // Dragon.
-        wings(q, vec2(-0.05, 0.52), mix(body * 0.7, team * 0.6, 0.3), phase, 1.5);
-        paint(sdSeg(q, vec2(-0.3, 0.4), vec2(-0.85, 0.22), 0.05), body * 0.9);
-        paint(sdSeg(q, vec2(-0.2, 0.32), vec2(-0.22, 0.04), 0.05), body * 0.8);
-        paint(sdSeg(q, vec2(0.18, 0.32), vec2(0.2, 0.04), 0.05), body * 0.8);
-        paint(sdEll(q, vec2(-0.05, 0.42), vec2(0.34, 0.15)), body);
-        paint(sdEll(q, vec2(-0.05, 0.36), vec2(0.28, 0.07)), team * 0.7);
-        paint(sdSeg(q, vec2(0.22, 0.48), vec2(0.5, 0.74), 0.07), body);
-        paint(sdEll(q, vec2(0.6, 0.76), vec2(0.13, 0.065)), body);
-        paint(sdTri(q, vec2(0.52, 0.8), vec2(0.56, 0.82), vec2(0.48, 0.92)), body * 0.6);
-        if (length(q - vec2(0.62, 0.79)) < 0.015) { gCol = vec3(1.0, 0.85, 0.1); gA = 1.0; }
-    }
-
-    if (plan > 8.5) {
-        vec2 c = vec2(0.0, 0.5);
-        float r = length(q - c);
-        if (plan < 9.5) {
-            // Satchel charge with a fizzing fuse.
-            paint(sdCircle(q, c, 0.35), vec3(0.35, 0.24, 0.12));
-            paint(sdBox(q, c, vec2(0.36, 0.06)), vec3(0.2, 0.15, 0.08));
-            if (length(q - vec2(0.18, 0.92)) < 0.08 + 0.04 * sin(uTime * 40.0)) { gCol = vec3(1.0, 0.9, 0.4); gA = 1.0; }
-        } else if (plan < 10.5) {
-            // Fireball.
-            if (r < 0.5) { gCol = mix(vec3(1.0, 0.95, 0.6), vec3(1.0, 0.35, 0.05), r * 2.0) * 1.3; gA = 1.0; }
-        } else {
-            // Body part tumbling through the air: style.x = kind.
-            float k = vStyle.x;
-            if (k < 2.5) { paint(sdCircle(q, c, 0.32), kSkin); if (q.x < -0.15 && r < 0.32) gCol = vec3(0.5, 0.03, 0.03); }
-            else if (k < 4.5) { paint(sdSeg(q, c - vec2(0.38, 0.1), c + vec2(0.38, 0.1), 0.13), k < 3.5 ? team : kLeg); paint(sdCircle(q, c + vec2(0.38, 0.1), 0.12), kSkin); }
-            else { paint(sdSeg(q, c - vec2(0.36, 0.0), c + vec2(0.36, 0.0), 0.07), vec3(0.88, 0.85, 0.76)); paint(sdCircle(q, c - vec2(0.38, 0.0), 0.12), vec3(0.88, 0.85, 0.76)); paint(sdCircle(q, c + vec2(0.38, 0.0), 0.12), vec3(0.88, 0.85, 0.76)); }
-        }
-    }
-    if (gA < 0.5) discard;
-    oColor = vec4(mix(gCol * vShade * kMenLight, uwSky(), vFog), 1.0);
-}
-)";
-
-// ---------------------------------------------------------------- soldiers' sheets
-// Baking: one posed figure (figures::build) photographed orthographically
-// from a sheet view, lit from over the viewer's left shoulder, into a
-// scratch target twice the cell's size.
-inline const char* kFigureVs = R"(
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec3 aColor;
-layout(location = 3) in float aTeam;
-layout(location = 4) in float aMat;
-uniform vec3 uBakeRight, uBakeUp, uBakeToward;
-uniform vec4 uBakeRect;  // the picture's extent: left, bottom, width, height (m)
-out vec3 vNormal;
-out vec3 vColor;
-out vec3 vPos;
-out float vTeam;
-flat out int vMat;
-void main() {
-    vNormal = aNormal;
-    vColor = aColor;
-    vPos = aPos;
-    vTeam = aTeam;
-    vMat = int(aMat + 0.5);
-    vec2 c = (vec2(dot(aPos, uBakeRight), dot(aPos, uBakeUp)) - uBakeRect.xy) / uBakeRect.zw;
-    gl_Position = vec4(c * 2.0 - 1.0, -dot(aPos, uBakeToward) / 40.0, 1.0);
-}
-)";
-// The figure seen from its key light, for its own shadows (arms across the
-// chest, a shield over the body, the rider on the horse).
-inline const char* kFigureDepthVs = R"(
-layout(location = 0) in vec3 aPos;
-uniform vec3 uLightRight, uLightUp, uLightToward;
-uniform vec4 uLightRect;   // left, bottom, width, height (m) across the light
-uniform vec2 uLightRange;  // nearest along the light, depth range (m)
-void main() {
-    vec2 c = (vec2(dot(aPos, uLightRight), dot(aPos, uLightUp)) - uLightRect.xy) / uLightRect.zw;
-    float d = (uLightRange.x - dot(aPos, uLightToward)) / uLightRange.y;  // 0 nearest the light
-    gl_Position = vec4(c * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
-}
-)";
-inline const char* kFigureFs = R"(
-uniform vec3 uBakeRight, uBakeUp, uBakeToward;
-uniform highp sampler2DShadow uLightDepth;
-uniform vec3 uLightRight, uLightUp, uLightToward;
-uniform vec4 uLightRect;
-uniform vec2 uLightRange;
-in vec3 vNormal;
-in vec3 vColor;
-in vec3 vPos;
-in float vTeam;
-flat in int vMat;
-out vec4 oColor;
-// Materials, as in figures.cpp.
-const int kPlain = 0, kCloth = 1, kSkin = 2, kSteel = 3, kMail = 4, kLeather = 5, kWood = 6, kHair = 7, kBone = 8;
-const int kGold = 9, kFur = 10, kScale = 11, kFeather = 12, kMembrane = 13, kHide = 14, kChitin = 15;
-float h3(vec3 p) {
-    p = fract(p * 0.3183099 + 0.1);
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-float n3(vec3 x) {
-    vec3 i = floor(x), f = fract(x);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
-               mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
-float fbm(vec3 p) { return (0.5 * n3(p) + 0.25 * n3(p * 2.03 + 7.1) + 0.125 * n3(p * 4.07 + 3.3) + 0.0625 * n3(p * 8.13 + 1.7)) / 0.9375; }
-void main() {
-    // Alpha marks what was drawn: 1, or 0.5 where the side's colour goes.
-    float mark = vTeam > 0.5 ? 0.5 : 1.0;
-    // Colours above 1.5 glow: drawn unlit, less 2 (see figures.cpp).
-    if (vColor.r > 1.5) { oColor = vec4(vColor - 2.0, mark); return; }
-    vec3 n = normalize(vNormal);
-    vec3 V = uBakeToward;
-    if (dot(n, V) < 0.0) n = -n;  // the inside of a cape or a wing
-    vec3 L = uLightToward;
-    vec3 p = vPos;
-    // Self-shadow from the key light.
-    vec2 luv = (vec2(dot(p, uLightRight), dot(p, uLightUp)) - uLightRect.xy) / uLightRect.zw;
-    float ld = (uLightRange.x - dot(p, uLightToward)) / uLightRange.y;
-    float lit = texture(uLightDepth, vec3(luv, ld - 0.012));
-    // Surface: albedo variation, specular strength and tightness, per material.
-    float albedo = 1.0, spec = 0.04, shine = 8.0;
-    vec3 tint = vec3(1.0);
-    if (vMat == kCloth) {
-        albedo = 0.74 + 0.4 * fbm(p * vec3(11.0, 11.0, 4.0));          // folds hang down
-        albedo *= 0.94 + 0.06 * sin((p.x + p.y) * 260.0) * sin(p.z * 260.0);  // weave
-        albedo *= mix(0.72, 1.0, smoothstep(0.05, 0.55, p.z));          // mud at the hem
-    } else if (vMat == kSkin) {
-        albedo = 0.9 + 0.16 * fbm(p * 24.0);
-        spec = 0.1, shine = 10.0;
-    } else if (vMat == kSteel) {
-        albedo = 0.72 + 0.3 * fbm(p * vec3(5.0, 5.0, 38.0));            // brushed, dented
-        albedo *= 1.0 - 0.25 * step(0.82, n3(p * 70.0));               // nicks and rust spots
-        spec = 0.95, shine = 36.0;
-    } else if (vMat == kMail) {
-        vec3 q = p * vec3(60.0, 60.0, 75.0);
-        float ring = abs(fract(q.x + 0.5 * floor(q.z)) - 0.5) + abs(fract(q.z) - 0.5);
-        albedo = 0.55 + 0.6 * smoothstep(0.25, 0.55, ring) + 0.15 * fbm(p * 9.0);
-        spec = 0.7, shine = 18.0;
-    } else if (vMat == kLeather) {
-        albedo = 0.76 + 0.36 * fbm(p * 22.0);
-        spec = 0.18, shine = 9.0;
-    } else if (vMat == kWood) {
-        float g = fbm(vec3(p.x * 7.0, p.y * 7.0, p.z * 44.0)) + fbm(vec3(p.x * 44.0, p.y * 7.0, p.z * 7.0));
-        albedo = 0.68 + 0.5 * abs(sin(g * 9.0)) * 0.6;
-        spec = 0.08;
-    } else if (vMat == kHair) {
-        albedo = 0.66 + 0.55 * fbm(p * vec3(70.0, 70.0, 10.0));
-        spec = 0.3, shine = 22.0;
-    } else if (vMat == kBone) {
-        albedo = 0.82 + 0.24 * fbm(p * 18.0);
-        spec = 0.12;
-    } else if (vMat == kGold) {
-        albedo = 0.8 + 0.25 * fbm(p * 12.0);
-        spec = 1.1, shine = 26.0, tint = vec3(1.0, 0.82, 0.45);
-    } else if (vMat == kFur) {
-        albedo = 0.74 + 0.42 * fbm(p * vec3(30.0, 30.0, 18.0));
-        spec = 0.06;
-    } else if (vMat == kScale) {
-        vec3 q = p * 13.0;
-        vec2 c = fract(vec2(q.x + 0.5 * floor(q.z), q.z)) - 0.5;
-        float edge = smoothstep(0.28, 0.48, length(c));
-        albedo = (0.85 + 0.25 * fbm(p * 6.0)) * (1.0 - 0.38 * edge);
-        spec = 0.45, shine = 16.0;
-    } else if (vMat == kFeather) {
-        albedo = 0.72 + 0.4 * fbm(p * vec3(34.0, 9.0, 34.0));
-        albedo *= 0.9 + 0.1 * sin(dot(p, vec3(40.0, 40.0, 10.0)));
-        spec = 0.08;
-    } else if (vMat == kMembrane) {
-        albedo = 0.78 + 0.3 * fbm(p * 5.0);
-        albedo *= 1.0 - 0.3 * smoothstep(0.46, 0.5, abs(fract(dot(p, vec3(3.0, 3.0, 1.0))) - 0.5));  // finger bones
-        spec = 0.15, shine = 12.0;
-    } else if (vMat == kHide) {
-        albedo = 0.66 + 0.48 * fbm(p * vec3(10.0, 10.0, 26.0));      // wrinkled
-        spec = 0.05;
-    } else if (vMat == kChitin) {
-        albedo = 0.8 + 0.3 * fbm(p * 8.0);
-        spec = 0.8, shine = 30.0;
-    }
-    vec3 base = vColor * albedo;
-    // Light: a warm key over the viewer's shoulder (shadowed), a cool sky
-    // from above, a little light thrown up from the ground, a rim.
-    float key = max(0.0, dot(n, L)) * mix(0.5, 1.0, lit);
-    float sky = 0.5 + 0.5 * n.z;
-    float bounce = max(0.0, -n.z) * 0.12;
-    float rim = pow(1.0 - max(0.0, dot(n, V)), 3.0) * 0.2;
-    float ao = 0.75 + 0.25 * clamp(p.z / 1.1, 0.0, 1.0);
-    vec3 light = vec3(1.0, 0.95, 0.86) * key * 1.02 + vec3(0.62, 0.68, 0.78) * sky * 0.62 * ao + vec3(0.5, 0.45, 0.35) * bounce + rim;
-    vec3 c = base * light;
-    if (vMat == kSkin) c += vColor * vec3(0.12, 0.03, 0.0) * (1.0 - key);  // warmth where the light is low
-    // Highlights.
-    vec3 h = normalize(L + V);
-    float s = pow(max(0.0, dot(n, h)), shine) * spec * lit;
-    c += tint * s * 0.75;
-    if (vMat == kSteel || vMat == kGold || vMat == kChitin) c += tint * vColor * mix(vec3(0.16, 0.14, 0.1), vec3(0.42, 0.46, 0.5), sky) * 0.45;  // the sky in the metal
-    oColor = vec4(c, mark);
-}
-)";
-// A sheet drawn over the screen, for looking at it (?sheet=<type>).
-inline const char* kSheetViewVs = R"(
-out vec2 vUv;
-void main() {
-    vec2 c = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
-    vUv = c;
-    gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0);
-}
-)";
-inline const char* kSheetViewFs = R"(
-uniform sampler2D uSheet;
-uniform vec3 uCloth;
-uniform vec4 uSheetView;  // visible part of the sheet: u0, v0, u1, v1
-in vec2 vUv;
 out vec4 oColor;
 void main() {
-    vec4 t = texture(uSheet, mix(uSheetView.xy, uSheetView.zw, vUv));
-    vec3 bg = vec3(0.24, 0.3, 0.18);
-    vec3 c = t.a > 0.68 && t.a < 0.88 ? t.rgb * uCloth : t.rgb;
-    oColor = vec4(t.a < 0.5 ? bg : c, 1.0);
-}
-)";
-// Resolving the scratch into its sheet cell: 2x2 samples to one pixel, hard
-// edges, and a dark outline one pixel wide, as Myth's sprites had. Alpha in
-// the sheet: 1 plain, 0.75 the side's colour (tinted when drawn), 0.6 outline.
-inline const char* kResolveVs = R"(
-void main() {
-    vec2 c = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
-    gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0);
-}
-)";
-inline const char* kResolveFs = R"(
-uniform sampler2D uScratch;
-uniform vec4 uResolve;  // cell origin in the sheet (px), cell size (px)
-out vec4 oColor;
-float cover(ivec2 p) {
-    if (p.x < 0 || p.y < 0 || p.x >= int(uResolve.z) || p.y >= int(uResolve.w)) return 0.0;
-    ivec2 s = p * 2;
-    return (step(0.25, texelFetch(uScratch, s, 0).a) + step(0.25, texelFetch(uScratch, s + ivec2(1, 0), 0).a) +
-            step(0.25, texelFetch(uScratch, s + ivec2(0, 1), 0).a) + step(0.25, texelFetch(uScratch, s + ivec2(1, 1), 0).a)) * 0.25;
-}
-void main() {
-    ivec2 p = ivec2(floor(gl_FragCoord.xy - uResolve.xy));
-    ivec2 s = p * 2;
-    vec3 col = vec3(0.0);
-    float k = 0.0, team = 0.0;
-    for (int j = 0; j < 2; ++j)
-        for (int i = 0; i < 2; ++i) {
-            vec4 t = texelFetch(uScratch, s + ivec2(i, j), 0);
-            if (t.a < 0.25) continue;
-            col += t.rgb;
-            k += 1.0;
-            team += t.a < 0.75 ? 1.0 : 0.0;
-        }
-    float l = cover(p + ivec2(-1, 0)), r = cover(p + ivec2(1, 0)), dn = cover(p + ivec2(0, -1)), up = cover(p + ivec2(0, 1));
-    bool solidAround = l >= 0.5 && r >= 0.5 && dn >= 0.5 && up >= 0.5;
-    bool anyAround = l >= 0.5 || r >= 0.5 || dn >= 0.5 || up >= 0.5;
-    if (k >= 2.0) oColor = vec4(col / k * (solidAround ? 1.0 : 0.78), team * 2.0 >= k ? 0.75 : 1.0);
-    else if (anyAround) oColor = vec4(0.05, 0.045, 0.04, 0.6);
-    else oColor = vec4(0.0);
-}
-)";
-// In battle: each soldier a billboard showing the frame of its sheet for its
-// facing (view and mirror chosen here) and deed (frame chosen on the CPU).
-// Per instance: feet, facing (radians), frame, selected, down (0 standing ..
-// 1 lying). uCellTable holds, per cell (view x 26 + frame), its place in the
-// sheet (px: x, y, w, h; row 0) and the picture's extent about the feet (m:
-// left, bottom, w, h; row 1).
-inline const char* kUnitVs = R"(
-layout(location = 0) in vec3 iPos;
-layout(location = 1) in float iYaw;
-layout(location = 2) in float iFrame;
-layout(location = 3) in float iSelected;
-layout(location = 4) in float iDown;
-uniform highp sampler2D uCellTable;
-uniform vec2 uSheetSize;  // px
-// The viewer's bearing seen from the soldiers (radians), worked out on the
-// CPU: ANGLE on Metal turns atan(y, -0.0) the wrong way, and a camera at
-// exactly 90 or 270 degrees gives a view direction whose x is zero.
-uniform float uToViewer;
-uniform float uLift;     // metres drawn toward the viewer, against the ground
-out vec2 vUv;
-flat out vec4 vCell;  // the picture's place in the sheet, px: left, bottom, w, h
-flat out float vSelected;
-flat out float vDot;
-out float vFog;
-flat out float vShade;
-flat out float vWarm;  // the light of the fires near him
-uniform float uFramesPerView;  // 26 in the old layout, 44 in the new (sprite_layout.h), or as a sheet's own clips list
-const float kElevation = 0.52;
-void main() {
-    vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
-    // A body part (renderer_gibs.cpp): iFrame -(its place among the gib
-    // cells, which follow the five views' + 1), the same from every side,
-    // turned by iYaw in the picture's plane, mirrored if iDown is 1.
-    bool gib = iFrame < -0.5;
-    // Which of the eight views: the viewer's bearing seen from the soldier.
-    float d = mod(floor(-(uToViewer - iYaw) / 0.7853982 + 0.5), 8.0);
-    bool mirror = gib ? iDown > 0.5 : d > 4.5;
-    float view = mirror ? 8.0 - d : d;
-    int cell = gib ? int(5.0 * uFramesPerView + 0.5) + int(-iFrame - 0.5) : int(view * uFramesPerView + iFrame + 0.5);
-    vec4 place = texelFetch(uCellTable, ivec2(cell, 0), 0);
-    vec4 extent = texelFetch(uCellTable, ivec2(cell, 1), 0);
-    float dist = distance(uEye, iPos);
-    // Zoomed far out, soldiers are coloured specks (as the old sprites were); parts vanish.
-    float px = uPxScale * dist;
-    vDot = !gib && extent.w < px * 7.0 ? 1.0 : 0.0;
-    vec3 world;
-    if (gib) {
-        if (max(extent.z, extent.w) < px * 1.5) { gl_Position = kCulled; return; }
-        float x0 = mirror ? -(extent.x + extent.z) : extent.x;
-        float u = x0 + corner.x * extent.z, v = extent.y + corner.y * extent.w;
-        float c = cos(iYaw), s = sin(iYaw);
-        // Its lowest corner, turned, on iPos.
-        float low = min(x0 * s, (x0 + extent.z) * s) + min(extent.y * c, (extent.y + extent.w) * c);
-        world = iPos + uCamRight * (u * c - v * s) + vec3(0.0, 0.0, (u * s + v * c - low) / cos(kElevation));
-    } else if (vDot > 0.5) {
-        float size = px * 4.5;
-        world = iPos + uCamRight * ((corner.x - 0.5) * size) + vec3(0.0, 0.0, corner.y * size + size * 0.25);
-    } else {
-        float u = mirror ? -(extent.x + extent.z) + corner.x * extent.z : extent.x + corner.x * extent.z;
-        float v = extent.y + corner.y * extent.w;
-        world = iPos + uCamRight * u + vec3(0.0, 0.0, v / cos(kElevation));
-        // A man standing on a hillside stands upright; one lying on it lies
-        // along it: each side of his picture rises or sinks with the ground
-        // under it, as much as he is down. Not on a wall-walk or a bridge.
-        if (iDown > 0.0) {
-            float under = groundZ(iPos.xy);
-            if (abs(iPos.z - under) < 0.5) world.z += (groundZ(iPos.xy + uCamRight.xy * u) - under) * iDown;
-        }
-    }
-    vec2 inCell = vec2(mirror ? 1.0 - corner.x : corner.x, corner.y) * place.zw;
-    vUv = (place.xy + inCell) / uSheetSize;
-    vCell = place;
-    vSelected = iSelected;
-    vFog = uwFogFactor(fogFactor(dist), dist);
-    vShade = 0.72 + 0.28 * shadowAt(iPos + vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0)) * cloudShade(iPos.xy);
-    float warm = 0.0;
-    for (int i = 0; i < 8; ++i) {
-        if (i >= uFireLightCount) break;
-        vec3 d = uFireLights[i].xyz - iPos;
-        float k = max(1.0 - dot(d, d) / (uFireLights[i].w * uFireLights[i].w), 0.0);
-        warm += k * k;
-    }
-    vWarm = min(warm, 1.4);
-    // Drawn as if a little nearer the viewer, so the part of the picture
-    // below the feet (the ground in front of them) is not lost in the earth;
-    // moving along the line of sight leaves the picture where it is.
-    // Only the feet and legs are drawn nearer: higher up the whole picture
-    // pulled a metre toward the eye put a man who stands just beyond a gate
-    // or wall in front of it.
-    vec3 toEye = uEye - world;
-    float len = length(toEye);
-    float lifted = gib || vDot > 0.5 ? 1.0 : 1.0 - smoothstep(0.0, 1.0, (world.z - iPos.z) * cos(kElevation));
-    // Looking along the ground there is none of it to sink into, and a man a little beyond a gate or wall would be
-    // pulled through it: the pull is for the view from above.
-    lifted *= smoothstep(0.12, 0.5, (uEye.z - iPos.z) / max(len, 1e-3));
-    world += toEye * (min(uLift * lifted, len * 0.5) / max(len, 1e-3));
-    gl_Position = uViewProj * vec4(world, 1.0);
-}
-)";
-inline const char* kUnitFs = R"(
-uniform sampler2D uSheet;
-uniform vec3 uTeam;   // the side's colour, for specks
-uniform vec3 uCloth;  // and as its cloth is dyed
-in vec2 vUv;
-flat in vec4 vCell;
-flat in float vSelected;
-flat in float vDot;
-in float vFog;
-flat in float vShade;
-flat in float vWarm;
-out vec4 oColor;
-void main() {
-    vec3 team = uTeam * (vSelected > 0.5 ? 1.35 : 1.0);
-    if (vDot > 0.5) {
-        oColor = vec4(mix(team, uwSky(), uwFull(vFog * 0.5, vFog)), 1.0);
-        return;
-    }
-    vec3 c;
-    vec2 size = vec2(textureSize(uSheet, 0));
-    vec2 st = vUv * size;
-    vec2 grain = fwidth(st);  // sheet pixels a screen pixel
-    if (max(grain.x, grain.y) < 0.9) {
-        // Magnified: the four sheet pixels round the point, blended. A sheet's alpha is a code (empty, outline,
-        // the side's cloth, plain), not a coverage, so it cannot be filtered by the sampler: each tap is read
-        // whole, dyed if it is cloth, and weighed by whether anything is there. The edge is where the blended
-        // cover crosses a half: a smooth line through the sheet's pixel stairs, and since empty pixels lend no
-        // colour, no dark fringe. Taps stay inside the picture's own cell.
-        st -= 0.5;
-        vec2 base = floor(st), f = st - base;
-        vec2 lo = vCell.xy, hi = vCell.xy + vCell.zw - 1.0;
-        vec3 sum = vec3(0.0);
-        float cover = 0.0;
-        for (int k = 0; k < 4; ++k) {
-            vec2 o = vec2(float(k & 1), float(k >> 1));
-            vec2 at = base + o;
-            vec2 w2 = mix(1.0 - f, f, o);
-            float w = w2.x * w2.y;
-            if (any(lessThan(at, lo)) || any(greaterThan(at, hi))) continue;
-            vec4 t = texelFetch(uSheet, ivec2(at), 0);
-            if (t.a < 0.5) continue;
-            sum += w * (t.a > 0.68 && t.a < 0.88 ? t.rgb * uCloth : t.rgb);
-            cover += w;
-        }
-        if (cover < 0.5) discard;
-        c = sum / cover;
-    } else {
-        vec4 t = texture(uSheet, vUv);
-        if (t.a < 0.5) discard;
-        c = t.a > 0.68 && t.a < 0.88 ? t.rgb * uCloth : t.rgb;
-    }
-    // Burned black (vSelected below zero, by how far: renderer.cpp drawMan; selected as well: 2 and as far over), cloth
-    // and all.
-    float charred = clamp(vSelected > 1.5 ? vSelected - 2.0 : -vSelected, 0.0, 1.0);
-    c = mix(c, vec3(0.05, 0.04, 0.035) + dot(c, vec3(0.3, 0.59, 0.11)) * vec3(0.2, 0.15, 0.12), charred * 0.94);
-    c *= vShade * kMenLight;
-    c += (c * vec3(0.95, 0.4, 0.08) + vec3(0.07, 0.025, 0.0)) * vWarm;  // firelight on him
-    if (vSelected > 0.5) c = c * 1.15 + team * 0.12;
-    oColor = vec4(mix(c, uwSky(), vFog), 1.0);
+    float r = length(vUv);
+    if (r > 0.5) discard;
+    vec3 c = mix(vec3(1.0, 0.95, 0.6), vec3(1.0, 0.35, 0.05), r * 2.0) * 1.3;
+    oColor = vec4(mix(c * kMenLight, uwSky(), vFog), 1.0);
 }
 )";
 
@@ -3308,7 +2611,7 @@ void main() {
 // Depth only, for the sun's shadow map.
 // ---------------------------------------------------------------- soldiers as models
 // A man from skinned.h, his bones in a row of uCellTable (renderer_soldiers.cpp): the texture's upper half his colour (alpha
-// 1 plain .. 0.75 the side's cloth), its lower half his normals, roughness and metal (tools/sprites/tripo/export3d_atlas.py).
+// 1 plain .. 0.75 the side's cloth), its lower half his normals, roughness and metal (tools/models/soldiers/export3d_atlas.py).
 inline const char* kSoldierVs = R"(
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec4 aNormal;
@@ -3328,6 +2631,8 @@ out float vHair;          // how much of this is to be coloured so
 out float vSkin;          // and how much is his skin
 out vec3 vFur;            // of what is made of strands: how high in it this is, how thick it grows (0 to 1); 2 a beard, 3 long hair, 9 fuzz (4: headgear)
 flat out float vTrim;     // how much of its length his beard is left
+uniform highp uvec4 uGear;  // a bit a bone: what he holds, not what he is
+out float vGear;
 out float vCut;  // 1 where a limb was: the skin drawn in over its stump (skinned::carve)
 out vec3 vRest;  // the place on him, whatever his pose
 flat out float vBlood;
@@ -3370,10 +2675,13 @@ void main() {
          : felt < 0.35 ? vec3(0.125, 0.150, 0.080) : felt < 0.6 ? vec3(0.21, 0.135, 0.080) : felt < 0.8 ? vec3(0.255, 0.105, 0.065) : vec3(0.19, 0.185, 0.175);
     int row = int(iRow + 0.5);
     float cut = 0.0;
+    vGear = 0.0;
     for (int i = 0; i < 4; ++i) {
         float w = aWeight[i];
         if (w <= 0.0) continue;
-        int b = int(aBone[i] + 0.5) * 3;
+        int b = int(aBone[i] + 0.5);
+        vGear += w * float((uGear[b >> 5] >> uint(b & 31)) & 1u);
+        b *= 3;
         r0 += w * texelFetch(uCellTable, ivec2(b, row), 0);
         r1 += w * texelFetch(uCellTable, ivec2(b + 1, row), 0);
         r2 += w * texelFetch(uCellTable, ivec2(b + 2, row), 0);
@@ -3412,6 +2720,18 @@ void main() {
 }
 )";
 inline const char* kSoldierFs = R"(
+// Burnt skin splits into plates: how far this is from the nearest split (0 in it), and the plate's own die.
+vec2 plates(vec2 p) {
+    vec2 cell = floor(p), f = p - cell;
+    float near = 9.0, next = 9.0, die = 0.0;
+    for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i) {
+        vec2 o = vec2(float(i), float(j));
+        float h = hash12(cell + o), d = length(o + vec2(h, fract(h * 57.31)) * 0.9 - f);
+        if (d < near) next = near, near = d, die = fract(h * 19.7);
+        else next = min(next, d);
+    }
+    return vec2(next - near, die);
+}
 uniform sampler2D uAlbedo;
 uniform vec3 uTeam;
 uniform vec3 uCloth;
@@ -3423,6 +2743,7 @@ in float vHair;
 in float vSkin;
 in vec3 vFur;
 flat in float vTrim;
+in float vGear;
 in float vCut;
 in vec3 vRest;
 flat in float vBlood;
@@ -3440,6 +2761,10 @@ void main() {
     // So near the eye that it would be in him: he thins away, never cut open.
     float close = distance(uEye, vWorld);
     if (close < 0.75 && hash12(floor(gl_FragCoord.xy)) > smoothstep(0.2, 0.75, close)) discard;
+    // How far he is burnt (0 to 1), and how hot he still is (Renderer::drawMan: below nought, 2 more for each fifteenth of the heat).
+    float heat = vSelected < 0.0 ? floor(-vSelected * 0.5) / 15.0 : 0.0;
+    float charred = clamp(vSelected > 1.5 ? vSelected - 2.0 : vSelected < 0.0 ? mod(-vSelected, 2.0) : 0.0, 0.0, 1.0);
+    vec3 ember = vec3(0.0);
     vec3 n = normalize(vNormal);
     vec4 t = texture(uAlbedo, vUv);
     // What is made of strands: skins of it one above another, in each only the strands that grow so high. They run down him, in
@@ -3457,10 +2782,11 @@ void main() {
             if (high > 1.0 || strand < 0.10 + 0.50 * high * high + 0.12 * high + 0.62 * (1.0 - vFur.y) - 0.30 * (lock - 0.5) * high) discard;
         } else if (strand < 0.10 + 0.22 * high + 0.72 * (1.0 - vFur.y) - 0.25 * (lock - 0.5)) discard;
         deep = 0.62 + 0.62 * high;
+        if (charred > 0.12 + 0.45 * strand) discard;  // (hair is the first of him to burn)
         if (vFur.z < 8.5) t = vec4(vec3(max(uHair.x, 0.04)), 1.0);
     }
     float cloth = clamp((1.0 - t.a) * 4.0, 0.0, 1.0);
-    // The pictures are a studio's flat colour, darker than the sheets, which were drawn a stop up.
+    // The pictures are a studio's flat colour, darker than the land they stand on.
     // The side's cloth is brighter the further he is: at a battle's distance it is what tells friend from foe.
     vec3 c = pow(t.rgb, vec3(uLod < 1.5 ? 0.92 : 0.72)) * mix(vec3(1.0), uCloth * (1.02 + 0.2 * uLod), cloth);
     c = mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 1.12);  // as deep in colour as the land he stands on
@@ -3509,7 +2835,7 @@ void main() {
         c *= mix(vec3(1.0), mix(vec3(0.68, 0.66, 0.68), vec3(1.34, 1.16, 1.0), fract(vDice * 23.11)), hide);
     }
     // Mud and wear. Each man by his own dice: his cloth faded and stained, his steel dulled and rusting in its creases, and the
-    // ground's own mud up his legs. Nearer than a sheet's distance it is drawn in full; farther, only what it comes to on the
+    // ground's own mud up his legs. Near the eye it is drawn in full; farther, only what it comes to on the
     // whole, and less of it, so that a side's colour still tells friend from foe.
     if (uGrime.x > 0.01) {
         bool close = uLod < 1.5;
@@ -3564,6 +2890,62 @@ void main() {
         c = mix(c, flesh, open);
         if (vBlood >= 0.0) rough = mix(rough, 0.25, open);
     }
+    // Burns: in patches that run together. Skin and cloth char in plates that split; embers in the splits while he is hot,
+    // blood in them as he cools; and where the skin has come away, raw flesh, wet. Steel only blackens and blues.
+    if (charred > 0.02) {
+        vec2 at = vec2(vRest.x + vRest.y * 0.7, vRest.z * 0.8 - vRest.y * 0.45) + vDice * 31.0;
+        float broad = valueNoise2(at * 4.3) * 0.65 + valueNoise2(at * 11.0 + 5.0) * 0.35;
+        float fine = valueNoise2(at * 55.0) * 0.6 + valueNoise2(at * 130.0 + 9.0) * 0.4;
+        // (Who lives through it, burnt two thirds at most, keeps much of his side's cloth, or nobody could tell whose he is.)
+        float kept = cloth * (1.0 - smoothstep(0.68, 0.85, charred)) * step(heat, 0.01);
+        float front = pow(charred, 0.6) * 1.65 - broad * 0.95 + 0.10 * (fine - 0.5) - 0.30 * kept;
+        float burnt = smoothstep(0.10, 0.32, front);  // black
+        float singed = smoothstep(-0.12, 0.14, front);  // scorched red and brown, ahead of it
+        float flesh = step(0.0, vBlood) * (1.0 - metal) * (1.0 - smoothstep(0.3, 0.7, vGear));
+        // What is too fine to be seen from here goes to its mean.
+        float seen = uLod < 1.5 ? 1.0 - smoothstep(0.012, 0.05, length(fwidth(at))) : 0.0;
+        vec2 bent = at + (vec2(valueNoise2(at * 21.0), valueNoise2(at * 21.0 + 40.0)) - 0.5) * 0.05;
+        vec2 plate = plates(bent * vec2(30.0, 21.0));
+        float split = (1.0 - smoothstep(0.02, 0.15, plate.x)) * smoothstep(0.30, 0.55, valueNoise2(at * 6.0 + 70.0) + 0.12);
+        split = mix(0.12, split, seen) * burnt * (1.0 - metal);
+        // Where the skin is gone: about one part in three, ragged, its rim curled and black.
+        float bare = valueNoise2(at * 6.7 + 23.0) * 0.7 + valueNoise2(at * 19.0 + 3.0) * 0.3 + 0.06 * (fine - 0.5);
+        float raw = smoothstep(0.58, 0.63, bare) * smoothstep(0.02, 0.25, front) * flesh * (1.0 - 0.75 * kept);
+        float rim = smoothstep(0.51, 0.58, bare) * (1.0 - smoothstep(0.58, 0.63, bare)) * flesh;
+        vec3 scorch = mix(c * mix(vec3(0.42, 0.27, 0.20), vec3(0.44, 0.42, 0.42), kept), mix(vec3(0.25, 0.060, 0.040), vec3(0.13, 0.05, 0.035), fine), flesh * vSkin * 0.8);
+        c = mix(c, scorch, singed * 0.85);
+        vec3 coal = mix(vec3(0.020, 0.016, 0.015), vec3(0.062, 0.050, 0.044), plate.y * 0.6 + fine * 0.4);
+        coal = mix(coal, vec3(0.27, 0.255, 0.24), smoothstep(0.60, 0.85, valueNoise2(at * 9.0 + 60.0) * 0.7 + fine * 0.35) * 0.5 * (1.0 - heat));  // ash
+        vec3 steel = c * 0.20 + mix(vec3(0.020, 0.024, 0.040), vec3(0.055, 0.030, 0.022), broad);
+        c = mix(c, mix(coal, steel, metal), burnt * 0.96);
+        c *= 1.0 - 0.6 * rim * burnt;
+        rough = mix(rough, mix(0.62 + 0.3 * fine, 0.45, metal), burnt);
+        // Raw: muscle in cords that run down him, dark blood pooled between them, a little fat.
+        float cord = valueNoise2(vec2((vRest.x * 0.8 + vRest.y) * 105.0 + broad * 9.0, vRest.z * 13.0));
+        vec3 meat = mix(vec3(0.055, 0.004, 0.005), vec3(0.215, 0.030, 0.024), mix(0.45, smoothstep(0.2, 0.8, cord), seen));
+        meat = mix(meat, vec3(0.50, 0.27, 0.13), smoothstep(0.72, 0.86, fine) * 0.45 * seen);
+        c = mix(c, meat, raw);
+        // Blood: in the splits, and run down from the raw places over the black.
+        float runs = valueNoise2(vec2((vRest.x - vRest.y) * 24.0, vRest.z * 2.6 + vDice * 50.0));
+        float seep = max(split * (1.0 - 0.75 * heat), smoothstep(0.68, 0.76, runs + 0.40 * (bare - 0.5)) * burnt * 0.9) * flesh * (1.0 - raw);
+        c = mix(c, vec3(0.095, 0.005, 0.005), seep);
+        c = mix(c, vec3(0.012, 0.009, 0.008), split * (1.0 - flesh) * 0.8);
+        float wet = max(raw, seep);
+        rough = mix(rough, 0.12 + 0.2 * fine, wet);
+        // The plates stand up from the splits, the skin from the flesh.
+        if (seen > 0.01) {
+            float high = (smoothstep(0.0, 0.30, plate.x) * 0.006 * burnt * (1.0 - raw) * (1.0 - metal) + rim * 0.005 - raw * 0.005 + (cord * raw * 0.004 + fine * 0.0025) * burnt) * seen;
+            vec3 px = dFdx(vWorld), py = dFdy(vWorld), rx = cross(py, n), ry = cross(n, px);
+            float det = dot(px, rx);
+            vec3 slope = sign(det) * (dFdx(high) * rx + dFdy(high) * ry);
+            n = normalize(max(abs(det), 1e-9) * n - clamp(slope, -abs(det) * 1.2, abs(det) * 1.2));
+        }
+        // Embers: they breathe, and go out first where he has cooled.
+        float breath = 0.65 + 0.35 * sin(uTime * 2.3 + plate.y * 6.3 + broad * 9.0);
+        float live = clamp(heat * 1.5 - 0.35 - 1.5 * abs(valueNoise2(at * 3.1 + 90.0) - 0.42) - 0.25 * plate.y, 0.0, 1.0) * split * (1.0 - 0.7 * raw);
+        ember = mix(vec3(0.70, 0.055, 0.004), vec3(1.7, 0.42, 0.05), live * live) * live * breath;
+        ember += vec3(0.55, 0.13, 0.015) * smoothstep(0.10, 0.16, front) * (1.0 - smoothstep(0.16, 0.22, front)) * smoothstep(0.45, 0.65, fine) * heat * (1.0 - metal);  // and the edge of it, eating on
+    }
     float lit = uLod < 1.5 ? shadowAt(vWorld, n) : vShade;
     lit *= cloudShade(vWorld.xy);
     float facing = max(dot(n, kSun), 0.0);
@@ -3580,12 +2962,11 @@ void main() {
     float shine = pow(max(dot(n, h), 0.0), gloss) * (1.0 - rough * 0.8) * lit * step(0.001, facing);
     vec3 base = c;
     c = c * light + shine * mix(vec3(0.25), base * 1.8, metal) * kSunlight;
-    // His outline a shade darker, as the sheets' drawn edge: it parts him from the grass and from the next man.
+    // His outline a shade darker: it parts him from the grass and from the next man.
     float edge = 1.0 - max(dot(normalize(vNormal), eye), 0.0);
     c *= 1.0 - 0.5 * smoothstep(0.55, 1.0, edge);
-    float charred = clamp(vSelected > 1.5 ? vSelected - 2.0 : -vSelected, 0.0, 1.0);
-    c = mix(c, vec3(0.05, 0.04, 0.035) + dot(c, vec3(0.3, 0.59, 0.11)) * vec3(0.2, 0.15, 0.12), charred * 0.94);
-    c += (c * vec3(0.95, 0.4, 0.08) + vec3(0.07, 0.025, 0.0)) * vWarm * 0.55;  // (less than the sheets take: his own light is brighter)
+    c += ember;
+    c += (c * vec3(0.95, 0.4, 0.08) + vec3(0.07, 0.025, 0.0)) * vWarm * 0.55;  // (his own light is bright enough)
     if (vSelected > 0.5) c = c * 1.15 + uTeam * 0.12;
     oColor = vec4(mix(c, uwSky(), vFog), 1.0);
 }
@@ -4428,7 +3809,7 @@ void main() {
     vec3 up = normalize(cross(uCamRight, iPos - uEye));
     vec3 world;
     if (iInfo.x > 7.5 && iInfo.x < 8.5) {
-        // Upright as the men are (kUnitVs), until the eye is high over it: then it is laid back toward the screen's
+        // Upright as the men are (kSoldierVs), until the eye is high over it: then it is laid back toward the screen's
         // up, or a fire seen from above would be a row of slivers.
         float steep = clamp((uEye.z - iPos.z) / max(dist, 1e-3), 0.0, 1.0);
         vec3 stand = normalize(mix(vec3(0.0, 0.0, 1.0), up, smoothstep(0.5, 0.95, steep)));
@@ -4439,7 +3820,7 @@ void main() {
         if (fract(iInfo.w * 4.31) < 0.3) { hw *= 1.5; tall *= 0.5; }  // a wide low lick, not a tongue
         float y = corner.y * 0.5 + 0.5;
         world = iPos + uCamRight * (corner.x * hw * 1.3 + lean * hw * y * y * 2.0) + stand * (y * hw * tall);
-        world += normalize(uEye - world) * min(0.45, dist * 0.3);  // before the man it burns on, as his picture is drawn (uLift)
+        world += normalize(uEye - world) * min(0.45, dist * 0.3);  // before the man it burns on
     } else {
         float size = max(iInfo.z, uPxScale * dist * (iInfo.x > 8.5 && iInfo.x < 9.5 ? 1.3 : 2.5));
         world = iPos + (uCamRight * corner.x + up * corner.y) * size;

@@ -27,7 +27,7 @@
       location.protocol === "file:" ? "Opened as a file, a page cannot read the game's sounds at all: run  python3 tools/sound-editor/serve.py  in the repository and open the address it prints."
         : "This server only shows files: you can listen to what is in the game; candidates, recording into the workspace, choosing and undo need the editor's own server (python3 tools/sound-editor/serve.py).");
   };
-  SE.nav = (here) => el("nav", {}, [["../audit/index.html", "Audit"], ["../audit/sprites.html", "Sprites"], ["index.html", "Sound Editor"], ["../audit/sounds.html", "Inspect"], ["effects.html", "Effects"], ["voices.html", "Voices"]]
+  SE.nav = (here) => el("nav", {}, [["../audit/index.html", "Audit"], ["index.html", "Sound Editor"], ["../audit/sounds.html", "Inspect"], ["effects.html", "Effects"], ["voices.html", "Voices"]]
     .map(([href, text]) => el("a", { href, class: text === here ? "here" : "" }, text)));
 
   // ---------------------------------------------------------------- the toast (what was just done, and Undo)

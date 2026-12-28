@@ -19,53 +19,13 @@ namespace {
 
 using sim::UnitType;
 
-// How each unit type is drawn by the procedural sprite shader.
-struct Look {
-    float plan;    // 0 humanoid, 1 horse+rider, 2 wolf+rider, 3 unicorn, 4 pegasus+rider,
-                   // 5 elephant, 6 spider, 7 griffin, 8 dragon
-    float weapon;  // 0 none, 1 sword, 2 axe, 3 pike, 4 bow, 5 staff, 6 sickle, 7 satchel,
-                   // 8 club, 9 trident, 10 greatsword, 11 lance
-    float head;    // 0 bare, 1 helmet, 2 hood, 3 bull, 4 wizard hat, 5 skull, 6 halo,
-                   // 7 horns, 8 dwarf helm and beard, 9 crown
-    float shield;  // 0 none, 1 round, 2 large
-    float flags;   // 1 robe, 2 wings, 4 bulky, 8 barding, 16 glowing eyes, 32 tail, 64 bare chest
-    float body[3];
-    float width;   // sprite width / height
-};
-
-Look lookOf(UnitType t) {
+// Whether a kind is long along the way it faces, as a horse is, and not as broad as it is long, as a man or a spider is.
+bool isLong(UnitType t) {
     switch (t) {
-        case UnitType::LightInfantry: return {0, 1, 2, 1, 0, {0.86f, 0.68f, 0.55f}, 0.7f};
-        case UnitType::HeavyInfantry: return {0, 1, 1, 2, 0, {0.86f, 0.68f, 0.55f}, 0.7f};
-        case UnitType::Archers: return {0, 4, 2, 0, 0, {0.86f, 0.68f, 0.55f}, 0.7f};
-        case UnitType::Pikemen: return {0, 3, 1, 0, 0, {0.86f, 0.68f, 0.55f}, 0.75f};
-        case UnitType::LightCavalry: return {1, 1, 1, 0, 0, {0.45f, 0.3f, 0.18f}, 1.35f};
-        case UnitType::HeavyCavalry: return {1, 11, 1, 1, 8, {0.3f, 0.28f, 0.28f}, 1.45f};
-        case UnitType::Dwarves: return {0, 2, 8, 1, 4, {0.86f, 0.68f, 0.55f}, 0.85f};
-        case UnitType::WolfRiders: return {2, 1, 0, 0, 0, {0.5f, 0.5f, 0.5f}, 1.3f};
-        case UnitType::Giants: return {0, 8, 0, 0, 4, {0.78f, 0.62f, 0.48f}, 0.8f};
-        case UnitType::Minotaurs: return {0, 2, 3, 0, 4, {0.42f, 0.28f, 0.18f}, 0.85f};
-        case UnitType::Spiders: return {6, 0, 0, 0, 0, {0.12f, 0.1f, 0.12f}, 1.7f};
-        case UnitType::Griffins: return {7, 0, 0, 0, 0, {0.72f, 0.58f, 0.35f}, 1.6f};
-        case UnitType::Pegasi: return {4, 1, 1, 0, 0, {0.95f, 0.95f, 0.97f}, 1.45f};
-        case UnitType::Elephants: return {5, 0, 0, 0, 0, {0.52f, 0.5f, 0.5f}, 1.25f};
-        case UnitType::Unicorns: return {3, 0, 0, 0, 0, {0.97f, 0.96f, 1.0f}, 1.35f};
-        case UnitType::Wizards: return {0, 5, 4, 0, 1, {0.86f, 0.68f, 0.55f}, 0.7f};
-        case UnitType::Dragons: return {8, 0, 0, 0, 0, {0.32f, 0.4f, 0.16f}, 1.9f};
-        case UnitType::Devils: return {0, 9, 7, 0, 4 | 32, {0.62f, 0.1f, 0.08f}, 0.85f};
-        case UnitType::Demons: return {0, 10, 7, 0, 4 | 2 | 32, {0.32f, 0.1f, 0.26f}, 1.3f};
-        case UnitType::Undead: return {0, 1, 5, 1, 16, {0.86f, 0.83f, 0.72f}, 0.7f};
-        case UnitType::Archons: return {0, 1, 6, 0, 1 | 2, {0.95f, 0.85f, 0.75f}, 1.2f};
-        case UnitType::Hero: return {0, 1, 9, 2, 0, {0.86f, 0.68f, 0.55f}, 0.75f};
-        case UnitType::DwarfGrenadier: return {0, 7, 8, 0, 4, {0.86f, 0.68f, 0.55f}, 0.85f};
-        case UnitType::Journeyman: return {0, 6, 2, 0, 1, {0.86f, 0.68f, 0.55f}, 0.75f};
-        case UnitType::Warrior: return {0, 1, 1, 2, 0, {0.86f, 0.68f, 0.55f}, 0.75f};
-        case UnitType::Berserker: return {0, 10, 0, 0, 64, {0.86f, 0.68f, 0.55f}, 0.8f};
-        case UnitType::Catapult: return {9, 0, 0, 0, 0, {0.43f, 0.29f, 0.16f}, 1.6f};
-        case UnitType::Hyena: return {0, 6, 0, 0, 32 | 64, {0.62f, 0.5f, 0.3f}, 0.7f};
-        case UnitType::Count: break;
+        case UnitType::LightCavalry: case UnitType::HeavyCavalry: case UnitType::WolfRiders: case UnitType::Unicorns: case UnitType::Pegasi:
+        case UnitType::Elephants: case UnitType::Griffins: case UnitType::Dragons: case UnitType::Catapult: return true;
+        default: return false;
     }
-    return {};
 }
 
 GLuint compile(GLenum type, const char* body) {
@@ -106,15 +66,13 @@ bool link(const char* vs, const char* fs, GLuint& out) {
     return true;
 }
 
-// Instance sizes in floats (sprites: 20 = pos 3, colour 3, info 4, style 4,
-// body 3, size 2, selected 1; particles: 7 = pos 3, info 4).
+// Instance sizes in floats (particles: 7 = pos 3, info 4).
 constexpr int kDecalFloats = 11;  // centre 3, params 4, extra 4
 constexpr int kArrowFloats = 8;   // pos 3, dir 3, info 2
 
 constexpr float kDecalBlood = 0, kDecalShadow = 1, kDecalRing = 2, kDecalCrater = 4, kDecalDust = 5, kDecalDot = 7, kDecalArrow = 8, kDecalMan = 20;  // (9 a stretch of path, 10 a cross-hair: renderer_orders.cpp)
 constexpr float kDecalFurrow = 14;  // a stretch of a rolling boulder's track
 // (16: the fire's ground, renderer_fire.cpp)
-constexpr float kPlanBomb = 9, kPlanOrb = 10;
 
 // Instance record for a mesh: position, quaternion, scale, tint.
 void pushInstance(std::vector<float>& out, const V3& pos, const float q[4], const V3& scale, const V3& tint) {
@@ -149,7 +107,7 @@ const V3 kSkinColor{0.86f, 0.68f, 0.55f};
 const V3 kBoneColor{0.86f, 0.83f, 0.74f};
 const V3 kLegColor{0.26f, 0.2f, 0.15f};
 
-// A loose body part as a 3D object: heads are spheres, limbs and bones capsules.
+// A loose body part nobody knows the owner of, or whose model is not here: heads are spheres, limbs and bones capsules.
 void pushPart(std::vector<float>& capsules, std::vector<float>& spheres, sim::RemainKind kind, const V3& pos,
               const float q[4], const V3& team, float decay) {
     const V3 skin = kSkinColor * (1 - decay) + kBoneColor * decay;
@@ -174,7 +132,7 @@ void pushPart(std::vector<float>& capsules, std::vector<float>& spheres, sim::Re
             pushInstance(spheres, pos + V3{0, 0, 0.05f}, q, {0.17f, 0.13f, 0.11f}, V3{0.42f, 0.06f, 0.05f} * (1 - decay) + kBoneColor * decay * 0.8f);
             break;
         case sim::RemainKind::Blade:
-            // A sword a scavenger threw: a long, thin, steel-grey bar (its sheet's weapon picture, when it has one).
+            // A sword a scavenger threw: a long, thin, steel-grey bar.
             pushInstance(capsules, pos + V3{0, 0, 0.03f}, q, {0.9f, 0.05f, 0.03f}, V3{0.62f, 0.64f, 0.68f});
             break;
         default:
@@ -189,34 +147,15 @@ float lieYaw(const sim::Unit& u) {
     return std::atan2(static_cast<float>(u.death.dir.y.toDouble()), static_cast<float>(u.death.dir.x.toDouble()));
 }
 
-// Arrows left in a soldier (state 4: embedded where they struck): the one that
-// killed him, toppling with him as he falls (`fallen` 0 standing .. 1 lying),
-// and those his shield caught, while he still holds it up.
-void pushStuckArrows(std::vector<float>& arrows, const sim::Unit& u, const V3& pos, float fallen) {
-    const float height = static_cast<float>(u.stats.height.toDouble()), scale = height / 1.8f;
-    if (u.death.arrowPinned) {
-        const V3 d = toV3(u.death.arrowDir).normalized();
-        const float h = static_cast<float>(u.death.arrowHeight.toDouble()) / std::max(height, 0.1f);
-        const float yaw = lieYaw(u);
-        const V3 lie{std::cos(yaw), std::sin(yaw), 0};
-        const V3 standing = pos + V3{0, 0, h * height} - V3{d.x, d.y, 0} * 0.15f;
-        const V3 lying = pos + lie * ((-0.9f + 1.45f * h) * scale) + V3{0, 0, 0.22f * scale};
-        const V3 stuckLying = V3{d.x * 0.6f, d.y * 0.6f, -0.8f}.normalized();
-        const V3 at = standing * (1 - fallen) + lying * fallen;
-        const V3 dir = (d * (1 - fallen) + stuckLying * fallen).normalized();
-        arrows.insert(arrows.end(), {at.x, at.y, at.z, dir.x, dir.y, dir.z, 0, 4 + arrowDie(u.id * 31u)});
-    }
-    if (u.shieldArrows > 0 && u.alive()) {
-        const V3 f{static_cast<float>(u.facing.x.toDouble()), static_cast<float>(u.facing.y.toDouble()), 0};
-        const V3 side{-f.y, f.x, 0};
-        const float r = static_cast<float>(u.stats.radius.toDouble());
-        for (int i = 0; i < u.shieldArrows; ++i) {
-            const float a = hash01(u.id * 31u + static_cast<uint32_t>(i)) - 0.5f, b = hash01(u.id * 17u + static_cast<uint32_t>(i) * 5u) - 0.5f;
-            const V3 at = pos + f * (r * 0.95f) + side * (0.35f * a * scale) + V3{0, 0, height * (0.5f + 0.25f * b)};
-            const V3 dir = (V3{-f.x, -f.y, -0.25f} + side * (a * 0.6f)).normalized();
-            arrows.insert(arrows.end(), {at.x, at.y, at.z, dir.x, dir.y, dir.z, 0, 4 + arrowDie(u.id * 17u + static_cast<uint32_t>(i))});
-        }
-    }
+// A satchel charge, its strap round it and its fuse fizzing; never smaller than a few pixels (`least`, metres).
+void pushSatchel(std::vector<float>& capsules, std::vector<float>& spheres, const V3& middle, float size, float least, double seconds, uint32_t id) {
+    const float d = std::max(size, least) * 0.72f, turn = static_cast<float>(id) * 2.4f;
+    float q[4];
+    yawQuat(turn, q);
+    pushInstance(spheres, middle, q, {d, d * 0.86f, d * 0.8f}, {0.35f, 0.24f, 0.12f});
+    pushInstance(capsules, middle + V3{0, 0, d * 0.05f}, q, {d * 1.04f, d * 0.24f, d * 0.88f}, {0.2f, 0.15f, 0.08f});
+    const float flicker = 0.8f + 0.4f * std::sin(static_cast<float>(std::fmod(seconds, 60.0)) * 40.0f + turn);
+    pushInstance(spheres, middle + V3{0, 0, d * 0.52f}, q, {d * 0.2f * flicker, d * 0.2f * flicker, d * 0.2f * flicker}, {3.0f, 2.3f, 0.9f});
 }
 
 // A soldier's health bar, with a gold shield for each rank he has earned
@@ -251,33 +190,30 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
     const auto type = static_cast<UnitType>(v.type);
     const sim::Unit* u = v.unit;
     const V3& pos = v.pos;
-    // Near the camera the battle's sprite (with a dot under it fading out as he comes in), from far off a dot, pulsing
-    // if he is in a fight; whoever is dead and far off is not drawn.
-    const bool sprite = manIsSprite(pos, v.type);
+    // Near the camera the man himself (with a dot over him fading out as he comes in), from far off, or while his model is
+    // still on its way, a dot, pulsing if he is in a fight; whoever is dead and far off is not drawn.
+    const bool near = manIsNear(pos, v.body);
     if (v.alive) {
         const bool fighting = std::min(v.struck, v.hurt) < 1.0f;
         manDot(pos, factionColor(v.owner), v.owner < sim::Continent::kFactionCount, v.selected, v.inspected, fighting ? manPulse(v.id, p.gameSeconds) : 0.0f,
-               sprite);
+               near);
     }
-    if (!sprite) return;
-    const float radius = static_cast<float>(u->stats.radius.toDouble());
+    if (!near) return;
+    const Soldier& s = *soldierFor(v.body);
+    const float radius = static_cast<float>(u->stats.radius.toDouble()), height = static_cast<float>(u->stats.height.toDouble());
     shown_ = {};
-    int frame = 0;
-    float down = 0;  // 0 standing .. 1 lying: the picture follows the slope under him (kUnitVs)
+    float down = 0;  // 0 standing .. 1 lying: he follows the slope under him
     float yaw = v.yaw;
     if (!v.alive) {
-        // Every dead soldier is a picture: his sheet's fall the way the death matrix chose (sim world_death.cpp: burned,
-        // cut, struck from behind or in front), resting on its last frame; a part cut off lies beside him as its own piece.
-        frame = deathFrame(v.type, *u, v.died, &down);  // the death clip by how he died (renderer_sheets.cpp)
-        // The figure falls backward: turned so that its head lands the way the blow went.
+        showDead(s.clips, *u, v.died, down);
+        // He falls backward: turned so that his head lands the way the blow went.
         if (u->death.kind != sim::DeathKind::None) yaw = lieYaw(*u) + 3.14159265f + v.turn;
     } else {
         // On what he stands on (a wall-walk, a bridge), or under him when aloft.
         const float floor = battle.floorAt(pos);
         // His contact shadow: a dark core at his feet, so that he stands on the ground even in the shade of a wall
         // (where his sun shadow is lost); long along a horse's or beast's body (extra.x).
-        const float plan = lookOf(type).plan;
-        const float stretch = plan > 0.5f && std::fabs(plan - 6.0f) > 0.5f ? 0.8f : 0.0f;
+        const float stretch = isLong(type) ? 0.8f : 0.0f;
         p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, v.yaw, radius * (1.3f + stretch * 0.35f), 0, kDecalShadow, stretch, 1, 0, 0});
         pushHealthBar(p.bars, *u, pos, v.selected);
         if (v.selected || v.inspected) {
@@ -289,72 +225,28 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
             const float up = std::atan2(p.camRight.y, p.camRight.x);
             p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, up, radius * 1.1f + 0.45f, 0, kDecalMan, hp, wind, v.selected ? 0.0f : 1.0f, mount});
         }
-        const float strike = figures::attackSeconds(type);
-        const sprites::SheetClips* clips = clipsFor(v.type);
-        const auto sheet = sheets_.find(v.type);
-        const bool flier = u->stats.flyAltitude > sim::Fixed::zero();
-        const bool prerenderedFlier = flier && sheet != sheets_.end() && sheet->second.prerendered;
-        if (u != nullptr) {
-            // A sheet of its own clips plays them by name (sprite_clips.h); its soldiers are followed every frame, so what
-            // they took up or threw is seen as it happens.
-            const int listed = clips ? listedFrame(battle, v.index, *clips, p.gameSeconds, v.moved, p.sinceLastDraw, p.won()) : -1;
-            if (const int played = playedFrame(v.type, u->id, p.gameSeconds, &down); played >= 0) frame = played;  // the sandbox's choice (playClip)
-            else if (clips) frame = listed;
-            else
-                frame = sprites::fixedLayoutFrame(v.struck, strike, v.hurt, v.moving, u->inAir(), v.walked, figures::stride(type), prerenderedFlier,
-                                                  p.gameSeconds, v.id);
-        }
+        showLiving(battle, v.index, s.clips, p.gameSeconds, v.moved, p.sinceLastDraw, p.won());
+        showPlayed(s.clips, v.type, u->id, p.gameSeconds, down);  // (or what the sandbox has him do)
+        // Where he is on the screen, for picking him (Battle::setManBoxes): as wide as he stands to the eye.
+        float half = std::max(radius, 0.26f * height);
+        if (isLong(type) && !u->afoot) half += (0.55f * height - half) * std::fabs(std::cos(v.yaw) * p.camRight.x + std::sin(v.yaw) * p.camRight.y);
+        const V3 a = pos - p.camRight * half, b = pos + p.camRight * half;
+        float* out = &p.boxes[v.index * 6];
+        out[0] = a.x, out[1] = a.y, out[2] = pos.z;
+        out[3] = b.x, out[4] = b.y, out[5] = pos.z + height * 1.08f;
     }
-    if (const sprites::SheetClips* own = modelClipsFor(v.body)) {
-        // His sheet has the fixed layout, but he has a model: the model's clip and moment, chosen among its own as on a
-        // sheet that lists them. (`frame` stays his picture's, for when he is too far off to be a model.)
-        modelClips_ = own;
-        if (!v.alive) deathFrame(v.type, *u, v.died, &down);
-        else {
-            listedFrame(battle, v.index, *own, p.gameSeconds, v.moved, p.sinceLastDraw, p.won());
-            playedFrame(v.type, u->id, p.gameSeconds, &down);
-        }
-        modelClips_ = nullptr;
-    }
-    if (!sheets_.count(v.type) || !sheets_[v.type].tex) return;  // baked before the next frame
-    {
-        // Where his picture is drawn, for picking him (Battle::setSpriteBoxes): the view and cell chosen as kUnitVs chooses them.
-        const Sheet& sh = sheetFor(v.type);
-        float d = std::floor(-(p.toViewer - yaw) / 0.7853982f + 0.5f);
-        d -= 8.0f * std::floor(d / 8.0f);
-        const bool mirror = d > 4.5f;
-        const int cell = static_cast<int>(mirror ? 8.0f - d : d) * sh.framesPerView + frame;
-        if (cell >= 0 && cell < sh.cellCount && sh.table.size() >= static_cast<size_t>(sh.cellCount) * 8) {
-            const float* e = &sh.table[(static_cast<size_t>(sh.cellCount) + cell) * 4];
-            const float u0 = mirror ? -(e[0] + e[2]) : e[0], u1 = u0 + e[2];
-            const float c = std::cos(0.52f);  // kUnitVs kElevation
-            const V3 a = pos + p.camRight * u0, b = pos + p.camRight * u1;
-            float* out = &p.boxes[v.index * 6];
-            out[0] = a.x, out[1] = a.y, out[2] = pos.z + e[1] / c;
-            out[3] = b.x, out[4] = b.y, out[5] = pos.z + (e[1] + e[3]) / c;
-        }
-    }
-    std::vector<float>& g = p.groups[kMapKeyBase + v.type * kMapSides + manSide(v.owner)];
-    // A burned man whose sheet has no burning of its own (the old sheets: the fall stands in for it) blackens as he
-    // falls and lies charred, not as fresh as one felled by a club: -1 in the selected slot (kUnitFs).
     float mark = v.selected || v.inspected ? 1.0f : 0.0f;
-    if (!v.alive && u->death.kind == sim::DeathKind::Charred) {
-        const sprites::SheetClips* clips = clipsFor(v.type);
-        const sprites::SheetClip* burn = clips ? clips->play("die_burn") : nullptr;
-        const bool own = clips ? burn && burn->name == "die_burn"
-                               : sprites::available(sprites::Clip::DieBurn, sheetFor(v.type).framesPerView) == sprites::Clip::DieBurn;
-        if (!own) mark = -std::clamp(v.died / sprites::kBurnSeconds, 0.05f, 1.0f);
-    }
+    // A burned man blackens as he falls and lies charred: below nought, by how far, and 2 more for each fifteenth of the
+    // heat still in him, which is half a minute going (kSoldierFs).
+    if (!v.alive && u->death.kind == sim::DeathKind::Charred)
+        mark = -std::clamp(v.died / motion::kBurnSeconds, 0.05f, 1.0f) - 2 * std::round(15 * std::clamp(1.1f - v.died / 30.0f, 0.0f, 1.0f));
     // Blackened by the fire he stood in, or an engine by its own burning (Battle::charOf): kept with the ring of the
     // selection (2 and as far over).
     if (mark >= 0 && v.index < battle.world().units().size() && u == &battle.world().units()[v.index]) {
         const float burnt = battle.charOf(v.index);
         if (burnt > 0.02f) mark = mark > 0.5f ? 2.0f + burnt : -burnt;
     }
-    if (pushSoldier(v, yaw, mark, down, p)) return;  // a 3D model in his sprite's place, and the arrows in it
-    if (v.alive) pushStuckArrows(p.arrows, *u, pos, 0);
-    else pushStuckArrows(p.arrows, *u, pos, u->airborne ? 0.3f : std::clamp(v.died / deathSeconds(v.type, *u), 0.0f, 1.0f));
-    g.insert(g.end(), {pos.x, pos.y, pos.z, yaw, static_cast<float>(frame), mark, down});
+    pushSoldier(s, v, yaw, mark, down, p);
 }
 
 bool Renderer::buildPrograms() {
@@ -366,7 +258,7 @@ bool Renderer::buildPrograms() {
                  {decal_, shaders::kDecalVs, shaders::kDecalFs},
                  {arrow_, shaders::kArrowVs, shaders::kArrowFs},
                  {arrowNear_, shaders::kArrowNearVs, shaders::kArrowNearFs},
-                 {sprite_, shaders::kSpriteVs, shaders::kSpriteFs},
+                 {orb_, shaders::kOrbVs, shaders::kOrbFs},
                  {particle_, shaders::kParticleVs, shaders::kParticleFs},
                  {motes_, shaders::kMoteVs, shaders::kMoteFs},
                  {weather_, shaders::kWeatherVs, shaders::kWeatherFs},
@@ -381,13 +273,8 @@ bool Renderer::buildPrograms() {
                  {modelDepth_, shaders::kModelVs, shaders::kDepthFs},
                  {terrainDepth_, shaders::kTerrainVs, shaders::kDepthFs},
                  {sky_, shaders::kSkyVs, shaders::kSkyFs},
-                 {figure_, shaders::kFigureVs, shaders::kFigureFs},
-                 {resolve_, shaders::kResolveVs, shaders::kResolveFs},
-                 {unit_, shaders::kUnitVs, shaders::kUnitFs},
                  {soldier_, shaders::kSoldierVs, shaders::kSoldierFs},
                  {soldierDepth_, shaders::kSoldierVs, shaders::kDepthFs},
-                 {figureDepth_, shaders::kFigureDepthVs, shaders::kDepthFs},
-                 {sheetView_, shaders::kSheetViewVs, shaders::kSheetViewFs},
                  {detailTerrain_, shaders::kPatchVs, shaders::kPatchFs},
                  {detailDepth_, shaders::kPatchVs, shaders::kDepthFs},
                  {farCut_, shaders::kFarVs, shaders::kFarCutFs},
@@ -445,30 +332,13 @@ bool Renderer::buildPrograms() {
         s.p.camUp = glGetUniformLocation(s.p.id, "uCamUp");
         s.p.proj = glGetUniformLocation(s.p.id, "uProj");
         s.p.flow = glGetUniformLocation(s.p.id, "uFlow");
-        s.p.bakeRight = glGetUniformLocation(s.p.id, "uBakeRight");
-        s.p.bakeUp = glGetUniformLocation(s.p.id, "uBakeUp");
-        s.p.bakeToward = glGetUniformLocation(s.p.id, "uBakeToward");
-        s.p.bakeRect = glGetUniformLocation(s.p.id, "uBakeRect");
-        s.p.scratch = glGetUniformLocation(s.p.id, "uScratch");
-        s.p.resolve = glGetUniformLocation(s.p.id, "uResolve");
         s.p.cellTable = glGetUniformLocation(s.p.id, "uCellTable");
-        s.p.framesPerView = glGetUniformLocation(s.p.id, "uFramesPerView");
-        s.p.lightDepth = glGetUniformLocation(s.p.id, "uLightDepth");
-        s.p.lightRight = glGetUniformLocation(s.p.id, "uLightRight");
-        s.p.lightUp = glGetUniformLocation(s.p.id, "uLightUp");
-        s.p.lightToward = glGetUniformLocation(s.p.id, "uLightToward");
-        s.p.lightRect = glGetUniformLocation(s.p.id, "uLightRect");
-        s.p.lightRange = glGetUniformLocation(s.p.id, "uLightRange");
-        s.p.sheetView = glGetUniformLocation(s.p.id, "uSheetView");
         s.p.cloth = glGetUniformLocation(s.p.id, "uCloth");
         s.p.grime = glGetUniformLocation(s.p.id, "uGrime");
         s.p.hair = glGetUniformLocation(s.p.id, "uHair");
         s.p.hairMid = glGetUniformLocation(s.p.id, "uHairMid");
-        s.p.sheetSize = glGetUniformLocation(s.p.id, "uSheetSize");
-        s.p.toViewer = glGetUniformLocation(s.p.id, "uToViewer");
-        s.p.lift = glGetUniformLocation(s.p.id, "uLift");
+        s.p.gear = glGetUniformLocation(s.p.id, "uGear");
         s.p.team = glGetUniformLocation(s.p.id, "uTeam");
-        s.p.sheet = glGetUniformLocation(s.p.id, "uSheet");
         s.p.wrap = glGetUniformLocation(s.p.id, "uWrap");
         s.p.detailMask = glGetUniformLocation(s.p.id, "uDetailMask");
         s.p.detailRect = glGetUniformLocation(s.p.id, "uDetailRect");
@@ -1863,8 +1733,8 @@ bool Renderer::init(Battle& battle) {
     makeBatch(bigDecals_, {3, 4, 4}, 0);
     makeBatch(flyingArrows_, {3, 3, 2}, 0);
     makeArrows();
-    makeBatch(sprites_, {3, 3, 4, 4, 3, 2, 1}, 0);
-    makeBatch(units_, {3, 1, 1, 1, 1}, 0);
+    makeBatch(orbs_, {3, 1}, 0);
+    glGenVertexArrays(1, &emptyVao_);  // for what draws from no buffer: the sky, the screen's passes
     makeBatch(particles_, {3, 4}, 0);
     makeBatch(bars_, {3, 4}, 0);
     makeBatch(dots_, {3, 4, 2}, 0);
@@ -1884,7 +1754,7 @@ void Renderer::reset(Battle& battle) {
     stoneLooks_.clear();
     remainLooks_.clear();
     landed_.clear();
-    gibChunks_.clear(), gibCounts_.clear(), scraps_.clear(), torn_.clear(), shafts_.clear();
+    gibCounts_.clear(), scraps_.clear(), torn_.clear(), shafts_.clear();
     // The close-up patch belongs to the old battlefield's coordinates.
     patchLand_.count = 0;
     patchRow_ = -1;
@@ -1896,7 +1766,6 @@ void Renderer::reset(Battle& battle) {
     uploadCanopy(battle);
     uploadContinent(battle);
     resetDetail(battle);
-    walked_.clear();
     lastSeen_.clear();
     clipMemory_.clear();
     soldierMemory_.clear();
@@ -1905,275 +1774,6 @@ void Renderer::reset(Battle& battle) {
     mounts_.clear();
     seenGen_.clear();
     gatesShown_.clear();
-    unitsChecked_ = SIZE_MAX;
-}
-
-// ------------------------------------------------------------- sprite sheets
-
-void Renderer::bakeMissing(const Battle& battle) {
-    if (!showUnits_) return;
-    // The types this battle needs that have no sheet yet, in order.
-    std::vector<UnitType> need;
-    for (const sim::Unit& u : battle.world().units()) {
-        if (!u.present()) continue;
-        const auto t = static_cast<UnitType>(pictureOf(u));
-        if (!sheets_[static_cast<int>(t)].tex && std::find(need.begin(), need.end(), t) == need.end()) need.push_back(t);
-    }
-    bakeTypes(need);
-}
-
-void Renderer::bakeTypes(const std::vector<UnitType>& need) {
-    // Ask for the pre-rendered sheets too; the bake stands in until they come.
-    for (UnitType t : need)
-        if (sheetRequest_ && sheetsRequested_.insert(static_cast<int>(t)).second) sheetRequest_(static_cast<int>(t));
-    if (need.empty()) return;
-    std::vector<figures::Plan> plans;
-    double texels = 0;
-    for (UnitType t : need) {
-        plans.push_back(figures::plan(t));
-        float big = 0.1f;
-        for (int v = 0; v < figures::kViews; ++v)
-            for (const figures::Extent& e : plans.back().extents[v]) big = std::max({big, e.u1 - e.u0, e.v1 - e.v0});
-        const float s = std::min(figures::kPixelsPerMetre, figures::kMaxPixels / big);
-        for (int v = 0; v < figures::kViews; ++v)
-            for (const figures::Extent& e : plans.back().extents[v]) texels += ((e.u1 - e.u0) * s + 4) * ((e.v1 - e.v0) * s + 4);
-    }
-    // A battle with many kinds of soldier shares the budget: every sheet a little coarser.
-    const double room = std::max(kSheetBudget * 0.25, kSheetBudget - sheetTexels_);
-    const float scale = texels > room ? static_cast<float>(std::sqrt(room / texels)) : 1.0f;
-    for (size_t i = 0; i < need.size(); ++i) bakeSheet(sheets_[static_cast<int>(need[i])], need[i], plans[i], scale);
-}
-
-void Renderer::bakeSheet(Sheet& sh, UnitType type, const figures::Plan& plan, float budgetScale) {
-    const auto started = std::chrono::steady_clock::now();
-    sh.lift = 0.5f + static_cast<float>(sim::unitStats(type).radius.toDouble()) * 1.2f;
-    constexpr int kCells = figures::kViews * figures::kFramesPerView;
-    // Every picture at one scale, the finest that keeps the largest within kMaxPixels.
-    float big = 0.1f;
-    for (int v = 0; v < figures::kViews; ++v)
-        for (const figures::Extent& e : plan.extents[v]) big = std::max({big, e.u1 - e.u0, e.v1 - e.v0});
-    float scale = std::min({figures::kPixelsPerMetre, figures::kMaxPixels / big, kScratch / 2 / big}) * budgetScale;
-    struct Slot {
-        int w, h, x = 0, y = 0;
-    };
-    Slot slots[kCells];
-    // Shelves, tallest first, in a sheet as narrow as keeps it roughly square.
-    for (;;) {
-        double area = 0;
-        for (int c = 0; c < kCells; ++c) {
-            const figures::Extent& e = plan.extents[c / figures::kFramesPerView][c % figures::kFramesPerView];
-            slots[c].w = std::max(2, static_cast<int>(std::ceil((e.u1 - e.u0) * scale)));
-            slots[c].h = std::max(2, static_cast<int>(std::ceil((e.v1 - e.v0) * scale)));
-            area += static_cast<double>(slots[c].w + 2 * kGutter) * (slots[c].h + 2 * kGutter);
-        }
-        sh.texW = 256;
-        while (sh.texW < kSheetMax && static_cast<double>(sh.texW) * sh.texW < area * 1.2) sh.texW *= 2;
-        int order[kCells];
-        for (int c = 0; c < kCells; ++c) order[c] = c;
-        std::sort(order, order + kCells, [&](int a, int b) { return slots[a].h > slots[b].h; });
-        int x = 0, y = 0, shelf = 0;
-        for (int c : order) {
-            const int w = slots[c].w + 2 * kGutter, h = slots[c].h + 2 * kGutter;
-            if (x + w > sh.texW) x = 0, y += shelf, shelf = 0;
-            slots[c].x = x + kGutter, slots[c].y = y + kGutter;
-            x += w;
-            shelf = std::max(shelf, h);
-        }
-        sh.texH = y + shelf;
-        if (sh.texH <= kSheetMax) break;
-        scale *= 0.9f;
-    }
-
-    GLint viewport[4];
-    glGetIntegerv(GL_VIEWPORT, viewport);
-    if (!scratchFbo_) {
-        glGenTextures(1, &scratchTex_);
-        glBindTexture(GL_TEXTURE_2D, scratchTex_);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kScratch, kScratch, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glGenRenderbuffers(1, &scratchDepth_);
-        glBindRenderbuffer(GL_RENDERBUFFER, scratchDepth_);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, kScratch, kScratch);
-        glGenFramebuffers(1, &scratchFbo_);
-        glBindFramebuffer(GL_FRAMEBUFFER, scratchFbo_);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, scratchTex_, 0);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, scratchDepth_);
-        glGenFramebuffers(1, &sheetFbo_);
-        glGenVertexArrays(1, &figureVao_);
-        glGenBuffers(1, &figureVbo_);
-        glBindVertexArray(figureVao_);
-        glBindBuffer(GL_ARRAY_BUFFER, figureVbo_);
-        // Position, normal, colour, team mark, material (figures::kVertexFloats).
-        const int offsets[5] = {0, 3, 6, 9, 10}, sizes[5] = {3, 3, 3, 1, 1};
-        for (int a = 0; a < 5; ++a) {
-            glEnableVertexAttribArray(a);
-            glVertexAttribPointer(a, sizes[a], GL_FLOAT, GL_FALSE, figures::kVertexFloats * 4, reinterpret_cast<void*>(static_cast<intptr_t>(offsets[a] * 4)));
-        }
-        glGenVertexArrays(1, &emptyVao_);
-        glGenTextures(1, &lightTex_);
-        glBindTexture(GL_TEXTURE_2D, lightTex_);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, kScratch, kScratch, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
-        glGenFramebuffers(1, &lightFbo_);
-        glBindFramebuffer(GL_FRAMEBUFFER, lightFbo_);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, lightTex_, 0);
-    }
-    glGenTextures(1, &sh.tex);
-    glBindTexture(GL_TEXTURE_2D, sh.tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, sh.texW, sh.texH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-    glBindFramebuffer(GL_FRAMEBUFFER, sheetFbo_);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sh.tex, 0);
-    glViewport(0, 0, sh.texW, sh.texH);
-    glClearColor(0, 0, 0, 0);
-    glClear(GL_COLOR_BUFFER_BIT);
-    glDisable(GL_BLEND);
-    glDisable(GL_CULL_FACE);
-
-    std::vector<float> table(static_cast<size_t>(kCells) * 2 * 4);
-    for (int f = 0; f < figures::kFramesPerView; ++f) {
-        const std::vector<float>& mesh = plan.frames[f];
-        glBindVertexArray(figureVao_);
-        glBindBuffer(GL_ARRAY_BUFFER, figureVbo_);
-        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(mesh.size() * 4), mesh.data(), GL_STREAM_DRAW);
-        for (int v = 0; v < figures::kViews; ++v) {
-            const figures::View view = figures::view(v);
-            const figures::Extent& e = plan.extents[v][f];
-            const int c = v * figures::kFramesPerView + f;
-            const Slot& slot = slots[c];
-            // Exactly the slot's pixels: widen the extent to whole pixels.
-            const float w = slot.w / scale, h = slot.h / scale;
-            float* row0 = &table[static_cast<size_t>(c) * 4];
-            float* row1 = &table[(static_cast<size_t>(kCells) + c) * 4];
-            row0[0] = static_cast<float>(slot.x), row0[1] = static_cast<float>(slot.y), row0[2] = static_cast<float>(slot.w), row0[3] = static_cast<float>(slot.h);
-            row1[0] = e.u0, row1[1] = e.v0, row1[2] = w, row1[3] = h;
-            // Its key light: over the viewer's left shoulder. First the
-            // figure seen from the light, for its own shadows.
-            const V3 key = (view.toward * 0.7f + view.up * 0.5f - view.right * 0.5f).normalized();
-            const V3 lr = key.cross({0, 0, 1}).length() > 0.1f ? key.cross({0, 0, 1}).normalized() : V3{1, 0, 0};
-            const V3 lu = lr.cross(key).normalized();
-            float a0 = 1e9f, a1 = -1e9f, b0 = 1e9f, b1 = -1e9f, d0 = 1e9f, d1 = -1e9f;
-            for (size_t i = 0; i + 2 < mesh.size(); i += figures::kVertexFloats) {
-                const V3 q{mesh[i], mesh[i + 1], mesh[i + 2]};
-                a0 = std::min(a0, q.dot(lr)), a1 = std::max(a1, q.dot(lr));
-                b0 = std::min(b0, q.dot(lu)), b1 = std::max(b1, q.dot(lu));
-                d0 = std::min(d0, q.dot(key)), d1 = std::max(d1, q.dot(key));
-            }
-            const float lrect[4] = {a0 - 0.05f, b0 - 0.05f, a1 - a0 + 0.1f, b1 - b0 + 0.1f};
-            const float lrange[2] = {d1 + 0.1f, d1 - d0 + 0.2f};
-            glBindFramebuffer(GL_FRAMEBUFFER, lightFbo_);
-            glViewport(0, 0, kScratch, kScratch);
-            glClear(GL_DEPTH_BUFFER_BIT);
-            glEnable(GL_DEPTH_TEST);
-            glDepthMask(GL_TRUE);
-            glUseProgram(figureDepth_.id);
-            glUniform3f(figureDepth_.lightRight, lr.x, lr.y, lr.z);
-            glUniform3f(figureDepth_.lightUp, lu.x, lu.y, lu.z);
-            glUniform3f(figureDepth_.lightToward, key.x, key.y, key.z);
-            glUniform4fv(figureDepth_.lightRect, 1, lrect);
-            glUniform2fv(figureDepth_.lightRange, 1, lrange);
-            glBindVertexArray(figureVao_);
-            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(mesh.size() / figures::kVertexFloats));
-            // The figure, twice the size, into the scratch.
-            glBindFramebuffer(GL_FRAMEBUFFER, scratchFbo_);
-            glViewport(0, 0, slot.w * 2, slot.h * 2);
-            glClearColor(0, 0, 0, 0);
-            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-            glEnable(GL_DEPTH_TEST);
-            glDepthMask(GL_TRUE);
-            glUseProgram(figure_.id);
-            glUniform3f(figure_.bakeRight, view.right.x, view.right.y, view.right.z);
-            glUniform3f(figure_.bakeUp, view.up.x, view.up.y, view.up.z);
-            glUniform3f(figure_.bakeToward, view.toward.x, view.toward.y, view.toward.z);
-            glUniform4f(figure_.bakeRect, e.u0, e.v0, w, h);
-            glUniform3f(figure_.lightRight, lr.x, lr.y, lr.z);
-            glUniform3f(figure_.lightUp, lu.x, lu.y, lu.z);
-            glUniform3f(figure_.lightToward, key.x, key.y, key.z);
-            glUniform4fv(figure_.lightRect, 1, lrect);
-            glUniform2fv(figure_.lightRange, 1, lrange);
-            glActiveTexture(GL_TEXTURE1);
-            glBindTexture(GL_TEXTURE_2D, lightTex_);
-            glUniform1i(figure_.lightDepth, 1);
-            glActiveTexture(GL_TEXTURE0);
-            glBindVertexArray(figureVao_);
-            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(mesh.size() / figures::kVertexFloats));
-            // Down into its slot.
-            glBindFramebuffer(GL_FRAMEBUFFER, sheetFbo_);
-            glViewport(slot.x, slot.y, slot.w, slot.h);
-            glDisable(GL_DEPTH_TEST);
-            glUseProgram(resolve_.id);
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D, scratchTex_);
-            glUniform1i(resolve_.scratch, 0);
-            glUniform4f(resolve_.resolve, static_cast<float>(slot.x), static_cast<float>(slot.y), static_cast<float>(slot.w), static_cast<float>(slot.h));
-            glBindVertexArray(emptyVao_);
-            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-        }
-    }
-    glBindTexture(GL_TEXTURE_2D, sh.tex);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    // Close up the pixels stay crisp, as Myth's did; far off they average.
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 2);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glGenTextures(1, &sh.cells);
-    glBindTexture(GL_TEXTURE_2D, sh.cells);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, kCells, 2, 0, GL_RGBA, GL_FLOAT, table.data());
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER, frameFbo_);
-    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-    glEnable(GL_DEPTH_TEST);
-    glBindVertexArray(0);
-    sheetTexels_ += static_cast<double>(sh.texW) * sh.texH;
-    sh.table = table;
-    std::printf("sprite sheet %s: %dx%d at %.1f px/m, %.0f ms\n", sim::unitTypeName(type), sh.texW, sh.texH, scale,
-                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
-}
-
-void Renderer::drawUnits(const Camera& camera, double timeSeconds, float gameSeconds, V3 viewDir, V3 right, bool shadow) {
-    if (unitGroups_.empty()) return;
-    setCommon(unit_, camera, timeSeconds, gameSeconds);
-    glUniform3f(unit_.camRight, right.x, right.y, right.z);
-    glUniform1f(unit_.toViewer, std::atan2(-viewDir.y, -viewDir.x));  // here, not in the shader (kUnitVs)
-    glUniform1i(unit_.sheet, 7);
-    glUniform1i(unit_.cellTable, 8);
-    glBindVertexArray(units_.vao);
-    glBindBuffer(GL_ARRAY_BUFFER, units_.vbo);
-    for (const auto& group : unitGroups_) {
-        const int groupType = (group.first - kMapKeyBase) / kMapSides;
-        const Sheet& sh = sheetFor(groupType);
-        const auto range = group.second;
-        const float* team = sideColor((group.first - kMapKeyBase) % kMapSides);
-        const V3 cloth = figures::cloth(team);
-        glActiveTexture(GL_TEXTURE7);
-        glBindTexture(GL_TEXTURE_2D, sh.tex);
-        glActiveTexture(GL_TEXTURE8);
-        glBindTexture(GL_TEXTURE_2D, sh.cells);
-        glUniform2f(unit_.sheetSize, static_cast<float>(sh.texW), static_cast<float>(sh.texH));
-        glUniform1f(unit_.framesPerView, static_cast<float>(sh.framesPerView));
-        glUniform1f(unit_.lift, shadow ? 0.0f : sh.lift);
-        glUniform3f(unit_.team, team[0], team[1], team[2]);
-        glUniform3f(unit_.cloth, cloth.x, cloth.y, cloth.z);
-        // WebGL 2 has no base instance: point the attributes at this group.
-        const int stride = units_.floats * 4;
-        const auto at = [&](int floats) { return reinterpret_cast<void*>(static_cast<intptr_t>(range.first * stride + floats * 4)); };
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, at(0));
-        glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, stride, at(3));
-        glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, stride, at(4));
-        glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, stride, at(5));
-        glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, stride, at(6));
-        drawArrays(GL_TRIANGLE_STRIP, 0, 4, static_cast<GLsizei>(range.second));
-    }
-    glActiveTexture(GL_TEXTURE0);
 }
 
 void Renderer::uploadTerrain(const Battle& battle) {
@@ -2379,20 +1979,7 @@ void Renderer::renderShadowMap(const Camera& camera, double timeSeconds, float g
     }
     drawTrees(camera, timeSeconds, gameSeconds);
     drawModel(modelDepth_, ruinModel_, camera, timeSeconds, gameSeconds);
-    // Soldiers: their billboards turned side-on to the sun, so the cut-out
-    // silhouettes cast real shadows.
-    if (sprites_.count > 0) {
-        setCommon(sprite_, camera, timeSeconds, gameSeconds);
-        const V3 right = V3{sun.y, -sun.x, 0}.normalized();
-        glUniform3f(sprite_.camRight, right.x, right.y, right.z);
-        glBindVertexArray(sprites_.vao);
-        drawArrays(GL_TRIANGLE_STRIP, 0, 4, sprites_.count);
-    }
-    {
-        const V3 toward = V3{-sun.x, -sun.y, 0}.normalized();
-        drawUnits(camera, timeSeconds, gameSeconds, toward, V3{toward.y, -toward.x, 0}, true);
-        drawSoldiers(camera, timeSeconds, gameSeconds, true);
-    }
+    drawSoldiers(camera, timeSeconds, gameSeconds, true);
     features_ = features;
     viewProjOverride_ = nullptr;
     glDisable(GL_POLYGON_OFFSET_FILL);
@@ -2597,15 +2184,6 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     // The conquest grid and territory lie on the continent's own hexes (shaders.h landGrids).
     territoryInfo_[0] = battle.origin().x;
     territoryInfo_[1] = battle.origin().y;
-    // A skirmish's field has its few kinds of soldier all in view: their sheets are baked at once, when it has a new kind.
-    // The conquest's world has men of every kind come and go with each fight on the island, most far off the screen: a
-    // sheet is baked there when a man of that kind is near the camera (MenLod::need, the same as in a skirmish), and not
-    // before (docs/ARCHITECTURE_RULES.md §1: the one reasoned fork of the renderer on whether the world is the conquest's).
-    if (showUnits_ && !battle.borrowing() && unitsChecked_ != battle.world().units().size()) {
-        bakeMissing(battle);
-        unitsChecked_ = battle.world().units().size();
-    }
-    updateCloseups(battle, camera);  // close-up sprite sheets near the camera (renderer_sheets.cpp)
     updatePatch(battle, camera);
     updateDetail(battle, camera, 2.5);  // ms a frame: a little at a time, so a phone never hitches
     const sim::World& world = battle.world();
@@ -2623,18 +2201,13 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     const V3 eye = camera.eye();
     const V3 fwd = (camera.target() - eye).normalized();
     const V3 camRight = fwd.cross({0, 0, 1}).normalized();
-    std::vector<float> decals, sprites, arrows, particles, capsules, spheres, boulders, bars;
+    std::vector<float> decals, orbs, arrows, particles, capsules, spheres, boulders, bars;
     const auto& units = world.units();
     const float week = 86400.0f * 7.0f;
 
-    // Each soldier's frame: dying, striking, hurt, walking or at ease.
-    std::map<int, std::vector<float>> byGroup;
-    // And where his picture is drawn, for picking him (Battle::setSpriteBoxes):
-    // the view and cell chosen as kUnitVs chooses them.
+    // Where each man is on the screen, for picking him (Battle::setManBoxes).
     std::vector<float> boxes(units.size() * 6, std::numeric_limits<float>::quiet_NaN());
-    const float toViewer = std::atan2(-fwd.y, -fwd.x);
-    if (walked_.size() != units.size()) {
-        walked_.assign(units.size(), 0.0f);
+    if (lastSeen_.size() != units.size()) {
         lastSeen_.resize(units.size());
         for (size_t i = 0; i < units.size(); ++i) lastSeen_[i] = battle.unitPosition(i);
     }
@@ -2644,7 +2217,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         for (size_t i = 0; i < units.size(); ++i) seenGen_[i] = world.generation(units[i].id);
     }
     const auto ago = [&](uint32_t tick) { return tick == UINT32_MAX ? 1e9f : gameSeconds - tick / static_cast<float>(sim::kTicksPerSecond); };
-    // The sides that have won (unit_deeds.h), for the soldiers whose sheets have a celebration: asked once a frame, if at all.
+    // The sides that have won (unit_deeds.h), for the soldiers whose models have a celebration: asked once a frame, if at all.
     uint32_t victors = 0;
     bool victorsKnown = false;
     const auto won = [&]() {
@@ -2656,14 +2229,13 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     beginSoldiers(camera, units.size());
     GoreLists gore{capsules, spheres};
     moveScraps(battle, gameSeconds, sinceLastDraw);
-    ManPass pass{battle, byGroup, decals, arrows, bars, boxes, gore, camRight, toViewer, gameSeconds, sinceLastDraw, won};
+    ManPass pass{battle, decals, arrows, bars, boxes, gore, camRight, gameSeconds, sinceLastDraw, won};
     if (showUnits_) pushMounts(pass);  // (before the men: a mount falls from the pose it was last ridden in)
     for (size_t i = 0; i < (showUnits_ ? units.size() : 0); ++i) {
         const sim::Unit& u = units[i];
         // A place a man was taken out of and another came to: what is kept of the man who stood there is not his.
         if (const uint32_t g = world.generation(u.id); seenGen_[i] != g) {
             seenGen_[i] = g;
-            walked_[i] = 0.0f;
             lastSeen_[i] = battle.unitPosition(i);
             clipMemory_[i] = {};
             soldierMemory_[i] = {};
@@ -2678,18 +2250,14 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         v.id = u.id;
         v.pos = battle.unitPosition(i);
         v.yaw = std::atan2(static_cast<float>(u.facing.y.toDouble()), static_cast<float>(u.facing.x.toDouble()));
-        v.type = pictureOf(u), v.body = bodyOf(u);
+        v.type = u.stats.type, v.body = bodyOf(u);
         v.owner = u.owner;
         v.alive = u.alive();
         v.selected = battle.isSelected(u.id);
         v.inspected = battle.isInspected(u.id);
-        v.aloft = u.inAir();
-        v.moving = battle.unitMoving(i);
         const V3 step = v.pos - lastSeen_[i];
         v.moved = std::min(5.0f, std::sqrt(step.x * step.x + step.y * step.y));
-        walked_[i] += v.moved;
         lastSeen_[i] = v.pos;
-        v.walked = walked_[i];
         v.struck = ago(battle.attackTick(i));
         v.hurt = ago(battle.hitTick(i));
         v.died = ago(battle.deathTick(i));
@@ -2698,17 +2266,14 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         if (!u.alive()) v.pos = bodyInWater(battle, i, u, v.pos, sinceLastDraw, gameSeconds, v.turn);  // the water bears him, or has him on its bed
         drawMan(v, pass);
     }
-    battle.setSpriteBoxes(std::move(boxes));
+    battle.setManBoxes(std::move(boxes));
     bigDecalData_.clear();
     endMen(battle, camera, bigDecalData_);
     uploadFire(battle, camera, gameSeconds, decals);  // renderer_fire.cpp: the fire's map, its ground, its light on the men
 
     battle.forEachProjectile([&](const sim::Projectile& p, const V3& pos, const V3& vel) {
         const float* team = sideColor(p.owner);
-        const auto sprite = [&](float plan, float size, float style) {
-            sprites.insert(sprites.end(), {pos.x, pos.y, pos.z, team[0], team[1], team[2], plan, 0, 0, 0, style, 0,
-                                           0, 0, 1, 1, 1, size, 1, 0});
-        };
+        const float least = (pos - eye).length() * 4.5f / soldierPx_;  // (metres to a few pixels: never lost sight of)
         switch (p.kind) {
             case sim::ProjectileKind::Arrow:
                 arrows.insert(arrows.end(), {pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, 0, arrowDie(p.id)});
@@ -2716,14 +2281,17 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
             case sim::ProjectileKind::Bomb:
                 // The viewer's own lie plain; a foe's, laid and waiting, is small and shown only where his side sees (Battle::satchelShown).
                 if (Battle::isKeg(p) || !battle.satchelShown(p)) break;  // (a keg: uploadTraps)
-                sprite(kPlanBomb, p.owner == battle.localSide() || p.fuse != 0 || !p.resting ? 0.5f : 0.22f, 0);
+                {
+                    const float size = p.owner == battle.localSide() || p.fuse != 0 || !p.resting ? 0.5f : 0.22f;
+                    pushSatchel(capsules, spheres, pos + V3{0, 0, p.resting ? size * 0.3f : 0.0f}, size, least, timeSeconds, p.id);
+                }
                 break;
             case sim::ProjectileKind::Fireball:
                 if (p.body == sim::Projectile::Body::Giant) {  // a stone out of the sky, afire
                     const float identity[4] = {0, 0, 0, 1};
                     pushInstance(boulders, pos, identity, {3.4f, 3.4f, 3.4f}, {1.6f, 0.7f, 0.35f});
                 }
-                sprite(kPlanOrb, p.body == sim::Projectile::Body::Giant ? 4.5f : 0.9f, 0);
+                orbs.insert(orbs.end(), {pos.x, pos.y, pos.z, p.body == sim::Projectile::Body::Giant ? 4.5f : 0.9f});
                 break;
             case sim::ProjectileKind::Molotov: {
                 // A bottle tumbling end over end, green glass; its burning rag
@@ -2754,8 +2322,8 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
                     arrows.insert(arrows.end(), {pos.x, pos.y, pos.z, std::cos(spin), std::sin(spin * 0.7f),
                                                  std::sin(spin), 0, arrowDie(p.id)});
                 } else if (const auto look = debrisLooks_.find(p.id);
-                           showUnits_ && look != debrisLooks_.end() && (pushGore(look->second, pos, 0, gore) || pushGib(byGroup, look->second, pos))) {
-                    // A piece of his picture, spinning (renderer_gibs.cpp), its shadow on the ground under it: the arc reads.
+                           showUnits_ && look != debrisLooks_.end() && pushGore(look->second, pos, 0, gore)) {
+                    // A piece of him, spinning (renderer_gore.cpp), its shadow on the ground under it: the arc reads.
                     const float floor = battle.floorAt(pos);
                     if (pos.z > floor + 0.15f) decals.insert(decals.end(), {pos.x, pos.y, floor, 0, 0.3f, 0, kDecalShadow, 0, 1, 0, 0});
                 } else {
@@ -2771,7 +2339,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
 
     // What the hyena-folk carry (sim Unit::scav): in the hand, at his side
     // as he runs; a satchel as the thrown one is drawn, a part or a blade as a
-    // piece of the soldier's picture it came from, else as a model.
+    // piece of the soldier it came from, if that is known.
     for (size_t i = 0; i < (showUnits_ ? units.size() : 0); ++i) {
         const sim::Unit& u = units[i];
         if (!u.alive() || !u.scav.holding()) continue;
@@ -2779,24 +2347,15 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         const float h = static_cast<float>(u.stats.height.toDouble());
         const V3 hand = battle.unitPosition(i) + V3{fx * 0.3f - fy * 0.25f, fy * 0.3f + fx * 0.25f, h * 0.55f};
         if (u.scav.satchel) {
-            const float* team = sideColor(u.owner);
-            sprites.insert(sprites.end(), {hand.x, hand.y, hand.z, team[0], team[1], team[2], kPlanBomb, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0.4f, 1, 0});
+            pushSatchel(capsules, spheres, hand, 0.4f, (hand - eye).length() * 4.5f / soldierPx_, timeSeconds, u.id);
             continue;
         }
         GibLook look;
         look.kind = u.scav.held;
         look.owner = u.scav.heldOwner;
         look.type = u.scav.heldSource != sim::kNoSource ? u.scav.heldSource : -1;
-        const sprites::Gib g = u.scav.held == sim::RemainKind::Blade ? sprites::Gib::Weapon
-                               : u.scav.held == sim::RemainKind::Head ? sprites::Gib::Head
-                               : u.scav.held == sim::RemainKind::Torso ? sprites::Gib::Torso
-                               : u.scav.held == sim::RemainKind::Arm ? sprites::Gib::Arm
-                               : u.scav.held == sim::RemainKind::Leg ? sprites::Gib::Leg
-                                                                     : sprites::Gib::Chunk;
-        look.cell = look.type >= 0 ? gibCellFor(look.type, g, static_cast<int>(u.id & 1)) : -1;
-        look.angle = std::atan2(fy, fx);
-        look.pick = u.id, look.heading = look.angle;
-        if (pushGore(look, hand, 0, gore) || pushGib(byGroup, look, hand)) continue;
+        look.pick = u.id, look.heading = std::atan2(fy, fx);
+        if (pushGore(look, hand, 0, gore)) continue;
         const float* team = sideColor(u.scav.heldOwner);
         float q[4];
         yprQuat(std::atan2(fy, fx), 0.4f, 0, q);
@@ -2830,7 +2389,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     pushStoneForecasts(battle, static_cast<float>(timeSeconds), decals);
     pushPathLines(battle, camera, static_cast<float>(timeSeconds), decals);
 
-    // Body parts at rest on the ground: pieces of their soldier's picture, or 3D where his sheet has none.
+    // Body parts at rest on the ground: pieces of the soldier they came from.
     for (size_t slot = 0; slot < world.remains().size(); ++slot) {
         const sim::Remain& r = world.remains()[slot];
         if (r.kind == sim::RemainKind::None || r.kind == sim::RemainKind::Arrow || sim::isTimber(r.kind)) continue;  // (timber: uploadWorks)
@@ -2839,8 +2398,8 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         if (r.afloat) pos.z += std::sin(gameSeconds * 2.1f + static_cast<float>(slot) * 1.9f) * 0.025f - 0.04f;  // riding in the surface (sim world_drift.cpp)
         if (showUnits_ && slot < remainLooks_.size()) {
             GibLook look = remainLooks_[slot];
-            if (r.afloat) look.angle += gameSeconds * (hash01(static_cast<uint32_t>(slot) * 7u + 3u) - 0.5f) * 0.6f;  // turning as it goes
-            if (pushGore(look, pos, r.afloat ? 0.0f : 1.0f, gore) || pushGib(byGroup, look, pos)) continue;
+            if (r.afloat) look.heading += gameSeconds * (hash01(static_cast<uint32_t>(slot) * 7u + 3u) - 0.5f) * 0.6f;  // turning as it goes
+            if (pushGore(look, pos, r.afloat ? 0.0f : 1.0f, gore)) continue;
         }
         const float* team = sideColor(r.owner);
         const float decay = std::clamp((gameSeconds - r.tick / 30.0f - 3600.0f) / week, 0.0f, 1.0f);
@@ -2849,17 +2408,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         pushPart(capsules, spheres, r.kind, pos, q, {team[0], team[1], team[2]}, decay);
     }
     if (showUnits_) pushScraps(gameSeconds, gore);
-    {
-        // The soldiers and the parts drawn from their sheets, a group a sheet and side.
-        std::vector<float> all;
-        unitGroups_.clear();
-        for (auto& [key, data] : byGroup) {
-            unitGroups_.push_back({key, {all.size() / 7, data.size() / 7}});
-            all.insert(all.end(), data.begin(), data.end());
-        }
-        uploadDynamic(units_, all);
-        uploadSoldiers();
-    }
+    uploadSoldiers();
 
     // The particles: what darkens first (smoke, soot, earth), then what glows, so that a fire shows through its own
     // smoke.
@@ -2912,7 +2461,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     uploadTraps(battle, gameSeconds, boulders, decals);
     uploadDynamic(dynamicDecals_, decals);
     uploadDynamic(bigDecals_, bigDecalData_);
-    uploadDynamic(sprites_, sprites);
+    uploadDynamic(orbs_, orbs);
     uploadArrows(battle, camera, arrows);
     uploadDynamic(particles_, particles);
     uploadDynamic(bars_, bars);
@@ -3058,16 +2607,12 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     drawArrows(camera, timeSeconds, gameSeconds);
 
     part_ = Part::Men;
-    if (sprites_.count > 0) {
-        setCommon(sprite_, camera, timeSeconds, gameSeconds);
-        glBindVertexArray(sprites_.vao);
-        drawArrays(GL_TRIANGLE_STRIP, 0, 4, sprites_.count);
+    if (orbs_.count > 0) {
+        setCommon(orb_, camera, timeSeconds, gameSeconds);
+        glBindVertexArray(orbs_.vao);
+        drawArrays(GL_TRIANGLE_STRIP, 0, 4, orbs_.count);
     }
-    {
-        const V3 toward = V3{fwd.x, fwd.y, 0}.normalized();
-        drawUnits(camera, timeSeconds, gameSeconds, toward, camRight, false);
-        drawSoldiers(camera, timeSeconds, gameSeconds, false);
-    }
+    drawSoldiers(camera, timeSeconds, gameSeconds, false);
     if (bars_.count > 0) {
         setCommon(bar_, camera, timeSeconds, gameSeconds);
         glBindVertexArray(bars_.vao);
@@ -3095,7 +2640,6 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
         setCommon(motes_, camera, timeSeconds, gameSeconds);
-        if (!emptyVao_) glGenVertexArrays(1, &emptyVao_);
         glBindVertexArray(emptyVao_);
         part_ = Part::Effects;
         drawArrays(GL_TRIANGLE_STRIP, 0, 4, 260);
@@ -3116,30 +2660,6 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         glDisable(GL_BLEND);
     }
     drawWeather(camera, timeSeconds, gameSeconds);  // renderer_sky.cpp
-    if (debugSheet_ >= 0) {
-        // A sheet over the screen at its own pixels' shape, for looking at it.
-        auto it = sheets_.find(debugSheet_);
-        if (it == sheets_.end() || !it->second.tex) {
-            const auto type = static_cast<UnitType>(debugSheet_);
-            bakeSheet(sheets_[debugSheet_], type, figures::plan(type), 1.0f);
-            it = sheets_.find(debugSheet_);
-        }
-        const Sheet& sh = it->second;
-        GLint vp[4];
-        glGetIntegerv(GL_VIEWPORT, vp);
-        const float k = std::min(static_cast<float>(vp[2]) / sh.texW, static_cast<float>(vp[3]) / sh.texH);
-        glDisable(GL_DEPTH_TEST);
-        glUseProgram(sheetView_.id);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, sh.tex);
-        glUniform1i(sheetView_.sheet, 0);
-        const V3 cloth = figures::cloth(sideColor(0));
-        glUniform3f(sheetView_.cloth, cloth.x, cloth.y, cloth.z);
-        glUniform4f(sheetView_.sheetView, 0, 1 - vp[3] / (k * sh.texH), vp[2] / (k * sh.texW), 1);
-        glBindVertexArray(emptyVao_);
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-        glEnable(GL_DEPTH_TEST);
-    }
     endPost(timeSeconds);
     glBindVertexArray(0);
 }

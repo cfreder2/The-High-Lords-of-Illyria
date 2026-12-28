@@ -24,7 +24,7 @@ Late-1990s tactics games (*Myth*) as you remember them, not as they were.
 | **Land** | grass `#577838`, dry grass `#8C804D`, earth `#664D33`, rock `#807A73`, river `#26598C`, deep water `#0D2E59` |
 | **Sides** | white `#F2F2EB`, gold `#EBBF26`, red `#CC261F`, orange `#EB7A1F`, green `#29993D`, brown `#99663D`, blue `#335CD1`, black `#1A1A1A` |
 | **Fire** | dark red at the edge, orange body, yellow then pale core, blending with no hard bands; smoke brown-black to grey |
-| **Blood** | dark and wet, `#4D0303` to `#260202`; never bright red, which belongs to a side |
+| **Blood** | dark and wet, `#4D0303` to `#260202`; never bright red, which belongs to a side (raw and burnt flesh too) |
 | **Menus** | near-black, cream text `#EFE8D6`, orange headings `#DB8A35`, gold for what matters `#E8C25A`; stone and iron frames, bold serif |
 
 Roofs are weathered clay and slate with only a cast of their lord's colour; his flags say whose the town is.
@@ -65,9 +65,9 @@ plain background.*
 
 Every man has his own size, lean, sway, swing of the arm, set of the head and turn of the foot, begins his stride at his own moment, and has his own skin, hair and leather, all from his number and laid over his kind's one set of clips and one picture. Small differences, never a caricature: a squad should look like men who drill together.
 
-Hair is black, brown, auburn, ginger, fair, grey or white, the beard with it. Archers, who go bareheaded, wear it full, cropped or to the shoulder, or under a felt cap or a linen coif; under helmets and hoods some are bearded. (`tools/sprites/tripo/hair3d.py`, `kSoldierVs`.)
+Hair is black, brown, auburn, ginger, fair, grey or white, the beard with it. Archers, who go bareheaded, wear it full, cropped or to the shoulder, or under a felt cap or a linen coif; under helmets and hoods some are bearded. (`tools/models/soldiers/hair3d.py`, `kSoldierVs`.)
 
-Men at their ease are soldiers waiting, not statues: heads up, weight on one leg, hands on belt or bow or shield rim, looking about, now and then a stretch or a word to the next man, each in his own time. With a foe near they stand on guard. (`tools/sprites/tripo/stands.py`, `stand3d.py`, `skinned::standing`.) A finished model goes through `export3d.py`, `stand3d.py`, then `hair3d.py`.
+Men at their ease are soldiers waiting, not statues: heads up, weight on one leg, hands on belt or bow or shield rim, looking about, now and then a stretch or a word to the next man, each in his own time. With a foe near they stand on guard. (`tools/models/soldiers/stands.py`, `stand3d.py`, `skinned::standing`.) A finished model goes through `export3d.py`, `stand3d.py`, `hair3d.py`, `grip3d.py`, `clear3d.py`, `arms3d.py` (no arm wrung, no hand off its haft), then `lods3d.py` (the lower levels of detail).
 
 ## Not there yet
 

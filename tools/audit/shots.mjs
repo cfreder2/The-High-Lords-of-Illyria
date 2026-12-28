@@ -1,8 +1,7 @@
 // Screenshots of the audit pages and the numbers behind them, from headless Chrome.
 //   tools/audit/serve.sh &
-//   NODE_PATH="$(npm root -g)/@mermaid-js/mermaid-cli/node_modules" node tools/audit/shots.mjs OUT_DIR [sprites|sounds|all] [unit ...]
-// sprites: OUT_DIR/summary.png, grid.png, <unit>.png, <unit>-clips.png, <unit>-parts.png, <unit>-sounds.png for each unit
-// named (default: giants, dwarf_grenadier), and report.json. sounds: hub.png, sounds.png, sounds-events.png,
+//   NODE_PATH="$(npm root -g)/@mermaid-js/mermaid-cli/node_modules" node tools/audit/shots.mjs OUT_DIR
+// hub.png, sounds.png, sounds-events.png,
 // sounds-worst.png, sounds-cards.png, sounds-stress.png, sounds-voices.png. Exits 1 on a page error.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -10,9 +9,7 @@ import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const puppeteer = require("puppeteer");
-const out = process.argv[2] || "sprite-audit";
-const what = process.argv[3] || "all";
-const units = process.argv.slice(4).length ? process.argv.slice(4) : ["giants", "dwarf_grenadier"];
+const out = process.argv[2] || "audit";
 const base = process.env.AUDIT_URL || "http://localhost:8765/tools/audit/";
 mkdirSync(out, { recursive: true });
 
@@ -32,46 +29,7 @@ const toHeading = async (root, text, up = 100) => {
   await page.evaluate((up) => window.scrollBy(0, -up), up);
 };
 
-if (what === "all" || what === "sprites") {
-  const settle = async () => {
-    await page.waitForFunction(() => window.__audit && document.querySelector("#status").textContent.indexOf("loading") < 0, { timeout: 180000 });
-    await wait(700);
-  };
-  // The old address must still open the page.
-  await page.goto(base.replace("/tools/audit/", "/tools/sprites/audit/"), { waitUntil: "networkidle0" });
-  if (!page.url().endsWith("/tools/audit/sprites.html")) errors.push("the old address did not lead to sprites.html: " + page.url());
-  await page.evaluate(() => window.__audit.ready);
-  await page.evaluate(() => window.__audit.checkAll());
-  await settle();
-  await shot("summary.png");
-  await page.evaluate(() => document.querySelector("#grid").scrollIntoView());
-  await settle();
-  await shot("grid.png");
-  for (const u of units) {
-    await page.evaluate((u) => { location.hash = "#u=" + u; }, u);
-    await settle();
-    await shot(u + ".png");
-    await toHeading("#detail", "Sounds");
-    await settle();
-    // The attack's sound with its clip: choose it (a real click), let two loops pass, and see that it played.
-    await page.select("#sync", "game");
-    await wait(2600);
-    const said = await page.evaluate(() => ({ played: window.AuditSound.counters.played, state: window.AuditSound.context() && window.AuditSound.context().state }));
-    if (!said.played) errors.push(`${u}: the attack clip played no sound (${JSON.stringify(said)})`);
-    await shot(u + "-sounds.png");
-    await page.select("#sync", "off");
-    await toHeading("#detail", "Clips");
-    await settle();
-    await shot(u + "-clips.png");
-    await toHeading("#detail", "Body parts");
-    await settle();
-    await shot(u + "-parts.png");
-  }
-  await page.evaluate(() => { location.hash = ""; });
-  writeFileSync(join(out, "report.json"), JSON.stringify(await page.evaluate(() => window.__audit.report()), null, 1));
-}
-
-if (what === "all" || what === "sounds") {
+{
   await page.goto(base, { waitUntil: "networkidle0" });
   await wait(500);
   await shot("hub.png");

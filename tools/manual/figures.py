@@ -3,62 +3,45 @@
 
   python3 tools/manual/figures.py
 
-- units/<type>.png: each unit type standing at ease, cut from its sprite sheet
-  (game/web/sprites, the close-up sheet where there is one), dyed in the
-  player's blue, its outline drawn, doubled in size with hard pixels.
+- units/<type>.png: each unit type standing at ease, drawn from its 3D model
+  (game/web/models), dyed in the player's blue.
 - formations/<name>.svg: each formation of twelve men seen from above, front
   up, laid out as game/src/battle_command.cpp lays them (formationLayout).
 
-Needs Pillow. Run it again whenever the sprites or the formations change.
+Needs Pillow and numpy. Run it again whenever the models or the formations change.
 """
 import json
 import math
 import os
 import sys
 
+import numpy as np
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SPRITES = os.path.join(ROOT, "game", "web", "sprites")
+MODELS = os.path.join(ROOT, "game", "web", "models")
 OUT = os.path.join(ROOT, "docs", "manual", "images")
 
-TEAM = (0.27, 0.45, 0.92)       # the player's blue
-OUTLINE = (24, 20, 16)
-FRAMES_PER_VIEW = 26            # the old layout; new sheets have 44
-# Long beasts read better turned a little (view 1, front-right); men face us.
-TURNED = {"light_cavalry", "heavy_cavalry", "wolf_riders", "giants", "minotaurs", "spiders", "griffins", "pegasi",
-          "elephants", "unicorns", "dragons", "catapult", "devils", "demons", "archons"}
+sys.path.insert(0, os.path.join(ROOT, "tools", "models", "soldiers"))
+import contact3d  # noqa: E402
+
+TALL = 300                      # pixels, the longer side
+# Long beasts read better from the side.
+TURNED = {"light_cavalry", "heavy_cavalry", "wolf_riders", "spiders", "griffins", "pegasi", "elephants", "unicorns", "dragons", "catapult"}
 
 
 def unit_picture(name):
-    hd = os.path.join(SPRITES, name + "_hd.json")
-    base = hd if os.path.exists(hd) else os.path.join(SPRITES, name + ".json")
-    table = json.load(open(base))
-    sheet = Image.open(base[:-5] + ".webp").convert("RGBA")
-    fpv = len(table["cells"]) // 5 if len(table["cells"]) in (130, 220) else FRAMES_PER_VIEW
-    view = 1 if name in TURNED else 0
-    x, y, w, h = [int(v) for v in table["cells"][view * fpv][:4]]
-    y = sheet.height - y - h  # the table counts rows from the bottom, as GL does
-    cell = sheet.crop((x, y, x + w, y + h))
-    px = cell.load()
-    for j in range(h):
-        for i in range(w):
-            r, g, b, a = px[i, j]
-            if a > 223:
-                px[i, j] = (r, g, b, 255)
-            elif a > 170:  # the side's cloth, drawn white-shaded
-                px[i, j] = (int(r * TEAM[0]), int(g * TEAM[1]), int(b * TEAM[2]), 255)
-            elif a > 100:
-                px[i, j] = OUTLINE + (255,)
-            else:
-                px[i, j] = (0, 0, 0, 0)
-    scale = 2 if table["ppm"] < 90 else 1
-    if h * scale < 160:
-        scale = max(scale, math.ceil(160 / h))
-    cell = cell.resize((w * scale, h * scale), Image.NEAREST)
-    os.makedirs(os.path.join(OUT, "units"), exist_ok=True)
-    cell.save(os.path.join(OUT, "units", name + ".png"), optimize=True)
-    return cell.size
+    m = contact3d.load(os.path.join(MODELS, name + ".bin"))
+    tex = np.asarray(Image.open(os.path.join(MODELS, name + ".webp")).convert("RGBA"))
+    first = next((c[1] for c in m["clips"] if c[0] == "idle"), 0)
+    rest = m["lods"][0][0]["p"]
+    reach = 2.2 * max(np.ptp(rest[:, k]) for k in range(3))
+    big = contact3d.draw(m, m["poses"][first], tex, 2400, math.radians(50 if name in TURNED else 25), reach, clear=True)
+    big = big.crop(big.getbbox())
+    k = TALL / max(big.size)
+    picture = big.resize((round(big.width * k), round(big.height * k)), Image.LANCZOS)
+    picture.save(os.path.join(OUT, "units", name + ".png"), optimize=True)
+    return picture.size
 
 
 # ---- Formations (a port of formationLayout, front = up) ----
@@ -171,9 +154,12 @@ def formation_svg(kind, count=12):
 
 
 def main():
-    names = sorted(n[:-5] for n in os.listdir(SPRITES) if n.endswith(".json") and not n.startswith("index") and not n.endswith("_hd.json"))
+    names = sorted(n[:-4] for n in os.listdir(os.path.join(OUT, "units")) if n.endswith(".png"))
     for n in names:
-        print(n, unit_picture(n))
+        if os.path.exists(os.path.join(MODELS, n + ".bin")):
+            print(n, unit_picture(n))
+        else:
+            print(n, "has no model: left as it is")
     for k in FORMATIONS:
         formation_svg(k)
     print("formations:", ", ".join(FORMATIONS))

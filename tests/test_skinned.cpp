@@ -1,5 +1,5 @@
 // Soldiers as models (game/render/skinned.h): the shipped file is whole and has every clip the game plays at the
-// length its sprite sheet gives it; a damaged one is refused; a man goes from pose to pose without a jump.
+// length it should have; a damaged one is refused; a man goes from pose to pose without a jump.
 
 #include <cstring>
 #include <algorithm>
@@ -14,7 +14,7 @@
 #include "illyria/game/gmath.h"
 #include "illyria/sim/units.h"
 #include "skinned.h"
-#include "sprite_clips.h"
+#include "motion.h"
 #include "test.h"
 
 using namespace illyria::game;
@@ -44,7 +44,7 @@ TEST(every_soldier_model_has_every_clip_the_game_plays) {
         const bool whole = skinned::parse(bytes.data(), bytes.size(), m);
         if (!whole) std::printf("%s: not a soldier model\n", unit);
         CHECK(whole);
-        CHECK(m.lods.size() == 3);
+        CHECK(m.lods.size() == 4);
         for (size_t i = 1; i < m.lods.size(); ++i) CHECK(m.lods[i].indices.size() < m.lods[i - 1].indices.size());
         for (const char* name : {"idle", "walk", "run", "attack", "flinch", "die_back", "die_front", "die_crumple", "die_burn", "celebrate"}) {
             const int c = m.find(name);
@@ -61,7 +61,7 @@ TEST(every_soldier_model_has_every_clip_the_game_plays) {
 }
 
 // The clip a man on foot moves in at his own pace in the battle was made for about that pace: a walk hurried half as fast
-// again scuttles, a run slowed by a third floats. (Models: tools/sprites/tripo/units/*.json "pace"; pace: units.cpp.)
+// again scuttles, a run slowed by a third floats. (Models: tools/models/soldiers/units/*.json "pace"; pace: units.cpp.)
 TEST(every_foot_soldier_strides_at_his_own_pace) {
     using T = sim::UnitType;
     const std::pair<T, const char*> kinds[] = {
@@ -79,7 +79,7 @@ TEST(every_foot_soldier_strides_at_his_own_pace) {
         };
         const float walk = pace("walk"), run = pace("run");
         const float speed = static_cast<float>(sim::unitStats(type).moveSpeed.toDouble());
-        const float shown = sprites::runs(false, speed, std::sqrt(walk * run)) ? run : walk;
+        const float shown = motion::runs(false, speed, std::sqrt(walk * run)) ? run : walk;
         const bool fits = shown > 0 && speed / shown > 0.85f && speed / shown < 1.18f;
         if (!fits) std::printf("%s: goes at %.2f, his clip at %.2f (walk %.2f, run %.2f)\n", unit, speed, shown, walk, run);
         CHECK(fits);
@@ -207,9 +207,12 @@ TEST(those_who_show_their_hair_have_it_marked) {
                 CHECK(l.vertices[i + 15] < 12);
                 ++seen[l.vertices[i + 15] % 12];
             }
-            // (Under a kettle hat only a lock shows, which the coarsest level, for men far off, does not have.)
-            CHECK(seen[1] > 0 || (&l == &m.lods.back() && seen[2] > 0));
-            if (m.styled)
+            // (The crowd's level, for men a few pixels tall, has nothing that only some wear; and under a kettle hat only a lock shows.)
+            const bool crowd = &l == &m.lods.back();
+            CHECK(crowd || seen[1] > 0 || seen[2] > 0);
+            if (crowd)
+                for (int k = 2; k < 8; ++k) CHECK(seen[k] == 0);
+            else if (m.styled)
                 for (int k = 2; k < 6; ++k) CHECK(seen[k] > 0);
         }
     }
@@ -221,7 +224,8 @@ TEST(the_crowds_level_is_small_and_as_tall_as_the_man) {
         skinned::Model m;
         const std::vector<uint8_t> bytes = file(unit);
         CHECK(skinned::parse(bytes.data(), bytes.size(), m));
-        const skinned::Lod far = skinned::coarse(m.lods.back(), m.height);
+        CHECK(m.lods.size() == skinned::kCrowd + 1);
+        const skinned::Lod &far = m.lods.back(), &low = m.lods[skinned::kCrowd - 1];
         const auto top = [](const skinned::Lod& l) {
             float z = 0;
             for (size_t i = 0; i < l.vertices.size(); i += skinned::kVertexBytes) {
@@ -231,10 +235,10 @@ TEST(the_crowds_level_is_small_and_as_tall_as_the_man) {
             }
             return z;
         };
-        std::printf("  %s: %zu triangles for the crowd, %zu at the level before\n", unit, far.indices.size() / 3, m.lods.back().indices.size() / 3);
-        CHECK(far.indices.size() / 3 > 60 && far.indices.size() / 3 < 900);
-        CHECK(far.indices.size() < m.lods.back().indices.size());
-        CHECK(std::fabs(top(far) - top(m.lods.back())) < 0.1f * m.height);
+        std::printf("  %s: %zu triangles for the crowd, %zu at the level before\n", unit, far.indices.size() / 3, low.indices.size() / 3);
+        CHECK(far.indices.size() / 3 > 60 && far.indices.size() / 3 < 1700);
+        CHECK(5 * far.indices.size() < 4 * low.indices.size());
+        CHECK(std::fabs(top(far) - top(m.lods[0])) < 0.1f * m.height);
     }
 }
 
@@ -246,7 +250,7 @@ TEST(every_beast_model_has_its_clips) {
         const bool whole = skinned::parse(bytes.data(), bytes.size(), m);
         if (!whole) std::printf("%s: not a soldier model\n", unit);
         CHECK(whole);
-        CHECK(m.lods.size() == 3);
+        CHECK(m.lods.size() == 4);
         for (size_t i = 1; i < m.lods.size(); ++i) CHECK(m.lods[i].indices.size() < m.lods[i - 1].indices.size());
         for (const char* name : {"idle", "walk", "attack", "flinch", "die_back"}) {
             const int c = m.find(name);

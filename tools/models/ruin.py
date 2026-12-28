@@ -1,7 +1,7 @@
 """The ruin set piece: a textured 3D model (a Tripo FBX) made into what the
 game loads, and the battle's stones derived from that same mesh.
 
-From the repository root, with Blender as a Python module (tools/blender/README.md):
+From the repository root, with Blender as a Python module (tools/models/soldiers/unit.py):
 
     <bpy-python> -I tools/models/ruin.py -- <ruin.fbx> [--preview DIR]
 

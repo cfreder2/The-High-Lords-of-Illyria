@@ -39,7 +39,6 @@ using namespace illyria::game;
 namespace platform = illyria::platform;
 
 namespace illyria::game {
-void fetchPrerenderedSheets(Renderer& renderer);  // sheets.cpp
 void fetchModels(Renderer& renderer);  // models.cpp
 }
 
@@ -340,8 +339,7 @@ void resizeCanvas() {
     }
     app->camera.setViewport(static_cast<float>(w), static_cast<float>(h));
     app->gestures->setPixelScale(app->pixelRatio);
-    // Sprite sheets should look sharp at up to two device pixels a CSS pixel (closeup.h).
-    app->renderer.setCloseupScreen(static_cast<float>(cv.cssH * std::min(cv.pixelRatio, 2.0)));
+    app->renderer.setScreenHeight(static_cast<float>(cv.cssH * std::min(cv.pixelRatio, 2.0)));
 }
 
 // The ground, or the water over it, at a battle-local point.
@@ -1010,7 +1008,7 @@ void updateUnderwater(float dt) {
 // False when this frame drew nothing (the title screen draws every other).
 bool frame() {
     const double now = platform::nowMs();
-    // The blows sound on the frame that shows them: the attack clips' lengths, as the sheets loaded so far give them.
+    // The blows sound on the frame that shows them: the attack clips' lengths, as the models loaded so far give them.
     if (app->battle && app->frameCount % 60 == 0)
         for (int t = 0; t < illyria::sim::kUnitTypeCount; ++t) app->battle->sfx().setBlowSeconds(t, app->renderer.blowSeconds(t));
     double dtMs = app->lastMs > 0 ? now - app->lastMs : 16.7;
@@ -2080,23 +2078,6 @@ ILLYRIA_API void illyria_test_view_squad_from_town(int squad, float distance, fl
     }
 }
 
-// Test hook: every unit type in this battle and where its sprite sheet came
-// from ("Name=pre", "Name=baked" or "Name=none"), comma separated.
-ILLYRIA_API const char* illyria_test_battle_sheets() {
-    static std::string out;
-    out.clear();
-    if (!app) return out.c_str();
-    std::set<int> types;
-    for (const Squad& s : app->battle->squads()) types.insert(static_cast<int>(s.type));
-    for (int t : types) {
-        const int source = app->renderer.sheetSource(t);
-        if (!out.empty()) out += ',';
-        out += illyria::sim::unitTypeName(static_cast<illyria::sim::UnitType>(t));
-        out += source > 0 ? "=pre" : (source == 0 ? "=baked" : "=none");
-    }
-    return out.c_str();
-}
-
 // The camera to the fiercest fighting the player can see (the Fight! button, Enter). 1 when there is any.
 ILLYRIA_API int illyria_hot_spot() {
     V3 at;
@@ -2198,10 +2179,6 @@ ILLYRIA_API void illyria_guard() {
 // Hold fire (Shift+K): the selected shoot, throw and lay only when ordered; again, at will.
 ILLYRIA_API void illyria_hold_fire() {
     if (app) app->battle->holdFireSelected();
-}
-// Debugging: draw a unit type's sprite sheet over the screen (-1 hides it).
-ILLYRIA_API void illyria_show_sheet(int type) {
-    if (app) app->renderer.showSheet(type);
 }
 ILLYRIA_API void illyria_charge() {
     if (app) app->battle->chargeAll();
@@ -2558,12 +2535,6 @@ ILLYRIA_API void illyria_set_graphics(int features, double maxPixelRatio) {
     app->maxPixelRatio = std::clamp(maxPixelRatio, 0.5, kMaxPixelRatio);
     app->minPixelRatio = maxPixelRatio >= kMaxPixelRatio || !app->dynamicResolution ? app->maxPixelRatio : 1.0;
 }
-// Soldiers as 3D models or as sprites, in the battle as it stands (Renderer::kSoldiers3d); whether they are models now.
-ILLYRIA_API int illyria_toggle_soldiers3d() {
-    if (!app) return 0;
-    app->renderer.setFeatures(app->renderer.features() ^ Renderer::kSoldiers3d);
-    return app->renderer.features() & Renderer::kSoldiers3d ? 1 : 0;
-}
 // Dynamic resolution on or off (Settings, Graphics); takes effect with the next illyria_set_graphics.
 ILLYRIA_API void illyria_set_dynamic_resolution(int on) {
     if (app) app->dynamicResolution = on != 0;
@@ -2833,14 +2804,14 @@ ILLYRIA_API void illyria_minimap_look(float x, float y) {
         app->camera.lookAt(std::clamp(x, 0.0f, size), std::clamp(y, 0.0f, size), app->camera.distance());
     }
 }
-// Test hook: how many soldiers the conquest holds, how many are drawn as sprites and
+// Test hook: how many soldiers the conquest holds, how many are drawn themselves and
 // as dots, and what laying them out and drawing a frame cost (milliseconds, smoothed).
 ILLYRIA_API const char* illyria_conquest_map_stats() {
     static char buf[200];
     buf[0] = 0;
     if (!app || !app->camp.on) return buf;
-    std::snprintf(buf, sizeof buf, "{\"soldiers\":%zu,\"menInWorld\":%d,\"sprites\":%zu,\"dots\":%d,\"layoutMs\":%.3f,\"drawMs\":%.3f}",
-                  app->camp.men.size(), app->camp.c->menInWorld(), app->renderer.mapSprites(), app->renderer.mapDots(),
+    std::snprintf(buf, sizeof buf, "{\"soldiers\":%zu,\"menInWorld\":%d,\"near\":%zu,\"dots\":%d,\"layoutMs\":%.3f,\"drawMs\":%.3f}",
+                  app->camp.men.size(), app->camp.c->menInWorld(), app->renderer.mapNear(), app->renderer.mapDots(),
                   app->camp.layoutMs, app->drawMs);
     return buf;
 }
@@ -3521,17 +3492,13 @@ ILLYRIA_API void illyria_sandbox_tune(int type, const char* json) {
     if (m && type >= 0 && type < illyria::sim::kUnitTypeCount)
         m->tune(*app->battle, static_cast<illyria::sim::UnitType>(type), json ? json : "{}");
 }
-// The selected soldiers play clip `clip` (sprites::Clip; -1: what they are doing), once or looped.
-ILLYRIA_API void illyria_sandbox_clip(int clip, int loop) {
-    if (sandbox()) app->renderer.playClip(app->battle->selectedAlive(), clip, loop != 0);
-}
 // Every clip the selected soldiers can be made to play, as a JSON array of
-// {"name", "as"}: each the game plays (sprites::kKnownClips), then any other
-// a selected sheet lists of its own; "as" when a selected sheet has none of
-// that name and plays another in its place (the first such sheet's).
+// {"name", "as"}: each the game plays (motion::kKnownClips), then any other
+// a selected model has of its own; "as" when a selected model has none of
+// that name and plays another in its place (the first such model's).
 ILLYRIA_API const char* illyria_sandbox_clips() {
     static std::string s;
-    std::vector<std::string> names(std::begin(illyria::game::sprites::kKnownClips), std::end(illyria::game::sprites::kKnownClips));
+    std::vector<std::string> names(std::begin(illyria::game::motion::kKnownClips), std::end(illyria::game::motion::kKnownClips));
     std::vector<int> types;
     if (sandbox())
         for (illyria::sim::EntityId id : app->battle->selectedAlive())
@@ -3555,7 +3522,7 @@ ILLYRIA_API const char* illyria_sandbox_clips() {
     return s.c_str();
 }
 // The selected soldiers play the clip of that name (or what stands in for it
-// on a sheet without it), once or looped; "" hands them back.
+// on a model without it), once or looped; "" hands them back.
 ILLYRIA_API void illyria_sandbox_play(const char* clip, int loop) {
     if (sandbox()) app->renderer.playClip(app->battle->selectedAlive(), std::string(clip ? clip : ""), loop != 0);
 }
@@ -3612,13 +3579,13 @@ ILLYRIA_API const char* illyria_roll_state() {
     s = "{\"type\":" + std::to_string(roll.type) + ",\"name\":\"" + illyria::sim::unitTypeName(static_cast<illyria::sim::UnitType>(roll.type)) + "\",\"height\":" + std::to_string(stats.height.toDouble()) +
         ",\"radius\":" + std::to_string(stats.radius.toDouble()) + ",\"count\":" + std::to_string(roll.count) + ",\"standing\":" + std::to_string(standing) + ",\"rides\":" + (stats.mountHp > 0 ? "true" : "false") + ",\"clips\":[";
     bool first = true;
-    for (const std::string& n : app->renderer.modelClipNames(roll.type)) s += (first ? "\"" : ",\"") + n + "\"", first = false;
+    for (const std::string& n : app->renderer.clipNames(roll.type)) s += (first ? "\"" : ",\"") + n + "\"", first = false;
     s += "]}";
     return s.c_str();
 }
 // That kind's model is sent for, to be there when he is shown.
 ILLYRIA_API void illyria_roll_fetch(int type) {
-    if (sandbox()) app->renderer.modelClipNames(type);
+    if (sandbox()) app->renderer.clipNames(type);
 }
 // They play that clip, over and over; "": what they please, standing about.
 ILLYRIA_API void illyria_roll_play(const char* clip) {
@@ -4284,7 +4251,6 @@ bool start() {
     newBattle();
     resizeCanvas();
     if (!::app->renderer.init(*::app->battle)) return false;
-    fetchPrerenderedSheets(::app->renderer);
     fetchModels(::app->renderer);
     startIntro();
     return true;

@@ -1,6 +1,6 @@
 # The units drawn from Tripo models, each close at the low camera from in front, in both team colours: the player's
 # (blue) death-demo grid and the foe's (red) one 120 m north of it, every man facing the camera. After the arm and
-# weapon fixes (tools/sprites/tripo: limbs.py, clearance.py).
+# weapon fixes (tools/models/soldiers: limbs.py, clearance.py).
 #
 #   Illyria --play tools/playtest/tripo_fix.txt --play-out out/tripo_fix
 

@@ -1301,7 +1301,7 @@ void Battle::applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim
                 if (own) noteWound(victim);  // hurt badly, he drips as he goes
                 // Standing in water, his blood goes into it (battle_water.cpp), not onto the bed under it.
                 if (presentInWater(e, pos, &victim, body)) break;
-                const int splats = e.killed ? 3 : 1;
+                const int splats = e.cause == sim::DamageType::Fire ? 0 : e.killed ? 3 : 1;  // (fire throws none: the burned bleed where they lie, battle_deaths.cpp)
                 for (int i = 0; i < splats; ++i) {
                     const uint32_t s = mix(seed, static_cast<uint32_t>(i));
                     const float throwDist = (0.3f + unit01(s) * (e.killed ? 1.6f : 1.0f)) * scale;

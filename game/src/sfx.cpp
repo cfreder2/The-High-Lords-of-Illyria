@@ -621,7 +621,7 @@ void Sfx::movement(const sim::World& world) {
 float Sfx::blowSeconds(int type) const {
     if (type < 0 || type >= sim::kUnitTypeCount) return 0.3f;
     if (blow_[type] > 0) return blow_[type];
-    // (half of figures::attackSeconds, the attack clip's length when a sheet names none)
+    // (half of motion::attackSeconds, the attack clip's length when a model names none)
     const float cooldown = static_cast<float>(sim::unitStats(static_cast<UnitType>(type)).melee.cooldownTicks) / kTps;
     return std::clamp(cooldown * 0.6f, 0.45f, 0.9f) * 0.5f;
 }

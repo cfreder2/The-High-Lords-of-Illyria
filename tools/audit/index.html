@@ -9,12 +9,11 @@
 </head>
 <body>
 <div class="bar" id="topbar">
-  <nav><a class="here" href="index.html">Audit</a><a href="sprites.html">Sprites</a><a class="repo-only" href="../sound-editor/index.html">Sound Editor</a><a href="sounds.html" title="the Sound Editor's inspecting half: what is there, measured, as the game plays it">Inspect</a><a class="repo-only" href="../sound-editor/effects.html">Effects</a><a class="repo-only" href="../sound-editor/voices.html">Voices</a><a class="repo-only" href="tactics.html">Tactics</a></nav>
+  <nav><a class="here" href="index.html">Audit</a><a class="repo-only" href="../sound-editor/index.html">Sound Editor</a><a href="sounds.html" title="the Sound Editor's inspecting half: what is there, measured, as the game plays it">Inspect</a><a class="repo-only" href="../sound-editor/effects.html">Effects</a><a class="repo-only" href="../sound-editor/voices.html">Voices</a><a class="repo-only" href="tactics.html">Tactics</a></nav>
 </div>
 <main>
   <p class="note" style="margin-top:16px">The game's own files, shown and played by the game's own rules, so they can be judged outside a battle.</p>
   <div class="hub" id="hub">
-    <a class="card" href="sprites.html"><h3>Sprites</h3><p id="sprites-n">Every unit's sheet as the game draws it: clips in eight facings, the camera's zoom, body parts, and each unit's sounds beside its attack.</p></a>
     <a class="card repo-only" href="../sound-editor/index.html"><h3>Sound Editor</h3><p>One place for sound: inspect, audition candidates, record your own effects and voice lines, choose. Choosing installs into the working tree; start <code>tools/sound-editor/serve.py</code>.</p></a>
     <a class="card" href="sounds.html"><h3>Sound Editor: inspect</h3><p id="sounds-n">Every sound effect with what asks for it, its waveform and its faults, played as the game plays it; the 12-strip mix under load.</p></a>
     <a class="card" href="sounds.html#events"><h3>Silent events</h3><p id="events-n">What a player expects to hear and nothing plays.</p></a>
@@ -29,9 +28,8 @@
   const json = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const head = (url) => fetch(url, { method: "HEAD" }).then((r) => r.ok).catch(() => false);
   const web = location.pathname.includes("/tools/audit") ? "../../game/web/" : "../";
-  const [sprites, hd, sounds, lines, have, audit] = await Promise.all([json(web + "sprites/index.json"), json(web + "sprites/index_hd.json"), json(web + "sfx/sounds.json"),
+  const [sounds, lines, have, audit] = await Promise.all([json(web + "sfx/sounds.json"),
     json(web + "voice/lines.json"), json(web + "voice/available.json"), json("sound-audit.json")]);
-  if (sprites) say("sprites-n", `${Object.keys(sprites).length} units, ${hd ? Object.keys(hd).length : 0} with a close-up sheet. Clips in eight facings, the camera's zoom, body parts, and each unit's sounds beside its attack.`);
   if (sounds) say("sounds-n", `${sounds.sounds.length} sounds in ${sounds.sounds.reduce((n, s) => n + s.files.length, 0)} files, with what asks for each, its waveform and its faults, played as the game plays it; the 12-strip mix under load.`);
   if (audit && audit.coverage.length) say("events-n", `${audit.coverage.filter((c) => c.state.startsWith("silent")).length} of ${audit.coverage.length} things a player expects to hear make no sound at all.`);
   if (lines) {

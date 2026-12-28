@@ -471,7 +471,7 @@
     for (let x = 0; x < w; x += 6) g.fillRect(x, y300, 3, 1);
   };
 
-  // ---------------------------------------------------------------- a unit's sounds (for the sprite pages)
+  // ---------------------------------------------------------------- a unit's sounds
   // By sim::UnitType: its voice (game/src/voice.cpp), its weapon (engine/sim/src/units.cpp meleeDamageType and
   // the ranged stats), and what it is to strike (sfx.cpp armoured, big; `bleeds` in units.cpp).
   const VOICE = ["soldier", "soldier", "archer", "soldier", "rider", "rider", "dwarf", "rider", "brute", "brute", "beast", "beast", "beast", "beast", "beast",
