@@ -327,6 +327,9 @@ public:
     // A siege's besiegers buy with this share (percent) of the keepers' purse; before a place with outworks (a capital's
     // palisade, abatis, watchtowers, barricades and tower engines, and iron-bound doors: Continent::planOutworks) this.
     static constexpr int kSiegeOddsPct = 150, kFortifiedOddsPct = 175;
+    // A skirmish's siege that the player lays on Normal or Hard: this before any place, so that everyone sent in by one order
+    // seldom carries it (docs/BALANCE.md, "One order still storms a place"). Not a purse that is named (the March's).
+    static constexpr int kPlayerSiegeOddsPct = 125;
     static constexpr float kWallReachM = 112.0f;  // an engine left to itself comes up to the walks' men from this far (World::creepToWall: the 72 m it throws of itself, and 40 more; 160 when it threw 150 m)
     static constexpr float kStormWeakM = 150.0f;   // ... and a door counts this much nearer for the share of its strength it has lost
     static constexpr float kStormStageM = 110.0f;  // a computer's squad going in by a door it did not camp before forms up this far out from it first (aiStorm)

@@ -303,7 +303,17 @@ Measured with the play harness (speed 4, the same seeds; `mine` of 72 is every s
 What was tried and left, with why:
 
 - **Doors kept shut (2026-12-28).** Two holes. The lure (above), and the retreat to a capital's keep: its gate was held open for the men coming in, with the besiegers in the doorway, for up to 111 s of a battle while it stood at 100% (`World::gatePressed` shuts it now; mostly under 10 s, up to 46 s where its own men fight in the doorway). `illyria_balance sieges 6`, attacker's wins of six before and after, player storming then computer: capital with its outworks, even purse 3 to 2, 0 to 0; game's purse 6 to 6, 4 to 5; without outworks 0 to 0, 1 to 0; 4 to 6, 6 to 5; village 0 to 0, 0 to 0; 2 to 4, 5 to 5.
-- **One order still storms a place.** Everyone sent at the courtyard at once (the engines break a door on their way), Normal, four seeds each of the capital and the village at two purses: won 13 of 16 before, 14 of 16 after, for a quarter to a half of the host. The doors are not why: the besiegers' purse is (150% and 175% of the keepers'; at an even purse the player's storm of a village wins none). Not turned.
+- **One order still storms a place.** Everyone sent at the courtyard at once (the engines break a door on their way), Normal, four seeds each of the capital and the village at two purses: won 13 of 16 before, 14 of 16 after, for a quarter to a half of the host. The doors are not why: the besiegers' purse is (150% and 175% of the keepers'; at an even purse the player's storm of a village wins none).
+- **Turned: a siege the player lays, 125% on Normal and Hard** (`Battle::kPlayerSiegeOddsPct`; Easy, the March and a siege the computer lays as they were). Wins at 300 and 450 gold together, Normal; the plan is `SIEGE_PLAN=3`, `SIEGE_ODDS=N` tries another figure:
+
+  | | one order, before | one order, 125% | the plan, before | the plan, 125% |
+  |---|---|---|---|---|
+  | village | 11 of 12 | 4 of 24 | 12 of 12 | 8 of 24 |
+  | capital | 10 of 12 | 8 of 12 | 12 of 12 | 9 of 12 |
+
+  Everyone sent at the nearest gate instead of the courtyard: village 12 of 24 to 5 of 24, capital 11 of 12 to 7 of 12 (3 more not done in ten minutes).
+
+  Tried and left: 130% in the village (one order 14 of 24, the plan 13 of 24: planning is worth nothing there); 110% before the capital (one order 6 of 12, the plan 7 of 12, four of the rest not done in twelve minutes); 125% for the computer's sieges (a keeper who gives no order held the village 9 of 12, not 4). Not met: at 450 gold one order still takes the capital 6 of 6, and the plan for the village wins too seldom at 450 (1 of 12).
 - **The patient siege is not yet cheaper than the rush** (9 lost against 6). The rush is cheap because the whole garrison comes out to meet 72 men in the open (the doors open to lure them), where numbers tell; the patient wave meets the horseshoe behind the breach, in a choke, with the wall bowmen over it. The two catapults kill about one man in the garrison before the wave goes: the garrison stands behind the doors and only mounts the walls when a foe is within 70 m, which is beyond the engines' creep.
 - **Garrison on the walls when the door is struck**: tried, no gain (the bowmen mount but the two engines are too few to thin them), and it broke `a_breach_at_one_door_pulls_reserves_from_the_other`'s set-up; not kept.
 - **Faster, wider stones** (9 s, 4 m): the engines then shell the melee at the breach and kill their own side (29/72 left); not kept. Holding fire wherever a friend is near silences them at the breach, where they help more than they hurt (30/72 left); not kept (the World's own friendly-fire hold, `world_aoe.cpp`, stands).

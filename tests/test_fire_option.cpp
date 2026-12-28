@@ -570,3 +570,20 @@ TEST(fire_option_on_the_march_is_bought_with_the_army_or_in_camp_and_its_stores_
     CHECK(old.squads.size() == 3 && old.squads[0].fire && old.squads[1].fire && !old.squads[2].fire && old.squads[1].men[0].ammo == 0 && old.squads[1].men[1].ammo == -1);
     CHECK(old.fireCost(1) == 5);  // (the bottle he had thrown is still thrown: five gold makes it up)
 }
+
+TEST(a_siege_the_player_lays_is_at_fairer_odds_on_normal_than_on_easy_and_the_marchs_purse_is_its_own) {
+    const auto keepers = [](bool easy, int foePurse) {
+        SkirmishSetup s;
+        s.budget = 450;
+        s.easy = easy;
+        s.foePurse = foePurse;
+        const Battle b(1, Scenario::Siege, s);
+        int n = 0;
+        for (const illyria::sim::Unit& u : b.world().units()) n += u.owner != Battle::kPlayer;
+        return n;
+    };
+    const int normal = keepers(false, 0), easy = keepers(true, 0), named = keepers(false, 450);
+    std::printf("  a village's keepers against 450 gold: %d on Normal, %d on Easy, %d at a named purse\n", normal, easy, named);
+    CHECK(easy < named);
+    CHECK(named < normal);
+}

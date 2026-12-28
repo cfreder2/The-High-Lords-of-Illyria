@@ -559,7 +559,8 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
     const bool classic = setup.budget == 0 && setup.army.empty() && scenario_ == Scenario::Siege && !setup.defend;
     const sim::PlayerId keeper = setup.defend ? kPlayer : kEnemy, besieger = setup.defend ? kEnemy : kPlayer;
     // (A place with outworks: the besiegers' odds are the larger, whichever side the player takes: kFortifiedOddsPct.)
-    const int odds = town.fortified() && !setup.bareWalls ? kFortifiedOddsPct : kSiegeOddsPct;
+    const bool fair = !setup.defend && !setup.easy && setup.foePurse == 0;
+    const int odds = fair ? kPlayerSiegeOddsPct : town.fortified() && !setup.bareWalls ? kFortifiedOddsPct : kSiegeOddsPct;
     foeName_ = (setup.defend ? "Besiegers of " : "Garrison of ") + town.name;
     const sim::Continent::Castle& k = town.castle;
     const V3 o = origin();

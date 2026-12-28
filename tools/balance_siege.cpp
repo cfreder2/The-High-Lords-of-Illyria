@@ -6,7 +6,8 @@
 //   sieges [seeds]       the attacker's win rate and price at an even purse and at the game's own (half as much again),
 //                        against a fortified capital, the same capital with its outworks taken away, and a village.
 //                        SIEGE_ONLY="place purse side" runs one row; SIEGE_PLAN=1 has the player storm with a plan,
-//                        SIEGE_PLAN=2 with review 7's (plan2Orders); SIEGE_PURSE the purse (450; the menu's is 300).
+//                        SIEGE_PLAN=2 with review 7's (plan2Orders); SIEGE_PURSE the purse (450; the menu's is 300);
+//                        SIEGE_ODDS=N the besiegers' purse in percent of the keepers'.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -523,6 +524,8 @@ void sieges(int seeds) {
                     // Even: the computer's purse is set so that after the game's own odds both sides have kPurse.
                     const int odds = p.scenario == Scenario::Capital && !p.bare ? Battle::kFortifiedOddsPct : Battle::kSiegeOddsPct;  // (the game's: Battle::setUpSiege)
                     if (even) setup.foePurse = playerAttacks ? kPurse * odds / 100 : kPurse * 100 / odds;
+                    // (SIEGE_ODDS=N: the game's-purse rows at N percent for the besiegers instead of the game's own.)
+                    else if (const char* n = std::getenv("SIEGE_ODDS"); n && std::atoi(n) > 0) setup.foePurse = playerAttacks ? kPurse * odds / std::atoi(n) : kPurse * std::atoi(n) / odds;
                     Battle b(kMenuSeed + static_cast<uint64_t>(s), p.scenario, setup);
                     b.setAiSkill(Battle::AiSkill::Normal);
                     const Count start = living(b);

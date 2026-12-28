@@ -38,6 +38,8 @@ The march is saved in the camp, between battles. A battle left half fought is fo
 
 *One battle, fought out in full. Nothing carries over.* Choose **Skirmish**, then the map, the gold each side raises, the squads you buy with it and how well the computer plays: you in blue against the computer in red.
 
+Before a walled place the two sides do not raise the same: walls are worth men. When you lay the siege on Normal or Hard you have a quarter more gold than its keepers; on Easy, half as much again before a village and three quarters more before a capital, and the keepers' purse is smaller still. Sending everyone in by one order will often fail on Normal.
+
 ### Oakhaven Ford {#skirmish-ford}
 
 The field is Oakhaven Ford, where the old east road crosses the Aldwater, and it is fair ground: the river runs straight between the two hosts, and the east bank is the west bank's image, hill for hill and tree for tree. Each host stands 80 m back from the water, squad for squad the other's image, bought with the same purse.
