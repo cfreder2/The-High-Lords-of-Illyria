@@ -24,6 +24,7 @@ TABLE = np.dtype([('part', 'u1'), ('root', 'u1'), ('z', '<u2'), ('j', '<f4', 3)]
 ARMS = {'left': (2, 3), 'right': (4, 5)}    # skinned.h Part: upper arm, forearm and hand
 BEASTS = ('dragons', 'elephants', 'griffins', 'unicorns', 'spiders')     # (their forelegs are no arms)
 DEEP = {'minotaurs': 0.045}                 # (Man.part_arm)
+FREE = {'devils': ('run', 'sprint')}        # clips in which the left hand lets go and the arm swings (Man.swing)
 MOST = 75.0                                 # degrees an upper arm rolls to face its elbow's bend
 SMOOTH = 4.0                                # how dear it is for a roll to change from one pose to the next (Man.choose)
 EASE = 12.0                                 # and for a forearm's
@@ -233,6 +234,37 @@ class Man:
                 M[hand, :, :3] = R @ M[hand, :, :3]
                 to = M[h][:, :3] @ wrist + M[h][:, 3]
                 M[hand, :, 3] += self.carry(M, arm, wrist, to) - to
+
+    def swing(self, arm, clips):
+        """His left arm let go of a haft it is too short to reach across him, and swung as a runner's: against his left leg, the elbow
+        bent and clear of his side, the hand open as he was modelled."""
+        u, f, h, shoulder, elbow, a, b = arm
+        part = self.table['part']
+        hand, feet = np.flatnonzero(part == 3)[1:], [np.flatnonzero(part == p) for p in (7, 9)]
+        wrist = self.joint(f, h)
+        front = np.array([1.0, 0, 0]) - a * a[0]
+        front /= np.linalg.norm(front)
+        rest = np.stack([a, front, np.cross(a, front)], 1)
+        for name, first, n, _ in self.clips:
+            if name not in clips:
+                continue
+            P = self.P[first:first + n]
+            low = [P[:, x[-1], :, :3] @ (self.table['j'][x[0]] * (1, 1, 0.1)) + P[:, x[-1], :, 3] for x in feet]
+            step = low[0][:, 0] - low[1][:, 0]
+            step = (step - (step.max() + step.min()) / 2) / max(np.ptp(step) / 2, 1e-6)
+            for M, s in zip(P, step):
+                pitch, crook, out = np.radians(-16 - 32 * s), np.radians(102 - 10 * s), np.radians(27)
+                line = lambda t, o: np.array([np.sin(t) * np.cos(o), np.sin(o), -np.cos(t) * np.cos(o)])   # t: how far forward of hanging
+                A, B = line(pitch, out), line(pitch + crook, np.radians(5))
+                over = B - A * (A @ B)
+                over /= np.linalg.norm(over)
+                U = np.stack([A, over, np.cross(A, over)], 1) @ rest.T
+                F = self.bend(U @ b, B) @ U
+                S = M[u][:, :3] @ shoulder + M[u][:, 3]
+                E = S + U @ (elbow - shoulder)
+                W = E + F @ (wrist - elbow)
+                for x, R, at, to in [(u, U, shoulder, S), (f, F, elbow, E)] + [(x, F, wrist, W) for x in hand]:
+                    M[x][:, :3], M[x][:, 3] = R, to - R @ at
 
     def calm(self, arm, side):
         """Where a hand is flung about from one pose to the next while he cheers or stands at ease (or his left, that only
@@ -486,6 +518,7 @@ def work(path, check):
     for side, arm in list(man.arms()):
         if side == 'left':
             man.one_grip(arm)
+            man.swing(arm, FREE.get(name, ()))
         man.calm(arm, side)
         man.unwring(arm)
     skin = man.reskin(DEEP.get(name, 0))

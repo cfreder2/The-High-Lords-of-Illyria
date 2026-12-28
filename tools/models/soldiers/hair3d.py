@@ -30,11 +30,11 @@ SLOT = (0.75, 0.25, 0.25)                      # where in the archers' picture t
 # far forward, and whether it is turned about. (Of a man of two metres.)
 HATS = {
     CAP: ('cap', (0.335, 0.350, 0.255), 0.012, 0.000, 1), HOOD: ('hood', (0.560, 0.520, 0.560), 0.034, 0.004, 1),
-    COIF: ('coif', (0.375, 0.400, 0.330), 0.010, 0.000, 1), HAT: ('bycocket', (0.400, 0.400, 0.235), 0.030, 0.000, -1),
+    COIF: ('coif', (0.375, 0.400, 0.330), 0.010, 0.000, 1), HAT: ('bycocket', (0.352, 0.352, 0.215), 0.040, 0.000, -1),
 }
 KINDS = {                                      # what each may have; `nose`: how high its tip is, where a lock before it hides it; `hair`: which of its colours are hair (r, g, b, height share of the head)
     'archers': dict(adds=(BEARD, LONG, HATS), wide=100, lip=-15, fuzz=True, open=True),
-    'light_infantry': dict(adds=(BEARD,)), 'pikemen': dict(adds=(BEARD,)), 'warrior': dict(adds=(BEARD,), nose=1.856, fuzz=True, behind=0.09), 'journeyman': dict(adds=(BEARD,), nose=1.817, wide=70, fuzz=True),
+    'light_infantry': dict(adds=(BEARD,)), 'pikemen': dict(adds=(BEARD,)), 'warrior': dict(adds=(BEARD,), nose=1.856, fuzz=True, behind=0.09), 'journeyman': dict(adds=(BEARD,), nose=1.817, wide=62, fuzz=True),
     'berserker': dict(fuzz=True, open=True), 'giants': dict(lum=0.62, open=True), 'wizards': dict(last=True),
     'dwarf_grenadier': dict(hair=lambda r, g, b, up: (r - b > 0.19) & (up < 0.52), lum=0.7),
 }
@@ -157,7 +157,7 @@ def extras(unit, P, N, uv, T, head, hair, albedo, normals, whole, height, bone, 
         for i in range(3):
             up = np.where(rim, 0.0005, 0.0025 + 0.0030 * i)[:, None] * k
             out_.append(block(P + N * up - np.array([0, 0, 0.0012 * i * k]) * ~rim[:, None], N, uv, own, FUZZ + i, bone))
-    if not adds:
+    if not adds or level > 2:                 # (of a crowd nobody sees it)
         return out_
     # The skull, about where it is widest: the middle of it, not of what hangs from it.
     c = np.array([tip[0] - 0.115 * k, 0.0, tip[2] + 0.02 * k])
@@ -179,8 +179,11 @@ def extras(unit, P, N, uv, T, head, hair, albedo, normals, whole, height, bone, 
             chin = ease((deg(-30) - el) / deg(22)) * np.clip(1.15 - b * 1.3, 0, 1)
             return d, (0.007 + 0.021 * chin) * k
         face = (t[:, 0] - t[:, 2] > 0.05) | hair
-        d, _ = grows(P)
-        F = ht[(d[ht] > 0).any(1) & face[ht].all(1)]
+        # (By their middles and the middles of their sides too: a big triangle of his cheek with all three corners off the beard left a notch in it.)
+        F = ht[face[ht].all(1)]
+        w = np.array([(1, 0, 0), (0, 1, 0), (0, 0, 1), (.5, .5, 0), (0, .5, .5), (.5, 0, .5), (1 / 3, 1 / 3, 1 / 3)])
+        d = grows(np.einsum('kc,tcx->tkx', w, P[F]).reshape(-1, 3))[0].reshape(-1, len(w))
+        F = F[(d > 0).any(1)]
         used = np.unique(F)
         p, n, a, F = P[used], N[used], np.zeros((len(used), 1)), np.searchsorted(used, F)
         for _ in range((2, 1, 0)[level]):
@@ -237,6 +240,11 @@ def extras(unit, P, N, uv, T, head, hair, albedo, normals, whole, height, bone, 
             need = r + np.where((n * w).sum(1) > 0, 0.016 if code == HOOD else 0.010, 0.004) * k
             inside = (r > 0) & (far < need) & (v[:, 2] > (-0.02 if code in (CAP, HAT) else -0.12) * k)
             q = np.where(inside[:, None], c + w * need[:, None], q)
+            if code == CAP:
+                # Its flaps lie along his cheeks: as it was modelled, on no head, they stand out like wings.
+                loose = (r > 0) & (v[:, 2] < 0.045 * k) & (far > need + 0.012 * k)
+                lay = ease((0.045 * k - v[:, 2]) / (0.05 * k))
+                q = np.where(loose[:, None], c + w * (far + (need + 0.012 * k - far) * lay)[:, None], q)
             place = rows[:, 6:8] * (SLOT[2], SLOT[2] ) + SLOT[:2]
             out_.append(block(q, n, place, F, code, bone))
     return out_
