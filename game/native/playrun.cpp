@@ -8,6 +8,7 @@
 
 #include "../render/gl.h"
 #include "api.h"
+#include "audio.h"
 #include "json.h"
 
 namespace illyria::native::play {
@@ -391,6 +392,7 @@ void Runner::execute(const Command& c) {
             break;
         case Op::Print:
             std::printf("play: %s\n", c.text.c_str()), std::fflush(stdout);
+            audio::recordMark(c.text.c_str());
             SDL_SetWindowTitle(window_, c.text.c_str());  // (for whoever is watching)
             break;
         case Op::Quit: finish(0, "quit"); break;
@@ -487,7 +489,7 @@ bool Runner::writeShot(int pw, int ph) {
     }
     SDL_DestroySurface(s);
     if (!ok) std::fprintf(stderr, "play: cannot write %s: %s\n", path.c_str(), SDL_GetError());
-    else std::printf("play: shot %s\n", path.c_str());
+    else std::printf("play: shot %s\n", path.c_str()), audio::recordMark(("shot " + path).c_str());
     std::fflush(stdout);
     return ok;
 }

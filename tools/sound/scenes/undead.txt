@@ -1,0 +1,24 @@
+# The dead who walk against bowmen and foot: arrows into bone, blades on bone, skeletons coming apart. 27 s.
+size 1280 720
+start sandbox place 4
+sandbox squad 0 1 12 -62 -9
+sandbox squad 0 2 12 -72 4
+sandbox squad 1 19 16 -28 -9
+sandbox squad 1 19 14 -28 9
+sandbox fight 0 1
+sandbox fight 1 1
+camera 470 512 40 0.6
+wait 4
+shot 01
+wait 4
+shot 02
+wait 4
+shot 03
+wait 4
+shot 04
+wait 4
+shot 05
+wait 5
+shot 06
+stats
+quit

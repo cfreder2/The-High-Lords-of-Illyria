@@ -188,6 +188,35 @@ TEST(a_battle_sounds_sensibly_without_turning_to_noise) {
     CHECK(count(cues, Sound::BodyFall) + count(cues, Sound::BodyFallArmor) + count(cues, Sound::BonesCollapse) > 0);
 }
 
+// Horse riding into foot is heard as it strikes, as a crash or two and not one for every rider; foot meeting foot is not.
+TEST(a_charge_striking_home_is_heard_as_a_crash) {
+    const auto crashes = [](UnitType attackers, int& charges) {
+        sim::World w(sim::WorldConfig{});
+        for (int i = 0; i < 10; ++i) w.spawnUnit(0, {m(0), m(i * 2), m(0)}, kEast, sim::unitStats(attackers));
+        for (int i = 0; i < 10; ++i) w.spawnUnit(1, {m(28), m(i * 2), m(0)}, kWest, sim::unitStats(UnitType::LightInfantry));
+        Sfx s;
+        s.setListener({24, 10, 0}, {1, 0, 0}, 25);
+        std::vector<SfxCue> heard;
+        charges = 0;
+        for (int i = 0; i < 20 * sim::kTicksPerSecond; ++i) {
+            w.step({});
+            for (const sim::TacticEvent& t : w.tactics()) charges += t.kind == sim::TacticEvent::Kind::Charge;
+            s.observe(w, 0, scene().continent(), scene().origin(), false);
+            for (const SfxCue& c : s.take())
+                if (c.sound == Sound::ChargeImpact) heard.push_back(c);
+        }
+        return heard;
+    };
+    int charges = 0;
+    const std::vector<SfxCue> horse = crashes(UnitType::HeavyCavalry, charges);
+    std::printf("  %d charges, %zu crashes\n", charges, horse.size());
+    CHECK(charges > 0);
+    CHECK(!horse.empty());
+    CHECK(static_cast<int>(horse.size()) <= charges);
+    for (size_t i = 1; i < horse.size(); ++i) CHECK(horse[i].tick - horse[i - 1].tick >= static_cast<uint32_t>(5 * sim::kTicksPerSecond));
+    CHECK(crashes(UnitType::HeavyInfantry, charges).empty());
+}
+
 TEST(only_what_is_in_earshot_is_heard) {
     sim::World w(sim::WorldConfig{});
     for (int i = 0; i < 6; ++i) w.spawnUnit(0, {m(0), m(i * 2), m(0)}, kEast, sim::unitStats(UnitType::Archers));

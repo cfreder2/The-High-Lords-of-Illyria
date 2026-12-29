@@ -67,7 +67,9 @@ def load():
 def recorded():
     found = set()
     vdir = os.path.join(WEB, "voice")
-    for dirpath, _, files in os.walk(vdir):
+    for dirpath, dirs, files in os.walk(vdir):
+        if "placeholder" in dirs:
+            dirs.remove("placeholder")  # (the synthesised grunts are not recordings)
         for name in files:
             if name.endswith(".mp3") or name.endswith(".m4a"):
                 rel = os.path.relpath(os.path.join(dirpath, name), WEB).replace(os.sep, "/")

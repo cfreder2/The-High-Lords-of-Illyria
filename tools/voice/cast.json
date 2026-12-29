@@ -1,0 +1,84 @@
+{
+ "about": "Who plays whom: the Sound plugin's VoiceCaster voice for each voice set of game/web/voice/lines.json. state: sample (the owner has not approved it) or approved. .agents/skills/illyria-sound/SKILL.md",
+ "cast": {
+  "dwarf": {
+   "state": "sample",
+   "voice": "Fergus",
+   "voice_id": "voice_vc_e73ffe29789c_ccb7446caf0a4c74b3c40b6b9eb8d276",
+   "alternate": {
+    "voice": "Whitby gull",
+    "voice_id": "voice_vc_e73ffe29789c_6368c76c7597409dbb95a6825d6eed07"
+   },
+   "heard": "All six lines audible through ‘clan’. Strong Scots burr on ‘long march’ and ‘beardless lot’. The march line is projected more than muttered. ‘Fire in the hole’ jumps into a very high register, almost comic. The laugh and sudden low finish work, though the last line sounds stern more than ashamed."
+  },
+  "light_infantry": {
+   "state": "approved",
+   "voice": "Young Geordie performer",
+   "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267",
+   "alternate": {
+    "voice": "Bryn",
+    "voice_id": "voice_vc_e73ffe29789c_b42b0220cd80423192d89bc2843891a5"
+   },
+   "heard": "Round 2. Clear Sir, genuine hesitation before Where and concern at 10 s. War sounds firmer than intended. Strong change from triumph to alarm at 19 s. Charge at 25.6 s sounds like Chaa with no clear final consonant. Which way is clear. Extra utterance after it removed in the listening copy."
+  },
+  "heavy_infantry": {
+   "state": "sample",
+   "voice": "Sheffield bass",
+   "voice_id": "voice_vc_e73ffe29789c_cf9eec4e23c3463b9564b1883260dc0b",
+   "alternate": {
+    "voice": "Yorkshire vacuum",
+    "voice_id": "voice_vc_e73ffe29789c_824cb8514d2d4dc49b097bead345e121"
+   },
+   "heard": "All words clear through ‘ache’. Deep, rough and deliberate, with a British sound that is less distinctly northern than the preview. Good pause before the hard ‘Hold’. ‘Stay down’ is shouted. After the grunt the voice sounds much smoother and closer, especially on the deadpan last line."
+  },
+  "pikemen": {
+   "state": "approved",
+   "voice": "Oxford full stop",
+   "voice_id": "voice_vc_e73ffe29789c_591c09b26d414a3c9b099bd17d7b58db",
+   "alternate": {
+    "voice": "Southern English dark sorcerer",
+    "voice_id": "voice_vc_e73ffe29789c_d1216ee0a762422cbe6b2b1986d463cb"
+   },
+   "heard": "Round 2. Light, clipped southern English, clearly distinct from the heavy bass. Little sigh left on Yes. Horse at 11 s is nicely flat. Sharp drill at 19 s. Turn sounds more controlled than alarmed. Dismounted ends cleanly. All words present.",
+   "rejected": [
+    {
+     "voice": "Montreal arena attendant",
+     "voice_id": "voice_vc_e73ffe29789c_78ebaf35e9a747b2a4756548944f8860",
+     "reason": "Montreal arena attendant sounded young and North American. The role needs a weary southern English man."
+    }
+   ]
+  },
+  "warrior": {
+   "state": "sample",
+   "voice": "Bryn",
+   "voice_id": "voice_vc_e73ffe29789c_b42b0220cd80423192d89bc2843891a5",
+   "alternate": {
+    "voice": "Southern English sorcerer",
+    "voice_id": "voice_vc_e73ffe29789c_d1216ee0a762422cbe6b2b1986d463cb"
+   },
+   "heard": "Round 3 partial draft, loud B only. Sound blocked A. Bryn catches his breath at 9 s and squeaks through He bit me! Dinnae is clearer at 12 s. Hold and started still sound English. The Highland accent is inconsistent.",
+   "rejected": [
+    {
+     "voice": "Spokane supervillain",
+     "voice_id": "voice_vc_e73ffe29789c_1c955adce58b44f88b5483a2d1bb3785",
+     "reason": "Spokane supervillain sounded feminine and low. The role calls for a lighter male Highland Scot."
+    },
+    {
+     "voice": "Highland toy race mechanic",
+     "voice_id": "voice_vc_e73ffe29789c_0cda9d735c484b0db75882920c315c30",
+     "reason": "Round 2. Accent wandered and the laugh sounded staged."
+    }
+   ]
+  },
+  "herald": {
+   "state": "approved",
+   "voice": "The Executioner",
+   "voice_id": "voice_vc_e73ffe29789c_d1216ee0a762422cbe6b2b1986d463cb",
+   "alternate": {
+    "voice": "The Marshal",
+    "voice_id": "voice_vc_e73ffe29789c_46cff0d9a19d47199fcf55ee538cdd97"
+   },
+   "heard": "The preview's low, taunting Go on carried authority. In the replacement, holds and fallen are clear at 9.29 and 12.34 s. Powerful attack on They are coming at 15.14 s. The alarms climb higher and rougher than the reports. Bloodbath at 27.8 s has a hard opening and a cold stop. Strongest contrast between danger and verdict."
+  }
+ }
+}

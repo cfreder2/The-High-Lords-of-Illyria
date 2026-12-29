@@ -56,6 +56,7 @@ struct Options {
     int queueDemo = 0;  // --queue-demo FRAME: queued and held (planned) orders, to see their paths
     int pathsDemo = 0;  // --paths-demo FRAME: at that frame three squads are sent three ways (a hunt, a patrol, a force march)
     std::string play, playOut, playLog;  // --play SCRIPT, --play-out DIR, --play-log FILE (docs/PLAYTEST.md)
+    std::string record;                  // --record FILE.wav: the played script's sound, as mixed (docs/PLAYTEST.md)
     std::string playSaves;               // --play-saves DIR: a played script keeps its saved games there (else it keeps none)
 #endif
     bool worldCamera = false;  // --world: --camera's x, y are continent metres
@@ -99,6 +100,7 @@ void usage() {
         "  --play SCRIPT         play a script of keys, clicks, waits and shots (docs/PLAYTEST.md), no one at the keyboard;\n"
         "                        the window need not be focused or visible; the conquest is not saved\n"
         "    --play-out DIR      where its shots go (default: beside the script)\n"
+        "    --record FILE.wav   the sound of the run as a player would hear it, and FILE.cues.txt: every cue and picture, with its second\n"
         "    --play-log FILE     one line a second of game time: tick, fps, men alive, what the HUD announces\n"
         "  --time-step S         with a --camera tour: the water's clock moves on S seconds at each camera (pictures of its waves apart)\n"
 #endif
@@ -151,6 +153,7 @@ bool parse(int argc, char** argv, Options& o) {
         else if (a == "--play") o.play = next();
         else if (a == "--play-out") o.playOut = next();
         else if (a == "--play-log") o.playLog = next();
+        else if (a == "--record") o.record = next();
         else if (a == "--play-saves") o.playSaves = next();
 #endif
         else if (a == "--click") o.clicks.push_back(next());
@@ -363,7 +366,8 @@ int runApp(int argc, char** argv) {
         // No sound, unless the cue log is asked for: then the mixer runs (so the log is what a player's run would say), into
         // SDL's dummy driver so the run is still silent (the environment's SDL_AUDIO_DRIVER outranks this hint: name a real
         // driver there, coreaudio say, to hear the run).
-        if (!native::audio::cueLog()) opt.sound = false;
+        if (!opt.record.empty() && !native::audio::record(opt.record)) return std::fprintf(stderr, "play: cannot write %s\n", opt.record.c_str()), 2;
+        if (!native::audio::cueLog() && opt.record.empty()) opt.sound = false;
         else SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
         SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
     }

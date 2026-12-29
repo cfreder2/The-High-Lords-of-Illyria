@@ -56,7 +56,7 @@ For a sound in the player's ears whatever the camera, `battle.sfx().ui(Sound::X)
 | Fire on water | nothing to call: `Steam` | the water work's |
 | Fire on the ground and in the trees | nothing to call: the loop `snd_amb_fire` is as loud as what burns near the view, each pool by the squares of it alight and each tree alight (`Sfx::setFires` with sizes, from `battle_deaths.cpp`), so a fire is heard to catch, grow and die; a bottle's shatter is `FireballBlast` ; over it the loop `snd_amb_fire_roar` comes up as the fire grows past a bottle's pool (a wood alight); a tree, shrub or log catching, and a fallen tree lighting the ground, sound `FireCatch`; a tree coming down sounds `TreeFall` (its crack, lean and crash, timed to the fall) | all synthesised (`tools/sfx/synth/sounds.py`); a recording can replace any of them |
 | A call for help and its answer | `CallHelp` at the caller, `CallAnswer` at the squad that turns to it | each at most once in 2 s |
-| Cavalry charge striking a line | `ChargeImpact` | carries far |
+| Cavalry charge striking a line | nothing to call: `ChargeImpact` | read from the world's `Charge` tactic events; a line of riders striking together is one crash, the next at least five seconds later; carries far |
 | A line breaking | `Rout` | at most once in 3 s |
 
 

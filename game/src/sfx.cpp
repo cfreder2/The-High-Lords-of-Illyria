@@ -113,7 +113,7 @@ constexpr Spec kSpecs[kSoundCount] = {
     {"snd_boulder_crush", 3, 4, false},
     {"snd_call_help", 4, 60, false},
     {"snd_call_answer", 4, 60, false},
-    {"snd_charge_impact", 4, 8, true},
+    {"snd_charge_impact", 4, 5 * kTps, true},
     {"snd_morale_rout", 3, 90, false},
     {"snd_water_wade", 0, 18, false},
     {"snd_water_plop", 1, 3, false},
@@ -447,6 +447,10 @@ void Sfx::observe(const sim::World& world, int outcome, const sim::Continent& co
             }
         }
 
+        // Horse striking home: a line of riders is one great crash (its gap), louder the more strike together.
+        for (const sim::TacticEvent& t : world.tactics())
+            if (t.kind == sim::TacticEvent::Kind::Charge) want(Sound::ChargeImpact, toV3(t.pos), 0.08f);
+
         // The deaths: how they died is how they sound.
         for (const sim::DeathEvent& d : world.deathEvents()) {
             const V3 at = toV3(d.pos);
@@ -598,14 +602,22 @@ void Sfx::movement(const sim::World& world) {
         const float n = static_cast<float>(b.n), pace = b.pace / n;
         float every = 0.55f, full = 30.0f;  // seconds between sounds at a walk; how many make it full
         switch (b.sound) {
-            case Sound::Hooves: every = 0.42f, full = 16.0f; break;
+            case Sound::Hooves: every = 1.15f, full = 16.0f; break;
             case Sound::GiantTread: every = 0.8f, full = 3.0f; break;
             case Sound::Wheels: every = 0.95f, full = 2.0f; break;
             case Sound::Wings: every = 0.7f, full = 4.0f; break;
+            // Many men out of step, not a beat: clips of 1.6 to 1.9 s with soft ends, laid over one another.
+            case Sound::FootMarch:
+            case Sound::FootArmor:
+            case Sound::FootWet: every = 1.25f; break;
             default: break;
         }
         if (b.sound != Sound::Wheels && b.sound != Sound::Wings) every *= std::clamp(1.8f / pace, 0.6f, 1.3f);  // quicker at the run
-        uint32_t next = 0;
+        // Never twice at the same interval, or the ear finds the machine (by the tick and the body: the same battle sounds the same).
+        const bool foot = b.sound == Sound::FootMarch || b.sound == Sound::FootArmor || b.sound == Sound::FootWet || b.sound == Sound::Hooves;
+        const uint32_t dice = static_cast<uint32_t>((b.key ^ (static_cast<uint64_t>(tick_) << 20)) * 0x9E3779B97F4A7C15ull >> 40) & 0xffff;
+        if (foot) every *= 0.8f + 0.4f * static_cast<float>(dice) / 65535.0f;
+        uint32_t next = foot ? tick_ + dice % 9 : 0;  // (a body come into being, or into the next cell, does not start on the beat)
         for (const Tread& t : treads_)
             if (t.key == b.key) next = t.next;
         if (tick_ >= next) {

@@ -3,6 +3,9 @@
 #include <cstring>
 
 #include "test.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 namespace {
 // Runs the tests whose names contain `filter` (all of them for null); of `parts` shares, only the `part`th (from 1).
@@ -30,7 +33,15 @@ int run(const char* filter, size_t part = 1, size_t parts = 1) {
 #ifdef ILLYRIA_TEST_FILTER
 int main() { return run(ILLYRIA_TEST_FILTER); }  // (a build for one test, or a few: -DILLYRIA_TEST_FILTER=\"name\")
 #else
-int main() { return run(nullptr); }
+// "node illyria_tests.js 3/8": the third of eight shares, as below (read from node itself).
+int main() {
+    const int share = EM_ASM_INT({
+        var m = (typeof process !== 'undefined' && process.argv[2] || "").match(/^([0-9]+)[/]([0-9]+)$/);
+        return m ? Number(m[1]) * 1000 + Number(m[2]) : 0;
+    });
+    const int part = share / 1000, parts = share % 1000;
+    return part >= 1 && part <= parts ? run(nullptr, static_cast<size_t>(part), static_cast<size_t>(parts)) : run(nullptr);
+}
 #endif
 #else
 // An argument runs only the tests whose names contain it; "3/8" the third of eight shares, to run them side by side.

@@ -2322,15 +2322,9 @@
       },
       {
        "id": "dwarf.pain.3",
-       "text": "Argh, me arm!",
+       "text": "Hrrgh!",
        "file": "voice/dwarf/pain_3.mp3",
        "placeholder": "voice/placeholder/dwarf/pain_3.mp3"
-      },
-      {
-       "id": "dwarf.pain.4",
-       "text": "Hrrgh!",
-       "file": "voice/dwarf/pain_4.mp3",
-       "placeholder": "voice/placeholder/dwarf/pain_4.mp3"
       }
      ]
     },
@@ -2346,21 +2340,15 @@
       },
       {
        "id": "dwarf.death.2",
-       "text": "Graah... (falling)",
+       "text": "Hrrk!",
        "file": "voice/dwarf/death_2.mp3",
        "placeholder": "voice/placeholder/dwarf/death_2.mp3"
       },
       {
        "id": "dwarf.death.3",
-       "text": "Me beard... (dying)",
+       "text": "Graah... (falling)",
        "file": "voice/dwarf/death_3.mp3",
        "placeholder": "voice/placeholder/dwarf/death_3.mp3"
-      },
-      {
-       "id": "dwarf.death.4",
-       "text": "Hrrk!",
-       "file": "voice/dwarf/death_4.mp3",
-       "placeholder": "voice/placeholder/dwarf/death_4.mp3"
       }
      ]
     },
@@ -2382,7 +2370,7 @@
       },
       {
        "id": "dwarf.death_moan.3",
-       "text": "Ghh... (gurgling)",
+       "text": "Ghh... (deep, giving out)",
        "file": "voice/dwarf/death_moan_3.mp3",
        "placeholder": "voice/placeholder/dwarf/death_moan_3.mp3"
       }
@@ -7563,7 +7551,7 @@
    "units": [
     "(the battle's narrator)"
    ],
-   "casting": "The voice over the battle, as in Myth: older, grave, unhurried, close to the microphone. Reports the player's losses and the turns of a match (waves, the hill, the flags); heard in the centre, never positional.",
+   "casting": "The announcer: a huge, deep, commanding man's voice, sure of itself and relishing the slaughter. Few words, each one landing like a verdict, a hard stop after. Reports the player's losses and the turns of a match (waves, the hill, the flags); heard in the centre, never positional.",
    "verbal": true,
    "fallback": null,
    "placeholder": {
@@ -7803,6 +7791,1035 @@
      ]
     }
    ]
+  },
+  {
+   "id": "light_infantry",
+   "name": "Light Infantry",
+   "units": [
+    "Light Infantry"
+   ],
+   "casting": "A conscript of nineteen or twenty: lean, quick, frightened, rural English. Clueless and quite sincere about it: unsure which way is forward, who the enemy is, or what a flank is. Never jokes; he really wants to know.",
+   "verbal": true,
+   "fallback": "soldier",
+   "placeholder": {
+    "pitch": 1.08,
+    "rate": 1.0
+   },
+   "situations": [
+    {
+     "id": "selected",
+     "note": "earnest, eager to please, slightly lost; at speaking volume, under 1.2 s",
+     "lines": [
+      {
+       "id": "light_infantry.selected.1",
+       "text": "Sir?",
+       "file": "voice/light_infantry/selected_1.mp3"
+      },
+      {
+       "id": "light_infantry.selected.2",
+       "text": "Me, sir?",
+       "file": "voice/light_infantry/selected_2.mp3"
+      },
+      {
+       "id": "light_infantry.selected.3",
+       "text": "Which one's the front?",
+       "file": "voice/light_infantry/selected_3.mp3"
+      },
+      {
+       "id": "light_infantry.selected.4",
+       "text": "Yes! ...What?",
+       "file": "voice/light_infantry/selected_4.mp3"
+      },
+      {
+       "id": "light_infantry.selected.5",
+       "text": "Ready. I think.",
+       "file": "voice/light_infantry/selected_5.mp3"
+      }
+     ]
+    },
+    {
+     "id": "move",
+     "note": "setting off at once, not sure where; quick, under 1.2 s",
+     "lines": [
+      {
+       "id": "light_infantry.move.1",
+       "text": "On our way!",
+       "file": "voice/light_infantry/move_1.mp3"
+      },
+      {
+       "id": "light_infantry.move.2",
+       "text": "On our way. ...Where?",
+       "file": "voice/light_infantry/move_2.mp3"
+      },
+      {
+       "id": "light_infantry.move.3",
+       "text": "That way? Right.",
+       "file": "voice/light_infantry/move_3.mp3"
+      },
+      {
+       "id": "light_infantry.move.4",
+       "text": "Following him!",
+       "file": "voice/light_infantry/move_4.mp3"
+      },
+      {
+       "id": "light_infantry.move.5",
+       "text": "Moving, sir!",
+       "file": "voice/light_infantry/move_5.mp3"
+      }
+     ]
+    },
+    {
+     "id": "charge",
+     "note": "shouted on the run, voice nearly cracking",
+     "lines": [
+      {
+       "id": "light_infantry.charge.1",
+       "text": "Charge!",
+       "file": "voice/light_infantry/charge_1.mp3"
+      },
+      {
+       "id": "light_infantry.charge.2",
+       "text": "Charge! Which way?!",
+       "file": "voice/light_infantry/charge_2.mp3"
+      },
+      {
+       "id": "light_infantry.charge.3",
+       "text": "Everyone's running! Run!",
+       "file": "voice/light_infantry/charge_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "charge_seen",
+     "note": "real alarm; the first word is the warning",
+     "lines": [
+      {
+       "id": "light_infantry.charge_seen.1",
+       "text": "Horses! Big horses!",
+       "file": "voice/light_infantry/charge_seen_1.mp3"
+      },
+      {
+       "id": "light_infantry.charge_seen.2",
+       "text": "Horse! Brace!",
+       "file": "voice/light_infantry/charge_seen_2.mp3"
+      },
+      {
+       "id": "light_infantry.charge_seen.3",
+       "text": "Cavalry! What do we do?!",
+       "file": "voice/light_infantry/charge_seen_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "breaking",
+     "note": "panicked scream, running, voice cracking; no joke",
+     "lines": [
+      {
+       "id": "light_infantry.breaking.1",
+       "text": "Run!",
+       "file": "voice/light_infantry/breaking_1.mp3"
+      },
+      {
+       "id": "light_infantry.breaking.2",
+       "text": "I'm not dying here!",
+       "file": "voice/light_infantry/breaking_2.mp3"
+      },
+      {
+       "id": "light_infantry.breaking.3",
+       "text": "I want to go home!",
+       "file": "voice/light_infantry/breaking_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "kill",
+     "note": "triumph turning to shock, out of breath",
+     "lines": [
+      {
+       "id": "light_infantry.kill.1",
+       "text": "Got one!",
+       "file": "voice/light_infantry/kill_1.mp3"
+      },
+      {
+       "id": "light_infantry.kill.2",
+       "text": "Got one! ...Was he ours?",
+       "file": "voice/light_infantry/kill_2.mp3"
+      },
+      {
+       "id": "light_infantry.kill.3",
+       "text": "I did it! Oh, gods.",
+       "file": "voice/light_infantry/kill_3.mp3"
+      },
+      {
+       "id": "light_infantry.kill.4",
+       "text": "He just fell over!",
+       "file": "voice/light_infantry/kill_4.mp3"
+      }
+     ]
+    },
+    {
+     "id": "flanked",
+     "note": "alarmed shout, turning round; under 1.5 s",
+     "lines": [
+      {
+       "id": "light_infantry.flanked.1",
+       "text": "Behind us!",
+       "file": "voice/light_infantry/flanked_1.mp3"
+      },
+      {
+       "id": "light_infantry.flanked.2",
+       "text": "On our flank!",
+       "file": "voice/light_infantry/flanked_2.mp3"
+      },
+      {
+       "id": "light_infantry.flanked.3",
+       "text": "Our flank! What's a flank?!",
+       "file": "voice/light_infantry/flanked_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "call_help",
+     "note": "urgent shout across the field, carrying",
+     "lines": [
+      {
+       "id": "light_infantry.call_help.1",
+       "text": "Help! Over here!",
+       "file": "voice/light_infantry/call_help_1.mp3"
+      },
+      {
+       "id": "light_infantry.call_help.2",
+       "text": "Somebody! Anybody!",
+       "file": "voice/light_infantry/call_help_2.mp3"
+      },
+      {
+       "id": "light_infantry.call_help.3",
+       "text": "We need help! Lots of it!",
+       "file": "voice/light_infantry/call_help_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "enemy_sighted",
+     "note": "sharp call, honest doubt behind it",
+     "lines": [
+      {
+       "id": "light_infantry.enemy_sighted.1",
+       "text": "There! Is that them?",
+       "file": "voice/light_infantry/enemy_sighted_1.mp3"
+      },
+      {
+       "id": "light_infantry.enemy_sighted.2",
+       "text": "Enemy! I think!",
+       "file": "voice/light_infantry/enemy_sighted_2.mp3"
+      },
+      {
+       "id": "light_infantry.enemy_sighted.3",
+       "text": "Here they come!",
+       "file": "voice/light_infantry/enemy_sighted_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "idle",
+     "note": "small, sincere, bored; quiet",
+     "lines": [
+      {
+       "id": "light_infantry.idle.1",
+       "text": "Is this the war, then?",
+       "file": "voice/light_infantry/idle_1.mp3"
+      },
+      {
+       "id": "light_infantry.idle.2",
+       "text": "Do I hold this end?",
+       "file": "voice/light_infantry/idle_2.mp3"
+      },
+      {
+       "id": "light_infantry.idle.3",
+       "text": "Are we the good ones?",
+       "file": "voice/light_infantry/idle_3.mp3"
+      },
+      {
+       "id": "light_infantry.idle.4",
+       "text": "Anyone got bread?",
+       "file": "voice/light_infantry/idle_4.mp3"
+      },
+      {
+       "id": "light_infantry.idle.5",
+       "text": "Nobody's told me anything.",
+       "file": "voice/light_infantry/idle_5.mp3"
+      }
+     ]
+    },
+    {
+     "id": "pain",
+     "note": "short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch",
+     "lines": [
+      {
+       "id": "light_infantry.pain.1",
+       "text": "Agh!",
+       "file": "voice/light_infantry/pain_1.mp3"
+      },
+      {
+       "id": "light_infantry.pain.2",
+       "text": "Ungh!",
+       "file": "voice/light_infantry/pain_2.mp3"
+      },
+      {
+       "id": "light_infantry.pain.3",
+       "text": "Hnngh!",
+       "file": "voice/light_infantry/pain_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "death",
+     "note": "a real scream or a last grunt, falling away; 0.5-1.2 s; full voice",
+     "lines": [
+      {
+       "id": "light_infantry.death.1",
+       "text": "Aah! (cut short)",
+       "file": "voice/light_infantry/death_1.mp3"
+      },
+      {
+       "id": "light_infantry.death.2",
+       "text": "Uhh! (breath knocked out)",
+       "file": "voice/light_infantry/death_2.mp3"
+      },
+      {
+       "id": "light_infantry.death.3",
+       "text": "Aaaah... (falling)",
+       "file": "voice/light_infantry/death_3.mp3"
+      },
+      {
+       "id": "light_infantry.death.4",
+       "text": "Ugh... (giving way)",
+       "file": "voice/light_infantry/death_4.mp3"
+      }
+     ]
+    },
+    {
+     "id": "death_moan",
+     "note": "short, choked, as if the breath were cut off; 0.4-0.8 s; quieter",
+     "lines": [
+      {
+       "id": "light_infantry.death_moan.1",
+       "text": "Hukk... (choking)",
+       "file": "voice/light_infantry/death_moan_1.mp3"
+      },
+      {
+       "id": "light_infantry.death_moan.2",
+       "text": "Uhhh... (a last breath)",
+       "file": "voice/light_infantry/death_moan_2.mp3"
+      },
+      {
+       "id": "light_infantry.death_moan.3",
+       "text": "Ghh... (choking)",
+       "file": "voice/light_infantry/death_moan_3.mp3"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "heavy_infantry",
+   "name": "Heavy Infantry",
+   "units": [
+    "Heavy Infantry"
+   ],
+   "casting": "An armoured sergeant of forty-five: thick chest voice, slow, weary, unshakeable. Northern English. Has outlived three captains and expects to outlive this one.",
+   "verbal": true,
+   "fallback": "soldier",
+   "placeholder": {
+    "pitch": 0.9,
+    "rate": 1.0
+   },
+   "situations": [
+    {
+     "id": "pain",
+     "note": "short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch",
+     "lines": [
+      {
+       "id": "heavy_infantry.pain.1",
+       "text": "Agh!",
+       "file": "voice/heavy_infantry/pain_1.mp3"
+      },
+      {
+       "id": "heavy_infantry.pain.2",
+       "text": "Ungh!",
+       "file": "voice/heavy_infantry/pain_2.mp3"
+      },
+      {
+       "id": "heavy_infantry.pain.3",
+       "text": "Hnngh!",
+       "file": "voice/heavy_infantry/pain_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "death",
+     "note": "a real scream or a last grunt, falling away; 0.5-1.2 s; full voice",
+     "lines": [
+      {
+       "id": "heavy_infantry.death.1",
+       "text": "Aargh! (cut short)",
+       "file": "voice/heavy_infantry/death_1.mp3"
+      },
+      {
+       "id": "heavy_infantry.death.2",
+       "text": "Hough! (breath knocked out)",
+       "file": "voice/heavy_infantry/death_2.mp3"
+      },
+      {
+       "id": "heavy_infantry.death.3",
+       "text": "Aaargh... (falling)",
+       "file": "voice/heavy_infantry/death_3.mp3"
+      },
+      {
+       "id": "heavy_infantry.death.4",
+       "text": "Urrgh... (giving way)",
+       "file": "voice/heavy_infantry/death_4.mp3"
+      }
+     ]
+    },
+    {
+     "id": "death_moan",
+     "note": "short, choked, as if the breath were cut off; 0.4-0.8 s; quieter",
+     "lines": [
+      {
+       "id": "heavy_infantry.death_moan.1",
+       "text": "Hukk... (choking)",
+       "file": "voice/heavy_infantry/death_moan_1.mp3"
+      },
+      {
+       "id": "heavy_infantry.death_moan.2",
+       "text": "Uhhh... (a last breath)",
+       "file": "voice/heavy_infantry/death_moan_2.mp3"
+      },
+      {
+       "id": "heavy_infantry.death_moan.3",
+       "text": "Ghh... (choking)",
+       "file": "voice/heavy_infantry/death_moan_3.mp3"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pikemen",
+   "name": "Pikemen",
+   "units": [
+    "Pikemen"
+   ],
+   "casting": "Weary English chaps of fifty who have stood in the same line for thirty years: light, dry, southern voices, unhurried, politely disappointed by everything. Understatement in the face of cavalry. The drill shouts are sharp; the rest is a sigh.",
+   "verbal": true,
+   "fallback": "soldier",
+   "placeholder": {
+    "pitch": 1.0,
+    "rate": 1.0
+   },
+   "situations": [
+    {
+     "id": "selected",
+     "note": "a sigh, then ready; dry, at speaking volume, under 1.2 s",
+     "lines": [
+      {
+       "id": "pikemen.selected.1",
+       "text": "Standing by.",
+       "file": "voice/pikemen/selected_1.mp3"
+      },
+      {
+       "id": "pikemen.selected.2",
+       "text": "Yes, yes.",
+       "file": "voice/pikemen/selected_2.mp3"
+      },
+      {
+       "id": "pikemen.selected.3",
+       "text": "If we must.",
+       "file": "voice/pikemen/selected_3.mp3"
+      },
+      {
+       "id": "pikemen.selected.4",
+       "text": "Still here, sir.",
+       "file": "voice/pikemen/selected_4.mp3"
+      },
+      {
+       "id": "pikemen.selected.5",
+       "text": "Sir.",
+       "file": "voice/pikemen/selected_5.mp3"
+      }
+     ]
+    },
+    {
+     "id": "move",
+     "note": "resigned acknowledgement, already shuffling; under 1.2 s",
+     "lines": [
+      {
+       "id": "pikemen.move.1",
+       "text": "Off we go.",
+       "file": "voice/pikemen/move_1.mp3"
+      },
+      {
+       "id": "pikemen.move.2",
+       "text": "Walking. How novel.",
+       "file": "voice/pikemen/move_2.mp3"
+      },
+      {
+       "id": "pikemen.move.3",
+       "text": "Mind the pikes.",
+       "file": "voice/pikemen/move_3.mp3"
+      },
+      {
+       "id": "pikemen.move.4",
+       "text": "Very good, sir.",
+       "file": "voice/pikemen/move_4.mp3"
+      },
+      {
+       "id": "pikemen.move.5",
+       "text": "Right behind you.",
+       "file": "voice/pikemen/move_5.mp3"
+      }
+     ]
+    },
+    {
+     "id": "attack",
+     "note": "drill voice, unhurried; raised",
+     "lines": [
+      {
+       "id": "pikemen.attack.1",
+       "text": "Pikes down! Forward!",
+       "file": "voice/pikemen/attack_1.mp3"
+      },
+      {
+       "id": "pikemen.attack.2",
+       "text": "Pointy end forward, gentlemen.",
+       "file": "voice/pikemen/attack_2.mp3"
+      },
+      {
+       "id": "pikemen.attack.3",
+       "text": "Shall we, chaps?",
+       "file": "voice/pikemen/attack_3.mp3"
+      },
+      {
+       "id": "pikemen.attack.4",
+       "text": "Forward, in step!",
+       "file": "voice/pikemen/attack_4.mp3"
+      }
+     ]
+    },
+    {
+     "id": "charge",
+     "note": "a real order, shouted, full chest",
+     "lines": [
+      {
+       "id": "pikemen.charge.1",
+       "text": "Pikes level! Charge!",
+       "file": "voice/pikemen/charge_1.mp3"
+      },
+      {
+       "id": "pikemen.charge.2",
+       "text": "Forward, all!",
+       "file": "voice/pikemen/charge_2.mp3"
+      },
+      {
+       "id": "pikemen.charge.3",
+       "text": "At them, chaps!",
+       "file": "voice/pikemen/charge_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "charge_seen",
+     "note": "sharp drill shout, then braced; the warning is real",
+     "lines": [
+      {
+       "id": "pikemen.charge_seen.1",
+       "text": "Horse! Points low!",
+       "file": "voice/pikemen/charge_seen_1.mp3"
+      },
+      {
+       "id": "pikemen.charge_seen.2",
+       "text": "Cavalry! Set your feet!",
+       "file": "voice/pikemen/charge_seen_2.mp3"
+      },
+      {
+       "id": "pikemen.charge_seen.3",
+       "text": "Brace! Let them come to us!",
+       "file": "voice/pikemen/charge_seen_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "breaking",
+     "note": "real fear, running, dignity gone; no joke",
+     "lines": [
+      {
+       "id": "pikemen.breaking.1",
+       "text": "Drop them! Run!",
+       "file": "voice/pikemen/breaking_1.mp3"
+      },
+      {
+       "id": "pikemen.breaking.2",
+       "text": "Fall back! Fall back!",
+       "file": "voice/pikemen/breaking_2.mp3"
+      },
+      {
+       "id": "pikemen.breaking.3",
+       "text": "The line's gone! Go!",
+       "file": "voice/pikemen/breaking_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "kill",
+     "note": "flat understatement, out of breath",
+     "lines": [
+      {
+       "id": "pikemen.kill.1",
+       "text": "Well. That's him done.",
+       "file": "voice/pikemen/kill_1.mp3"
+      },
+      {
+       "id": "pikemen.kill.2",
+       "text": "One fewer.",
+       "file": "voice/pikemen/kill_2.mp3"
+      },
+      {
+       "id": "pikemen.kill.3",
+       "text": "He walked right onto it.",
+       "file": "voice/pikemen/kill_3.mp3"
+      },
+      {
+       "id": "pikemen.kill.4",
+       "text": "Do mind the point.",
+       "file": "voice/pikemen/kill_4.mp3"
+      }
+     ]
+    },
+    {
+     "id": "vet_kill",
+     "note": "flat, spoken to the fallen",
+     "lines": [
+      {
+       "id": "pikemen.vet_kill.1",
+       "text": "Another horse. How original.",
+       "file": "voice/pikemen/vet_kill_1.mp3"
+      },
+      {
+       "id": "pikemen.vet_kill.2",
+       "text": "They never look, do they?",
+       "file": "voice/pikemen/vet_kill_2.mp3"
+      },
+      {
+       "id": "pikemen.vet_kill.3",
+       "text": "Thirty years. Same mistake.",
+       "file": "voice/pikemen/vet_kill_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "flanked",
+     "note": "real alarm, turning; under 1.5 s",
+     "lines": [
+      {
+       "id": "pikemen.flanked.1",
+       "text": "On our flank! Turn, turn!",
+       "file": "voice/pikemen/flanked_1.mp3"
+      },
+      {
+       "id": "pikemen.flanked.2",
+       "text": "Behind us!",
+       "file": "voice/pikemen/flanked_2.mp3"
+      },
+      {
+       "id": "pikemen.flanked.3",
+       "text": "Wrong side! Turn about!",
+       "file": "voice/pikemen/flanked_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "call_help",
+     "note": "urgent shout across the field, carrying; pride swallowed",
+     "lines": [
+      {
+       "id": "pikemen.call_help.1",
+       "text": "To us! To the pikes!",
+       "file": "voice/pikemen/call_help_1.mp3"
+      },
+      {
+       "id": "pikemen.call_help.2",
+       "text": "We're hard pressed here!",
+       "file": "voice/pikemen/call_help_2.mp3"
+      },
+      {
+       "id": "pikemen.call_help.3",
+       "text": "Some help, if you please! Now!",
+       "file": "voice/pikemen/call_help_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "enemy_sighted",
+     "note": "carrying, unimpressed",
+     "lines": [
+      {
+       "id": "pikemen.enemy_sighted.1",
+       "text": "Enemy ahead!",
+       "file": "voice/pikemen/enemy_sighted_1.mp3"
+      },
+      {
+       "id": "pikemen.enemy_sighted.2",
+       "text": "Ah. There they are.",
+       "file": "voice/pikemen/enemy_sighted_2.mp3"
+      },
+      {
+       "id": "pikemen.enemy_sighted.3",
+       "text": "Company, gentlemen!",
+       "file": "voice/pikemen/enemy_sighted_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "idle",
+     "note": "tired, dry, quiet",
+     "lines": [
+      {
+       "id": "pikemen.idle.1",
+       "text": "I was promised a quiet war.",
+       "file": "voice/pikemen/idle_1.mp3"
+      },
+      {
+       "id": "pikemen.idle.2",
+       "text": "My knees were young once.",
+       "file": "voice/pikemen/idle_2.mp3"
+      },
+      {
+       "id": "pikemen.idle.3",
+       "text": "Tea would be nice.",
+       "file": "voice/pikemen/idle_3.mp3"
+      },
+      {
+       "id": "pikemen.idle.4",
+       "text": "Lovely spot to die.",
+       "file": "voice/pikemen/idle_4.mp3"
+      },
+      {
+       "id": "pikemen.idle.5",
+       "text": "It's never a short pike, is it?",
+       "file": "voice/pikemen/idle_5.mp3"
+      }
+     ]
+    },
+    {
+     "id": "pain",
+     "note": "short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch",
+     "lines": [
+      {
+       "id": "pikemen.pain.1",
+       "text": "Agh!",
+       "file": "voice/pikemen/pain_1.mp3"
+      },
+      {
+       "id": "pikemen.pain.2",
+       "text": "Ungh!",
+       "file": "voice/pikemen/pain_2.mp3"
+      },
+      {
+       "id": "pikemen.pain.3",
+       "text": "Hnngh!",
+       "file": "voice/pikemen/pain_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "death",
+     "note": "a real scream or a last grunt, falling away; 0.5-1.2 s; full voice",
+     "lines": [
+      {
+       "id": "pikemen.death.1",
+       "text": "Aah! (cut short)",
+       "file": "voice/pikemen/death_1.mp3"
+      },
+      {
+       "id": "pikemen.death.2",
+       "text": "Hough! (breath knocked out)",
+       "file": "voice/pikemen/death_2.mp3"
+      },
+      {
+       "id": "pikemen.death.3",
+       "text": "Aaaah... (falling)",
+       "file": "voice/pikemen/death_3.mp3"
+      },
+      {
+       "id": "pikemen.death.4",
+       "text": "Urgh... (giving way)",
+       "file": "voice/pikemen/death_4.mp3"
+      }
+     ]
+    },
+    {
+     "id": "death_moan",
+     "note": "short, choked, as if the breath were cut off; 0.4-0.8 s; quieter",
+     "lines": [
+      {
+       "id": "pikemen.death_moan.1",
+       "text": "Hukk... (choking)",
+       "file": "voice/pikemen/death_moan_1.mp3"
+      },
+      {
+       "id": "pikemen.death_moan.2",
+       "text": "Uhhh... (a last breath)",
+       "file": "voice/pikemen/death_moan_2.mp3"
+      },
+      {
+       "id": "pikemen.death_moan.3",
+       "text": "Ghh... (choking)",
+       "file": "voice/pikemen/death_moan_3.mp3"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "warrior",
+   "name": "Warriors",
+   "units": [
+    "Warriors"
+   ],
+   "casting": "A wild Highland Scot of thirty-five, cheerfully mad: high-strung, hoarse, quick, grinning. Hears advice from the sky and his sword, delighted to be outnumbered. Drops without warning from a cackle to a soft, sane, frightening calm.",
+   "verbal": true,
+   "fallback": "soldier",
+   "placeholder": {
+    "pitch": 0.92,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "light_cavalry",
+   "name": "Light Cavalry",
+   "units": [
+    "Light Cavalry"
+   ],
+   "casting": "A young scout in the saddle: fast, breathless, reckless, vain about the horse and careless of everything else.",
+   "verbal": true,
+   "fallback": "rider",
+   "placeholder": {
+    "pitch": 1.08,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "heavy_cavalry",
+   "name": "Heavy Cavalry",
+   "units": [
+    "Heavy Cavalry"
+   ],
+   "casting": "A knight of good family: ringing, aristocratic, contemptuous of mud and of those who stand in it. Brave, and will tell you.",
+   "verbal": true,
+   "fallback": "rider",
+   "placeholder": {
+    "pitch": 0.92,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "wolf_rider",
+   "name": "Wolf Riders",
+   "units": [
+    "Wolf Riders"
+   ],
+   "casting": "A raider half gone to the wolf: rasping, hungry, words bitten short, breath and a growl under them. Speaks of the foe as meat.",
+   "verbal": true,
+   "fallback": "rider",
+   "placeholder": {
+    "pitch": 0.85,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "journeyman",
+   "name": "Journeymen",
+   "units": [
+    "Journeymen"
+   ],
+   "casting": "A field healer, tired past kindness and still kind: gentle, hoarse, dark under the eyes. Has seen what is inside everyone. A woman, if a good voice is found.",
+   "verbal": true,
+   "fallback": "wizard",
+   "placeholder": {
+    "pitch": 1.0,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "giant",
+   "name": "Giants",
+   "units": [
+    "Giants"
+   ],
+   "casting": "Vast and slow: a chest like a cave, breath like a bellows, a rumble that comes before the sound itself. No words. Puzzled more often than angry, until it is angry.",
+   "verbal": false,
+   "fallback": "brute",
+   "placeholder": {
+    "pitch": 0.8,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "minotaur",
+   "name": "Minotaurs",
+   "units": [
+    "Minotaurs"
+   ],
+   "casting": "A bull in a rage: wet snorts, a rising bellow with a man's malice in it. No words. Faster and higher than the giant, always about to charge.",
+   "verbal": false,
+   "fallback": "brute",
+   "placeholder": {
+    "pitch": 1.0,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "devil",
+   "name": "Devils",
+   "units": [
+    "Devils"
+   ],
+   "casting": "A devil that enjoys its work: thin hissing laughter, whispers that are almost words, an inward breath like a blade drawn. No words.",
+   "verbal": false,
+   "fallback": "fiend",
+   "placeholder": {
+    "pitch": 1.15,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "demon",
+   "name": "Demons",
+   "units": [
+    "Demons"
+   ],
+   "casting": "A demon: a furnace of a throat, a roar with fire crackling in it and a second, lower voice beneath. No words.",
+   "verbal": false,
+   "fallback": "fiend",
+   "placeholder": {
+    "pitch": 0.75,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "spider",
+   "name": "Spiders",
+   "units": [
+    "Spiders"
+   ],
+   "casting": "A spider as big as a horse: dry chitter, clicking mouthparts, a thin air-hiss. Nothing with lungs.",
+   "verbal": false,
+   "fallback": "beast",
+   "placeholder": {
+    "pitch": 1.3,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "griffin",
+   "name": "Griffins",
+   "units": [
+    "Griffins"
+   ],
+   "casting": "Eagle over lion: a tearing raptor's scream that ends in a throaty growl.",
+   "verbal": false,
+   "fallback": "beast",
+   "placeholder": {
+    "pitch": 1.1,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "pegasus",
+   "name": "Pegasi",
+   "units": [
+    "Pegasi"
+   ],
+   "casting": "A winged war horse: clear ringing whinny and hard snorts, the beat of big wings in the breath.",
+   "verbal": false,
+   "fallback": "beast",
+   "placeholder": {
+    "pitch": 1.05,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "elephant",
+   "name": "Elephants",
+   "units": [
+    "Elephants"
+   ],
+   "casting": "A war elephant: brass trumpet, deep belly rumble, huge sighing breath.",
+   "verbal": false,
+   "fallback": "beast",
+   "placeholder": {
+    "pitch": 0.7,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "unicorn",
+   "name": "Unicorns",
+   "units": [
+    "Unicorns"
+   ],
+   "casting": "A unicorn: a horse's voice, purer and colder, a faint ring behind it like a struck glass.",
+   "verbal": false,
+   "fallback": "beast",
+   "placeholder": {
+    "pitch": 1.15,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "dragon",
+   "name": "Dragons",
+   "units": [
+    "Dragons"
+   ],
+   "casting": "A dragon: age and appetite. A slow subterranean growl, the intake before the flame, a roar that rolls away over the hills.",
+   "verbal": false,
+   "fallback": "beast",
+   "placeholder": {
+    "pitch": 0.6,
+    "rate": 1.0
+   },
+   "situations": []
+  },
+  {
+   "id": "hyena",
+   "name": "Hyena-folk",
+   "units": [
+    "Hyena-folk"
+   ],
+   "casting": "The hyena-folk: whoops, giggles and yelping cackles, passed from one to the next. Nasty, cowardly, delighted. No words.",
+   "verbal": false,
+   "fallback": "beast",
+   "placeholder": {
+    "pitch": 1.2,
+    "rate": 1.0
+   },
+   "situations": []
   }
  ]
 }

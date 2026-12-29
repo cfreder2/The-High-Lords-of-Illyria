@@ -261,7 +261,9 @@ void World::keepDoors(const std::vector<size_t>& doors) {
         for (size_t d = 0; d < nd; ++d) most = std::max<int64_t>(most, coming[d] + 2 * inside[d]);
         for (size_t d = 0; d < nd; ++d) sum += weight[d] = std::max<int64_t>(coming[d] + 2 * inside[d], (most + 2) / 3);
         int64_t given = 0;
-        for (size_t d = 0; d < nd; ++d) given += quota[d] = total * weight[d] / sum;
+        // (No foe coming at any door: nothing is owed to one more than another, and all go to the first, below. A division by
+        // no weight at all gives 0 on an ARM desktop and stops the browser's build dead.)
+        for (size_t d = 0; d < nd; ++d) given += quota[d] = sum > 0 ? total * weight[d] / sum : 0;
         while (given < total) {
             // The rest, to the door with the largest part of a man owing.
             size_t pick = 0;

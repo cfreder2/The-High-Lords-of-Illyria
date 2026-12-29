@@ -5,7 +5,7 @@
 #
 # Each <voice>/<name>.wav (or <name>_a.wav: take a wins over b and c) becomes
 # game/web/voice/<voice>/<name>.mp3: silence trimmed from both ends, mono,
-# loudness-normalised to -16 LUFS (true peak -1.5 dB), 48 kHz MP3 at ~96 kbps
+# loudness-normalised to -16 LUFS (death_moan -22; true peak -1.5 dB), 48 kHz MP3 at ~96 kbps
 # (plays everywhere, iOS Safari included). Then the index of recorded lines
 # and the checklist are refreshed. Needs ffmpeg and python3.
 set -euo pipefail
@@ -24,6 +24,7 @@ out="$here/../../game/web/voice"
 filter="silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse,\
 silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.08,areverse,\
 loudnorm=I=-16:TP=-1.5:LRA=11,afade=t=in:d=0.01"
+quiet=${filter/I=-16/I=-22}  # a dying moan lies under the screams
 
 count=0
 shopt -s nullglob
@@ -41,7 +42,9 @@ for voice_dir in "$src"/*/; do
             [[ $take == c && ( -e "${wav%_c.*}_a.wav" || -e "${wav%_c.*}_b.wav" ) ]] && continue
         fi
         dest="$out/$voice/$name.mp3"
-        ffmpeg -hide_banner -loglevel error -y -i "$wav" -af "$filter" -ac 1 -ar 48000 \
+        level=$filter
+        [[ $name == death_moan_* ]] && level=$quiet
+        ffmpeg -hide_banner -loglevel error -y -i "$wav" -af "$level" -ac 1 -ar 48000 \
             -codec:a libmp3lame -q:a 5 "$dest"
         echo "$voice/$name.mp3"
         count=$((count + 1))

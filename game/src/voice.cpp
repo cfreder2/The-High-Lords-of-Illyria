@@ -22,6 +22,8 @@ constexpr int kTps = sim::kTicksPerSecond;
 // the ambient gap; grave news (4 and up) skips everything but its cooldown.
 constexpr uint32_t kSpeakerGap = 5 * kTps;
 constexpr uint32_t kAmbientGap = 3 * kTps / 2;
+// The herald has finished one report (the longest is 3 s) before he counts the dead again.
+constexpr uint32_t kReportGap = 7 * kTps / 2;
 constexpr uint32_t kWindow = 10 * kTps;
 constexpr size_t kWindowMax = 5;
 // Hearing: as the sound effects' (sfx.h hear).
@@ -87,7 +89,26 @@ constexpr int kCooldownTenths[kSituationCount] = {
 };
 
 constexpr const char* kSetNames[kVoiceSetCount] = {"soldier", "archer", "dwarf",  "rider", "hero",   "wizard", "berserker",
-                                                   "archon",  "brute",  "undead", "fiend", "beast", "engine", "herald"};
+                                                   "archon",  "brute",  "undead", "fiend", "beast", "engine", "herald",
+                                                   "light_infantry",
+                                                   "heavy_infantry",
+                                                   "pikemen",
+                                                   "warrior",
+                                                   "light_cavalry",
+                                                   "heavy_cavalry",
+                                                   "wolf_rider",
+                                                   "journeyman",
+                                                   "giant",
+                                                   "minotaur",
+                                                   "devil",
+                                                   "demon",
+                                                   "spider",
+                                                   "griffin",
+                                                   "pegasus",
+                                                   "elephant",
+                                                   "unicorn",
+                                                   "dragon",
+                                                   "hyena"};
 constexpr const char* kSituationNames[kSituationCount] = {
     "selected",   "move",          "attack",        "charge",  "charge_seen", "hold_line", "hero_rally",
     "rallied",    "wavering",      "breaking",      "hero_fell", "enemy_hero_fell", "friend_killed", "kill",
@@ -103,7 +124,8 @@ bool isReport(Situation s) {
            s >= Situation::WaveIncoming;
 }
 
-bool nonVerbal(VoiceSet set) {
+bool nonVerbal(VoiceSet kind) {
+    const VoiceSet set = voiceFamily(kind);
     return set == VoiceSet::Brute || set == VoiceSet::Undead || set == VoiceSet::Fiend || set == VoiceSet::Beast;
 }
 
@@ -118,32 +140,62 @@ VoiceSet voiceSetOf(UnitType type) {
         case UnitType::Archers: return VoiceSet::Archer;
         case UnitType::Dwarves:
         case UnitType::DwarfGrenadier: return VoiceSet::Dwarf;
-        case UnitType::LightCavalry:
-        case UnitType::HeavyCavalry:
-        case UnitType::WolfRiders: return VoiceSet::Rider;
         case UnitType::Hero: return VoiceSet::Hero;
-        case UnitType::Wizards:
-        case UnitType::Journeyman: return VoiceSet::Wizard;
+        case UnitType::Wizards: return VoiceSet::Wizard;
         case UnitType::Berserker: return VoiceSet::Berserker;
         case UnitType::Archons: return VoiceSet::Archon;
-        case UnitType::Giants:
-        case UnitType::Minotaurs: return VoiceSet::Brute;
         case UnitType::Undead: return VoiceSet::Undead;
-        case UnitType::Devils:
-        case UnitType::Demons: return VoiceSet::Fiend;
-        case UnitType::Spiders:
-        case UnitType::Griffins:
-        case UnitType::Pegasi:
-        case UnitType::Elephants:
-        case UnitType::Unicorns:
-        case UnitType::Dragons:
-        case UnitType::Hyena: return VoiceSet::Beast;  // whoops and cackles, no words
         case UnitType::Catapult: return VoiceSet::Engine;
+        case UnitType::LightInfantry: return VoiceSet::LightInfantry;
+        case UnitType::HeavyInfantry: return VoiceSet::HeavyInfantry;
+        case UnitType::Pikemen: return VoiceSet::Pikemen;
+        case UnitType::Warrior: return VoiceSet::Warrior;
+        case UnitType::LightCavalry: return VoiceSet::LightCavalry;
+        case UnitType::HeavyCavalry: return VoiceSet::HeavyCavalry;
+        case UnitType::WolfRiders: return VoiceSet::WolfRiders;
+        case UnitType::Journeyman: return VoiceSet::Journeyman;
+        case UnitType::Giants: return VoiceSet::Giants;
+        case UnitType::Minotaurs: return VoiceSet::Minotaurs;
+        case UnitType::Devils: return VoiceSet::Devils;
+        case UnitType::Demons: return VoiceSet::Demons;
+        case UnitType::Spiders: return VoiceSet::Spiders;
+        case UnitType::Griffins: return VoiceSet::Griffins;
+        case UnitType::Pegasi: return VoiceSet::Pegasi;
+        case UnitType::Elephants: return VoiceSet::Elephants;
+        case UnitType::Unicorns: return VoiceSet::Unicorns;
+        case UnitType::Dragons: return VoiceSet::Dragons;
+        case UnitType::Hyena: return VoiceSet::Hyena;
         default: return VoiceSet::Soldier;
     }
 }
 
-bool voices(VoiceSet set, Situation s) {
+VoiceSet voiceFamily(VoiceSet set) {
+    switch (set) {
+        case VoiceSet::LightInfantry:
+        case VoiceSet::HeavyInfantry:
+        case VoiceSet::Pikemen:
+        case VoiceSet::Warrior: return VoiceSet::Soldier;
+        case VoiceSet::LightCavalry:
+        case VoiceSet::HeavyCavalry:
+        case VoiceSet::WolfRiders: return VoiceSet::Rider;
+        case VoiceSet::Journeyman: return VoiceSet::Wizard;
+        case VoiceSet::Giants:
+        case VoiceSet::Minotaurs: return VoiceSet::Brute;
+        case VoiceSet::Devils:
+        case VoiceSet::Demons: return VoiceSet::Fiend;
+        case VoiceSet::Spiders:
+        case VoiceSet::Griffins:
+        case VoiceSet::Pegasi:
+        case VoiceSet::Elephants:
+        case VoiceSet::Unicorns:
+        case VoiceSet::Dragons:
+        case VoiceSet::Hyena: return VoiceSet::Beast;
+        default: return set;
+    }
+}
+
+bool voices(VoiceSet kind, Situation s) {
+    const VoiceSet set = voiceFamily(kind);
     using S = Situation;
     // The herald only reports; nobody else does.
     if (set == VoiceSet::Herald) return isReport(s);
@@ -357,6 +409,7 @@ bool Voice::gate(const sim::World& world, const Candidate& c) {
     anyAmbient_ = true;
     lastAmbient_ = tick_;
     if (!isOrder) window_.push_back(tick_);
+    if (isReport(c.situation)) lastReport_ = std::max<uint32_t>(tick_, 1);
     out_.push_back(cue);
     log_.push_back(cue);
     if (log_.size() > kLogSize) log_.pop_front();
@@ -547,7 +600,7 @@ void Voice::observe(const sim::World& world, int outcome) {
         }
     }
     // The herald: the player's losses passing a quarter, half and four fifths.
-    if (strength_ > 0 && reported_ < 3) {
+    if (strength_ > 0 && reported_ < 3 && (lastReport_ == 0 || tick_ - lastReport_ >= kReportGap)) {
         int lost = 0;
         sim::EntityId any = sim::kNoEntity;
         for (const sim::Unit& u : units) {
@@ -558,7 +611,7 @@ void Voice::observe(const sim::World& world, int outcome) {
         int due = reported_;
         while (due < 3 && lost * 100 >= strength_ * kCasualtyPct[due]) ++due;
         if (due > reported_) {
-            // Only the gravest news if several thresholds fell at once.
+            // Only the gravest news if several thresholds fell at once, or while he spoke.
             const S report = due == 1 ? S::Casualties : due == 2 ? S::SevereCasualties : S::TotalCasualties;
             reported_ = due;
             want(report, any, false, VoiceSet::Herald);

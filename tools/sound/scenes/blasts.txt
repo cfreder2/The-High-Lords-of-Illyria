@@ -1,0 +1,28 @@
+# Grenadiers, a wizard, a powder heap: fuses, satchels, fire, the grenadier's glee. 26 s.
+size 1280 720
+start sandbox
+sandbox squad 0 22 4 -22 0
+sandbox squad 0 15 1 -26 6
+sandbox squad 0 1 12 -14 0
+sandbox squad 1 0 24 22 0
+sandbox squad 1 19 14 26 10
+sandbox fight 0 1
+sandbox fight 1 1
+wait 3
+camera 512 512 60 0.6
+shot 01
+wait 4
+shot 02
+wait 4
+shot 03
+wait 4
+sandbox cast kegs 6 0
+sandbox cast spring 6 0
+wait 1
+shot 04
+wait 4
+shot 05
+wait 4
+shot 06
+stats
+quit

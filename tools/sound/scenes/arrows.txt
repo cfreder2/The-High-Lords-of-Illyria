@@ -1,0 +1,24 @@
+# Archers on both sides and foot walking into it: volleys, whistles, shields, moans. 30 s.
+size 1280 720
+start sandbox
+sandbox squad 0 2 20 -45 0
+sandbox squad 1 2 16 50 -8
+sandbox squad 1 1 16 45 8
+sandbox fight 0 1
+sandbox fight 1 1
+wait 3
+camera 490 512 60 0.6
+shot 01
+wait 5
+shot 02
+wait 5
+camera 530 512 50 0.6
+shot 03
+wait 5
+shot 04
+wait 5
+shot 05
+wait 4
+shot 06
+stats
+quit

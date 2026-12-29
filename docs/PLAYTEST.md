@@ -40,6 +40,7 @@ build-play/game/native/Illyria.app/Contents/MacOS/Illyria --play tools/playtest/
 | `--play FILE` | the script. A bad line is named (`line 7: no key called 'f1'`) and nothing runs (exit 2). |
 | `--play-out DIR` | where `shot` writes (default: the script's folder). Made if missing. |
 | `--play-log FILE` | one line a second of game time, see below. |
+| `--record FILE.wav` | the run's sound, exactly as mixed for a player (the run itself stays silent), and `FILE.cues.txt` beside it: every cue, voice and ambience change, and every `shot` and `print`, each with its second in the recording. `python3 tools/sound/sound.py scene NAME` runs a scene with it and writes a timeline. |
 | `--play-saves DIR` | the run keeps its saved games in DIR (`march.save`, `campaign.save`) and reads them from there: to play a save and a carrying on across two runs. Without it nothing is saved. |
 | `--size WxH`, `--novsync`, `--lord N`, `--foes MASK`, `--easy` | as for the game; `--lord`, `--foes` and `--easy` are what `start conquest` uses unless the script says otherwise. |
 
@@ -219,7 +220,7 @@ $Illyria --play tools/playtest/conquest.txt --play-out out/conquest --play-log o
   with `speed`), so a slow machine runs the same ticks in more wall seconds, and a script is repeatable in what the game
   does, not in what the camera sees at an exact instant. The AI's choices are the game's (seeded); two runs of one script differ
   only through the real-time input timing, and small ones at that.
-- **No sound**, no typed text, no touch, no pinch. The trackpad's two-finger pan and the mouse wheel's difference are not
+- **No sound out loud** (`--record` writes it to a file), no typed text, no touch, no pinch. The trackpad's two-finger pan and the mouse wheel's difference are not
   separately scripted (`wheel` sends whole notches: a mouse wheel).
 - **Retina and the window's size.** `size` asks the window system; a window the display cannot hold is made smaller, and
   the run says so. Shots are in window points unless `full`.

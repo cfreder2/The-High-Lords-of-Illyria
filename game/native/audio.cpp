@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdarg>
@@ -78,6 +79,7 @@ struct Strip {
     int priority = -1;
     float fade = 1, fadeBy = 0;  // fading out (stolen, or the game paused)
     bool active = false, releasing = false;
+    bool over = false;  // the herald's: the battle goes down beneath him
     float remaining() const {
         const double left = clip ? (static_cast<double>(clip->frames()) - pos) / std::max(0.05, step) : 0;
         return static_cast<float>((left + static_cast<double>(delay)) / kRate);
@@ -131,6 +133,9 @@ float vol[4] = {1, 0.8f, 0.8f, 1}, volNow[4] = {1, 0.8f, 0.8f, 1};  // by Bus: a
 bool effectsVolumeChosen = false;  // (else the manifest's mix.sfx_volume is the default)
 bool paused = false;
 float duckNow = 1;
+float heraldNow = 1;                 // the battle's level beneath the herald (1: he is silent)
+constexpr float kUnderHerald = 0.63f;  // (-4 dB)
+constexpr float kHeraldLevel = 0.56f;  // his own (-5 dB): over the battle, not in place of it
 mixing::Reverb reverb(kRate);
 mixing::Limiter limiter(kRate);
 float dryBuf[kChunk * 2], sendBuf[kChunk * 2], wetBuf[kChunk * 2];
@@ -160,10 +165,50 @@ bool& logOn() {
     }();
     return on;
 }
+// The recording (record()): the mix as it is made, and what was asked of it with the second it was asked at.
+std::FILE* tape = nullptr;
+std::FILE* tapeCues = nullptr;
+std::atomic<uint64_t> tapeFrames{0};
+
+void tapeHeader(uint32_t frames) {
+    const uint32_t bytes = frames * 4, rate = kRate;
+    uint8_t h[44] = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 2, 0,
+                     0,   0,   0,   0,   0, 0, 0, 0, 4,   0,   16,  0,   'd', 'a', 't', 'a', 0,  0, 0, 0};
+    const auto put = [&](int at, uint32_t v) {
+        for (int i = 0; i < 4; ++i) h[at + i] = static_cast<uint8_t>(v >> (8 * i));
+    };
+    put(4, 36 + bytes);
+    put(24, rate);
+    put(28, rate * 4);
+    put(40, bytes);
+    std::fseek(tape, 0, SEEK_SET);
+    std::fwrite(h, 1, sizeof h, tape);
+}
+void tapeWrite(const float* pcm, int frames) {
+    if (!tape) return;
+    uint8_t b[kChunk * 4];
+    for (int i = 0; i < frames * 2; ++i) {
+        const auto v = static_cast<uint16_t>(static_cast<int16_t>(std::lround(std::clamp(pcm[i], -1.0f, 1.0f) * 32767.0f)));
+        b[i * 2] = static_cast<uint8_t>(v & 0xFF);
+        b[i * 2 + 1] = static_cast<uint8_t>(v >> 8);
+    }
+    std::fwrite(b, 4, static_cast<size_t>(frames), tape);
+    tapeFrames += static_cast<uint64_t>(frames);
+}
+double tapeAt() { return static_cast<double>(tapeFrames.load()) / kRate; }
+
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((format(printf, 1, 2)))
 #endif
 void say(const char* fmt, ...) {
+    if (tapeCues) {
+        va_list args;
+        va_start(args, fmt);
+        std::fprintf(tapeCues, "%.3f ", tapeAt());
+        std::vfprintf(tapeCues, fmt, args);
+        std::fputc('\n', tapeCues);
+        va_end(args);
+    }
     if (!logOn()) return;
     va_list args;
     va_start(args, fmt);
@@ -521,6 +566,9 @@ void mix(float* out, int frames) {
     std::fill(out, out + frames * 2, 0.0f);
     for (int b = 0; b < 4; ++b) volNow[b] += (vol[b] - volNow[b]) * (1.0f - std::exp(-seconds / 0.03f));
     duckNow += ((paused ? kPausedAmbience : 1.0f) - duckNow) * (1.0f - std::exp(-seconds / (kPauseFadeMs * 0.001f)));
+    bool herald = false;
+    for (const Strip& s : voiceStrips) herald = herald || (s.active && s.over && !s.releasing && s.remaining() > 0.15f);
+    heraldNow += ((herald ? kUnderHerald : 1.0f) - heraldNow) * (1.0f - std::exp(-seconds / (herald ? 0.05f : 0.35f)));  // down at once, back slowly
     const float master = volNow[0], effects = volNow[1] * master, voices = volNow[2] * master;
 
     // The ambience.
@@ -534,7 +582,7 @@ void mix(float* out, int frames) {
         }
         const Clip& c = *l.clip;
         const float a = std::cos((l.pan + 1) * 0.7853982f), b = std::sin((l.pan + 1) * 0.7853982f);
-        const float g = l.level * l.gainDb * cfg.loopGain * volNow[3] * master * duckNow;
+        const float g = l.level * l.gainDb * cfg.loopGain * volNow[3] * master * duckNow * heraldNow;
         const size_t n = c.frames();
         const size_t loopFrom = static_cast<size_t>(c.loopStart * kRate);
         size_t loopTo = c.loopSeconds > 0 ? std::min(n, static_cast<size_t>((c.loopStart + c.loopSeconds) * kRate)) : n;
@@ -555,8 +603,8 @@ void mix(float* out, int frames) {
     std::fill(sendBuf, sendBuf + frames * 2, 0.0f);
     for (int i = 0; i < cfg.strips + kSpare; ++i) run(strips[i], dryBuf, sendBuf, frames, 1);
     reverb.process(sendBuf, wetBuf, frames);
-    for (int i = 0; i < frames * 2; ++i) out[i] += (dryBuf[i] + wetBuf[i] * kWet) * effects;
-    for (int i = 0; i < cfg.voiceStrips + kVoiceSpare; ++i) run(voiceStrips[i], out, nullptr, frames, voices);
+    for (int i = 0; i < frames * 2; ++i) out[i] += (dryBuf[i] + wetBuf[i] * kWet) * effects * heraldNow;
+    for (int i = 0; i < cfg.voiceStrips + kVoiceSpare; ++i) run(voiceStrips[i], out, nullptr, frames, voiceStrips[i].over ? voices : voices * heraldNow);
 
     bus.process(out, frames);
     // The underwater loop and the cues over it, not filtered again (the loop is the water's own, the cues are the crossing of it).
@@ -593,6 +641,7 @@ void SDLCALL feed(void*, SDL_AudioStream* s, int additional, int) {
         {
             std::lock_guard<std::mutex> l(lock);
             mix(buf, n);
+            tapeWrite(buf, n);
         }
         SDL_PutAudioStreamData(s, buf, n * static_cast<int>(sizeof(float)) * 2);
         frames -= n;
@@ -642,6 +691,13 @@ void close() {
     if (loader.joinable()) loader.join();
     if (stream) SDL_DestroyAudioStream(stream);
     stream = nullptr;
+    if (tape) {
+        tapeHeader(static_cast<uint32_t>(tapeFrames.load()));
+        std::fclose(tape);
+        tape = nullptr;
+    }
+    if (tapeCues) std::fclose(tapeCues);
+    tapeCues = nullptr;
 }
 
 void sfxCue(const char* id, float gain, float pan, float dist, float delay, float doppler, int priority) {
@@ -689,6 +745,7 @@ void voiceCue(const char* setId, const char* situation, bool enemy, float pan, f
     const int n = static_cast<int>(found->lines.size());
     int v = std::min(n - 1, static_cast<int>(uniform() * static_cast<float>(n)));
     if (n > 1 && v == found->last) v = (v + 1 + std::min(n - 2, static_cast<int>(uniform() * static_cast<float>(n - 1)))) % n;
+    for (int k = 1; k < n && found->lines[static_cast<size_t>(v)].source.empty(); ++k) v = (v + 1) % n;  // (one not recorded is passed over)
     found->last = v;
     const VoiceLine& line = found->lines[static_cast<size_t>(v)];
     if (line.source.empty()) return report("unrecorded");  // (no speech synthesis on the desktop: silent until it is recorded)
@@ -696,9 +753,11 @@ void voiceCue(const char* setId, const char* situation, bool enemy, float pan, f
     Strip* s = claim(voiceStrips, cfg.voiceStrips + kVoiceSpare, cfg.voiceStrips, priority, true);
     if (!s) return report("dropped:busy");
     const float rate = enemy ? kEnemyRate : 1.0f;
-    begin(*s, line.clip, gain, pan, {rate, rate}, 0, priority);
+    const bool herald = std::string(setId) == "herald";
+    begin(*s, line.clip, herald ? gain * kHeraldLevel : gain, pan, {rate, rate}, 0, priority);
+    s->over = herald;
     lastVoice = t;
-    report(line.recorded ? "file" : "placeholder");
+    say("voice %s/%s -> %s %s", setId, situation, line.recorded ? "file" : "placeholder", line.source.c_str());
 }
 
 void layer(const char* id, float level, float pan) {
@@ -760,6 +819,16 @@ float volume(Bus b) {
 
 void setCueLog(bool on) { logOn() = on; }
 bool cueLog() { return logOn(); }
+
+bool record(const std::string& wavPath) {
+    tape = std::fopen(wavPath.c_str(), "wb");
+    if (!tape) return false;
+    tapeHeader(0);
+    const size_t dot = wavPath.rfind(".wav");
+    tapeCues = std::fopen((wavPath.substr(0, dot) + ".cues.txt").c_str(), "w");
+    return tapeCues != nullptr;
+}
+void recordMark(const char* text) { if (tapeCues) std::fprintf(tapeCues, "%.3f mark %s\n", tapeAt(), text); }
 
 void underwater(float cutoffHz, float gain, float wobble, float ambience) {
     if (!stream) return;

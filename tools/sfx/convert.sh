@@ -57,8 +57,9 @@ path, new = sys.argv[1], sys.argv[2:]
 stats = json.load(open(path)) if os.path.exists(path) else {}
 web = os.path.dirname(os.path.dirname(path))
 for rel in new:
-    secs = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
-                                 os.path.join(web, rel)], capture_output=True, text=True).stdout or 0)
+    pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", os.path.join(web, rel), "-ac", "1", "-ar", "48000", "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout  # (decoded and counted: no ffprobe needed)
+    secs = len(pcm) / 96000
     s = {"seconds": round(secs, 3), "peak_db": -1.0, "lufs": -18.0, "dc": 0.0, "bytes": os.path.getsize(os.path.join(web, rel)), "recorded": True}
     if "/snd_amb_" in rel and not any(k in rel for k in ("thunder", "frogs", "cave_drip")):
         s.update({"lufs": -24.0, "loop_start": 0.0, "loop_seconds": round(secs, 4)})

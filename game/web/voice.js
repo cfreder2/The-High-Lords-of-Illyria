@@ -15,6 +15,8 @@
   const kOrder = 3;         // orders: the newest answer replaces the last
   const kEnemyRate = 0.88;  // the other side sounds darker
   const kLogSize = 300;
+  const kUnderHerald = 0.63;  // the battle's level while the herald speaks (-4 dB), and his own (-5 dB): as audio.cpp's
+  const kHeraldLevel = 0.56;
   // (v2: the browser's speech is off unless asked for, whatever an older visit kept)
   const settingsKey = "illyria.voice.v2";
   let version = "";
@@ -39,7 +41,7 @@
   const playing = [];             // {priority, end, stop}
   let speaking = null;            // {priority, end} of the speech placeholder
   let lastStart = -1e9;
-  let ctx = null, master = null, noise = null;
+  let ctx = null, master = null, field = null, noise = null;  // field: every voice but the herald's
   const log = [];
 
   function note(entry) {
@@ -72,7 +74,15 @@
         if (!ctx) return;
         master = ctx.createGain();
         master.connect((window.IllyriaAudio && window.IllyriaAudio.output()) || ctx.destination);
+        field = ctx.createGain();
+        field.connect(master);
         applyVolume();
+        // The voices with recordings, now, the herald's first: fetched only when they speak, their first word is lost.
+        loadManifest().then(() => {
+          const recorded = [...sets.values()].filter((s) => s.situations.some((x) => x.lines.some((l) => available.has(l.file))));
+          recorded.sort((a, b) => (b.id === "herald") - (a.id === "herald"));
+          recorded.reduce((before, s) => before.then(() => loadSet(s)), Promise.resolve());  // (one voice after another)
+        });
       }
       if (window.IllyriaAudio) window.IllyriaAudio.unlock();
     } catch (e) { /* no audio: voices stay quiet */ }
@@ -87,7 +97,7 @@
 
   // A voice's recordings, fetched the first time it speaks.
   function loadSet(set) {
-    if (setsLoading.has(set.id) || !ctx) return;
+    if (setsLoading.has(set.id) || !ctx) return Promise.resolve();
     setsLoading.add(set.id);
     const files = [];
     for (const s of set.situations) for (const l of s.lines) { const f = sourceOf(l); if (f) files.push(f); }
@@ -96,13 +106,13 @@
       if (next >= files.length) return Promise.resolve();
       const file = files[next++];
       buffers.set(file, null);
-      return fetch(file).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      return fetch(`${file}?v=${encodeURIComponent(version)}`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
         .then((data) => new Promise((ok, bad) => ctx.decodeAudioData(data, ok, bad)))
         .then((buf) => buffers.set(file, buf))
         .catch(() => buffers.delete(file))
         .then(worker);
     };
-    for (let i = 0; i < 4; i++) worker();
+    return Promise.all([worker(), worker(), worker(), worker()]);
   }
 
   // What plays for a line: its recording, else its rendered placeholder, else nothing.
@@ -118,6 +128,16 @@
       if (found) return { set: s, sit: found };
     }
     return null;
+  }
+
+  // The battle and the other voices go down while the herald speaks; no seconds: they come back now.
+  function under(seconds) {
+    if (!field) return;
+    const now = ctx.currentTime;
+    field.gain.cancelScheduledValues(now);
+    if (seconds > 0) field.gain.setTargetAtTime(kUnderHerald, now, 0.05);
+    field.gain.setTargetAtTime(1, now + Math.max(0, seconds), 0.35);
+    if (window.IllyriaSfx && window.IllyriaSfx.under) window.IllyriaSfx.under(kUnderHerald, seconds);
   }
 
   function pickVariant(key, n) {
@@ -141,11 +161,12 @@
   }
 
   function playBuffer(buf, cue, gain) {
+    const herald = cue.set === "herald";
     const src = ctx.createBufferSource();
     src.buffer = buf;
     if (cue.enemy) src.playbackRate.value = kEnemyRate;
     const g = ctx.createGain();
-    g.gain.value = gain;
+    g.gain.value = herald ? gain * kHeraldLevel : gain;
     let out = g;
     if (ctx.createStereoPanner) {
       const p = ctx.createStereoPanner();
@@ -154,9 +175,11 @@
       out = p;
     }
     src.connect(g);
-    out.connect(master);
+    out.connect(herald ? master : field);
     src.start();
-    return { stop: () => src.stop(), seconds: buf.duration / src.playbackRate.value };
+    const seconds = buf.duration / src.playbackRate.value;
+    if (herald) under(seconds - 0.15);
+    return { stop: () => { src.stop(); if (herald) under(0); }, seconds };
   }
 
   // The wordless voices' stand-in: a short filtered-noise growl, pitched by voice.
@@ -183,7 +206,7 @@
     src.connect(f); f.connect(g);
     let out = g;
     if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = cue.pan; g.connect(p); out = p; }
-    out.connect(master);
+    out.connect(field);
     src.start();
     src.stop(ctx.currentTime + seconds);
     return { stop: () => src.stop(), seconds };
@@ -240,7 +263,11 @@
     if (volume < 0.02) { note({ ...c, mode: "dropped: too far" }); return; }
     if (priority < kOrder && now - lastStart < kMinGapMs) { note({ ...c, mode: "dropped: gap" }); return; }
     const lines = found.sit.lines;
-    const line = lines[pickVariant(found.set.id + "/" + situation, lines.length)];
+    const key = found.set.id + "/" + situation;
+    let at = pickVariant(key, lines.length);
+    for (let k = 1; k < lines.length && !sourceOf(lines[at]); k++) at = (at + 1) % lines.length;  // (one not recorded is passed over)
+    lastVariant.set(key, at);
+    const line = lines[at];
     if (ctx) loadSet(found.set);
     const buf = buffers.get(sourceOf(line));
     let mode = null;
@@ -282,7 +309,7 @@
       const file = sourceOf(line);
       const play = () => {
         const buf = buffers.get(file);
-        if (buf) { playBuffer(buf, { pan: pan || 0, enemy: false }, gain == null ? 1 : gain); return "played"; }
+        if (buf) { playBuffer(buf, { set: setId, pan: pan || 0, enemy: false }, gain == null ? 1 : gain); return "played"; }
         if (settings.speech) { speak(found.set, { priority: 5, enemy: false }, gain == null ? 1 : gain, line.text, performance.now()); return "speech"; }
         return "unrecorded";
       };

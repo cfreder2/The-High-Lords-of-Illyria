@@ -1,7 +1,7 @@
 # Sound effects
 
 Generated from `game/web/sfx/sounds.json` by `python3 tools/sfx/script.py`; do not edit by hand.
-93 sounds in 264 files (4.9 MB of MP3; the page fetches what a battle needs when audio starts, the rest soon after).
+93 sounds in 292 files (5.0 MB of MP3; the page fetches what a battle needs when audio starts, the rest soon after).
 
 ## How it works
 
@@ -40,7 +40,7 @@ For a sound in the player's ears whatever the camera, `battle.sfx().ui(Sound::X)
 | Fire on water | nothing to call: `Steam` | the water work's |
 | Fire on the ground and in the trees | nothing to call: the loop `snd_amb_fire` is as loud as what burns near the view, each pool by the squares of it alight and each tree alight (`Sfx::setFires` with sizes, from `battle_deaths.cpp`), so a fire is heard to catch, grow and die; a bottle's shatter is `FireballBlast` ; over it the loop `snd_amb_fire_roar` comes up as the fire grows past a bottle's pool (a wood alight); a tree, shrub or log catching, and a fallen tree lighting the ground, sound `FireCatch`; a tree coming down sounds `TreeFall` (its crack, lean and crash, timed to the fall) | all synthesised (`tools/sfx/synth/sounds.py`); a recording can replace any of them |
 | A call for help and its answer | `CallHelp` at the caller, `CallAnswer` at the squad that turns to it | each at most once in 2 s |
-| Cavalry charge striking a line | `ChargeImpact` | carries far |
+| Cavalry charge striking a line | nothing to call: `ChargeImpact` | read from the world's `Charge` tactic events; a line of riders striking together is one crash, the next at least five seconds later; carries far |
 | A line breaking | `Rout` | at most once in 3 s |
 
 
@@ -89,16 +89,16 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 
 | Sound | When it plays | How | Variants | Level | How to record or source it |
 |---|---|---|---:|---:|---|
-| **Bowstring release**<br>`snd_weap_arrow_bowstring_release` | An archer looses an arrow (a volley: one louder twang). | one-shot, positional, pitch +-5%, 0.4-0.5 s | 5 (rendered) | -3 dB | A recurve or longbow released without an arrow in a quiet room (dry fire can break a bow: use a blank arrow into a bale). Close mic, 30 cm. |
-| **Arrow passing**<br>`snd_weap_arrow_whistle` | An arrow flies close past the listener while the camera is low; pitched by its closing speed (doppler). | one-shot, positional, pitch swept by the page, 0.9-1.1 s | 4 (rendered) | -6 dB | Whip a thin dowel or an arrow past the mic, or swing a fishing rod tip; trim to the pass. |
-| **Sword swing**<br>`snd_weap_sword_swing` | A cut or thrust is struck (just before it lands). | one-shot, positional, 0.5-0.5 s | 5 (rendered) | -8 dB | Swing a wooden sword or a thin stick fast past the mic; several speeds. |
-| **Heavy swing**<br>`snd_weap_heavy_swing` | A club, axe or great beast's swipe. | one-shot, positional, 0.7-0.8 s | 4 (rendered) | -6 dB | Swing a broom handle or a towel hard past the mic; low and slow. |
-| **Blade into flesh**<br>`snd_weap_sword_flesh` | A cut or chop lands on an unarmoured body: wet tearing slash. | one-shot, positional, 0.5-0.5 s | 5 (rendered) | -3 dB | Knife into a cabbage or a raw chicken, wet celery snapped and twisted; layer with a short wet squelch. |
-| **Blade on armour**<br>`snd_weap_sword_armor` | A blow lands on mail or plate: bright metallic clash. | one-shot, positional, 1.4-1.6 s | 5 (rendered) | -4 dB | Strike a steel pan lid, a shovel or a tool with a metal bar; hold it loosely so it rings. |
-| **Blunt crush**<br>`snd_weap_blunt_crush` | A club, hoof or staff lands: heavy concussive crush. | one-shot, positional, 0.6-0.7 s | 4 (rendered) | -3 dB | A rubber mallet into a pumpkin or a wet phone book; a thump on a sandbag. |
-| **Point into flesh**<br>`snd_weap_pierce_flesh` | A pike, lance, fang or horn goes in. | one-shot, positional, 0.4-0.5 s | 4 (rendered) | -4 dB | Stab a melon or a cabbage with a screwdriver; a short wet push. |
-| **Blow on a shield**<br>`snd_weap_block_shield` | A blow is taken on a wooden shield: a solid wooden thud. | one-shot, positional, 0.5-0.5 s | 4 (rendered) | -5 dB | Hit a thick plank or a wooden chopping board with a stick. |
-| **Blow on bone**<br>`snd_weap_hit_bone` | A blow or arrow strikes the walking dead: dry bone crack and rattle. | one-shot, positional, 0.4-0.5 s | 4 (rendered) | -5 dB | Snap dry twigs or a chicken bone, rattle a bag of sticks. |
+| **Bowstring release**<br>`snd_weap_arrow_bowstring_release` | An archer looses an arrow (a volley: one louder twang). | one-shot, positional, pitch +-5%, 0.3-0.3 s | 6 (6 recorded) | -2 dB | A recurve or longbow released without an arrow in a quiet room (dry fire can break a bow: use a blank arrow into a bale). Close mic, 30 cm. |
+| **Arrow passing**<br>`snd_weap_arrow_whistle` | An arrow flies close past the listener while the camera is low; pitched by its closing speed (doppler). | one-shot, positional, pitch swept by the page, 0.4-0.5 s | 5 (5 recorded) | -6 dB | Whip a thin dowel or an arrow past the mic, or swing a fishing rod tip; trim to the pass. |
+| **Sword swing**<br>`snd_weap_sword_swing` | A cut or thrust is struck (just before it lands). | one-shot, positional, 0.2-0.2 s | 5 (5 recorded) | -8 dB | Swing a wooden sword or a thin stick fast past the mic; several speeds. |
+| **Heavy swing**<br>`snd_weap_heavy_swing` | A club, axe or great beast's swipe. | one-shot, positional, 0.4-0.5 s | 5 (5 recorded) | -6 dB | Swing a broom handle or a towel hard past the mic; low and slow. |
+| **Blade into flesh**<br>`snd_weap_sword_flesh` | A cut or chop lands on an unarmoured body: wet tearing slash. | one-shot, positional, 0.2-0.2 s | 5 (5 recorded) | -3 dB | Knife into a cabbage or a raw chicken, wet celery snapped and twisted; layer with a short wet squelch. |
+| **Blade on armour**<br>`snd_weap_sword_armor` | A blow lands on mail or plate: bright metallic clash. | one-shot, positional, 0.3-0.3 s | 5 (5 recorded) | -4 dB | Strike a steel pan lid, a shovel or a tool with a metal bar; hold it loosely so it rings. |
+| **Blunt crush**<br>`snd_weap_blunt_crush` | A club, hoof or staff lands: heavy concussive crush. | one-shot, positional, 0.3-0.4 s | 5 (5 recorded) | -3 dB | A rubber mallet into a pumpkin or a wet phone book; a thump on a sandbag. |
+| **Point into flesh**<br>`snd_weap_pierce_flesh` | A pike, lance, fang or horn goes in. | one-shot, positional, 0.2-0.3 s | 5 (5 recorded) | -4 dB | Stab a melon or a cabbage with a screwdriver; a short wet push. |
+| **Blow on a shield**<br>`snd_weap_block_shield` | A blow is taken on a wooden shield: a solid wooden thud. | one-shot, positional, 0.2-0.3 s | 5 (5 recorded) | -3 dB | Hit a thick plank or a wooden chopping board with a stick. |
+| **Blow on bone**<br>`snd_weap_hit_bone` | A blow or arrow strikes the walking dead: dry bone crack and rattle. | one-shot, positional, 0.2-0.4 s | 5 (5 recorded) | -5 dB | Snap dry twigs or a chicken bone, rattle a bag of sticks. |
 | **Satchel thrown**<br>`snd_weap_satchel_throw` | A dwarf grenadier lobs a satchel charge (the grunt is the dwarf's voice). | one-shot, positional, 0.9-0.9 s | 3 (rendered) | -6 dB | A cloth bag of gravel and a half-full bottle swung and tossed onto grass. |
 | **Fuse hissing**<br>`snd_weap_satchel_fuse` | A satchel's lit fuse fizzing as it flies and rolls. | one-shot, positional, 1.6-1.7 s | 3 (rendered) | -10 dB | A sparkler or a match head hissing, close mic (outdoors, safely). |
 | **Fireball cast**<br>`snd_weap_fireball_cast` | A wizard gathers fire and hurls it: crackle building to a whoosh. | one-shot, positional, 1.8-1.8 s | 3 (rendered) | -4 dB | A torch whooshed past the mic, a gas burner lit; layer with crackling paper. |
@@ -112,12 +112,12 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 
 | Sound | When it plays | How | Variants | Level | How to record or source it |
 |---|---|---|---:|---:|---|
-| **Arrow into the ground**<br>`snd_impact_arrow_dirt` | An arrow strikes earth or grass: a dull dead thud. | one-shot, positional, 0.3-0.4 s | 5 (rendered) | -10 dB | Push a stick sharply into soft earth or a bale of straw. |
-| **Arrow into wood**<br>`snd_impact_arrow_wood` | An arrow sticks in a tree, a door or a beam. | one-shot, positional, 0.4-0.5 s | 4 (rendered) | -6 dB | Throw a dart into a plank; a knife into a log. |
-| **Arrow off stone**<br>`snd_impact_arrow_stone` | An arrow glances off a wall, rock or merlon. | one-shot, positional, 0.4-0.4 s | 4 (rendered) | -7 dB | Flick a nail or a pencil against a stone step; a short tick and skitter. |
-| **Arrow into a shield**<br>`snd_impact_arrow_shield` | A shield catches an arrow: a splintering wooden crack. | one-shot, positional, 0.5-0.5 s | 4 (rendered) | -5 dB | Snap a thin batten, or hit a plywood sheet with a dart. |
-| **Arrow off armour**<br>`snd_impact_arrow_armor` | An arrow strikes mail or plate: a metallic ring. | one-shot, positional, 0.7-0.8 s | 4 (rendered) | -6 dB | Flick a nail at a steel pan or a shovel blade. |
-| **Arrow into flesh**<br>`snd_impact_arrow_flesh` | An arrow hits a man: a wet thwack. | one-shot, positional, 0.4-0.4 s | 5 (rendered) | -4 dB | Slap a wet towel; a dart into a raw steak. |
+| **Arrow into the ground**<br>`snd_impact_arrow_dirt` | An arrow strikes earth or grass: a dull dead thud. | one-shot, positional, 0.2-0.2 s | 5 (5 recorded) | -10 dB | Push a stick sharply into soft earth or a bale of straw. |
+| **Arrow into wood**<br>`snd_impact_arrow_wood` | An arrow sticks in a tree, a door or a beam. | one-shot, positional, 0.1-0.2 s | 5 (5 recorded) | -6 dB | Throw a dart into a plank; a knife into a log. |
+| **Arrow off stone**<br>`snd_impact_arrow_stone` | An arrow glances off a wall, rock or merlon. | one-shot, positional, 0.2-0.3 s | 4 (4 recorded) | -7 dB | Flick a nail or a pencil against a stone step; a short tick and skitter. |
+| **Arrow into a shield**<br>`snd_impact_arrow_shield` | A shield catches an arrow: a splintering wooden crack. | one-shot, positional, 0.2-0.2 s | 5 (5 recorded) | -5 dB | Snap a thin batten, or hit a plywood sheet with a dart. |
+| **Arrow off armour**<br>`snd_impact_arrow_armor` | An arrow strikes mail or plate: a metallic ring. | one-shot, positional, 0.2-0.3 s | 5 (5 recorded) | -6 dB | Flick a nail at a steel pan or a shovel blade. |
+| **Arrow into flesh**<br>`snd_impact_arrow_flesh` | An arrow hits a man: a wet thwack. | one-shot, positional, 0.1-0.2 s | 6 (6 recorded) | -4 dB | Slap a wet towel; a dart into a raw steak. |
 | **Arrow into water**<br>`snd_impact_arrow_water` | An arrow falls in a river or lake. | one-shot, positional, 0.6-0.6 s | 3 (rendered) | -10 dB | Drop a pencil into a bath from a height. |
 | **Wading**<br>`snd_water_wade` | Men, horses and beasts going through water (a ford, the shallows): the slosh at their feet, louder the more of them and the faster. | one-shot, positional, 0.7-0.8 s | 4 (rendered) | -12 dB | Walk and run through a stream or a paddling pool in boots; a hand swept through a full bath. |
 | **Something falls in the water**<br>`snd_water_plop` | A head, a limb or a gobbet lands in a river or lake. | one-shot, positional, 0.6-0.7 s | 3 (rendered) | -8 dB | Drop an apple and a wet sponge into a bath from shoulder height. |
@@ -138,7 +138,7 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 
 | Sound | When it plays | How | Variants | Level | How to record or source it |
 |---|---|---|---:|---:|---|
-| **Dismember snap**<br>`snd_gore_dismember_snap` | A cut takes off a limb or head: a sharp organic crunch, a tendon snapping. | one-shot, positional, 0.6-0.7 s | 4 (rendered) | -3 dB | Snap a stick of celery or a carrot wrapped in a wet cloth; twist a raw chicken wing apart. |
+| **Dismember snap**<br>`snd_gore_dismember_snap` | A cut takes off a limb or head: a sharp organic crunch, a tendon snapping. | one-shot, positional, 0.2-0.4 s | 6 (6 recorded) | -3 dB | Snap a stick of celery or a carrot wrapped in a wet cloth; twist a raw chicken wing apart. |
 | **Gib burst**<br>`snd_gore_gib_burst` | A body is torn apart (a blast, or a blow far past death): a saturated, wet, low organic burst. | one-shot, positional, 1.3-1.4 s | 4 (rendered) | -1 dB | Drop a water-soaked sponge or a wet bag of jelly onto concrete; layer a stomped melon. |
 | **Blood rain**<br>`snd_gore_blood_rain` | After a gib burst: drops and bits pattering down all round. | one-shot, positional, 1.7-1.7 s | 3 (rendered) | -8 dB | Flick water from a brush onto paper and leaves; drop wet pasta onto a board. |
 
@@ -146,10 +146,10 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 
 | Sound | When it plays | How | Variants | Level | How to record or source it |
 |---|---|---|---:|---:|---|
-| **Body falls**<br>`snd_gore_body_fall` | A body hits the ground (after the death cry). | one-shot, positional, 0.7-0.9 s | 5 (rendered) | -5 dB | Drop a sack of potatoes or a duffel bag of clothes onto earth. |
-| **Armoured body falls**<br>`snd_gore_body_fall_armor` | A man in armour (or a great beast) hits the ground: thud and clatter. | one-shot, positional, 1.0-1.0 s | 4 (rendered) | -4 dB | Drop a duffel bag with a few pans and chains in it. |
+| **Body falls**<br>`snd_gore_body_fall` | A body hits the ground (after the death cry). | one-shot, positional, 0.5-0.7 s | 6 (6 recorded) | -5 dB | Drop a sack of potatoes or a duffel bag of clothes onto earth. |
+| **Armoured body falls**<br>`snd_gore_body_fall_armor` | A man in armour (or a great beast) hits the ground: thud and clatter. | one-shot, positional, 0.6-0.7 s | 6 (6 recorded) | -4 dB | Drop a duffel bag with a few pans and chains in it. |
 | **Body falls in water**<br>`snd_water_splash_body` | A man or a beast killed in the water goes down into it; a trunk thrown into it. | one-shot, positional, 1.3-1.5 s | 3 (rendered) | -4 dB | Push a full sack or a big log into a pond; a belly flop recorded from the bank. |
-| **Bones collapse**<br>`snd_gore_bones_collapse` | One of the walking dead falls apart: a dry clattering heap. | one-shot, positional, 1.1-1.4 s | 4 (rendered) | -5 dB | Drop a bundle of dry sticks and a few wooden spoons onto a floor. |
+| **Bones collapse**<br>`snd_gore_bones_collapse` | One of the walking dead falls apart: a dry clattering heap. | one-shot, positional, 1.0-1.1 s | 5 (5 recorded) | -5 dB | Drop a bundle of dry sticks and a few wooden spoons onto a floor. |
 | **Burning body**<br>`snd_gore_flesh_burn` | A body killed by fire: sizzle and crackle as it burns. | one-shot, positional, 2.2-2.3 s | 3 (rendered) | -7 dB | Bacon in a hot pan, close; crackling twigs on a fire. |
 
 ## Notifications
@@ -169,7 +169,7 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 | Sound | When it plays | How | Variants | Level | How to record or source it |
 |---|---|---|---:|---:|---|
 | **Button**<br>`snd_ui_click` | Any button tapped. (played by the page) | one-shot, 2D, 0.0-0.0 s | 3 (rendered) | -8 dB | A pen click or a wooden bead tapped on a table. |
-| **Page turn**<br>`snd_ui_page_turn` | A panel opens (settings, news, a town, a briefing). (played by the page) | one-shot, 2D, 0.5-0.6 s | 3 (rendered) | -8 dB | Turn a stiff page of an old book, close mic. |
+| **Page turn**<br>`snd_ui_page_turn` | A panel opens (settings, news, a town, a briefing). (played by the page) | one-shot, 2D, 0.5-0.6 s | 3 (rendered) | -16 dB | Turn a stiff page of an old book, close mic. |
 | **Order given**<br>`snd_ui_order_confirm` | The player's order is accepted (move, attack, any command): a short soft drum tap with a creak of leather. | one-shot, 2D, 0.2-0.2 s | 3 (rendered) | -9 dB | A finger tap on a small hand drum or a leather-bound book, with a belt flexed; 0.2 s, dry. |
 | **Order refused**<br>`snd_ui_order_refuse` | An order that cannot be carried out: a dull double knock, the second lower. | one-shot, 2D, 0.3-0.3 s | 2 (rendered) | -9 dB | Two knuckle knocks on a table, the second nearer the middle; 0.25 s, dry. |
 | **Toggle**<br>`snd_ui_toggle` | Hold/Support and other switches: a wooden latch, a two-tone click. | one-shot, 2D, 0.1-0.1 s | 2 (rendered) | -11 dB | A wooden latch or a clothes peg opened and closed. |
@@ -179,11 +179,11 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 
 | Sound | When it plays | How | Variants | Level | How to record or source it |
 |---|---|---|---:|---:|---|
-| **Men marching**<br>`snd_move_foot_march` | A squad on foot moving over earth: a loose cluster of footfalls, cloth and leather. | one-shot, positional, retriggered while they move, 0.7-0.8 s | 4 (rendered) | -9 dB | Four or five people walking out of step on packed earth or a lawn, coats on; cut 0.7 s pieces with no single clear step at the start. |
-| **Armoured men marching**<br>`snd_move_foot_armor` | A squad in mail or plate moving: footfalls with the clink and rattle of harness. | one-shot, positional, retriggered while they move, 0.7-0.7 s | 4 (rendered) | -8 dB | As the march, with a bag of chain, buckles and a few pan lids shaken in step. |
-| **Men in mud or shallows**<br>`snd_move_foot_wet` | A squad moving through mud, marsh or shallow water: sloshing, sucking steps. | one-shot, positional, retriggered while they move, 0.8-0.8 s | 3 (rendered) | -8 dB | Wellington boots in a muddy ditch or the edge of a pond, several steps overlapping. |
-| **Hooves**<br>`snd_move_hooves` | Cavalry moving: several horses at the trot or gallop on turf. | one-shot, positional, retriggered while they move, 0.7-0.8 s | 4 (rendered) | -6 dB | Horses on grass at a riding school; or halved coconut shells and fists on turf, three or four beats to a stride, layered. |
-| **A giant's tread**<br>`snd_move_giant_tread` | A great beast or giant sets a foot down: a heavy thump with a crunch. | one-shot, positional, one per footfall, 0.8-0.8 s | 3 (rendered) | -4 dB | Drop a sandbag on gravel; layer a fist on a mattress for the weight. |
+| **Men marching**<br>`snd_move_foot_march` | A squad on foot moving over earth: a loose cluster of footfalls, cloth and leather. | one-shot, positional, retriggered while they move, 1.8-1.8 s | 6 (6 recorded) | -11 dB | Four or five people walking out of step on packed earth or a lawn, coats on; cut 0.7 s pieces with no single clear step at the start. |
+| **Armoured men marching**<br>`snd_move_foot_armor` | A squad in mail or plate moving: footfalls with the clink and rattle of harness. | one-shot, positional, retriggered while they move, 1.8-1.8 s | 6 (6 recorded) | -10 dB | As the march, with a bag of chain, buckles and a few pan lids shaken in step. |
+| **Men in mud or shallows**<br>`snd_move_foot_wet` | A squad moving through mud, marsh or shallow water: sloshing, sucking steps. | one-shot, positional, retriggered while they move, 1.7-1.8 s | 5 (rendered) | -11 dB | Wellington boots in a muddy ditch or the edge of a pond, several steps overlapping. |
+| **Hooves**<br>`snd_move_hooves` | Cavalry moving: several horses at the trot or gallop on turf. | one-shot, positional, retriggered while they move, 1.7-1.7 s | 6 (6 recorded) | -9 dB | Horses on grass at a riding school; or halved coconut shells and fists on turf, three or four beats to a stride, layered. |
+| **A giant's tread**<br>`snd_move_giant_tread` | A great beast or giant sets a foot down: a heavy thump with a crunch. | one-shot, positional, one per footfall, 0.5-0.6 s | 5 (5 recorded) | -4 dB | Drop a sandbag on gravel; layer a fist on a mattress for the weight. |
 | **Siege engine rolling**<br>`snd_move_wheels` | A catapult or other engine on the move: the axle creaking, wheels grinding over the ground. | one-shot, positional, retriggered while they move, 1.0-1.1 s | 3 (rendered) | -8 dB | A loaded wheelbarrow or handcart pushed over gravel; an unoiled gate hinge worked slowly for the axle. |
 | **Great wings**<br>`snd_move_wings` | A griffin, dragon or other winged beast beats its wings once or twice. | one-shot, positional, retriggered while they move, 0.6-0.9 s | 3 (rendered) | -8 dB | Snap a heavy coat, a leather jacket or a tarpaulin through the air, once or twice a take. |
 
@@ -206,9 +206,9 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 | **Boulder levered loose**<br>`snd_boulder_launch` | A boulder is set rolling: timber cracking and stone grinding. (a hook: the feature that plays it is being built; ask for it with Sfx::hook) | one-shot, positional, 1.9-1.9 s | 2 (rendered) | -3 dB | A crowbar levering a paving slab; a thick branch broken. |
 | **Boulder rolling**<br>`snd_boulder_rumble` | A boulder on its way down: rumble with stones clattering. (a hook: the feature that plays it is being built; ask for it with Sfx::hook) | one-shot, positional, retriggered while it rolls, 1.2-1.2 s | 3 (rendered) | -4 dB | A bowling ball or a heavy stone rolled over gravel and boards; cut 1.2 s pieces from the middle. |
 | **Boulder strikes**<br>`snd_boulder_impact` | A boulder hits the ground or a wall: a crash and a scatter of stone. (a hook: the feature that plays it is being built; ask for it with Sfx::hook) | one-shot, positional, carries far, 2.2-2.5 s | 3 (rendered) | +0 dB | A big rock dropped on rubble from a height. |
-| **Crushed by a boulder**<br>`snd_boulder_crush` | Men under a rolling boulder: a wet crunch and a clatter of gear. (a hook: the feature that plays it is being built; ask for it with Sfx::hook) | one-shot, positional, 0.9-0.9 s | 3 (rendered) | -2 dB | A rock dropped on a crate of celery, wet rags and pan lids. |
+| **Crushed by a boulder**<br>`snd_boulder_crush` | Men under a rolling boulder: a wet crunch and a clatter of gear. (a hook: the feature that plays it is being built; ask for it with Sfx::hook) | one-shot, positional, 0.8-0.9 s | 3 (rendered) | -2 dB | A rock dropped on a crate of celery, wet rags and pan lids. |
 | **Call for help**<br>`snd_call_help` | A squad in trouble calls for help: an urgent horn, two quick rising notes. (a hook: the feature that plays it is being built; ask for it with Sfx::hook) | one-shot, 2D, 1.0-1.0 s | 2 (rendered) | -5 dB | A bugle or horn: two quick rising notes, urgent, 1 s. |
 | **The call answered**<br>`snd_call_answer` | Help is coming: one lower steady note in answer. (a hook: the feature that plays it is being built; ask for it with Sfx::hook) | one-shot, 2D, 0.8-0.8 s | 2 (rendered) | -6 dB | The same horn: one steady note a fifth or more below the call, 0.8 s. |
-| **Charge strikes home**<br>`snd_charge_impact` | Cavalry crashes into a line: bodies, cracking lances, harness. (a hook: the feature that plays it is being built; ask for it with Sfx::hook) | one-shot, positional, carries far, 1.2-1.2 s | 3 (rendered) | -1 dB | Layer a dropped sack, broom handles snapped, a bag of chain thrown down and a horse blowing. |
+| **Charge strikes home**<br>`snd_charge_impact` | Cavalry crashes into a line: bodies, cracking lances, harness. | one-shot, positional, carries far, 1.4-1.6 s | 4 (4 recorded) | -1 dB | Layer a dropped sack, broom handles snapped, a bag of chain thrown down and a horse blowing. |
 | **A line breaks**<br>`snd_morale_rout` | A squad routs: a ragged falling cry of many voices and arms dropped. (a hook: the feature that plays it is being built; ask for it with Sfx::hook) | one-shot, positional, 2.0-2.1 s | 2 (rendered) | -4 dB | Six or more people crying out and trailing off as they turn away from the mic; pans and poles dropped after. |
 

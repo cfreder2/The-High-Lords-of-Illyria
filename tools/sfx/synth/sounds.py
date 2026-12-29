@@ -29,13 +29,14 @@ def jitter(rng, x, amount):
 
 
 def wet_bits(rng, seconds, rate, lo=250, hi=1400):
-    """Squelchy little bubbles and drips (wet flesh)."""
-    def bubble(r):
-        d = r.uniform(0.006, 0.025)
-        f0 = np.exp(r.uniform(np.log(lo), np.log(hi)))
-        s = sine_sweep(f0, f0 * r.uniform(1.4, 2.6), d * 3) * np.exp(-t_axis(d * 3) / d)
-        return s * r.uniform(0.3, 1)
-    return grains(rng, seconds, rate, bubble, density_curve=lambda u: 1 - u)
+    """Fibres tearing and parting, damp and ragged (flesh). Noise only: a swept note here is heard as a bubble."""
+    def fibre(r):
+        d = r.uniform(0.003, 0.014)
+        f = np.exp(r.uniform(np.log(lo), np.log(hi)))
+        n = max(8, int(d * 4 * SR))
+        g = bandpass(r.standard_normal(n), f * 0.6, min(f * 2.2, 9000)) * np.exp(-np.arange(n) / SR / d)
+        return g * r.uniform(0.4, 1.3)
+    return grains(rng, seconds, rate, fibre, density_curve=lambda u: 1 - u)
 
 
 def thud(rng, f0, seconds, drop=0.55, noise_lp=500):
@@ -1101,21 +1102,20 @@ def foot_armor(rng, v):
 def squelch(r):
     d = r.uniform(0.1, 0.16)
     t = t_axis(d)
-    f0 = r.uniform(180, 420)
-    plop = sine_sweep(f0, f0 * r.uniform(1.6, 2.6), d) * env_ad(d, 0.008, d / 3)
+    tread = thump(r, r.uniform(90, 150), d, 0.6, 0.03, 0.004)  # (a boot going in; no swept note, which is a bubble)
     splash = nz(r, d, 700, 5000) * env_ad(d, 0.008, r.uniform(0.02, 0.05))
     suck = svf_bandpass(white(r, d), 300 + 900 * (t / d) ** 2, q=3) * env_points(d, [(0, 0), (d * 0.5, 1), (d, 0)])
-    return mixe(d, (plop, 0.3), (splash, 0.4), (suck, 0.3)) * r.uniform(0.4, 1)
+    return mixe(d, (tread, 0.4), (splash, 0.4), (suck, 0.2)) * r.uniform(0.4, 1)
 
 
 @recipe("snd_move_foot_wet", space=(0.2, 0.08))
 def foot_wet(rng, v):
-    dur = 0.7
-    feet = scatter(rng, dur, 5 + v + int(rng.integers(0, 2)), squelch, 0.03, dur - 0.25)
+    dur = 1.7
+    feet = scatter(rng, dur, 16 + v + int(rng.integers(0, 4)), squelch, 0.03, dur - 0.25)
     drops = fit(grains(rng, dur, 35, droplet), int(dur * SR))
     wash = nz(rng, dur, 500, 3500) * ragged(rng, dur, 8)
     x = mixe(dur, (feet, 0.7), (drops, 0.14), (wash, 0.16))
-    return fade(tilt(x, 0.2, 0.4, 0.4), 0.04, 0.15)
+    return fade(tilt(x, 0.2, 0.4, 0.4), 0.22, 0.32)
 
 
 def hoofbeat(r):
@@ -1126,10 +1126,10 @@ def hoofbeat(r):
 
 @recipe("snd_move_hooves", space=(0.2, 0.08))
 def hooves(rng, v):
-    dur = 0.68
+    dur = 1.7
     x = silence(dur)
     # Two to four horses, each a stride of three or four beats, out of step with one another.
-    for h in range(2 + v % 3):
+    for h in range(3 + v % 3):
         at = rng.uniform(0.03, 0.22)
         while at < dur - 0.2:
             for b in range(int(rng.integers(3, 5))):
@@ -1141,7 +1141,7 @@ def hooves(rng, v):
     tack = fit(clicks(rng, dur, 90, 2500, 8000, (0.0008, 0.003), (0.05, 0.3)), len(x)) * (0.4 + 0.6 * ragged(rng, dur, 8))
     turf = nz(rng, dur, 400, 3000) * ragged(rng, dur, 16)
     x = mixe(dur, (x, 0.8), (tack, 0.1), (turf, 0.1))
-    return fade(tilt(x, 0.30, 0.38, 0.32), 0.03, 0.14)
+    return fade(tilt(x, 0.30, 0.38, 0.32), 0.2, 0.3)
 
 
 @recipe("snd_move_giant_tread", space=(0.25, 0.1))

@@ -1,0 +1,25 @@
+# Foot against foot: steel, flesh, shields, cries. Close, then from the usual height. 30 s.
+size 1280 720
+start sandbox
+sandbox squad 0 0 14 -14 -10
+sandbox squad 0 3 10 -14 8
+sandbox squad 1 1 14 14 -10
+sandbox squad 1 24 10 14 8
+sandbox fight 0 1
+sandbox fight 1 1
+wait 5
+camera 512 512 45 0.6
+shot 01
+wait 5
+shot 02
+wait 5
+shot 03
+wait 5
+shot 04
+camera 512 512 130 0.6
+wait 5
+shot 05
+wait 5
+shot 06
+stats
+quit

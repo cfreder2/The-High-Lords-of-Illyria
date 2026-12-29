@@ -47,7 +47,7 @@ the sound. Growl, moan, hiss, roar; layering two takes, or an animal recording, 
 |---|---|---:|---:|
 | Soldier (`soldier`) | Light Infantry, Heavy Infantry, Pikemen, Warriors | 29 | 99 |
 | Archer (`archer`) | Archers | 29 | 98 |
-| Dwarf (`dwarf`) | Dwarves, Dwarf Grenadiers | 31 | 106 |
+| Dwarf (`dwarf`) | Dwarves, Dwarf Grenadiers | 31 | 104 |
 | Rider (`rider`) | Light Cavalry, Heavy Cavalry, Wolf Riders | 29 | 98 |
 | Hero (`hero`) | Heroes | 26 | 89 |
 | Wizard (`wizard`) | Wizards, Journeymen | 30 | 102 |
@@ -59,7 +59,26 @@ the sound. Growl, moan, hiss, roar; layering two takes, or an animal recording, 
 | Fiend (`fiend`) | Devils, Demons | 14 | 46 |
 | Beast (`beast`) | Spiders, Griffins, Pegasi, Elephants, Unicorns, Dragons | 14 | 46 |
 | Herald (`herald`) | (the battle's narrator) | 11 | 33 |
-| **Total** | | | **1055** |
+| Light Infantry (`light_infantry`) (else soldier) | Light Infantry | 13 | 47 |
+| Heavy Infantry (`heavy_infantry`) (else soldier) | Heavy Infantry | 3 | 10 |
+| Pikemen (`pikemen`) (else soldier) | Pikemen | 15 | 54 |
+| Warriors (`warrior`) (else soldier) | Warriors | 0 | 0 |
+| Light Cavalry (`light_cavalry`) (else rider) | Light Cavalry | 0 | 0 |
+| Heavy Cavalry (`heavy_cavalry`) (else rider) | Heavy Cavalry | 0 | 0 |
+| Wolf Riders (`wolf_rider`) (else rider) | Wolf Riders | 0 | 0 |
+| Journeymen (`journeyman`) (else wizard) | Journeymen | 0 | 0 |
+| Giants (`giant`) (else brute) | Giants | 0 | 0 |
+| Minotaurs (`minotaur`) (else brute) | Minotaurs | 0 | 0 |
+| Devils (`devil`) (else fiend) | Devils | 0 | 0 |
+| Demons (`demon`) (else fiend) | Demons | 0 | 0 |
+| Spiders (`spider`) (else beast) | Spiders | 0 | 0 |
+| Griffins (`griffin`) (else beast) | Griffins | 0 | 0 |
+| Pegasi (`pegasus`) (else beast) | Pegasi | 0 | 0 |
+| Elephants (`elephant`) (else beast) | Elephants | 0 | 0 |
+| Unicorns (`unicorn`) (else beast) | Unicorns | 0 | 0 |
+| Dragons (`dragon`) (else beast) | Dragons | 0 | 0 |
+| Hyena-folk (`hyena`) (else beast) | Hyena-folk | 0 | 0 |
+| **Total** | | | **1164** |
 
 ## Situations
 
@@ -785,7 +804,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `archer/death_moan_2.wav` | Ohh... (a short moan) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 | `archer/death_moan_3.wav` | Ghh... | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 
-## Dwarf (`dwarf`): 106 lines
+## Dwarf (`dwarf`): 104 lines
 
 *Used by:* Dwarves, Dwarf Grenadiers.  
 *Casting:* A gruff old dwarf: deep, gravelly, stubborn, dry humour. Myth's dwarves: a Scots or northern burr suits.
@@ -1106,8 +1125,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 |---|---|---|
 | `dwarf/pain_1.wav` | Grah! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
 | `dwarf/pain_2.wav` | Oof! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
-| `dwarf/pain_3.wav` | Argh, me arm! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
-| `dwarf/pain_4.wav` | Hrrgh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+| `dwarf/pain_3.wav` | Hrrgh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
 
 ### Dwarf: Death cry (`death`)
 
@@ -1117,9 +1135,8 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | File | Line | Delivery |
 |---|---|---|
 | `dwarf/death_1.wav` | Aaargh! | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
-| `dwarf/death_2.wav` | Graah... (falling) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
-| `dwarf/death_3.wav` | Me beard... (dying) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
-| `dwarf/death_4.wav` | Hrrk! | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `dwarf/death_2.wav` | Hrrk! | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `dwarf/death_3.wav` | Graah... (falling) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
 
 ### Dwarf: Shot dead (`death_moan`)
 
@@ -1130,7 +1147,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 |---|---|---|
 | `dwarf/death_moan_1.wav` | Hrrk... (choking) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 | `dwarf/death_moan_2.wav` | Uhhh... | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
-| `dwarf/death_moan_3.wav` | Ghh... (gurgling) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
+| `dwarf/death_moan_3.wav` | Ghh... (deep, giving out) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 
 ### Dwarf: Grenadier's glee (`cackle`)
 
@@ -3630,7 +3647,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 ## Herald (`herald`): 33 lines
 
 *Used by:* (the battle's narrator).  
-*Casting:* The voice over the battle, as in Myth: older, grave, unhurried, close to the microphone. Reports the player's losses and the turns of a match (waves, the hill, the flags); heard in the centre, never positional.
+*Casting:* The announcer: a huge, deep, commanding man's voice, sure of itself and relishing the slaughter. Few words, each one landing like a verdict, a hard stop after. Reports the player's losses and the turns of a match (waves, the hill, the flags); heard in the centre, never positional.
 
 ### Herald: Casualties (`casualties`)
 
@@ -3752,4 +3769,496 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `herald/enemy_flag_taken_1.wav` | An enemy flag has fallen! | clear and grave, a herald's report, mono; urgent for the alarms, never shouted |
 | `herald/enemy_flag_taken_2.wav` | Their flag is ours! | clear and grave, a herald's report, mono; urgent for the alarms, never shouted |
 | `herald/enemy_flag_taken_3.wav` | One banner fewer against us. | clear and grave, a herald's report, mono; urgent for the alarms, never shouted |
+
+## Light Infantry (`light_infantry`): 47 lines
+
+*Used by:* Light Infantry.  
+*Casting:* A conscript of nineteen or twenty: lean, quick, frightened, rural English. Clueless and quite sincere about it: unsure which way is forward, who the enemy is, or what a flank is. Never jokes; he really wants to know.
+  
+*Anything not listed here is said in the `soldier` voice.*
+
+### Light Infantry: Selected (`selected`)
+
+*When:* The player picks him (or his squad).  
+*Delivery:* earnest, eager to please, slightly lost; at speaking volume, under 1.2 s
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/selected_1.wav` | Sir? | earnest, eager to please, slightly lost; at speaking volume, under 1.2 s |
+| `light_infantry/selected_2.wav` | Me, sir? | earnest, eager to please, slightly lost; at speaking volume, under 1.2 s |
+| `light_infantry/selected_3.wav` | Which one's the front? | earnest, eager to please, slightly lost; at speaking volume, under 1.2 s |
+| `light_infantry/selected_4.wav` | Yes! ...What? | earnest, eager to please, slightly lost; at speaking volume, under 1.2 s |
+| `light_infantry/selected_5.wav` | Ready. I think. | earnest, eager to please, slightly lost; at speaking volume, under 1.2 s |
+
+### Light Infantry: Move ordered (`move`)
+
+*When:* Acknowledging a march order.  
+*Delivery:* setting off at once, not sure where; quick, under 1.2 s
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/move_1.wav` | On our way! | setting off at once, not sure where; quick, under 1.2 s |
+| `light_infantry/move_2.wav` | On our way. ...Where? | setting off at once, not sure where; quick, under 1.2 s |
+| `light_infantry/move_3.wav` | That way? Right. | setting off at once, not sure where; quick, under 1.2 s |
+| `light_infantry/move_4.wav` | Following him! | setting off at once, not sure where; quick, under 1.2 s |
+| `light_infantry/move_5.wav` | Moving, sir! | setting off at once, not sure where; quick, under 1.2 s |
+
+### Light Infantry: Charge (`charge`)
+
+*When:* Charging: ordered, or riders breaking into the gallop.  
+*Delivery:* shouted on the run, voice nearly cracking
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/charge_1.wav` | Charge! | shouted on the run, voice nearly cracking |
+| `light_infantry/charge_2.wav` | Charge! Which way?! | shouted on the run, voice nearly cracking |
+| `light_infantry/charge_3.wav` | Everyone's running! Run! | shouted on the run, voice nearly cracking |
+
+### Light Infantry: Incoming charge (`charge_seen`)
+
+*When:* Horse thundering down on them.  
+*Delivery:* real alarm; the first word is the warning
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/charge_seen_1.wav` | Horses! Big horses! | real alarm; the first word is the warning |
+| `light_infantry/charge_seen_2.wav` | Horse! Brace! | real alarm; the first word is the warning |
+| `light_infantry/charge_seen_3.wav` | Cavalry! What do we do?! | real alarm; the first word is the warning |
+
+### Light Infantry: Breaking (`breaking`)
+
+*When:* Broken: dropping everything and running.  
+*Delivery:* panicked scream, running, voice cracking; no joke
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/breaking_1.wav` | Run! | panicked scream, running, voice cracking; no joke |
+| `light_infantry/breaking_2.wav` | I'm not dying here! | panicked scream, running, voice cracking; no joke |
+| `light_infantry/breaking_3.wav` | I want to go home! | panicked scream, running, voice cracking; no joke |
+
+### Light Infantry: First kill (`kill`)
+
+*When:* His first kill of the battle.  
+*Delivery:* triumph turning to shock, out of breath
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/kill_1.wav` | Got one! | triumph turning to shock, out of breath |
+| `light_infantry/kill_2.wav` | Got one! ...Was he ours? | triumph turning to shock, out of breath |
+| `light_infantry/kill_3.wav` | I did it! Oh, gods. | triumph turning to shock, out of breath |
+| `light_infantry/kill_4.wav` | He just fell over! | triumph turning to shock, out of breath |
+
+### Light Infantry: Flanked (`flanked`)
+
+*When:* Struck from the side or behind.  
+*Delivery:* alarmed shout, turning round; under 1.5 s
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/flanked_1.wav` | Behind us! | alarmed shout, turning round; under 1.5 s |
+| `light_infantry/flanked_2.wav` | On our flank! | alarmed shout, turning round; under 1.5 s |
+| `light_infantry/flanked_3.wav` | Our flank! What's a flank?! | alarmed shout, turning round; under 1.5 s |
+
+### Light Infantry: Call for help (`call_help`)
+
+*When:* His squad is in trouble (outnumbered, flanked, wavering, shot at, its lord down) and calls to its friends.  
+*Delivery:* urgent shout across the field, carrying
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/call_help_1.wav` | Help! Over here! | urgent shout across the field, carrying |
+| `light_infantry/call_help_2.wav` | Somebody! Anybody! | urgent shout across the field, carrying |
+| `light_infantry/call_help_3.wav` | We need help! Lots of it! | urgent shout across the field, carrying |
+
+### Light Infantry: Enemy sighted (`enemy_sighted`)
+
+*When:* First contact with the enemy.  
+*Delivery:* sharp call, honest doubt behind it
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/enemy_sighted_1.wav` | There! Is that them? | sharp call, honest doubt behind it |
+| `light_infantry/enemy_sighted_2.wav` | Enemy! I think! | sharp call, honest doubt behind it |
+| `light_infantry/enemy_sighted_3.wav` | Here they come! | sharp call, honest doubt behind it |
+
+### Light Infantry: Idle chatter (`idle`)
+
+*When:* Rare, when nothing has happened for a while.  
+*Delivery:* small, sincere, bored; quiet
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/idle_1.wav` | Is this the war, then? | small, sincere, bored; quiet |
+| `light_infantry/idle_2.wav` | Do I hold this end? | small, sincere, bored; quiet |
+| `light_infantry/idle_3.wav` | Are we the good ones? | small, sincere, bored; quiet |
+| `light_infantry/idle_4.wav` | Anyone got bread? | small, sincere, bored; quiet |
+| `light_infantry/idle_5.wav` | Nobody's told me anything. | small, sincere, bored; quiet |
+
+### Light Infantry: Hurt (`pain`)
+
+*When:* Struck and hurt, still standing: a grunt or a cry.  
+*Delivery:* short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/pain_1.wav` | Agh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+| `light_infantry/pain_2.wav` | Ungh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+| `light_infantry/pain_3.wav` | Hnngh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+
+### Light Infantry: Death cry (`death`)
+
+*When:* Killed: a scream, or a last grunt as he goes down.  
+*Delivery:* a real scream or a last grunt, falling away; 0.5-1.2 s; full voice
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/death_1.wav` | Aah! (cut short) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `light_infantry/death_2.wav` | Uhh! (breath knocked out) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `light_infantry/death_3.wav` | Aaaah... (falling) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `light_infantry/death_4.wav` | Ugh... (giving way) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+
+### Light Infantry: Shot dead (`death_moan`)
+
+*When:* Killed by an arrow: a short, choking moan.  
+*Delivery:* short, choked, as if the breath were cut off; 0.4-0.8 s; quieter
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/death_moan_1.wav` | Hukk... (choking) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
+| `light_infantry/death_moan_2.wav` | Uhhh... (a last breath) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
+| `light_infantry/death_moan_3.wav` | Ghh... (choking) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
+
+## Heavy Infantry (`heavy_infantry`): 10 lines
+
+*Used by:* Heavy Infantry.  
+*Casting:* An armoured sergeant of forty-five: thick chest voice, slow, weary, unshakeable. Northern English. Has outlived three captains and expects to outlive this one.
+  
+*Anything not listed here is said in the `soldier` voice.*
+
+### Heavy Infantry: Hurt (`pain`)
+
+*When:* Struck and hurt, still standing: a grunt or a cry.  
+*Delivery:* short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch
+
+| File | Line | Delivery |
+|---|---|---|
+| `heavy_infantry/pain_1.wav` | Agh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+| `heavy_infantry/pain_2.wav` | Ungh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+| `heavy_infantry/pain_3.wav` | Hnngh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+
+### Heavy Infantry: Death cry (`death`)
+
+*When:* Killed: a scream, or a last grunt as he goes down.  
+*Delivery:* a real scream or a last grunt, falling away; 0.5-1.2 s; full voice
+
+| File | Line | Delivery |
+|---|---|---|
+| `heavy_infantry/death_1.wav` | Aargh! (cut short) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `heavy_infantry/death_2.wav` | Hough! (breath knocked out) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `heavy_infantry/death_3.wav` | Aaargh... (falling) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `heavy_infantry/death_4.wav` | Urrgh... (giving way) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+
+### Heavy Infantry: Shot dead (`death_moan`)
+
+*When:* Killed by an arrow: a short, choking moan.  
+*Delivery:* short, choked, as if the breath were cut off; 0.4-0.8 s; quieter
+
+| File | Line | Delivery |
+|---|---|---|
+| `heavy_infantry/death_moan_1.wav` | Hukk... (choking) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
+| `heavy_infantry/death_moan_2.wav` | Uhhh... (a last breath) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
+| `heavy_infantry/death_moan_3.wav` | Ghh... (choking) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
+
+## Pikemen (`pikemen`): 54 lines
+
+*Used by:* Pikemen.  
+*Casting:* Weary English chaps of fifty who have stood in the same line for thirty years: light, dry, southern voices, unhurried, politely disappointed by everything. Understatement in the face of cavalry. The drill shouts are sharp; the rest is a sigh.
+  
+*Anything not listed here is said in the `soldier` voice.*
+
+### Pikemen: Selected (`selected`)
+
+*When:* The player picks him (or his squad).  
+*Delivery:* a sigh, then ready; dry, at speaking volume, under 1.2 s
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/selected_1.wav` | Standing by. | a sigh, then ready; dry, at speaking volume, under 1.2 s |
+| `pikemen/selected_2.wav` | Yes, yes. | a sigh, then ready; dry, at speaking volume, under 1.2 s |
+| `pikemen/selected_3.wav` | If we must. | a sigh, then ready; dry, at speaking volume, under 1.2 s |
+| `pikemen/selected_4.wav` | Still here, sir. | a sigh, then ready; dry, at speaking volume, under 1.2 s |
+| `pikemen/selected_5.wav` | Sir. | a sigh, then ready; dry, at speaking volume, under 1.2 s |
+
+### Pikemen: Move ordered (`move`)
+
+*When:* Acknowledging a march order.  
+*Delivery:* resigned acknowledgement, already shuffling; under 1.2 s
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/move_1.wav` | Off we go. | resigned acknowledgement, already shuffling; under 1.2 s |
+| `pikemen/move_2.wav` | Walking. How novel. | resigned acknowledgement, already shuffling; under 1.2 s |
+| `pikemen/move_3.wav` | Mind the pikes. | resigned acknowledgement, already shuffling; under 1.2 s |
+| `pikemen/move_4.wav` | Very good, sir. | resigned acknowledgement, already shuffling; under 1.2 s |
+| `pikemen/move_5.wav` | Right behind you. | resigned acknowledgement, already shuffling; under 1.2 s |
+
+### Pikemen: Attack ordered (`attack`)
+
+*When:* Acknowledging an order to attack.  
+*Delivery:* drill voice, unhurried; raised
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/attack_1.wav` | Pikes down! Forward! | drill voice, unhurried; raised |
+| `pikemen/attack_2.wav` | Pointy end forward, gentlemen. | drill voice, unhurried; raised |
+| `pikemen/attack_3.wav` | Shall we, chaps? | drill voice, unhurried; raised |
+| `pikemen/attack_4.wav` | Forward, in step! | drill voice, unhurried; raised |
+
+### Pikemen: Charge (`charge`)
+
+*When:* Charging: ordered, or riders breaking into the gallop.  
+*Delivery:* a real order, shouted, full chest
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/charge_1.wav` | Pikes level! Charge! | a real order, shouted, full chest |
+| `pikemen/charge_2.wav` | Forward, all! | a real order, shouted, full chest |
+| `pikemen/charge_3.wav` | At them, chaps! | a real order, shouted, full chest |
+
+### Pikemen: Incoming charge (`charge_seen`)
+
+*When:* Horse thundering down on them.  
+*Delivery:* sharp drill shout, then braced; the warning is real
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/charge_seen_1.wav` | Horse! Points low! | sharp drill shout, then braced; the warning is real |
+| `pikemen/charge_seen_2.wav` | Cavalry! Set your feet! | sharp drill shout, then braced; the warning is real |
+| `pikemen/charge_seen_3.wav` | Brace! Let them come to us! | sharp drill shout, then braced; the warning is real |
+
+### Pikemen: Breaking (`breaking`)
+
+*When:* Broken: dropping everything and running.  
+*Delivery:* real fear, running, dignity gone; no joke
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/breaking_1.wav` | Drop them! Run! | real fear, running, dignity gone; no joke |
+| `pikemen/breaking_2.wav` | Fall back! Fall back! | real fear, running, dignity gone; no joke |
+| `pikemen/breaking_3.wav` | The line's gone! Go! | real fear, running, dignity gone; no joke |
+
+### Pikemen: First kill (`kill`)
+
+*When:* His first kill of the battle.  
+*Delivery:* flat understatement, out of breath
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/kill_1.wav` | Well. That's him done. | flat understatement, out of breath |
+| `pikemen/kill_2.wav` | One fewer. | flat understatement, out of breath |
+| `pikemen/kill_3.wav` | He walked right onto it. | flat understatement, out of breath |
+| `pikemen/kill_4.wav` | Do mind the point. | flat understatement, out of breath |
+
+### Pikemen: Veteran's kill (`vet_kill`)
+
+*When:* A veteran's kill: a taunt.  
+*Delivery:* flat, spoken to the fallen
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/vet_kill_1.wav` | Another horse. How original. | flat, spoken to the fallen |
+| `pikemen/vet_kill_2.wav` | They never look, do they? | flat, spoken to the fallen |
+| `pikemen/vet_kill_3.wav` | Thirty years. Same mistake. | flat, spoken to the fallen |
+
+### Pikemen: Flanked (`flanked`)
+
+*When:* Struck from the side or behind.  
+*Delivery:* real alarm, turning; under 1.5 s
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/flanked_1.wav` | On our flank! Turn, turn! | real alarm, turning; under 1.5 s |
+| `pikemen/flanked_2.wav` | Behind us! | real alarm, turning; under 1.5 s |
+| `pikemen/flanked_3.wav` | Wrong side! Turn about! | real alarm, turning; under 1.5 s |
+
+### Pikemen: Call for help (`call_help`)
+
+*When:* His squad is in trouble (outnumbered, flanked, wavering, shot at, its lord down) and calls to its friends.  
+*Delivery:* urgent shout across the field, carrying; pride swallowed
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/call_help_1.wav` | To us! To the pikes! | urgent shout across the field, carrying; pride swallowed |
+| `pikemen/call_help_2.wav` | We're hard pressed here! | urgent shout across the field, carrying; pride swallowed |
+| `pikemen/call_help_3.wav` | Some help, if you please! Now! | urgent shout across the field, carrying; pride swallowed |
+
+### Pikemen: Enemy sighted (`enemy_sighted`)
+
+*When:* First contact with the enemy.  
+*Delivery:* carrying, unimpressed
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/enemy_sighted_1.wav` | Enemy ahead! | carrying, unimpressed |
+| `pikemen/enemy_sighted_2.wav` | Ah. There they are. | carrying, unimpressed |
+| `pikemen/enemy_sighted_3.wav` | Company, gentlemen! | carrying, unimpressed |
+
+### Pikemen: Idle chatter (`idle`)
+
+*When:* Rare, when nothing has happened for a while.  
+*Delivery:* tired, dry, quiet
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/idle_1.wav` | I was promised a quiet war. | tired, dry, quiet |
+| `pikemen/idle_2.wav` | My knees were young once. | tired, dry, quiet |
+| `pikemen/idle_3.wav` | Tea would be nice. | tired, dry, quiet |
+| `pikemen/idle_4.wav` | Lovely spot to die. | tired, dry, quiet |
+| `pikemen/idle_5.wav` | It's never a short pike, is it? | tired, dry, quiet |
+
+### Pikemen: Hurt (`pain`)
+
+*When:* Struck and hurt, still standing: a grunt or a cry.  
+*Delivery:* short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/pain_1.wav` | Agh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+| `pikemen/pain_2.wav` | Ungh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+| `pikemen/pain_3.wav` | Hnngh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+
+### Pikemen: Death cry (`death`)
+
+*When:* Killed: a scream, or a last grunt as he goes down.  
+*Delivery:* a real scream or a last grunt, falling away; 0.5-1.2 s; full voice
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/death_1.wav` | Aah! (cut short) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `pikemen/death_2.wav` | Hough! (breath knocked out) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `pikemen/death_3.wav` | Aaaah... (falling) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `pikemen/death_4.wav` | Urgh... (giving way) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+
+### Pikemen: Shot dead (`death_moan`)
+
+*When:* Killed by an arrow: a short, choking moan.  
+*Delivery:* short, choked, as if the breath were cut off; 0.4-0.8 s; quieter
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/death_moan_1.wav` | Hukk... (choking) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
+| `pikemen/death_moan_2.wav` | Uhhh... (a last breath) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
+| `pikemen/death_moan_3.wav` | Ghh... (choking) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
+
+## Warriors (`warrior`): 0 lines
+
+*Used by:* Warriors.  
+*Casting:* A wild Highland Scot of thirty-five, cheerfully mad: high-strung, hoarse, quick, grinning. Hears advice from the sky and his sword, delighted to be outnumbered. Drops without warning from a cackle to a soft, sane, frightening calm.
+  
+*Anything not listed here is said in the `soldier` voice.*
+
+## Light Cavalry (`light_cavalry`): 0 lines
+
+*Used by:* Light Cavalry.  
+*Casting:* A young scout in the saddle: fast, breathless, reckless, vain about the horse and careless of everything else.
+  
+*Anything not listed here is said in the `rider` voice.*
+
+## Heavy Cavalry (`heavy_cavalry`): 0 lines
+
+*Used by:* Heavy Cavalry.  
+*Casting:* A knight of good family: ringing, aristocratic, contemptuous of mud and of those who stand in it. Brave, and will tell you.
+  
+*Anything not listed here is said in the `rider` voice.*
+
+## Wolf Riders (`wolf_rider`): 0 lines
+
+*Used by:* Wolf Riders.  
+*Casting:* A raider half gone to the wolf: rasping, hungry, words bitten short, breath and a growl under them. Speaks of the foe as meat.
+  
+*Anything not listed here is said in the `rider` voice.*
+
+## Journeymen (`journeyman`): 0 lines
+
+*Used by:* Journeymen.  
+*Casting:* A field healer, tired past kindness and still kind: gentle, hoarse, dark under the eyes. Has seen what is inside everyone. A woman, if a good voice is found.
+  
+*Anything not listed here is said in the `wizard` voice.*
+
+## Giants (`giant`): 0 lines
+
+*Used by:* Giants.  
+*Casting:* Vast and slow: a chest like a cave, breath like a bellows, a rumble that comes before the sound itself. No words. Puzzled more often than angry, until it is angry.
+  
+*Anything not listed here is said in the `brute` voice.*
+
+## Minotaurs (`minotaur`): 0 lines
+
+*Used by:* Minotaurs.  
+*Casting:* A bull in a rage: wet snorts, a rising bellow with a man's malice in it. No words. Faster and higher than the giant, always about to charge.
+  
+*Anything not listed here is said in the `brute` voice.*
+
+## Devils (`devil`): 0 lines
+
+*Used by:* Devils.  
+*Casting:* A devil that enjoys its work: thin hissing laughter, whispers that are almost words, an inward breath like a blade drawn. No words.
+  
+*Anything not listed here is said in the `fiend` voice.*
+
+## Demons (`demon`): 0 lines
+
+*Used by:* Demons.  
+*Casting:* A demon: a furnace of a throat, a roar with fire crackling in it and a second, lower voice beneath. No words.
+  
+*Anything not listed here is said in the `fiend` voice.*
+
+## Spiders (`spider`): 0 lines
+
+*Used by:* Spiders.  
+*Casting:* A spider as big as a horse: dry chitter, clicking mouthparts, a thin air-hiss. Nothing with lungs.
+  
+*Anything not listed here is said in the `beast` voice.*
+
+## Griffins (`griffin`): 0 lines
+
+*Used by:* Griffins.  
+*Casting:* Eagle over lion: a tearing raptor's scream that ends in a throaty growl.
+  
+*Anything not listed here is said in the `beast` voice.*
+
+## Pegasi (`pegasus`): 0 lines
+
+*Used by:* Pegasi.  
+*Casting:* A winged war horse: clear ringing whinny and hard snorts, the beat of big wings in the breath.
+  
+*Anything not listed here is said in the `beast` voice.*
+
+## Elephants (`elephant`): 0 lines
+
+*Used by:* Elephants.  
+*Casting:* A war elephant: brass trumpet, deep belly rumble, huge sighing breath.
+  
+*Anything not listed here is said in the `beast` voice.*
+
+## Unicorns (`unicorn`): 0 lines
+
+*Used by:* Unicorns.  
+*Casting:* A unicorn: a horse's voice, purer and colder, a faint ring behind it like a struck glass.
+  
+*Anything not listed here is said in the `beast` voice.*
+
+## Dragons (`dragon`): 0 lines
+
+*Used by:* Dragons.  
+*Casting:* A dragon: age and appetite. A slow subterranean growl, the intake before the flame, a roar that rolls away over the hills.
+  
+*Anything not listed here is said in the `beast` voice.*
+
+## Hyena-folk (`hyena`): 0 lines
+
+*Used by:* Hyena-folk.  
+*Casting:* The hyena-folk: whoops, giggles and yelping cackles, passed from one to the next. Nasty, cowardly, delighted. No words.
+  
+*Anything not listed here is said in the `beast` voice.*
 

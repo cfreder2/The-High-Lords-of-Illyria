@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "illyria/game/battle.h"
+#include "illyria/game/mode.h"
+#include "illyria/game/mode_sandbox.h"
 #include "illyria/game/voice.h"
 #include "json.h"
 #include "test.h"
@@ -102,6 +104,12 @@ TEST(voice_manifest_lines_are_well_formed) {
             }
         }
     }
+    // A kind's own voice falls back to its family's, where the lines it has not got yet are.
+    for (int v = 0; v < kVoiceSetCount; ++v) {
+        const VoiceSet vs = static_cast<VoiceSet>(v);
+        const Json* set = findSet(voiceSetName(vs));
+        if (set && voiceFamily(vs) != vs) CHECK((*set)["fallback"].str == voiceSetName(voiceFamily(vs)));
+    }
     // Every kind of soldier has a voice the manifest knows.
     for (int t = 0; t < illyria::sim::kUnitTypeCount; ++t) CHECK(findSet(voiceSetName(voiceSetOf(static_cast<UnitType>(t)))));
 }
@@ -128,7 +136,7 @@ TEST(orders_are_answered_by_one_of_those_ordered) {
     CHECK(h.cues.size() == 1);
     CHECK(h.has(Situation::Selected));
     CHECK(b.squadOf(h.cues.front().speaker) == 1);
-    CHECK(h.cues.front().set == VoiceSet::Soldier);
+    CHECK(voiceFamily(h.cues.front().set) == VoiceSet::Soldier);
     b.orderMove(b.squadCentre(b.squads()[1]) + V3{0, 30, 0});
     h.take(b);
     CHECK(h.has(Situation::Move));
@@ -138,4 +146,32 @@ TEST(orders_are_answered_by_one_of_those_ordered) {
     CHECK(h.has(Situation::Charge));
     CHECK(h.cues.back().set == VoiceSet::Hero);
     CHECK(!h.cues.back().enemy);
+}
+
+// The player's men killed fast enough to pass all three marks within a second or two.
+TEST(the_herald_never_talks_over_himself) {
+    const auto continent = std::make_shared<const illyria::sim::Continent>(Battle::kRegionSeed);
+    const std::unique_ptr<Battle> match = makeMatch("sandbox", "{\"place\":0}", battlePlaces(*continent), continent);
+    CHECK(match != nullptr);
+    if (!match) return;
+    Battle& b = *match;
+    SandboxMode& m = static_cast<SandboxMode&>(*b.mode());
+    const V3 at = b.zoneCentre();
+    // Men who die at a touch, so that they fall in a heap.
+    for (UnitType t : {UnitType::LightInfantry, UnitType::HeavyInfantry}) m.tune(b, t, "{\"hp\":1}");
+    m.spawn(b, UnitType::LightInfantry, 0, 16, at + V3{-10, 0, 0});
+    m.spawn(b, UnitType::Berserker, 1, 48, at + V3{14, 0, 0});
+    m.setFights(0, true);
+    m.setFights(1, true);
+    Heard h;
+    for (int i = 0; i < 160; ++i) {
+        b.advance(0.25);
+        h.take(b);
+    }
+    std::vector<VoiceCue> reports;
+    for (const VoiceCue& c : h.cues)
+        if (c.set == VoiceSet::Herald) reports.push_back(c);
+    for (const VoiceCue& c : reports) std::printf("  %s at %.1f s\n", situationName(c.situation), static_cast<double>(c.tick) / illyria::sim::kTicksPerSecond);
+    CHECK(reports.size() >= 2);
+    for (size_t i = 1; i < reports.size(); ++i) CHECK(reports[i].tick - reports[i - 1].tick >= 3u * illyria::sim::kTicksPerSecond);
 }

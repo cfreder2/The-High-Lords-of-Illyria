@@ -1,0 +1,1033 @@
+[
+  {
+    "file": "out/sound/takes/sfx/snd_weap_sword_armor_1.wav",
+    "date": "2026-12-28",
+    "tool": "OpenAI Sound generate_audio + out/sound/audition/layer.py",
+    "sources": [
+      {
+        "file": "out/sound/audition/music-7.6s-981e671100c2.wav",
+        "prompt": "Close dry studio Foley sample strip. Five isolated variations of the same single heavy sword blow stopped dead against thick steel breastplate strapped tight over quilted padding. One strike each at 0.3, 1.8, 3.3, 4.8, 6.3 seconds, complete silence between and after. Instant sharp steel crack welded to a deep compact dense chest thump, tiny gritty metal chatter, choked off within 250 milliseconds. Slightly different force and angle each time. No ringing bell, no swish, no wooden knock, no room echo, no ambience, voices, crowd or music."
+      },
+      {
+        "file": "out/sound/audition/music-7.6s-3641bf606c49.wav",
+        "prompt": "A sequence of separate dry metal impacts for Foley. A steel sword blade smashing hard into an iron cuirass. Bright sharp gritty CLANK with a thick low crunch underneath and a brief rattle of chain mail. Distinctly steel on steel, abruptly damped after a quarter second. Four single blows, evenly spaced every 1.5 seconds with dead silence between and after. Slight changes of angle. Close microphone, no reverb, no prolonged ringing, no wood, voices, crowd, ambience or music."
+      }
+    ],
+    "cuts": "ae",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "game/web/sfx/snd_weap_sword_armor_1.mp3"
+  },
+  {
+    "file": "out/sound/takes/sfx/snd_weap_sword_armor_2.wav",
+    "date": "2026-12-28",
+    "tool": "OpenAI Sound generate_audio + out/sound/audition/layer.py",
+    "sources": [
+      {
+        "file": "out/sound/audition/music-7.6s-981e671100c2.wav",
+        "prompt": "Close dry studio Foley sample strip. Five isolated variations of the same single heavy sword blow stopped dead against thick steel breastplate strapped tight over quilted padding. One strike each at 0.3, 1.8, 3.3, 4.8, 6.3 seconds, complete silence between and after. Instant sharp steel crack welded to a deep compact dense chest thump, tiny gritty metal chatter, choked off within 250 milliseconds. Slightly different force and angle each time. No ringing bell, no swish, no wooden knock, no room echo, no ambience, voices, crowd or music."
+      },
+      {
+        "file": "out/sound/audition/music-7.6s-3641bf606c49.wav",
+        "prompt": "A sequence of separate dry metal impacts for Foley. A steel sword blade smashing hard into an iron cuirass. Bright sharp gritty CLANK with a thick low crunch underneath and a brief rattle of chain mail. Distinctly steel on steel, abruptly damped after a quarter second. Four single blows, evenly spaced every 1.5 seconds with dead silence between and after. Slight changes of angle. Close microphone, no reverb, no prolonged ringing, no wood, voices, crowd, ambience or music."
+      }
+    ],
+    "cuts": "bf",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "game/web/sfx/snd_weap_sword_armor_2.mp3"
+  },
+  {
+    "file": "out/sound/takes/sfx/snd_weap_sword_armor_3.wav",
+    "date": "2026-12-28",
+    "tool": "OpenAI Sound generate_audio + out/sound/audition/layer.py",
+    "sources": [
+      {
+        "file": "out/sound/audition/music-7.6s-981e671100c2.wav",
+        "prompt": "Close dry studio Foley sample strip. Five isolated variations of the same single heavy sword blow stopped dead against thick steel breastplate strapped tight over quilted padding. One strike each at 0.3, 1.8, 3.3, 4.8, 6.3 seconds, complete silence between and after. Instant sharp steel crack welded to a deep compact dense chest thump, tiny gritty metal chatter, choked off within 250 milliseconds. Slightly different force and angle each time. No ringing bell, no swish, no wooden knock, no room echo, no ambience, voices, crowd or music."
+      },
+      {
+        "file": "out/sound/audition/music-7.6s-3641bf606c49.wav",
+        "prompt": "A sequence of separate dry metal impacts for Foley. A steel sword blade smashing hard into an iron cuirass. Bright sharp gritty CLANK with a thick low crunch underneath and a brief rattle of chain mail. Distinctly steel on steel, abruptly damped after a quarter second. Four single blows, evenly spaced every 1.5 seconds with dead silence between and after. Slight changes of angle. Close microphone, no reverb, no prolonged ringing, no wood, voices, crowd, ambience or music."
+      }
+    ],
+    "cuts": "cg",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "game/web/sfx/snd_weap_sword_armor_3.mp3"
+  },
+  {
+    "file": "out/sound/takes/sfx/snd_weap_sword_armor_4.wav",
+    "date": "2026-12-28",
+    "tool": "OpenAI Sound generate_audio + out/sound/audition/layer.py",
+    "sources": [
+      {
+        "file": "out/sound/audition/music-7.6s-981e671100c2.wav",
+        "prompt": "Close dry studio Foley sample strip. Five isolated variations of the same single heavy sword blow stopped dead against thick steel breastplate strapped tight over quilted padding. One strike each at 0.3, 1.8, 3.3, 4.8, 6.3 seconds, complete silence between and after. Instant sharp steel crack welded to a deep compact dense chest thump, tiny gritty metal chatter, choked off within 250 milliseconds. Slightly different force and angle each time. No ringing bell, no swish, no wooden knock, no room echo, no ambience, voices, crowd or music."
+      },
+      {
+        "file": "out/sound/audition/music-7.6s-3641bf606c49.wav",
+        "prompt": "A sequence of separate dry metal impacts for Foley. A steel sword blade smashing hard into an iron cuirass. Bright sharp gritty CLANK with a thick low crunch underneath and a brief rattle of chain mail. Distinctly steel on steel, abruptly damped after a quarter second. Four single blows, evenly spaced every 1.5 seconds with dead silence between and after. Slight changes of angle. Close microphone, no reverb, no prolonged ringing, no wood, voices, crowd, ambience or music."
+      }
+    ],
+    "cuts": "be",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "game/web/sfx/snd_weap_sword_armor_4.mp3"
+  },
+  {
+    "file": "out/sound/takes/sfx/snd_weap_sword_armor_5.wav",
+    "date": "2026-12-28",
+    "tool": "OpenAI Sound generate_audio + out/sound/audition/layer.py",
+    "sources": [
+      {
+        "file": "out/sound/audition/music-7.6s-981e671100c2.wav",
+        "prompt": "Close dry studio Foley sample strip. Five isolated variations of the same single heavy sword blow stopped dead against thick steel breastplate strapped tight over quilted padding. One strike each at 0.3, 1.8, 3.3, 4.8, 6.3 seconds, complete silence between and after. Instant sharp steel crack welded to a deep compact dense chest thump, tiny gritty metal chatter, choked off within 250 milliseconds. Slightly different force and angle each time. No ringing bell, no swish, no wooden knock, no room echo, no ambience, voices, crowd or music."
+      },
+      {
+        "file": "out/sound/audition/music-7.6s-3641bf606c49.wav",
+        "prompt": "A sequence of separate dry metal impacts for Foley. A steel sword blade smashing hard into an iron cuirass. Bright sharp gritty CLANK with a thick low crunch underneath and a brief rattle of chain mail. Distinctly steel on steel, abruptly damped after a quarter second. Four single blows, evenly spaced every 1.5 seconds with dead silence between and after. Slight changes of angle. Close microphone, no reverb, no prolonged ringing, no wood, voices, crowd, ambience or music."
+      }
+    ],
+    "cuts": "af",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "game/web/sfx/snd_weap_sword_armor_5.mp3"
+  },
+  {
+    "file": "out/voice-samples/deaths/dwarf/pain_1.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-71f97082f427.wav",
+        "voice_id": "voice_vc_e73ffe29789c_ccb7446caf0a4c74b3c40b6b9eb8d276"
+      }
+    ],
+    "cuts": "0.3-0.78 s, 98% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "dwarf/pain_1"
+  },
+  {
+    "file": "out/voice-samples/deaths/dwarf/pain_2.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-71f97082f427.wav",
+        "voice_id": "voice_vc_e73ffe29789c_ccb7446caf0a4c74b3c40b6b9eb8d276"
+      }
+    ],
+    "cuts": "4.33-4.72 s, 94% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "dwarf/pain_2"
+  },
+  {
+    "file": "out/voice-samples/deaths/dwarf/pain_3.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-71f97082f427.wav",
+        "voice_id": "voice_vc_e73ffe29789c_ccb7446caf0a4c74b3c40b6b9eb8d276"
+      }
+    ],
+    "cuts": "8.34-8.8 s, 96% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "dwarf/pain_3"
+  },
+  {
+    "file": "out/voice-samples/deaths/dwarf/death_1.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-f4fce0044bb9.wav",
+        "prompt": "Isolated vocal sound effects of one deep gravelly male fighter, furious and stubborn. Five different raw mortal cries repeated with variations. Real effort with weight, not little yips. Let each voice crack and give way for a full second. Absolutely no words, no background, dry studio silence between. Dry close mic isolated wordless male vocal efforts, a man struck in a sword fight. Furious resistance, digging deep, stubborn until his breath fails. Forceful sudden death cries, all different, half to one second each. Purely involuntary, realistic, understated. No speech, no other sounds. Full silence between each."
+      }
+    ],
+    "cuts": "4.32-4.89 s, 96% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "dwarf/death_1"
+  },
+  {
+    "file": "out/voice-samples/deaths/dwarf/death_2.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-f4fce0044bb9.wav",
+        "prompt": "Isolated vocal sound effects of one deep gravelly male fighter, furious and stubborn. Five different raw mortal cries repeated with variations. Real effort with weight, not little yips. Let each voice crack and give way for a full second. Absolutely no words, no background, dry studio silence between. Dry close mic isolated wordless male vocal efforts, a man struck in a sword fight. Furious resistance, digging deep, stubborn until his breath fails. Forceful sudden death cries, all different, half to one second each. Purely involuntary, realistic, understated. No speech, no other sounds. Full silence between each."
+      }
+    ],
+    "cuts": "8.22-8.81 s, 93% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "dwarf/death_2"
+  },
+  {
+    "file": "out/voice-samples/deaths/dwarf/death_3.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-f4fce0044bb9.wav",
+        "prompt": "Isolated vocal sound effects of one deep gravelly male fighter, furious and stubborn. Five different raw mortal cries repeated with variations. Real effort with weight, not little yips. Let each voice crack and give way for a full second. Absolutely no words, no background, dry studio silence between. Dry close mic isolated wordless male vocal efforts, a man struck in a sword fight. Furious resistance, digging deep, stubborn until his breath fails. Forceful sudden death cries, all different, half to one second each. Purely involuntary, realistic, understated. No speech, no other sounds. Full silence between each."
+      }
+    ],
+    "cuts": "0.12-1 s, 94% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "dwarf/death_3"
+  },
+  {
+    "file": "out/voice-samples/deaths/dwarf/death_moan_1.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-17s-87b79b84e550.wav",
+        "voice_id": "voice_vc_e73ffe29789c_ccb7446caf0a4c74b3c40b6b9eb8d276"
+      }
+    ],
+    "cuts": "5.49-5.92 s, 94% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "dwarf/death_moan_1"
+  },
+  {
+    "file": "out/voice-samples/deaths/dwarf/death_moan_2.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-17s-87b79b84e550.wav",
+        "voice_id": "voice_vc_e73ffe29789c_ccb7446caf0a4c74b3c40b6b9eb8d276"
+      }
+    ],
+    "cuts": "15.57-16.25 s, 86% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "dwarf/death_moan_2"
+  },
+  {
+    "file": "out/voice-samples/deaths/light_infantry/pain_1.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-16.8s-d751f9c9c870.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      }
+    ],
+    "cuts": "1.75-2.16 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "light_infantry/pain_1"
+  },
+  {
+    "file": "out/voice-samples/deaths/light_infantry/pain_2.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-16.8s-d751f9c9c870.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      }
+    ],
+    "cuts": "3.13-3.54 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "light_infantry/pain_2"
+  },
+  {
+    "file": "out/voice-samples/deaths/light_infantry/pain_3.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-16.8s-d751f9c9c870.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      }
+    ],
+    "cuts": "12.91-13.23 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "light_infantry/pain_3"
+  },
+  {
+    "file": "out/voice-samples/deaths/light_infantry/death_1.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-c78d76832a77.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      }
+    ],
+    "cuts": "12.27-12.85 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "light_infantry/death_1"
+  },
+  {
+    "file": "out/voice-samples/deaths/light_infantry/death_2.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-c78d76832a77.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      }
+    ],
+    "cuts": "2.3-2.81 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "light_infantry/death_2"
+  },
+  {
+    "file": "out/voice-samples/deaths/light_infantry/death_3.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-c78d76832a77.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      }
+    ],
+    "cuts": "0.1-0.85 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "light_infantry/death_3"
+  },
+  {
+    "file": "out/voice-samples/deaths/light_infantry/death_4.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-c78d76832a77.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      }
+    ],
+    "cuts": "16.31-17.2 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "light_infantry/death_4"
+  },
+  {
+    "file": "out/voice-samples/deaths/light_infantry/death_5.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-c78d76832a77.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      }
+    ],
+    "cuts": "8.31-8.89 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "light_infantry/death_5"
+  },
+  {
+    "file": "out/voice-samples/deaths/light_infantry/death_moan_1.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-17s-b573facc904f.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      }
+    ],
+    "cuts": "2.09-2.88 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "light_infantry/death_moan_1"
+  },
+  {
+    "file": "out/voice-samples/deaths/light_infantry/death_moan_2.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-17s-b573facc904f.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      }
+    ],
+    "cuts": "11.91-12.56 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "light_infantry/death_moan_2"
+  },
+  {
+    "file": "out/voice-samples/deaths/light_infantry/death_moan_3.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-17s-b573facc904f.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      }
+    ],
+    "cuts": "14-14.63 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "light_infantry/death_moan_3"
+  },
+  {
+    "file": "out/voice-samples/deaths/heavy_infantry/pain_1.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-16.8s-e80b28e542b4.wav",
+        "prompt": "Isolated vocal sound effects of a single very large bass voiced man holding pain in his chest, mostly breath with low tones. Five different raw mortal cries repeated with variations. Very low register, diaphragm contracting hard, dry raspy breath escaping from clenched teeth, interrupted grunts. Let each voice crack and give way for a full second. Absolutely no words, no background, dry studio silence between. Dry close mic isolated wordless male vocal efforts, a man struck in a sword fight. Big chest braced tight, holding it in, more air than voice. Very short sharp pain reactions from the gut, under half a second each. Purely involuntary, realistic, understated. No speech, no other sounds. Full silence between each."
+      }
+    ],
+    "cuts": "7.34-7.72 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "heavy_infantry/pain_1"
+  },
+  {
+    "file": "out/voice-samples/deaths/heavy_infantry/pain_2.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-16.8s-e80b28e542b4.wav",
+        "prompt": "Isolated vocal sound effects of a single very large bass voiced man holding pain in his chest, mostly breath with low tones. Five different raw mortal cries repeated with variations. Very low register, diaphragm contracting hard, dry raspy breath escaping from clenched teeth, interrupted grunts. Let each voice crack and give way for a full second. Absolutely no words, no background, dry studio silence between. Dry close mic isolated wordless male vocal efforts, a man struck in a sword fight. Big chest braced tight, holding it in, more air than voice. Very short sharp pain reactions from the gut, under half a second each. Purely involuntary, realistic, understated. No speech, no other sounds. Full silence between each."
+      }
+    ],
+    "cuts": "12.91-13.45 s, 109% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "heavy_infantry/pain_2"
+  },
+  {
+    "file": "out/voice-samples/deaths/heavy_infantry/pain_3.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-16.8s-e80b28e542b4.wav",
+        "prompt": "Isolated vocal sound effects of a single very large bass voiced man holding pain in his chest, mostly breath with low tones. Five different raw mortal cries repeated with variations. Very low register, diaphragm contracting hard, dry raspy breath escaping from clenched teeth, interrupted grunts. Let each voice crack and give way for a full second. Absolutely no words, no background, dry studio silence between. Dry close mic isolated wordless male vocal efforts, a man struck in a sword fight. Big chest braced tight, holding it in, more air than voice. Very short sharp pain reactions from the gut, under half a second each. Purely involuntary, realistic, understated. No speech, no other sounds. Full silence between each."
+      }
+    ],
+    "cuts": "5.93-6.39 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "heavy_infantry/pain_3"
+  },
+  {
+    "file": "out/voice-samples/deaths/heavy_infantry/death_1.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-efad0fbb8949.wav",
+        "voice_id": "voice_vc_e73ffe29789c_cf9eec4e23c3463b9564b1883260dc0b"
+      }
+    ],
+    "cuts": "0.22-0.82 s, 91% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "heavy_infantry/death_1"
+  },
+  {
+    "file": "out/voice-samples/deaths/heavy_infantry/death_2.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-efad0fbb8949.wav",
+        "voice_id": "voice_vc_e73ffe29789c_cf9eec4e23c3463b9564b1883260dc0b"
+      }
+    ],
+    "cuts": "2.31-2.84 s, 96% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "heavy_infantry/death_2"
+  },
+  {
+    "file": "out/voice-samples/deaths/heavy_infantry/death_3.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-efad0fbb8949.wav",
+        "voice_id": "voice_vc_e73ffe29789c_cf9eec4e23c3463b9564b1883260dc0b"
+      }
+    ],
+    "cuts": "14.36-15.39 s, 92% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "heavy_infantry/death_3"
+  },
+  {
+    "file": "out/voice-samples/deaths/heavy_infantry/death_4.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-efad0fbb8949.wav",
+        "voice_id": "voice_vc_e73ffe29789c_cf9eec4e23c3463b9564b1883260dc0b"
+      }
+    ],
+    "cuts": "18.29-19.33 s, 95% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "heavy_infantry/death_4"
+  },
+  {
+    "file": "out/voice-samples/deaths/heavy_infantry/death_5.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-20s-efad0fbb8949.wav",
+        "voice_id": "voice_vc_e73ffe29789c_cf9eec4e23c3463b9564b1883260dc0b"
+      }
+    ],
+    "cuts": "12.28-12.82 s, 94% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "heavy_infantry/death_5"
+  },
+  {
+    "file": "out/voice-samples/deaths/heavy_infantry/death_moan_1.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-17s-c7958e51f1c7.wav",
+        "voice_id": "voice_vc_e73ffe29789c_cf9eec4e23c3463b9564b1883260dc0b"
+      }
+    ],
+    "cuts": "3.6-4.39 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "heavy_infantry/death_moan_1"
+  },
+  {
+    "file": "out/voice-samples/deaths/heavy_infantry/death_moan_2.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-17s-c7958e51f1c7.wav",
+        "voice_id": "voice_vc_e73ffe29789c_cf9eec4e23c3463b9564b1883260dc0b"
+      }
+    ],
+    "cuts": "5.46-6.25 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "heavy_infantry/death_moan_2"
+  },
+  {
+    "file": "out/voice-samples/deaths/heavy_infantry/death_moan_3.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/sound/death-auditions/music-17s-c7958e51f1c7.wav",
+        "voice_id": "voice_vc_e73ffe29789c_cf9eec4e23c3463b9564b1883260dc0b"
+      }
+    ],
+    "cuts": "8.87-9.6 s, 100% speed, mono, gain and edge fades",
+    "status": "candidate only, no replacement installed",
+    "intended_replacement": "heavy_infantry/death_moan_3"
+  },
+  {
+    "file": "out/voice-samples/round2/warrior.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/voice-samples/round2/private/warrior_A2.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0cda9d735c484b0db75882920c315c30"
+      },
+      {
+        "file": "out/voice-samples/round2/private/warrior_B2.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0cda9d735c484b0db75882920c315c30"
+      }
+    ],
+    "cuts": "40 ms fade-in per take, 1.2 s silence inserted.",
+    "status": "sample only, no replacement installed"
+  },
+  {
+    "file": "out/voice-samples/round2/pikemen.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/voice-samples/round2/private/pikemen_A2.wav",
+        "voice_id": "voice_vc_e73ffe29789c_591c09b26d414a3c9b099bd17d7b58db"
+      },
+      {
+        "file": "out/voice-samples/round2/private/pikemen_B.wav",
+        "voice_id": "voice_vc_e73ffe29789c_591c09b26d414a3c9b099bd17d7b58db"
+      }
+    ],
+    "cuts": "40 ms fade-in per take, 1.2 s silence inserted.",
+    "status": "sample only, no replacement installed"
+  },
+  {
+    "file": "out/voice-samples/round2/light_infantry.wav",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "sources": [
+      {
+        "file": "out/voice-samples/round2/private/light_infantry_A2.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      },
+      {
+        "file": "out/voice-samples/round2/private/light_infantry_B2.wav",
+        "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267"
+      }
+    ],
+    "cuts": "40 ms fade-in per take, 1.2 s silence inserted. Muted extra speech after Which way at 11.17 s in B2.",
+    "status": "sample only, no replacement installed"
+  },
+  {
+    "file": "game/web/voice/dwarf/{pain,death,death_moan}_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio (death: generate_audio, not the cast voice)",
+    "voice_id": "voice_vc_e73ffe29789c_ccb7446caf0a4c74b3c40b6b9eb8d276",
+    "sources": [
+      "out/sound/install/dwarf/death_1.wav",
+      "out/sound/install/dwarf/death_2.wav",
+      "out/sound/install/dwarf/death_3.wav",
+      "out/sound/install/dwarf/death_moan_1.wav",
+      "out/sound/install/dwarf/death_moan_2.wav",
+      "out/sound/install/dwarf/death_moan_3.wav",
+      "out/sound/install/dwarf/pain_1.wav",
+      "out/sound/install/dwarf/pain_2.wav",
+      "out/sound/install/dwarf/pain_3.wav"
+    ],
+    "replaced": "placeholder cries",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/light_infantry/{pain,death,death_moan}_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267",
+    "sources": [
+      "out/sound/install/light_infantry/death_1.wav",
+      "out/sound/install/light_infantry/death_2.wav",
+      "out/sound/install/light_infantry/death_3.wav",
+      "out/sound/install/light_infantry/death_4.wav",
+      "out/sound/install/light_infantry/death_moan_1.wav",
+      "out/sound/install/light_infantry/death_moan_2.wav",
+      "out/sound/install/light_infantry/death_moan_3.wav",
+      "out/sound/install/light_infantry/pain_1.wav",
+      "out/sound/install/light_infantry/pain_2.wav",
+      "out/sound/install/light_infantry/pain_3.wav"
+    ],
+    "replaced": "placeholder cries",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/heavy_infantry/{pain,death,death_moan}_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio (pain: generate_audio, not the cast voice)",
+    "voice_id": "voice_vc_e73ffe29789c_cf9eec4e23c3463b9564b1883260dc0b",
+    "sources": [
+      "out/sound/install/heavy_infantry/death_1.wav",
+      "out/sound/install/heavy_infantry/death_2.wav",
+      "out/sound/install/heavy_infantry/death_3.wav",
+      "out/sound/install/heavy_infantry/death_4.wav",
+      "out/sound/install/heavy_infantry/death_moan_1.wav",
+      "out/sound/install/heavy_infantry/death_moan_2.wav",
+      "out/sound/install/heavy_infantry/death_moan_3.wav",
+      "out/sound/install/heavy_infantry/pain_1.wav",
+      "out/sound/install/heavy_infantry/pain_2.wav",
+      "out/sound/install/heavy_infantry/pain_3.wav"
+    ],
+    "replaced": "placeholder cries",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_sword_swing_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-sfx-swing/snd_weap_sword_swing_1.wav",
+      "out/sound/install-sfx-swing/snd_weap_sword_swing_2.wav",
+      "out/sound/install-sfx-swing/snd_weap_sword_swing_3.wav",
+      "out/sound/install-sfx-swing/snd_weap_sword_swing_4.wav",
+      "out/sound/install-sfx-swing/snd_weap_sword_swing_5.wav"
+    ],
+    "brief": "out/sound/swing/BRIEF.md",
+    "replaced": "synthesised: bursts of hiss, 98% above 1 kHz",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_sword_flesh_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-sfx-flesh/snd_weap_sword_flesh_1.wav",
+      "out/sound/install-sfx-flesh/snd_weap_sword_flesh_2.wav",
+      "out/sound/install-sfx-flesh/snd_weap_sword_flesh_3.wav",
+      "out/sound/install-sfx-flesh/snd_weap_sword_flesh_4.wav",
+      "out/sound/install-sfx-flesh/snd_weap_sword_flesh_5.wav"
+    ],
+    "brief": "out/sound/flesh/BRIEF.md",
+    "replaced": "synthesised: a pitched liquid bloop",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/herald/*.mp3 (lines)",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "voice_id": "voice_vc_e73ffe29789c_d1216ee0a762422cbe6b2b1986d463cb",
+    "sources": "out/sound/install-voices/herald/ (33 files)",
+    "brief": "out/voice-samples/full/herald/BRIEF.md",
+    "replaced": "nothing recorded",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/pikemen/*.mp3 (lines)",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "voice_id": "voice_vc_e73ffe29789c_591c09b26d414a3c9b099bd17d7b58db",
+    "sources": "out/sound/install-voices/pikemen/ (54 files)",
+    "brief": "out/voice-samples/full/pikemen/BRIEF.md",
+    "replaced": "nothing recorded",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/light_infantry/*.mp3 (lines)",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound extend_audio",
+    "voice_id": "voice_vc_e73ffe29789c_0c9cd9a620734561a814854840aff267",
+    "sources": "out/sound/install-voices/light_infantry/ (36 files)",
+    "brief": "out/voice-samples/full/light_infantry/BRIEF.md",
+    "replaced": "nothing recorded",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_arrow_bowstring_release_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-sfx-three/snd_weap_arrow_bowstring_release_1.wav",
+      "out/sound/install-sfx-three/snd_weap_arrow_bowstring_release_2.wav",
+      "out/sound/install-sfx-three/snd_weap_arrow_bowstring_release_3.wav",
+      "out/sound/install-sfx-three/snd_weap_arrow_bowstring_release_4.wav",
+      "out/sound/install-sfx-three/snd_weap_arrow_bowstring_release_5.wav"
+    ],
+    "brief": "out/sound/bow/BRIEF.md",
+    "replaced": "synthesised: a buzzy tuned twang",
+    "status": "replaced"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_block_shield_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-sfx-three/snd_weap_block_shield_1.wav",
+      "out/sound/install-sfx-three/snd_weap_block_shield_2.wav",
+      "out/sound/install-sfx-three/snd_weap_block_shield_3.wav",
+      "out/sound/install-sfx-three/snd_weap_block_shield_4.wav",
+      "out/sound/install-sfx-three/snd_weap_block_shield_5.wav"
+    ],
+    "brief": "out/sound/shield/BRIEF.md",
+    "replaced": "synthesised: a pitched bonk-clink",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_move_foot_march_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered; high-passed at 95 Hz",
+    "sources": [
+      "out/sound/install-sfx-three/snd_move_foot_march_1.wav",
+      "out/sound/install-sfx-three/snd_move_foot_march_2.wav",
+      "out/sound/install-sfx-three/snd_move_foot_march_3.wav",
+      "out/sound/install-sfx-three/snd_move_foot_march_4.wav",
+      "out/sound/install-sfx-three/snd_move_foot_march_5.wav",
+      "out/sound/install-sfx-three/snd_move_foot_march_6.wav"
+    ],
+    "brief": "out/sound/march/BRIEF.md",
+    "replaced": "synthesised: a short regular crunch",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_move_foot_armor_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered; high-passed at 95 Hz",
+    "sources": [
+      "out/sound/install-sfx-three/snd_move_foot_armor_1.wav",
+      "out/sound/install-sfx-three/snd_move_foot_armor_2.wav",
+      "out/sound/install-sfx-three/snd_move_foot_armor_3.wav",
+      "out/sound/install-sfx-three/snd_move_foot_armor_4.wav",
+      "out/sound/install-sfx-three/snd_move_foot_armor_5.wav",
+      "out/sound/install-sfx-three/snd_move_foot_armor_6.wav"
+    ],
+    "brief": "out/sound/march/BRIEF.md",
+    "replaced": "synthesised: a short regular jingle",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_gore_dismember_snap_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b1/snd_gore_dismember_snap_1.wav",
+      "out/sound/install-b1/snd_gore_dismember_snap_2.wav",
+      "out/sound/install-b1/snd_gore_dismember_snap_3.wav",
+      "out/sound/install-b1/snd_gore_dismember_snap_4.wav",
+      "out/sound/install-b1/snd_gore_dismember_snap_5.wav",
+      "out/sound/install-b1/snd_gore_dismember_snap_6.wav"
+    ],
+    "brief": "out/sound/b1-cut/BRIEF.md",
+    "replaced": "synthesised: bubbles, a hollow slap",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_pierce_flesh_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b1/snd_weap_pierce_flesh_1.wav",
+      "out/sound/install-b1/snd_weap_pierce_flesh_2.wav",
+      "out/sound/install-b1/snd_weap_pierce_flesh_3.wav",
+      "out/sound/install-b1/snd_weap_pierce_flesh_4.wav",
+      "out/sound/install-b1/snd_weap_pierce_flesh_5.wav"
+    ],
+    "brief": "out/sound/b1-cut/BRIEF.md",
+    "replaced": "synthesised: bubbles, rubbery",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_heavy_swing_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b1/snd_weap_heavy_swing_1.wav",
+      "out/sound/install-b1/snd_weap_heavy_swing_2.wav",
+      "out/sound/install-b1/snd_weap_heavy_swing_3.wav",
+      "out/sound/install-b1/snd_weap_heavy_swing_4.wav",
+      "out/sound/install-b1/snd_weap_heavy_swing_5.wav"
+    ],
+    "brief": "out/sound/b1-heavy/BRIEF.md",
+    "replaced": "synthesised: a repeating bright hiss",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_blunt_crush_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b1/snd_weap_blunt_crush_1.wav",
+      "out/sound/install-b1/snd_weap_blunt_crush_2.wav",
+      "out/sound/install-b1/snd_weap_blunt_crush_3.wav",
+      "out/sound/install-b1/snd_weap_blunt_crush_4.wav",
+      "out/sound/install-b1/snd_weap_blunt_crush_5.wav"
+    ],
+    "brief": "out/sound/b1-heavy/BRIEF.md",
+    "replaced": "synthesised: a high splat and a falling bubble. (Cut from thud.wav alone: the bone-crack layer was blocked by the service and not retried)",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_gore_body_fall_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b1/snd_gore_body_fall_1.wav",
+      "out/sound/install-b1/snd_gore_body_fall_2.wav",
+      "out/sound/install-b1/snd_gore_body_fall_3.wav",
+      "out/sound/install-b1/snd_gore_body_fall_4.wav",
+      "out/sound/install-b1/snd_gore_body_fall_5.wav",
+      "out/sound/install-b1/snd_gore_body_fall_6.wav"
+    ],
+    "brief": "out/sound/b1-falls/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_gore_body_fall_armor_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b1/snd_gore_body_fall_armor_1.wav",
+      "out/sound/install-b1/snd_gore_body_fall_armor_2.wav",
+      "out/sound/install-b1/snd_gore_body_fall_armor_3.wav",
+      "out/sound/install-b1/snd_gore_body_fall_armor_4.wav",
+      "out/sound/install-b1/snd_gore_body_fall_armor_5.wav",
+      "out/sound/install-b1/snd_gore_body_fall_armor_6.wav"
+    ],
+    "brief": "out/sound/b1-falls/BRIEF.md",
+    "replaced": "synthesised: ringing",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_move_hooves_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b1/snd_move_hooves_1.wav",
+      "out/sound/install-b1/snd_move_hooves_2.wav",
+      "out/sound/install-b1/snd_move_hooves_3.wav",
+      "out/sound/install-b1/snd_move_hooves_4.wav",
+      "out/sound/install-b1/snd_move_hooves_5.wav",
+      "out/sound/install-b1/snd_move_hooves_6.wav"
+    ],
+    "brief": "out/sound/b1-horse/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_charge_impact_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b1/snd_charge_impact_1.wav",
+      "out/sound/install-b1/snd_charge_impact_2.wav",
+      "out/sound/install-b1/snd_charge_impact_3.wav",
+      "out/sound/install-b1/snd_charge_impact_4.wav"
+    ],
+    "brief": "out/sound/b1-horse/BRIEF.md",
+    "replaced": "synthesised, and never played",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_arrow_bowstring_release_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b2/snd_weap_arrow_bowstring_release_1.wav",
+      "out/sound/install-b2/snd_weap_arrow_bowstring_release_2.wav",
+      "out/sound/install-b2/snd_weap_arrow_bowstring_release_3.wav",
+      "out/sound/install-b2/snd_weap_arrow_bowstring_release_4.wav",
+      "out/sound/install-b2/snd_weap_arrow_bowstring_release_5.wav",
+      "out/sound/install-b2/snd_weap_arrow_bowstring_release_6.wav"
+    ],
+    "brief": "out/sound/b2-bow/BRIEF.md",
+    "replaced": "an earlier recording: too quiet, no thrum",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_arrow_whistle_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b2/snd_weap_arrow_whistle_1.wav",
+      "out/sound/install-b2/snd_weap_arrow_whistle_2.wav",
+      "out/sound/install-b2/snd_weap_arrow_whistle_3.wav",
+      "out/sound/install-b2/snd_weap_arrow_whistle_4.wav",
+      "out/sound/install-b2/snd_weap_arrow_whistle_5.wav"
+    ],
+    "brief": "out/sound/b2-bow/BRIEF.md",
+    "replaced": "synthesised: a sliding whistle",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_impact_arrow_flesh_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b2/snd_impact_arrow_flesh_1.wav",
+      "out/sound/install-b2/snd_impact_arrow_flesh_2.wav",
+      "out/sound/install-b2/snd_impact_arrow_flesh_3.wav",
+      "out/sound/install-b2/snd_impact_arrow_flesh_4.wav",
+      "out/sound/install-b2/snd_impact_arrow_flesh_5.wav",
+      "out/sound/install-b2/snd_impact_arrow_flesh_6.wav"
+    ],
+    "brief": "out/sound/b2-body/BRIEF.md",
+    "replaced": "synthesised: hollow slaps",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_impact_arrow_armor_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b2/snd_impact_arrow_armor_1.wav",
+      "out/sound/install-b2/snd_impact_arrow_armor_2.wav",
+      "out/sound/install-b2/snd_impact_arrow_armor_3.wav",
+      "out/sound/install-b2/snd_impact_arrow_armor_4.wav",
+      "out/sound/install-b2/snd_impact_arrow_armor_5.wav"
+    ],
+    "brief": "out/sound/b2-body/BRIEF.md",
+    "replaced": "synthesised: ringing",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_impact_arrow_shield_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b2/snd_impact_arrow_shield_1.wav",
+      "out/sound/install-b2/snd_impact_arrow_shield_2.wav",
+      "out/sound/install-b2/snd_impact_arrow_shield_3.wav",
+      "out/sound/install-b2/snd_impact_arrow_shield_4.wav",
+      "out/sound/install-b2/snd_impact_arrow_shield_5.wav"
+    ],
+    "brief": "out/sound/b2-ground/BRIEF.md",
+    "replaced": "synthesised: a hollow ring",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_impact_arrow_wood_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b2/snd_impact_arrow_wood_1.wav",
+      "out/sound/install-b2/snd_impact_arrow_wood_2.wav",
+      "out/sound/install-b2/snd_impact_arrow_wood_3.wav",
+      "out/sound/install-b2/snd_impact_arrow_wood_4.wav",
+      "out/sound/install-b2/snd_impact_arrow_wood_5.wav"
+    ],
+    "brief": "out/sound/b2-ground/BRIEF.md",
+    "replaced": "synthesised: a whip crack",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_impact_arrow_dirt_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b2/snd_impact_arrow_dirt_1.wav",
+      "out/sound/install-b2/snd_impact_arrow_dirt_2.wav",
+      "out/sound/install-b2/snd_impact_arrow_dirt_3.wav",
+      "out/sound/install-b2/snd_impact_arrow_dirt_4.wav",
+      "out/sound/install-b2/snd_impact_arrow_dirt_5.wav"
+    ],
+    "brief": "out/sound/b2-ground/BRIEF.md",
+    "replaced": "synthesised: a liquid pop",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_impact_arrow_stone_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b2/snd_impact_arrow_stone_1.wav",
+      "out/sound/install-b2/snd_impact_arrow_stone_2.wav",
+      "out/sound/install-b2/snd_impact_arrow_stone_3.wav",
+      "out/sound/install-b2/snd_impact_arrow_stone_4.wav"
+    ],
+    "brief": "out/sound/b2-ground/BRIEF.md",
+    "replaced": "synthesised: a metallic ring",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_hit_bone_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b2/snd_weap_hit_bone_1.wav",
+      "out/sound/install-b2/snd_weap_hit_bone_2.wav",
+      "out/sound/install-b2/snd_weap_hit_bone_3.wav",
+      "out/sound/install-b2/snd_weap_hit_bone_4.wav",
+      "out/sound/install-b2/snd_weap_hit_bone_5.wav"
+    ],
+    "brief": "out/sound/b2-bone/BRIEF.md",
+    "replaced": "synthesised: liquid chirps",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_gore_bones_collapse_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b2/snd_gore_bones_collapse_1.wav",
+      "out/sound/install-b2/snd_gore_bones_collapse_2.wav",
+      "out/sound/install-b2/snd_gore_bones_collapse_3.wav",
+      "out/sound/install-b2/snd_gore_bones_collapse_4.wav",
+      "out/sound/install-b2/snd_gore_bones_collapse_5.wav"
+    ],
+    "brief": "out/sound/b2-bone/BRIEF.md",
+    "replaced": "synthesised: a bubbling cascade",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_move_giant_tread_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut and layered",
+    "sources": [
+      "out/sound/install-b2/snd_move_giant_tread_1.wav",
+      "out/sound/install-b2/snd_move_giant_tread_2.wav",
+      "out/sound/install-b2/snd_move_giant_tread_3.wav",
+      "out/sound/install-b2/snd_move_giant_tread_4.wav",
+      "out/sound/install-b2/snd_move_giant_tread_5.wav"
+    ],
+    "brief": "out/sound/b2-giant/BRIEF.md",
+    "replaced": "synthesised: enormous bubbles",
+    "status": "installed"
+  }
+]

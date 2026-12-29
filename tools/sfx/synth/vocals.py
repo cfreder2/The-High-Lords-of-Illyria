@@ -70,7 +70,7 @@ def formants(src, vowel_a, vowel_b, scale, morph=None):
     return out_a * (1 - morph) + out_b * morph
 
 
-def utter(rng, voice, dur, contour, vowels=("a", "o"), loud=1.0, breath_extra=0.0, cut=False, gurgle=0.0):
+def utter(rng, voice, dur, contour, vowels=("a", "o"), loud=1.0, breath_extra=0.0, cut=False):
     pitch, fscale, rough, breath = VOICES[voice]
     t = t_axis(dur)
     ts, fs = zip(*contour)
@@ -80,8 +80,6 @@ def utter(rng, voice, dur, contour, vowels=("a", "o"), loud=1.0, breath_extra=0.
     x = formants(src + noise, vowels[0], vowels[1], fscale)
     amp = env_points(dur, [(0, 0), (0.03, 1), (dur * 0.6, 0.85), (dur, 0)] if not cut else
                      [(0, 0), (0.03, 1), (dur * 0.85, 0.8), (dur * 0.9, 0), (dur, 0)])
-    if gurgle:
-        amp *= 1 - gurgle * (0.5 + 0.5 * np.sin(2 * np.pi * rng.uniform(14, 24) * t))
     # A breathy onset: the "h" before the voice.
     onset = bandpass(white(rng, 0.06), 800, 4000) * np.linspace(0.6, 0, int(0.06 * SR)) * (0.3 + breath)
     x = place(x * amp, onset, 0, 0.3)
@@ -106,7 +104,7 @@ def death(rng, voice, v):
 def moan(rng, voice, v):
     dur = rng.uniform(0.45, 0.75)
     f = rng.uniform(0.9, 1.15)
-    return utter(rng, voice, dur, [(0, f * 1.2), (0.4, f), (1, f * 0.8)], ("u", "o"), 0.8, breath_extra=0.3, cut=True, gurgle=0.6)
+    return utter(rng, voice, dur, [(0, f * 1.2), (0.4, f), (1, f * 0.8)], ("u", "o"), 0.8, breath_extra=0.3, cut=True)  # (no flutter in it: that is heard as bubbles)
 
 
 def cackle(rng, voice, v):
@@ -124,12 +122,8 @@ def cackle(rng, voice, v):
 
 def groan(rng, voice, v):
     dur = rng.uniform(1.1, 1.8)
-    x = utter(rng, voice, dur, [(0, 0.9), (0.5, 1.0), (1, 0.75)], ("o", "u"), 0.9, breath_extra=0.4)
-    # The jaw clicking.
-    for k in range(rng.integers(1, 4)):
-        d = 0.004
-        c = np.sin(2 * np.pi * rng.uniform(1500, 3000) * t_axis(d * 4)) * np.exp(-t_axis(d * 4) / d)
-        x = place(x, c * 0.8, rng.uniform(0.05, dur))
+    # (No clicks of the jaw: short notes scattered in a voice are heard as bubbles.)
+    x = utter(rng, voice, dur, [(0, 0.9), (0.5, 1.0), (1, 0.75)], ("o", "u"), 0.9, breath_extra=1.2)
     return x
 
 
@@ -137,13 +131,7 @@ def wordless(rng, voice, situation, v):
     """Brutes bellow, fiends shriek, beasts squeal, the dead hiss."""
     if voice == "undead":
         dur = rng.uniform(0.4, 0.9) if situation == "pain" else rng.uniform(1.0, 1.6)
-        hiss = utter(rng, voice, dur, [(0, 1.0), (1, 0.7)], ("o", "u"), 0.6, breath_extra=1.5)
-        rattle = np.zeros(1)
-        for k in range(rng.integers(4, 9)):
-            d = 0.005
-            c = np.sin(2 * np.pi * rng.uniform(900, 2500) * t_axis(d * 4)) * np.exp(-t_axis(d * 4) / d)
-            hiss = place(hiss, c * 0.6, rng.uniform(0, dur))
-        return hiss
+        return utter(rng, voice, dur, [(0, 1.0), (1, 0.7)], ("o", "u"), 0.6, breath_extra=1.8)
     if situation == "pain":
         dur = rng.uniform(0.3, 0.6)
         return utter(rng, voice, dur, [(0, 1.4), (0.3, 1.6), (1, 1.0)], ("a", "o"), 1.1, breath_extra=0.2)

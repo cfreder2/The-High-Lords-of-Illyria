@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 // The desktop's sound: what game/web/sfx.js and voice.js do in the browser, mixed by hand (the arithmetic is audio_mix.h).
 // The sound effects (sfx/sounds.json and its mp3 files, decoded once on a thread) play positionally through a
 // priority-limited set of strips, each panned, darkened by distance (a 12 dB per octave low-pass), sent to one shared reverb,
@@ -37,6 +39,12 @@ inline float masterVolume() { return volume(Bus::Master); }
 // A developer's log on stderr, a line for every cue, voice and change of a layer as it is handled (also: ILLYRIA_CUE_LOG=1).
 void setCueLog(bool on);
 bool cueLog();
+
+// A developer's recording (--record FILE.wav, docs/PLAYTEST.md): everything the mixer puts out, from open() to close(), as 16-bit
+// stereo; and beside it FILE.cues.txt, the cue log and the marks with the second of the recording each belongs to. Call before open().
+bool record(const std::string& wavPath);
+// A line of the script's own (a picture taken, a word printed) in FILE.cues.txt. Nothing if not recording.
+void recordMark(const char* text);
 
 // The world heard from under water (game/underwater.h): the mix goes through a low-pass at `cutoffHz`, quieter by `gain`, with a
 // slow wobble of pitch; `ambience` is the underwater loop's level. All already scaled by how far under (0: the air's, no change).

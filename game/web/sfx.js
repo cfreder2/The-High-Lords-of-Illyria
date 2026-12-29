@@ -59,7 +59,7 @@
   // ambience -> its bus -> master; every voice also sends to one shared reverb (more the farther it is). The player's own
   // sounds (snd_ui_*) go by their own bus: no distance filter, no reverb, and they take no channel from the battle.
   const mix = { strips: 24, fade_ms: 12, lowpass_near_hz: 18000, lowpass_far_hz: 1400, reverb_near: 0.04, reverb_far: 0.34, loop_gain: 4 };
-  let uiBus = null, paused = false;
+  let uiBus = null, field = null, paused = false;
   function build(c) {
     if (ctx) return;
     ctx = c;
@@ -79,8 +79,9 @@
     clip.curve = curve;
     master.connect(comp); comp.connect(trim); trim.connect(clip);
     clip.connect((window.IllyriaAudio && window.IllyriaAudio.output()) || ctx.destination);
-    sfxBus = ctx.createGain(); sfxBus.connect(master);
-    ambBus = ctx.createGain(); ambBus.connect(master);
+    field = ctx.createGain(); field.connect(master);  // the battle and its air: what goes down beneath the herald (under)
+    sfxBus = ctx.createGain(); sfxBus.connect(field);
+    ambBus = ctx.createGain(); ambBus.connect(field);
     uiBus = ctx.createGain(); uiBus.connect(master);
     reverb = ctx.createConvolver();
     reverb.buffer = impulse(1.8);
@@ -102,6 +103,15 @@
       }
     }
     return b;
+  }
+
+  // The battle at `level` for so many seconds, while the herald speaks (voice.js): down at once, back slowly.
+  function under(level, seconds) {
+    if (!field) return;
+    const now = ctx.currentTime;
+    field.gain.cancelScheduledValues(now);
+    if (seconds > 0) field.gain.setTargetAtTime(level, now, 0.05);
+    field.gain.setTargetAtTime(1, now + Math.max(0, seconds), 0.35);
   }
 
   function applyVolume() {
@@ -453,6 +463,7 @@
     playing: () => voices.length,
     mix,
     synth,
+    under,  // the battle lower while the herald speaks (voice.js)
     underwater,
     underwaterCue,
     ui,

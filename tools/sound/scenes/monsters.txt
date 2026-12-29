@@ -1,0 +1,26 @@
+# Giants, minotaurs, wolf riders, demons, undead: is each heard for what it is? 30 s.
+size 1280 720
+start sandbox
+sandbox squad 0 8 3 -24 -12
+sandbox squad 0 9 5 -24 4
+sandbox squad 0 7 8 -34 16
+sandbox squad 1 18 4 24 -12
+sandbox squad 1 19 14 24 4
+sandbox squad 1 27 10 30 16
+sandbox fight 0 1
+sandbox fight 1 1
+wait 4
+camera 512 512 60 0.6
+shot 01
+wait 5
+shot 02
+wait 5
+shot 03
+wait 5
+shot 04
+wait 5
+shot 05
+wait 5
+shot 06
+stats
+quit

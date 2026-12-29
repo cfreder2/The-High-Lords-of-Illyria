@@ -35,6 +35,27 @@ enum class VoiceSet : uint8_t {
     Beast,      // spiders, griffins, pegasi, elephants, unicorns, dragons
     Engine,     // a catapult's crew
     Herald,     // the battle's narrator: casualty reports, no soldier of its own
+    // One kind's own voice, within a family above (voiceFamily): it says what the family says, in its own lines where
+    // lines.json has them and in the family's (the set's fallback) where it has not.
+    LightInfantry,
+    HeavyInfantry,
+    Pikemen,
+    Warrior,
+    LightCavalry,
+    HeavyCavalry,
+    WolfRiders,
+    Journeyman,
+    Giants,
+    Minotaurs,
+    Devils,
+    Demons,
+    Spiders,
+    Griffins,
+    Pegasi,
+    Elephants,
+    Unicorns,
+    Dragons,
+    Hyena,
     Count
 };
 constexpr int kVoiceSetCount = static_cast<int>(VoiceSet::Count);
@@ -99,6 +120,8 @@ constexpr int kSituationCount = static_cast<int>(Situation::Count);
 const char* voiceSetName(VoiceSet set);
 const char* situationName(Situation s);
 VoiceSet voiceSetOf(sim::UnitType type);
+// The shared voice a kind's own belongs to (LightInfantry: Soldier); a shared voice is its own family.
+VoiceSet voiceFamily(VoiceSet set);
 // Whether this voice is ever asked to say this: the manifest must have lines
 // for every such pair (in the set or its fallback set; tests/test_voice.cpp).
 bool voices(VoiceSet set, Situation s);
@@ -189,6 +212,7 @@ private:
     // The player's losses, for the herald: soldiers seen, and reports made (0-3).
     int strength_ = 0;
     int reported_ = 0;
+    uint32_t lastReport_ = 0;  // when the herald last spoke of anything (0: not yet)
     uint32_t lastCry_ = 0;
     bool anyCry_ = false;
     bool contact_[2] = {false, false};

@@ -1,0 +1,30 @@
+# What a player hears most: picking squads and sending them, with no fight on. 24 s.
+size 1280 720
+start sandbox
+sandbox squad 0 0 10 -14 -10
+sandbox squad 0 3 10 -14 8
+sandbox squad 0 24 10 -4 -10
+sandbox squad 0 22 2 -4 8
+wait 2
+camera 505 512 60 0.6
+cards
+shot 01
+select 2
+wait 2
+click right 640 300
+wait 2.5
+select 3
+wait 2
+click right 700 420
+wait 2.5
+shot 02
+select 4
+wait 2
+click right 600 260
+wait 2.5
+select 5
+wait 2
+click right 760 300
+wait 2.5
+shot 03
+quit
