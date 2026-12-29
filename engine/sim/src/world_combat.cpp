@@ -95,6 +95,10 @@ constexpr int32_t kChargeUphillPctPerGrade = 250, kChargeUphillPctMin = -75;
 // favour, and the artifacts the conquest counts with them; not a rank, whose
 // worth in a fight is a small edge: world_edges.cpp): blows and reloads 7%
 // quicker and 6% less damage taken. At most five steps.
+// (kFew*: a battle of few men, WorldConfig::fewMen. Each rank's blows and reloads so much quicker, and what a blow in a
+// melee does, but for the blows of what throws men about: giants and their like.)
+constexpr int32_t kFewRankQuickPct = 9, kFewBlowPct = 50;
+constexpr Fixed kFewGiantKnock = Fixed::fromInt(6);
 constexpr int32_t kVetQuickPct = 7, kVetRecoverPct = 15, kVetDefencePct = 6, kVetMaxSteps = 5;
 // Ticks a thrown soldier needs to get back up (a recruit).
 constexpr int32_t kRecoverTicks = kTicksPerSecond * 2 / 3;
@@ -138,7 +142,8 @@ int32_t World::veteranSteps(const Unit& u) const { return std::min(kVetMaxSteps,
 int32_t World::attackTicks(const Unit& u, int32_t baseTicks) const {
     // A wavering soldier hangs back: a quarter slower.
     const int32_t ticks = u.wavering() ? baseTicks * 5 / 4 : baseTicks;
-    return std::max(1, ticks * (100 - kVetQuickPct * std::min(kVetMaxSteps, u.blessings)) / 100);
+    const int32_t seasoned = config_.fewMen ? kFewRankQuickPct * veteranGrade(u) : 0;
+    return std::max(1, ticks * (100 - kVetQuickPct * std::min(kVetMaxSteps, u.blessings) - seasoned) / 100);
 }
 
 bool World::readyToLoose(Unit& u) {
@@ -583,8 +588,9 @@ void World::landBlow(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz
         return;
     }
     // ... and the formations (world_formation.cpp): his own where the blow lands, and the one it lands on.
+    const int32_t share = config_.fewMen && m.knockback < kFewGiantKnock ? kFewBlowPct : 100;
     const int32_t amount = scaledDamage(m.damage, std::max(10, blowPct(u, enemy, dist, dz) + formBlowPct(u, side) + formBluntedPct(u, enemy)),
-                                        sidePct(side, false) * (100 + formStruckPct(enemy, side, false)) / 100);
+                                        sidePct(side, false) * (100 + formStruckPct(enemy, side, false)) / 100 * share / 100);
     const bool killed = damage(enemy, amount, &u, {m.damageType, dir, at});
     if (killed) felled_.push_back(enemy.id);
     if (side != HitSide::Front) enemy.flankTick = tick_ + 1;

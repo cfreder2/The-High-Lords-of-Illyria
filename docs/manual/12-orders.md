@@ -143,11 +143,19 @@ He weighs his **odds** against that foe: his fighting power (hit points, blows a
 
 So an **elite** always leaves a demon alone (his true odds about 8 in 100) and always finishes a lone wounded archer (94 in 100); a **recruit** goes at the demon about one time in six, and lets the archer go about one time in three. Veterans make the better choice; recruits get themselves killed. A soldier who presses on cries out (the charge). A fighter on the march makes the same choice when his foe falls, with only foes within his leash to choose from, and the march worth 70 in 100.
 
+## Fire arrows {#fire-arrows}
+
+Archers bought with fire arrows (five a man, +60 gold a squad: chapter [](#sieges)) can set the ground alight. Select them: the **Fire arrows** button appears in the action row, with how many they have left. Press it, or [[T]], then **click the ground**. Each man looses one, and where they come down the grass burns for some seconds and spreads a little, hurting whoever stands in it, yours as well as theirs. **Shift + click** sends another volley after it. A volley takes one arrow from each man, so a full squad has five.
+
+- They go to work with plain arrows again afterwards: a fire arrow flies at the ground only when you say so.
+- Bare rock and roads will not burn, and water puts them out.
+- Archers without them say so when you press [[T]]. In the Sandbox every squad of archers has them: a good place to try.
+
 ## Raiding {#raid}
 
 The hyena-folk are soldiers like any others until you let them loose. Sent somewhere, they go there and hold, facing as you told them; they fight whoever comes at them, and keep whatever they hold. Ordered at a man with something in hand, they throw it at him.
 
-**Raid** lets them loose. With hyena-folk selected the **Raid** button appears in the action row; on a desktop, [[T]] (the key for each kind's own special: grenadiers lay satchels with it). It needs no target: they start at once, from where they stand. Those let loose together are a **pack**.
+**Raid** lets them loose. With hyena-folk selected the **Raid** button appears in the action row; on a desktop, [[T]] (the key for each kind's own special: grenadiers lay satchels with it, archers loose fire arrows). It needs no target: they start at once, from where they stand. Those let loose together are a **pack**.
 
 - **They know only what they see,** 35 m about them. Send them up close to what you want raided first; let loose in empty fields, they find nothing.
 - **They pick on the weak.** They take up whatever lies about (a satchel charge first, then a blade, a head, a trunk, a limb) and throw it at archers, healers, wizards and grenadiers, at the wounded, and at the man who has strayed from his friends, never at a shield wall when there is anyone softer. A thrown head breaks the man it strikes.

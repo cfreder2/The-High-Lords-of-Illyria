@@ -146,6 +146,55 @@ bool World::pierAt(Fixed x, Fixed y) const {
     return false;
 }
 
+bool World::overHisHead(const Unit& u) const {
+    if (!config_.region || !u.alive() || u.inAir() || u.flight != Unit::Flight::Grounded || u.stats.flyAltitude > Fixed::zero() || gaitWades(u.stats.gait)) return false;
+    if (groundAt(u.pos.x, u.pos.y) != Ground::DeepWater) return false;
+    // To his chest and more: a giant wades where a man is lost. (On a deck over it he is dry.)
+    const Fixed chest = u.stats.height * 2 / 3;
+    return waterDepth(u.pos.x, u.pos.y) >= chest && u.pos.z + chest <= config_.region->waterSurfaceAt(u.pos.x, u.pos.y);
+}
+
+void World::drown() {
+    if (!config_.region) return;
+    constexpr Fixed kStroke = Fixed::fromRatio(6, 10) * kTickDt;  // 0.6 m/s, in his harness
+    static constexpr int kWays[8][2] = {{10, 0}, {7, 7}, {0, 10}, {-7, 7}, {-10, 0}, {-7, -7}, {0, -10}, {7, -7}};
+    const auto splash = [&](const Unit& u) {
+        impacts_.push_back({ImpactEvent::Kind::Splash, {u.pos.x, u.pos.y, config_.region->waterSurfaceAt(u.pos.x, u.pos.y)}, u.facing, u.id, kNoEntity, false, Fixed::fromRatio(9, 10)});
+    };
+    for (Unit& u : units_) {
+        if (!overHisHead(u)) {
+            u.drowning = 0;
+            continue;
+        }
+        if (++u.drowning == 1) splash(u);
+        if (u.drowning >= kDrownTicks) {
+            splash(u);
+            u.hp = 1;
+            u.mountHp = std::min(u.mountHp, 1);
+            Blow water;
+            water.dir = u.facing;
+            water.at = u.pos;
+            water.takes = Blow::Takes::Both;
+            for (int k = 0; k < 4 && u.alive(); ++k) damage(u, 4, nullptr, water);
+            continue;
+        }
+        // The nearest footing within eight metres, if any: he makes for it.
+        for (int32_t m = 1; m <= 8; ++m) {
+            bool found = false;
+            for (const auto& w : kWays) {
+                const Vec3 way{Fixed::fromRatio(w[0], 10), Fixed::fromRatio(w[1], 10), Fixed::zero()};
+                const Vec3 to = u.pos + way * Fixed::fromInt(m);
+                if (groundAt(to.x, to.y) == Ground::DeepWater || !standable(to)) continue;
+                u.pos += way * kStroke;
+                u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
+                found = true;
+                break;
+            }
+            if (found) break;
+        }
+    }
+}
+
 void World::floatBody(Unit& u) {
     if (u.afloat || u.alive() || u.gibbed || u.inAir() || !config_.region || afloat_.size() >= kMaxAfloat) return;
     if (waterDepth(u.pos.x, u.pos.y) < draughtOf(u.stats)) return;

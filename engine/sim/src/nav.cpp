@@ -51,6 +51,7 @@ NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(reg
         for (int32_t x = 0; x < fineCells_; ++x) fine_[static_cast<size_t>(y) * fineCells_ + x] = static_cast<uint8_t>(region.cellGround(x, y));
     const size_t count = static_cast<size_t>(n_) * n_;
     open_.assign(count, 0);
+    deep_.assign(count, 0);
     mask_.assign(count, 0);
     steep_.assign(count, 0);
     height_.assign(count, Fixed::zero());
@@ -84,17 +85,19 @@ NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(reg
             // found in it is a way across. A bridge carries the way over.
             const int32_t k = index(x, y);
             uint16_t mask = 0;
-            bool water = false, bridge = decked[static_cast<size_t>(k)] != 0;
+            bool water = false, deep = false, bridge = decked[static_cast<size_t>(k)] != 0;
             for (int32_t sy = 0; sy < sub; ++sy) {
                 for (int32_t sx = 0; sx < sub; ++sx) {
                     const Ground g = region.cellGround(x * sub + sx, y * sub + sy);
-                    water = water || g == Ground::DeepWater;
+                    deep = deep || g == Ground::DeepWater;
                     bridge = bridge || g == Ground::Bridge;
                     if (g != Ground::DeepWater) mask = static_cast<uint16_t>(mask | (1u << static_cast<unsigned>(g)));
                 }
             }
+            water = deep;
+            if (deep) mask = static_cast<uint16_t>(mask | (1u << static_cast<unsigned>(Ground::DeepWater)));  // (a way for the undead alone: cellCost)
             if (bridge) {
-                water = false;
+                water = deep = false;
                 mask = static_cast<uint16_t>(1u << static_cast<unsigned>(Ground::Bridge));
             }
             // A face too steep to walk (a cliff) is a wall; a steep one is slow.
@@ -103,11 +106,12 @@ NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(reg
             const Fixed h00 = t.heightAt(p0.x, p0.y), h10 = t.heightAt(p0.x + step, p0.y);
             const Fixed h01 = t.heightAt(p0.x, p0.y + step), h11 = t.heightAt(p0.x + step, p0.y + step);
             const Fixed slope = max(max(abs(h10 - h00), abs(h11 - h01)), max(abs(h01 - h00), abs(h11 - h10))) / step;
-            if (!bridge && slope > Fixed::one()) water = true;
+            if (!bridge && slope > Fixed::one()) water = true, deep = false;
             steep_[static_cast<size_t>(k)] = !bridge && slope > kSteepSlope;
             height_[static_cast<size_t>(k)] = t.heightAt(p0.x + step / 2, p0.y + step / 2);
             mask_[static_cast<size_t>(k)] = mask;
             open_[static_cast<size_t>(k)] = !water && mask != 0;
+            deep_[static_cast<size_t>(k)] = deep;
         }
     }
     // The bare ground, before the castles close any of it: a broken gate's passage is open again.
@@ -161,13 +165,13 @@ NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(reg
                   [&](int32_t x, int32_t y, const Vec3& p) {
                       Vec3 way;
                       Fixed push;
-                      if (w.within(p, Fixed::fromRatio(1, 2), way, push)) open_[static_cast<size_t>(index(x, y))] = 0;
+                      if (w.within(p, Fixed::fromRatio(1, 2), way, push)) open_[static_cast<size_t>(index(x, y))] = deep_[static_cast<size_t>(index(x, y))] = 0;
                   });
     }
     for (const Obstacle& o : towers) {
         const Fixed reach = o.radius + Fixed::fromRatio(1, 2);
         cellsNear(o.pos.x - reach, o.pos.y - reach, o.pos.x + reach, o.pos.y + reach, [&](int32_t x, int32_t y, const Vec3& p) {
-            if ((p - o.pos).flat().lengthSq() < reach * reach) open_[static_cast<size_t>(index(x, y))] = 0;
+            if ((p - o.pos).flat().lengthSq() < reach * reach) open_[static_cast<size_t>(index(x, y))] = deep_[static_cast<size_t>(index(x, y))] = 0;
         });
     }
     // So does a ramp where it stands higher than a step: the way up is its foot.
@@ -175,7 +179,7 @@ NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(reg
         if (!d.ramp || region.walls().empty()) continue;
         const Fixed reach = d.halfSpan + d.halfWidth;
         cellsNear(d.centre.x - reach, d.centre.y - reach, d.centre.x + reach, d.centre.y + reach, [&](int32_t x, int32_t y, const Vec3& p) {
-            if (d.contains(p.x, p.y) && d.heightAt(p.x, p.y) > t.heightAt(p.x, p.y) + Fixed::one()) open_[static_cast<size_t>(index(x, y))] = 0;
+            if (d.contains(p.x, p.y) && d.heightAt(p.x, p.y) > t.heightAt(p.x, p.y) + Fixed::one()) open_[static_cast<size_t>(index(x, y))] = deep_[static_cast<size_t>(index(x, y))] = 0;
         });
     }
     // And every cell a wall's line runs through, so a wall thinner than a
@@ -185,7 +189,7 @@ NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(reg
         const int64_t steps = (len * 2).floorToInt() + 1;
         for (int64_t i = 0; i <= steps; ++i) {
             const Vec3 p = w->a + (w->b - w->a) * Fixed::fromRatio(i, steps);
-            open_[static_cast<size_t>(index(cellOf(p.x), cellOf(p.y)))] = 0;
+            open_[static_cast<size_t>(index(cellOf(p.x), cellOf(p.y)))] = deep_[static_cast<size_t>(index(cellOf(p.x), cellOf(p.y)))] = 0;
         }
     }
     // A bridge a castle's wall stands across (a creek's, by the walls) is no
@@ -237,7 +241,7 @@ NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(reg
             const int32_t k = index(cellOf(p.x), cellOf(p.y));
             add(k, open_[static_cast<size_t>(k)]);
         }
-        for (const auto& c : cells) open_[static_cast<size_t>(c.first)] = 0;
+        for (const auto& c : cells) open_[static_cast<size_t>(c.first)] = deep_[static_cast<size_t>(c.first)] = 0;
         gateCells_.push_back(std::move(cells));
     }
     for (const Obstacle& o : region.obstacles()) {
@@ -250,14 +254,14 @@ NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(reg
         const int32_t x0 = cellOf(o.pos.x - o.halfX), x1 = cellOf(o.pos.x + o.halfX);
         const int32_t y0 = cellOf(o.pos.y - o.halfY), y1 = cellOf(o.pos.y + o.halfY);
         for (int32_t y = y0; y <= y1; ++y)
-            for (int32_t x = x0; x <= x1; ++x) open_[static_cast<size_t>(index(x, y))] = 0;
+            for (int32_t x = x0; x <= x1; ++x) open_[static_cast<size_t>(index(x, y))] = deep_[static_cast<size_t>(index(x, y))] = 0;
     }
     // A great boulder's cells: those whose middle it covers. (Routes ran straight through them, and a man slides round one but not
     // out of the notch between two: seven of a host stood in one for as long as the battle lasted.)
     for (const Obstacle& o : region.obstacles()) {
         if (o.kind != Obstacle::Kind::Boulder || !o.solid || o.standingStone() || o.radius < Fixed::fromInt(2)) continue;
         cellsNear(o.pos.x - o.radius, o.pos.y - o.radius, o.pos.x + o.radius, o.pos.y + o.radius, [&](int32_t x, int32_t y, const Vec3& p) {
-            if ((p - o.pos).flat().lengthSq() < o.radius * o.radius) open_[static_cast<size_t>(index(x, y))] = 0;
+            if ((p - o.pos).flat().lengthSq() < o.radius * o.radius) open_[static_cast<size_t>(index(x, y))] = deep_[static_cast<size_t>(index(x, y))] = 0;
         });
     }
     // The sites' standing stone and the raised floors' bases, exactly (a
@@ -758,7 +762,7 @@ int32_t NavGrid::cellOf(Fixed v) const {
 
 uint16_t NavGrid::cellCost(Gait gait, int32_t cell) const {
     const size_t k = static_cast<size_t>(cell);
-    if (!open_[k]) return 0;
+    if (shut(k, gait)) return 0;
     if (!bars_.empty() && ((bars_[k] & kBarAll) || ((bars_[k] & kBarMounted) && mountedGait(gait)))) return 0;
     // The best ground in the cell: a walker keeps to it.
     int32_t perGround[kGroundCount];
@@ -947,7 +951,7 @@ bool NavGrid::groundClear(const Vec3& from, const Vec3& to, Gait gait) const {
     for (int64_t i = 0; i <= steps; ++i) {
         const Vec3 p = from + d * Fixed::fromRatio(i, steps);
         const size_t k = static_cast<size_t>(index(cellOf(p.x), cellOf(p.y)));
-        if (open_[k] == 0) return false;  // groundBlocked
+        if (shut(k, gait)) return false;  // groundBlocked
         if (!bars_.empty() && bars_[k] != 0 && ((bars_[k] & (kBarAll | kBarSlow)) || mountedGait(gait))) return false;  // (a bar's way is the planner's: its cost)
         if (!fire_.empty() && fire_[k]) return false;  // (burning ground: likewise)
         site = site || (!siteAt_.empty() && siteAt_[k] != siteAt_[k + 1]);
@@ -959,7 +963,7 @@ bool NavGrid::groundClear(const Vec3& from, const Vec3& to, Gait gait) const {
                 if (hitsStone(s, from, to)) return false;
             }
         }
-        if (decks_.empty()) continue;
+        if (decks_.empty() || gaitWades(gait)) continue;
         // Over deep water only on a deck.
         if (fineGround(p.x, p.y) != Ground::DeepWater) continue;
         bool onDeck = false;

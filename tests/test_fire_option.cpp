@@ -174,6 +174,42 @@ void order(Conquest& c, Conquest::Order::Kind kind, uint32_t stack, int32_t a, i
 
 }  // namespace
 
+// "The Archers are able to fire a secondary fire arrow that can set the targeted area aflame damaging nearby units."
+TEST(fire_arrows_ordered_at_the_ground_set_it_alight_and_burn_who_stands_there) {
+    World w = field();
+    std::vector<Command> orders;
+    std::vector<EntityId> bows, foes;
+    for (int k = 0; k < 12; ++k) bows.push_back(w.spawnUnit(0, at(100, 180 + k), kEast, unitStats(UnitType::Archers, true)));
+    const EntityId plain = w.spawnUnit(0, at(100, 194), kEast, unitStats(UnitType::Archers));
+    for (int k = 0; k < 4; ++k) foes.push_back(w.spawnUnit(1, at(140 + k % 2, 185 + k / 2), -kEast, unitStats(UnitType::HeavyInfantry)));
+    for (const EntityId id : bows) {
+        Command c{0, id, Command::Type::AttackGround, at(140, 186)};
+        c.force = true;
+        orders.push_back(c);
+    }
+    Command none{0, plain, Command::Type::AttackGround, at(140, 186)};
+    none.force = true;
+    orders.push_back(none);
+    w.step(orders);
+    CHECK(!w.findUnit(plain)->hasAttackTarget);  // (he has none: the order is not taken)
+    CHECK(w.findUnit(bows[0])->torch && w.findUnit(bows[0])->hasAttackTarget);
+    size_t pools = 0, cells = 0;
+    int burned = 0;
+    for (int t = 0; t < 12 * kTicksPerSecond; ++t) {
+        w.step({});
+        pools = std::max(pools, w.firePools().size());
+        cells = std::max(cells, w.fireCells().size());
+        for (const FirePool& f : w.firePools()) CHECK(f.source == FirePool::Source::Arrow && f.owner == 0);
+    }
+    for (const EntityId id : bows) CHECK(w.findUnit(id)->fireArrows == kFireArrows - 1 && !w.findUnit(id)->torch);  // one each, and no more
+    for (const EntityId id : foes) burned += w.findUnit(id)->hp < w.findUnit(id)->stats.maxHp ? 1 : 0;
+    std::printf("  a volley of twelve: %zu fires, %zu square metres at once, %d of 4 men hurt\n", pools, cells, burned);
+    CHECK(pools >= 5 && cells >= 25 && burned >= 3);
+    // Over in good time, and not in water: nothing is left burning half a minute on.
+    for (int t = 0; t < 25 * kTicksPerSecond; ++t) w.step({});
+    CHECK(w.firePools().empty());
+}
+
 TEST(fire_option_in_a_conquest_town_is_paid_with_the_squad_and_plain_is_the_plain_price) {
     Conquest c = elves();
     const int32_t town = capitalOf(c, 0);
@@ -586,4 +622,21 @@ TEST(a_siege_the_player_lays_is_at_fairer_odds_on_normal_than_on_easy_and_the_ma
     std::printf("  a village's keepers against 450 gold: %d on Normal, %d on Easy, %d at a named purse\n", normal, easy, named);
     CHECK(easy < named);
     CHECK(named < normal);
+}
+
+TEST(an_archer_with_a_foe_on_him_fights_with_his_knife) {
+    // He stood where he was, bow in hand, and was cut down without a blow: a last resort, but a fight.
+    int32_t dealt = 0;
+    for (uint64_t seed = 1; seed <= 8; ++seed) {
+        World w = field(seed);
+        const EntityId a = w.spawnUnit(0, at(100, 100), kEast, unitStats(UnitType::Archers));
+        const EntityId f = w.spawnUnit(1, at(102, 100), Vec3{-Fixed::one(), Fixed::zero(), Fixed::zero()}, unitStats(UnitType::LightInfantry));
+        const int32_t arrows = w.findUnit(a)->ammo, whole = w.findUnit(f)->hp;
+        for (int t = 0; t < 120; ++t) w.step({});
+        CHECK(w.findUnit(a)->ammo == arrows);  // (not a shot loosed at arm's length)
+        CHECK(w.findUnit(a)->hp < w.findUnit(f)->hp);  // (he loses it, as a bowman should)
+        dealt += whole - w.findUnit(f)->hp;
+    }
+    std::printf("  eight archers in four seconds of it: %d hurt dealt\n", dealt);
+    CHECK(dealt >= 40);
 }

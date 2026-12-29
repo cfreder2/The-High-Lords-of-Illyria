@@ -37,7 +37,10 @@ constexpr const char* kMagic8 = "ILC8.";
 // save's checksum is of the state before that (the bytes' seal has vouched for them) and is not asked for.
 // 11: a fallen tree's pose (it falls as a log: SceneryFire's tipFrom .. stage). A save of layout 9 or 10 has its trees
 // down laid where they would have come to rest, as it is loaded (World::restoreFire).
+// 12: the fields where men fell, who has risen from them and who is burying them (conquest_dead.cpp), after the fire option.
+// An older save has none: the dead of the war so far lie quiet.
 constexpr uint32_t kFormat = Conquest::kSaveLayout;
+constexpr uint32_t kFormatBeforeDead = 11;
 constexpr uint32_t kFormatBeforeFall = 10;
 constexpr uint32_t kFormatBeforeOption = 9;
 constexpr uint32_t kFormatBeforeFire = 8;
@@ -541,7 +544,7 @@ std::string Conquest::save(uint32_t layout) {
             w.i(sf.dir.x.raw);
             w.i(sf.dir.y.raw);
             w.b(sf.rekindled);
-            if (layout < kFormat) continue;  // (layout 9 and 10: no fall's pose)
+            if (layout < kFormatBeforeDead) continue;  // (layout 9 and 10: no fall's pose)
             w.i(sf.tipFrom.raw);
             w.i(sf.lean.raw);
             for (const Vec3* v : {&sf.landTop, &sf.foot, &sf.top}) w.i(v->x.raw), w.i(v->y.raw), w.i(v->z.raw);
@@ -574,6 +577,35 @@ std::string Conquest::save(uint32_t layout) {
         for (size_t i = 0; i < cities_.size(); ++i)
             if (cities_[i].fire) w.u(i);
     }
+    if (layout > kFormatBeforeDead) {
+        w.u(fields_.size());
+        for (const Field& f : fields_) {
+            w.u(f.id);
+            w.i(f.x);
+            w.i(f.y);
+            w.u(f.last);
+            w.i(f.dug);
+            w.u(f.stack);
+            w.b(f.woke);
+            w.b(f.told);
+            w.u(f.sides);
+            w.str(f.lord);
+            w.u(f.lie.size());
+            for (const Fallen& d : f.lie) {
+                w.u(d.man);
+                w.u(d.owner);
+                w.u(static_cast<uint64_t>(d.type));
+                w.i(d.rank);
+                w.i(d.x);
+                w.i(d.y);
+            }
+        }
+        size_t n = 0;
+        for (const Stack& s : stacks_) n += s.field || s.burying;
+        w.u(n);
+        for (size_t i = 0; i < stacks_.size(); ++i)
+            if (stacks_[i].field || stacks_[i].burying) w.u(i), w.u(stacks_[i].field), w.u(stacks_[i].burying);
+    }
     w.u(checksum());
     // And the bytes' own hash, for damage to what the checksum does not cover (names, the news).
     std::vector<uint8_t> bytes = w.bytes();
@@ -601,7 +633,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     if (seal != sealOf(bytes)) return fail("damaged");
     Reader r(std::move(bytes));
     const uint64_t format = r.u();
-    if (format != kFormat && format != kFormatBeforeFall && format != kFormatBeforeOption && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
+    if (format != kFormat && format != kFormatBeforeDead && format != kFormatBeforeFall && format != kFormatBeforeOption && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
     if (before && format != kFormatBeforeStores) return fail("saved by another version of the game");
     r.stores = format >= kFormatBeforeFire;
     const uint64_t seed = r.u();
@@ -769,7 +801,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
         for (FirePool& f : fire.pools) {
             f.id = r.u32();
             const uint64_t source = r.u();
-            if (source > static_cast<uint64_t>(FirePool::Source::Tree)) return fail("damaged (fire)");
+            if (source > static_cast<uint64_t>(FirePool::Source::Arrow)) return fail("damaged (fire)");
             f.source = static_cast<FirePool::Source>(source);
             f.owner = r.u8();
             f.at.x.raw = r.i();
@@ -815,7 +847,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             sf.dir.x.raw = r.i();
             sf.dir.y.raw = r.i();
             sf.rekindled = r.b();
-            if (format < kFormat) {
+            if (format < kFormatBeforeDead) {
                 sf.stage = SceneryFire::kUnposed;
                 continue;
             }
@@ -868,6 +900,36 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             }
         } else {
             for (Army* a : all) a->fire = fireOption(a->type);  // (as they were raised: every one of them with fire)
+        }
+    }
+    if (format > kFormatBeforeDead) {
+        c->fields_.resize(r.count());
+        for (Field& f : c->fields_) {
+            f.id = r.u32();
+            f.x = r.i32();
+            f.y = r.i32();
+            f.last = r.u32();
+            f.dug = r.i32();
+            f.stack = r.u32();
+            f.woke = r.b();
+            f.told = r.b();
+            f.sides = r.u8();
+            f.lord = r.str();
+            f.lie.resize(r.count());
+            for (Fallen& d : f.lie) {
+                d.man = r.u32();
+                d.owner = r.u8();
+                d.type = r.type();
+                d.rank = r.i32();
+                d.x = r.i32();
+                d.y = r.i32();
+            }
+        }
+        for (size_t n = r.count(); n > 0 && r.ok(); --n) {
+            const uint64_t i = r.u();
+            if (i >= c->stacks_.size()) return fail("damaged (the dead)");
+            c->stacks_[static_cast<size_t>(i)].field = r.u32();
+            c->stacks_[static_cast<size_t>(i)].burying = r.u32();
         }
     }
     r.u();  // (the saving build's checksum of the Conquest: see below)

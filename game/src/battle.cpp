@@ -120,6 +120,8 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     if (town) centre = town->pos;
     if (scenario_ == Scenario::Field) centre = fieldCentre(*continent_);
     bareWalls_ = setup.bareWalls;
+    few_ = setup.few;
+    nameSeed_ = seed;
     if (scenario_ == Scenario::Field && setup.arena > 0) {
         arena_ = std::clamp(setup.arena, 1, kArenaCount);
         const sim::SiteGround ground = arenaGround(arena_);
@@ -185,6 +187,7 @@ void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM, cons
     for (sim::Fixed h : region_->terrain().samples()) heights_.push_back(static_cast<float>(h.toDouble()));
     cfg.region = region_;
     cfg.noWorks = bareWalls_;
+    cfg.fewMen = few_;
     ownWorld_ = std::make_unique<sim::World>(cfg);
     world_ = ownWorld_.get();
     dirtyFlag_.assign(kMaxRemains, 0);
@@ -276,10 +279,16 @@ void Battle::setUpFord(const SkirmishSetup& setup) {
     if (setup.budget > 0 || !setup.army.empty() || !setup.roster.empty()) {
         const sim::Vec3 at = continent_->fairGround().centre - region_->origin();
         const V3 pole = toV3(at);
-        capture_.placeNeutral({at.x, at.y, sim::Fixed::zero()}, kPlayer, kEnemy);
+        capture_.placeNeutral({at.x, at.y, sim::Fixed::zero()}, kPlayer, kEnemy, few_);
         muster(kPlayer, playerBuys(setup, false), {pole.x - kIsleCampM, pole.y, 0}, {1, 0, 0}, true, false, &setup.roster);
-        muster(kEnemy, foeBuys(setup, false, kFieldEngines, setup.hard ? kOpenHardPursePct : 100), {pole.x + kIsleCampM, pole.y, 0}, {-1, 0, 0}, true, false, nullptr, false, 0, true);  // (Hard: the bigger purse it has in the open)
+        const size_t ours = squads_.size();
+        muster(kEnemy, setup.foeRoster.empty() ? foeBuys(setup, false, kFieldEngines, setup.hard ? kOpenHardPursePct : 100) : std::vector<Buy>{}, {pole.x + kIsleCampM, pole.y, 0}, {-1, 0, 0}, true, false,
+               &setup.foeRoster, false, 0, true);  // (Hard: the bigger purse it has in the open)
         foeName_ = "other host";
+        comesAt_.assign(squads_.size(), 0);
+        for (size_t q = ours; q < squads_.size(); ++q)
+            for (const CarriedSquad& c : setup.foeRoster)
+                if (c.name == squads_[q].name) comesAt_[q] = static_cast<uint32_t>(c.comesAt) * sim::kTicksPerSecond;
         return;
     }
     // The classic muster (`budget` 0): the two hosts the first builds were made with, every kind of soldier between them,
@@ -840,7 +849,8 @@ void Battle::spawnSquad(const std::string& name, sim::PlayerId owner, UnitType t
     s.formation = defaultFormation(type);
     s.facing = facing;
     s.fire = fire && sim::fireOption(type);
-    const sim::UnitStats stats = sim::unitStats(type, s.fire);
+    sim::UnitStats stats = sim::unitStats(type, s.fire);
+    if (few_ && type == UnitType::Archers) stats.maxHp = kFewArcherHp;
     const float spacing = formationSpacing(type);
     const std::vector<V3> slots = formationSlots(s.formation, count, spacing);
     const V3 right{facing.y, -facing.x, 0};
@@ -1121,6 +1131,11 @@ void Battle::collectEvents() {
                 emitBlast(at + back * (static_cast<float>(k) / 3.0f), V3{srnd(), srnd(), srnd()} * 0.4f + back * 3.0f, 0.45f + 0.3f * rnd(), 0.2f + 0.16f * rnd(), 0.35f + 0.6f * rnd(), true);
             emit(Particle::Kind::Fire, at, V3{srnd(), srnd(), srnd()} * 0.5f, 0.12f, 0.3f);
             if (tick & 1) emit(Particle::Kind::Ember, at, V3{srnd() * 1.5f, srnd() * 1.5f, srnd()} + back * 6.0f, 0.5f + rnd() * 0.6f, 0.035f + 0.03f * rnd());
+        } else if (p.kind == sim::ProjectileKind::Arrow && p.fire) {
+            // A fire arrow: the burning tow at its head, and a thread of smoke behind it.
+            emit(Particle::Kind::Flame, toV3(p.pos), {}, 0.22f + 0.12f * rnd(), 0.20f + 0.08f * rnd());
+            if (rnd() < 0.5f) emit(Particle::Kind::Ember, toV3(p.pos), {srnd() * 0.4f, srnd() * 0.4f, 0.2f}, 0.4f + 0.3f * rnd(), 0.03f);
+            if (rnd() < 0.35f) emit(Particle::Kind::Soot, toV3(p.pos), {0, 0, 0.4f}, 0.8f + 0.5f * rnd(), 0.12f + 0.08f * rnd());
         } else if (p.kind == sim::ProjectileKind::Molotov) {
             emit(Particle::Kind::Fire, toV3(p.pos) + V3{0, 0, 0.12f}, V3{srnd(), srnd(), 1.0f + rnd()} * 0.4f, 0.25f, 0.16f);
         } else if (p.kind == sim::ProjectileKind::Bomb && p.fuse > 0 && (tick & 1)) {

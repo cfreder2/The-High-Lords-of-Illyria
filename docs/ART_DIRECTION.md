@@ -67,7 +67,7 @@ Every man has his own size, lean, sway, swing of the arm, set of the head and tu
 
 Hair is black, brown, auburn, ginger, fair, grey or white, the beard with it. Archers, who go bareheaded, wear it full, cropped or to the shoulder, or under a felt cap or a linen coif; under helmets and hoods some are bearded. (`tools/models/soldiers/hair3d.py`, `kSoldierVs`.)
 
-Men at their ease are soldiers waiting, not statues: heads up, weight on one leg, hands on belt or bow or shield rim, looking about, now and then a stretch or a word to the next man, each in his own time. With a foe near they stand on guard. (`tools/models/soldiers/stands.py`, `stand3d.py`, `skinned::standing`.) A finished model goes through `export3d.py`, `stand3d.py`, `hair3d.py`, `grip3d.py`, `clear3d.py`, `arms3d.py` (no arm wrung, no hand off its haft), then `lods3d.py` (the lower levels of detail); the wizard last through `wizard3d.py`, which makes his hat and beard at every level.
+Men at their ease are soldiers waiting, not statues: heads up, weight on one leg, hands on belt or bow or shield rim, looking about, now and then a stretch or a word to the next man, each in his own time. With a foe near they stand on guard. (`tools/models/soldiers/stands.py`, `stand3d.py`, `skinned::standing`.) A finished model goes through `export3d.py`, `stand3d.py`, `hair3d.py`, `grip3d.py`, `clear3d.py`, `arms3d.py` (no arm wrung, no hand off its haft), then `lods3d.py` (the lower levels of detail); an archer last through `knife3d.py`, which gives him his knife and the clip he fights with it in; a wight through `wighthair3d.py`; the wizard through `wizard3d.py`, which makes his hat and beard at every level.
 
 ## Not there yet
 

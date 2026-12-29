@@ -1303,7 +1303,7 @@ void Battle::tap(const Camera& camera, float x, float y, float pixelScale, bool 
     }
     if (selecting && mode != OrderMode::Normal && pick.kind != K::None) {
         // (A lay with Shift held is queued behind the last, and the mode stays for the next of the line.)
-        if (!(mode == OrderMode::LaySatchel && additive)) orderMode_ = OrderMode::Normal;
+        if (!((mode == OrderMode::LaySatchel || mode == OrderMode::FireArrows) && additive)) orderMode_ = OrderMode::Normal;
         if (mode == OrderMode::ForceMarch) {
             V3 ground;
             if (camera.pickGround(x, y, ground)) orderForceMarch(ground);
@@ -1327,6 +1327,13 @@ void Battle::tap(const Camera& camera, float x, float y, float pixelScale, bool 
         if (mode == OrderMode::TakeSatchel) {
             V3 ground;
             if (camera.pickGround(x, y, ground)) orderTakeSatchel(ground);
+            return;
+        }
+        if (mode == OrderMode::FireArrows) {
+            // Timber under the pointer is set alight as ever; anything else is ground to burn.
+            V3 ground;
+            if (pick.kind == K::Work && workIsFoes(pick.index)) orderAttackObject(pick);
+            else if (camera.pickGround(x, y, ground)) orderFireArrows(ground, additive);
             return;
         }
         if (mode == OrderMode::LaySatchel || mode == OrderMode::Detonate) {

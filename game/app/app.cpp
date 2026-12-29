@@ -535,6 +535,40 @@ void devOwners(std::vector<uint8_t>& owners, const illyria::sim::Conquest& c) {
 }
 #endif
 
+// The hour's light over a Conquest, and the unburied dead of its old battlefields (Conquest::Field).
+void placeDead() {
+    using C = illyria::sim::Conquest;
+    std::vector<Renderer::Grave> graves;
+    if (app->camp.on) {
+        const C& c = *app->camp.c;
+        enum { kNoon = 0, kEvening = 1, kDawn = 2, kNight = 5 };  // sky_moods.h
+        const float t = static_cast<float>(c.tick() % static_cast<uint32_t>(C::kSunTicks));
+        const auto along = [t](int32_t from, int32_t to) { return (t - static_cast<float>(from)) / static_cast<float>(to - from); };
+        const int32_t sunset = (C::kDuskAt + C::kNightAt) / 2, sunrise = (C::kDawnAt + C::kSunTicks) / 2;
+        const C::Light light = c.light();
+        if (light == C::Light::Day) app->renderer.setSunSky(kNoon, kNoon, 0);
+        else if (light == C::Light::Night) app->renderer.setSunSky(kNight, kNight, 0);
+        else if (light == C::Light::Dusk) t < static_cast<float>(sunset) ? app->renderer.setSunSky(kNoon, kEvening, along(C::kDuskAt, sunset)) : app->renderer.setSunSky(kEvening, kNight, along(sunset, C::kNightAt));
+        else t < static_cast<float>(sunrise) ? app->renderer.setSunSky(kNight, kDawn, along(C::kDawnAt, sunrise)) : app->renderer.setSunSky(kDawn, kNoon, along(sunrise, C::kSunTicks));
+        const V3 o = app->battle->origin();
+        const V3 eye = app->camera.target();
+        for (const C::Field& f : c.fields()) {
+            const float fx = static_cast<float>(f.x) / 1000.0f - o.x, fy = static_cast<float>(f.y) / 1000.0f - o.y;
+            if (std::hypot(fx - eye.x, fy - eye.y) > 340.0f) continue;
+            const C::Unrest unrest = c.unrest(f);
+            const bool dark = light == C::Light::Night || light == C::Light::Dusk;
+            for (const C::Fallen& d : f.lie) {
+                V3 at{static_cast<float>(d.x) / 1000.0f - o.x, static_cast<float>(d.y) / 1000.0f - o.y, 0};
+                at.z = app->battle->heightAt(at.x, at.y);
+                // (While the bodies themselves still lie there, ten minutes, there are no bones to see.)
+                graves.push_back({at, d.man * 2654435761u >> 8, unrest != C::Unrest::Risen && c.tick() - f.last > static_cast<uint32_t>(600 * C::kTicksPerSecond),
+                                  dark && unrest != C::Unrest::Quiet});
+            }
+        }
+    }
+    app->renderer.setGraves(std::move(graves));
+}
+
 // The flags on poles, every frame: on the conquest map the banners rising
 // over towns being taken (the old colours coming down as the new go up) and
 // the outposts' flags, with the towns' tower banners and the land in their
@@ -664,6 +698,7 @@ void placeFlags(float dt) {
     }
     app->poles.endFrame();
     app->renderer.setFlags(flags);
+    placeDead();
 }
 
 // The buying screens' one line for the fire option: what it gives and what it costs ("Molotovs: 1 each, +40 gold").
@@ -1143,7 +1178,7 @@ bool frame() {
             using C = illyria::sim::Conquest;
             const C& c = *cv.c;
             ConquestPulse p;
-            p.day = c.day();
+            p.day = (c.tick() + static_cast<uint32_t>(C::kSunTicks - C::kDawnAt)) / static_cast<uint32_t>(C::kSunTicks);  // (the dawn told is the sun's)
             p.side = c.localSide();
             p.winner = c.winner() == 0 ? 0 : c.winner() - 1 == static_cast<int32_t>(p.side) || c.winner() == static_cast<int32_t>(p.side) + 1 ? 1 : 2;
             for (const C::CityState& cs : c.cities()) p.cityOwner.push_back(cs.owner);
@@ -2738,6 +2773,19 @@ ILLYRIA_API const char* illyria_labels() {
             add(7, w < illyria::sim::Conquest::kNeutral ? factionColor(w) : V3{0.85f, 0.85f, 0.85f}, at, d < 1000 && !op.name.empty() ? op.name + " tower" : "", -1, 30.0f);
         }
     }
+    // Old battlefields: whose dead lie unburied, and whether they stir (kind 6, a plain name).
+    if (app->camp.on && d < 1400) {
+        const illyria::sim::Conquest& cc = *app->camp.c;
+        for (const illyria::sim::Conquest::Field& f : cc.fields()) {
+            if (!f.stack && !f.woke && static_cast<int32_t>(f.lie.size()) < illyria::sim::Conquest::kWakeLeast) continue;
+            const auto unrest = cc.unrest(f);
+            const std::string n = std::to_string(f.lie.size());
+            const illyria::sim::Vec3 at{illyria::sim::Fixed::fromRatio(f.x, 1000), illyria::sim::Fixed::fromRatio(f.y, 1000), {}};
+            if (unrest == illyria::sim::Conquest::Unrest::Risen) add(6, {0.62f, 1.0f, 0.86f}, at, "The dead walk", -1, 70.0f);
+            else if (unrest == illyria::sim::Conquest::Unrest::Uneasy) add(6, {0.95f, 0.72f, 0.4f}, at, "Restless dead: " + n, -1, 65.0f);
+            else add(6, {0.8f, 0.78f, 0.72f}, at, "Unburied dead: " + n, -1, 25.0f);
+        }
+    }
     for (const auto& l : c.labels()) {
         if (l.kind == 0 && d > 667) add(5, {1, 1, 1}, l.pos, l.name, -1, 50.0f);
         else if (l.kind != 0 && l.kind != 4 && d > 450 && d < 2667) add(6, {1, 1, 1}, l.pos, l.name, -1, 40.0f);
@@ -2903,6 +2951,14 @@ ILLYRIA_API int illyria_conquest_search() {
     const uint32_t stack = app->battle->selectedStack();
     if (!app->camp.c->canSearch(stack)) return 0;
     submitOrder(illyria::sim::Conquest::Order::Kind::Search, stack);
+    return 1;
+}
+// The selected stack buries the dead of the old battlefield it stands by.
+ILLYRIA_API int illyria_conquest_bury() {
+    if (!app || !app->camp.on) return 0;
+    const uint32_t stack = app->battle->selectedStack();
+    if (!app->camp.c->canBury(stack)) return 0;
+    submitOrder(illyria::sim::Conquest::Order::Kind::Bury, stack);
     return 1;
 }
 ILLYRIA_API int illyria_conquest_hire(int accept) {
@@ -3174,6 +3230,15 @@ ILLYRIA_API const char* illyria_conquest_state() {
             s += buf;
         }
     }
+    // An old battlefield the selected stack stands by: how many lie there, and how far their burying has got.
+    if (sel)
+        if (const C::Field* f = c.canBury(sel->id)) {
+            std::snprintf(buf, sizeof buf, ",\"dead\":{\"n\":%zu,\"done\":%d,\"digging\":%s}", f->lie.size(),
+                          static_cast<int>(100LL * f->dug / std::max(1, C::graveWork(*f))), sel->burying == f->id ? "true" : "false");
+            s += buf;
+        }
+    static const char* kLights[] = {"", "dusk", "night", "dawn"};
+    s += std::string(",\"light\":\"") + kLights[static_cast<int>(c.light())] + "\"";
     // A hero offering their sword.
     if (c.offer(me).open) {
         const C::Offer& o = c.offer(me);
@@ -3806,6 +3871,8 @@ static void endState(const Battle& b, std::string& s) {
                   !r.conquest && b.siegeWithdrew() ? "true" : "false", r.advice.c_str());
     s += buf;
     for (size_t i = 0; i < r.fallen.size(); ++i) s += (i ? ",\"" : "\"") + r.fallen[i] + "\"";
+    s += "],\"men\":[";
+    for (size_t i = 0; i < r.men.size(); ++i) s += (i ? ",\"" : "\"") + r.men[i] + "\"";
     s += "],\"rows\":[";
     for (size_t i = 0; i < r.rows.size(); ++i) {
         const Battle::Result::Row& row = r.rows[i];
@@ -3924,6 +3991,7 @@ ILLYRIA_API const char* illyria_hud() {
                           b.selectionHolds() ? "true" : "false");
             s += buf;
             // The trap's buttons: someone selected lays satchels, can spark one, carries a store; and whether they hold their fire.
+            s += b.selectionHasFireArrows() ? "\"torches\":true," : "";
             std::snprintf(buf, sizeof buf, "\"lays\":%s,\"sparks\":%s,\"stores\":%s,\"holdFire\":%s,", b.selectionLaysSatchels() ? "true" : "false",
                           b.selectionSparks() ? "true" : "false", b.selectionStores() ? "true" : "false", b.selectionHoldsFire() ? "true" : "false");
             s += buf;
@@ -3945,8 +4013,9 @@ ILLYRIA_API const char* illyria_hud() {
         }
         s += "],";
         const bool asTheyStand = b.keepingShape();
+        const std::string man = b.selectionMan();  // (one man of a battle of few: his name, rank and kills)
         std::snprintf(buf, sizeof buf, "\"selCount\":%zu,\"selLabel\":\"%s\",\"formation\":\"%s\",\"formationId\":%d,\"groups\":[",
-                      b.selectionSize(), b.selectionLabel(), asTheyStand ? kKeepShapeName : formationName(b.selectionFormation()),
+                      b.selectionSize(), man.empty() ? b.selectionLabel() : man.c_str(), asTheyStand ? kKeepShapeName : formationName(b.selectionFormation()),
                       asTheyStand ? kKeepShapeId : static_cast<int>(b.selectionFormation()));
         s += buf;
         bool first = true;
@@ -4003,8 +4072,8 @@ ILLYRIA_API const char* illyria_hud() {
                           g.broken ? "true" : "false", g.ours ? "true" : "false", g.opens ? "true" : "false", g.swing, g.pin);
         else
             std::snprintf(buf, sizeof buf,
-                          ",\"inspect\":{\"kind\":\"man\",\"type\":\"%s\",\"owner\":%d,\"hp\":%d,\"max\":%d,\"mount\":%d,\"mountMax\":%d,\"rank\":%d,\"morale\":%d,\"awake\":%s,\"stack\":%d}",
-                          g.type, g.owner, g.hp, g.max, g.mount, g.mountMax, g.rank, g.morale, g.awake ? "true" : "false", g.stack);
+                          ",\"inspect\":{\"kind\":\"man\",\"type\":\"%s\",\"owner\":%d,\"hp\":%d,\"max\":%d,\"mount\":%d,\"mountMax\":%d,\"rank\":%d,\"morale\":%d,\"awake\":%s,\"stack\":%d,\"who\":\"%s\"}",
+                          g.type, g.owner, g.hp, g.max, g.mount, g.mountMax, g.rank, g.morale, g.awake ? "true" : "false", g.stack, g.who.c_str());
         s += buf;
     }
     s += "}";

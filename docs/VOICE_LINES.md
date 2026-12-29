@@ -50,12 +50,12 @@ the sound. Growl, moan, hiss, roar; layering two takes, or an animal recording, 
 | Dwarf (`dwarf`) | Dwarves, Dwarf Grenadiers | 31 | 104 |
 | Rider (`rider`) | Light Cavalry, Heavy Cavalry, Wolf Riders | 29 | 98 |
 | Hero (`hero`) | Heroes | 26 | 89 |
-| Wizard (`wizard`) | Wizards, Journeymen | 30 | 102 |
+| Wizard (`wizard`) | Wizards, Journeymen | 30 | 101 |
 | Berserker (`berserker`) | Berserkers | 29 | 97 |
 | Archon (`archon`) | Archons | 29 | 96 |
 | Engine crew (`engine`) (else soldier) | Catapult | 17 | 58 |
 | Brute (`brute`) | Giants, Minotaurs | 15 | 49 |
-| Undead (`undead`) | Undead | 11 | 38 |
+| Undead (`undead`) | Undead | 11 | 39 |
 | Fiend (`fiend`) | Devils, Demons | 14 | 46 |
 | Beast (`beast`) | Spiders, Griffins, Pegasi, Elephants, Unicorns, Dragons | 14 | 46 |
 | Herald (`herald`) | (the battle's narrator) | 11 | 33 |
@@ -65,12 +65,12 @@ the sound. Growl, moan, hiss, roar; layering two takes, or an animal recording, 
 | Warriors (`warrior`) (else soldier) | Warriors | 0 | 0 |
 | Light Cavalry (`light_cavalry`) (else rider) | Light Cavalry | 0 | 0 |
 | Heavy Cavalry (`heavy_cavalry`) (else rider) | Heavy Cavalry | 0 | 0 |
-| Wolf Riders (`wolf_rider`) (else rider) | Wolf Riders | 0 | 0 |
+| Wolf Riders (`wolf_rider`) (else rider) | Wolf Riders | 3 | 10 |
 | Journeymen (`journeyman`) (else wizard) | Journeymen | 0 | 0 |
-| Giants (`giant`) (else brute) | Giants | 0 | 0 |
+| Giants (`giant`) (else brute) | Giants | 2 | 7 |
 | Minotaurs (`minotaur`) (else brute) | Minotaurs | 0 | 0 |
 | Devils (`devil`) (else fiend) | Devils | 0 | 0 |
-| Demons (`demon`) (else fiend) | Demons | 0 | 0 |
+| Demons (`demon`) (else fiend) | Demons | 2 | 7 |
 | Spiders (`spider`) (else beast) | Spiders | 0 | 0 |
 | Griffins (`griffin`) (else beast) | Griffins | 0 | 0 |
 | Pegasi (`pegasus`) (else beast) | Pegasi | 0 | 0 |
@@ -78,7 +78,7 @@ the sound. Growl, moan, hiss, roar; layering two takes, or an animal recording, 
 | Unicorns (`unicorn`) (else beast) | Unicorns | 0 | 0 |
 | Dragons (`dragon`) (else beast) | Dragons | 0 | 0 |
 | Hyena-folk (`hyena`) (else beast) | Hyena-folk | 0 | 0 |
-| **Total** | | | **1164** |
+| **Total** | | | **1188** |
 
 ## Situations
 
@@ -1798,7 +1798,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `hero/death_moan_2.wav` | Uhhh... | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 | `hero/death_moan_3.wav` | Ghh... | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 
-## Wizard (`wizard`): 102 lines
+## Wizard (`wizard`): 101 lines
 
 *Used by:* Wizards, Journeymen.  
 *Casting:* An old scholar-mage and healer: measured, faintly eerie, a little proud. Speaks as if half his mind is elsewhere.
@@ -2120,7 +2120,6 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `wizard/pain_1.wav` | Ah! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
 | `wizard/pain_2.wav` | Oh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
 | `wizard/pain_3.wav` | Ngh! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
-| `wizard/pain_4.wav` | Ow! | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
 
 ### Wizard: Death cry (`death`)
 
@@ -3187,7 +3186,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `brute/death_2.wav` | (a groaning roar, falling) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
 | `brute/death_3.wav` | (a final grunt) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
 
-## Undead (`undead`): 38 lines
+## Undead (`undead`): 39 lines
 
 *Used by:* Undead.  
 *Casting:* The walking dead: moans, rattling breaths, dry hisses. Never words. Record breathy and hollow.
@@ -3291,9 +3290,10 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 
 | File | Line | Delivery |
 |---|---|---|
-| `undead/pain_1.wav` | (a dry hiss) | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
-| `undead/pain_2.wav` | (bones grinding, a rasp) | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
-| `undead/pain_3.wav` | (a hollow moan) | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+| `undead/pain_1.wav` | (dry crack, hiss) | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+| `undead/pain_2.wav` | (rattled snarl) | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+| `undead/pain_3.wav` | (breathless rasp) | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
+| `undead/pain_4.wav` | (jaw clack, gasp) | short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch |
 
 ### Undead: Death cry (`death`)
 
@@ -3302,9 +3302,10 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 
 | File | Line | Delivery |
 |---|---|---|
-| `undead/death_1.wav` | (a long rattling wail) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
-| `undead/death_2.wav` | (a sigh as the bones fall apart) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
-| `undead/death_3.wav` | (a hollow shriek, fading) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `undead/death_1.wav` | (last breath leaving) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `undead/death_2.wav` | (falling rattle) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `undead/death_3.wav` | (long dry sigh) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
+| `undead/death_4.wav` | (cut-off groan) | a real scream or a last grunt, falling away; 0.5-1.2 s; full voice |
 
 ### Undead: Undead groan (`groan`)
 
@@ -3313,10 +3314,9 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 
 | File | Line | Delivery |
 |---|---|---|
-| `undead/groan_1.wav` | (a long low groan) | slow, hollow, from deep in the throat; jaw clicks are welcome; 1-2 s |
-| `undead/groan_2.wav` | (a jaw clicking, then a rasp) | slow, hollow, from deep in the throat; jaw clicks are welcome; 1-2 s |
-| `undead/groan_3.wav` | (a hollow sigh) | slow, hollow, from deep in the throat; jaw clicks are welcome; 1-2 s |
-| `undead/groan_4.wav` | (teeth chattering) | slow, hollow, from deep in the throat; jaw clicks are welcome; 1-2 s |
+| `undead/groan_1.wav` | (hollow groan) | slow, hollow, from deep in the throat; jaw clicks are welcome; 1-2 s |
+| `undead/groan_2.wav` | (low dry moan) | slow, hollow, from deep in the throat; jaw clicks are welcome; 1-2 s |
+| `undead/groan_3.wav` | (slow rasp) | slow, hollow, from deep in the throat; jaw clicks are welcome; 1-2 s |
 
 ## Fiend (`fiend`): 46 lines
 
@@ -4171,12 +4171,46 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
   
 *Anything not listed here is said in the `rider` voice.*
 
-## Wolf Riders (`wolf_rider`): 0 lines
+## Wolf Riders (`wolf_rider`): 10 lines
 
 *Used by:* Wolf Riders.  
 *Casting:* A raider half gone to the wolf: rasping, hungry, words bitten short, breath and a growl under them. Speaks of the foe as meat.
   
 *Anything not listed here is said in the `rider` voice.*
+
+### Wolf Riders: Hurt (`pain`)
+
+*When:* Struck and hurt, still standing: a grunt or a cry.  
+*Delivery:* non-verbal: no words; the text describes the sound
+
+| File | Line | Delivery |
+|---|---|---|
+| `wolf_rider/pain_1.wav` | (raw yelp) | non-verbal: no words; the text describes the sound |
+| `wolf_rider/pain_2.wav` | (growled grunt) | non-verbal: no words; the text describes the sound |
+| `wolf_rider/pain_3.wav` | (bitten-off snarl) | non-verbal: no words; the text describes the sound |
+
+### Wolf Riders: Death cry (`death`)
+
+*When:* Killed: a scream, or a last grunt as he goes down.  
+*Delivery:* non-verbal: no words; the text describes the sound
+
+| File | Line | Delivery |
+|---|---|---|
+| `wolf_rider/death_1.wav` | (falling growl) | non-verbal: no words; the text describes the sound |
+| `wolf_rider/death_2.wav` | (choked rasp) | non-verbal: no words; the text describes the sound |
+| `wolf_rider/death_3.wav` | (effort, cut short) | non-verbal: no words; the text describes the sound |
+| `wolf_rider/death_4.wav` | (howl that breaks) | non-verbal: no words; the text describes the sound |
+
+### Wolf Riders: Shot dead (`death_moan`)
+
+*When:* Killed by an arrow: a short, choking moan.  
+*Delivery:* non-verbal: no words; the text describes the sound
+
+| File | Line | Delivery |
+|---|---|---|
+| `wolf_rider/death_moan_1.wav` | (rough moan) | non-verbal: no words; the text describes the sound |
+| `wolf_rider/death_moan_2.wav` | (growling breath) | non-verbal: no words; the text describes the sound |
+| `wolf_rider/death_moan_3.wav` | (fading rasp) | non-verbal: no words; the text describes the sound |
 
 ## Journeymen (`journeyman`): 0 lines
 
@@ -4185,12 +4219,35 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
   
 *Anything not listed here is said in the `wizard` voice.*
 
-## Giants (`giant`): 0 lines
+## Giants (`giant`): 7 lines
 
 *Used by:* Giants.  
 *Casting:* Vast and slow: a chest like a cave, breath like a bellows, a rumble that comes before the sound itself. No words. Puzzled more often than angry, until it is angry.
   
 *Anything not listed here is said in the `brute` voice.*
+
+### Giants: Hurt (`pain`)
+
+*When:* Struck and hurt, still standing: a grunt or a cry.  
+*Delivery:* non-verbal: no words; the text describes the sound
+
+| File | Line | Delivery |
+|---|---|---|
+| `giant/pain_1.wav` | (chest grunt) | non-verbal: no words; the text describes the sound |
+| `giant/pain_2.wav` | (deep bellow) | non-verbal: no words; the text describes the sound |
+| `giant/pain_3.wav` | (short roar) | non-verbal: no words; the text describes the sound |
+
+### Giants: Death cry (`death`)
+
+*When:* Killed: a scream, or a last grunt as he goes down.  
+*Delivery:* non-verbal: no words; the text describes the sound
+
+| File | Line | Delivery |
+|---|---|---|
+| `giant/death_1.wav` | (falling bellow) | non-verbal: no words; the text describes the sound |
+| `giant/death_2.wav` | (long roar, sinking) | non-verbal: no words; the text describes the sound |
+| `giant/death_3.wav` | (great breath out) | non-verbal: no words; the text describes the sound |
+| `giant/death_4.wav` | (rumbling collapse) | non-verbal: no words; the text describes the sound |
 
 ## Minotaurs (`minotaur`): 0 lines
 
@@ -4206,12 +4263,35 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
   
 *Anything not listed here is said in the `fiend` voice.*
 
-## Demons (`demon`): 0 lines
+## Demons (`demon`): 7 lines
 
 *Used by:* Demons.  
 *Casting:* A demon: a furnace of a throat, a roar with fire crackling in it and a second, lower voice beneath. No words.
   
 *Anything not listed here is said in the `fiend` voice.*
+
+### Demons: Hurt (`pain`)
+
+*When:* Struck and hurt, still standing: a grunt or a cry.  
+*Delivery:* non-verbal: no words; the text describes the sound
+
+| File | Line | Delivery |
+|---|---|---|
+| `demon/pain_1.wav` | (fierce snarl) | non-verbal: no words; the text describes the sound |
+| `demon/pain_2.wav` | (hissing bark) | non-verbal: no words; the text describes the sound |
+| `demon/pain_3.wav` | (scalded shriek) | non-verbal: no words; the text describes the sound |
+
+### Demons: Death cry (`death`)
+
+*When:* Killed: a scream, or a last grunt as he goes down.  
+*Delivery:* non-verbal: no words; the text describes the sound
+
+| File | Line | Delivery |
+|---|---|---|
+| `demon/death_1.wav` | (roar into hiss) | non-verbal: no words; the text describes the sound |
+| `demon/death_2.wav` | (dry shriek) | non-verbal: no words; the text describes the sound |
+| `demon/death_3.wav` | (snarl, guttering) | non-verbal: no words; the text describes the sound |
+| `demon/death_4.wav` | (long hiss out) | non-verbal: no words; the text describes the sound |
 
 ## Spiders (`spider`): 0 lines
 

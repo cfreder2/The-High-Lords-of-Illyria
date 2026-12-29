@@ -4381,12 +4381,6 @@
        "text": "Ngh!",
        "file": "voice/wizard/pain_3.mp3",
        "placeholder": "voice/placeholder/wizard/pain_3.mp3"
-      },
-      {
-       "id": "wizard.pain.4",
-       "text": "Ow!",
-       "file": "voice/wizard/pain_4.mp3",
-       "placeholder": "voice/placeholder/wizard/pain_4.mp3"
       }
      ]
     },
@@ -6793,21 +6787,26 @@
      "lines": [
       {
        "id": "undead.pain.1",
-       "text": "(a dry hiss)",
+       "text": "(dry crack, hiss)",
        "file": "voice/undead/pain_1.mp3",
        "placeholder": "voice/placeholder/undead/pain_1.mp3"
       },
       {
        "id": "undead.pain.2",
-       "text": "(bones grinding, a rasp)",
+       "text": "(rattled snarl)",
        "file": "voice/undead/pain_2.mp3",
        "placeholder": "voice/placeholder/undead/pain_2.mp3"
       },
       {
        "id": "undead.pain.3",
-       "text": "(a hollow moan)",
+       "text": "(breathless rasp)",
        "file": "voice/undead/pain_3.mp3",
        "placeholder": "voice/placeholder/undead/pain_3.mp3"
+      },
+      {
+       "id": "undead.pain.4",
+       "text": "(jaw clack, gasp)",
+       "file": "voice/undead/pain_4.mp3"
       }
      ]
     },
@@ -6817,21 +6816,26 @@
      "lines": [
       {
        "id": "undead.death.1",
-       "text": "(a long rattling wail)",
+       "text": "(last breath leaving)",
        "file": "voice/undead/death_1.mp3",
        "placeholder": "voice/placeholder/undead/death_1.mp3"
       },
       {
        "id": "undead.death.2",
-       "text": "(a sigh as the bones fall apart)",
+       "text": "(falling rattle)",
        "file": "voice/undead/death_2.mp3",
        "placeholder": "voice/placeholder/undead/death_2.mp3"
       },
       {
        "id": "undead.death.3",
-       "text": "(a hollow shriek, fading)",
+       "text": "(long dry sigh)",
        "file": "voice/undead/death_3.mp3",
        "placeholder": "voice/placeholder/undead/death_3.mp3"
+      },
+      {
+       "id": "undead.death.4",
+       "text": "(cut-off groan)",
+       "file": "voice/undead/death_4.mp3"
       }
      ]
     },
@@ -6841,27 +6845,21 @@
      "lines": [
       {
        "id": "undead.groan.1",
-       "text": "(a long low groan)",
+       "text": "(hollow groan)",
        "file": "voice/undead/groan_1.mp3",
        "placeholder": "voice/placeholder/undead/groan_1.mp3"
       },
       {
        "id": "undead.groan.2",
-       "text": "(a jaw clicking, then a rasp)",
+       "text": "(low dry moan)",
        "file": "voice/undead/groan_2.mp3",
        "placeholder": "voice/placeholder/undead/groan_2.mp3"
       },
       {
        "id": "undead.groan.3",
-       "text": "(a hollow sigh)",
+       "text": "(slow rasp)",
        "file": "voice/undead/groan_3.mp3",
        "placeholder": "voice/placeholder/undead/groan_3.mp3"
-      },
-      {
-       "id": "undead.groan.4",
-       "text": "(teeth chattering)",
-       "file": "voice/undead/groan_4.mp3",
-       "placeholder": "voice/placeholder/undead/groan_4.mp3"
       }
      ]
     }
@@ -8639,7 +8637,76 @@
     "pitch": 0.85,
     "rate": 1.0
    },
-   "situations": []
+   "situations": [
+    {
+     "id": "pain",
+     "note": "non-verbal: no words; the text describes the sound",
+     "lines": [
+      {
+       "id": "wolf_rider.pain.1",
+       "text": "(raw yelp)",
+       "file": "voice/wolf_rider/pain_1.mp3"
+      },
+      {
+       "id": "wolf_rider.pain.2",
+       "text": "(growled grunt)",
+       "file": "voice/wolf_rider/pain_2.mp3"
+      },
+      {
+       "id": "wolf_rider.pain.3",
+       "text": "(bitten-off snarl)",
+       "file": "voice/wolf_rider/pain_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "death",
+     "note": "non-verbal: no words; the text describes the sound",
+     "lines": [
+      {
+       "id": "wolf_rider.death.1",
+       "text": "(falling growl)",
+       "file": "voice/wolf_rider/death_1.mp3"
+      },
+      {
+       "id": "wolf_rider.death.2",
+       "text": "(choked rasp)",
+       "file": "voice/wolf_rider/death_2.mp3"
+      },
+      {
+       "id": "wolf_rider.death.3",
+       "text": "(effort, cut short)",
+       "file": "voice/wolf_rider/death_3.mp3"
+      },
+      {
+       "id": "wolf_rider.death.4",
+       "text": "(howl that breaks)",
+       "file": "voice/wolf_rider/death_4.mp3"
+      }
+     ]
+    },
+    {
+     "id": "death_moan",
+     "note": "non-verbal: no words; the text describes the sound",
+     "lines": [
+      {
+       "id": "wolf_rider.death_moan.1",
+       "text": "(rough moan)",
+       "file": "voice/wolf_rider/death_moan_1.mp3"
+      },
+      {
+       "id": "wolf_rider.death_moan.2",
+       "text": "(growling breath)",
+       "file": "voice/wolf_rider/death_moan_2.mp3"
+      },
+      {
+       "id": "wolf_rider.death_moan.3",
+       "text": "(fading rasp)",
+       "file": "voice/wolf_rider/death_moan_3.mp3"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "journeyman",
@@ -8669,7 +8736,55 @@
     "pitch": 0.8,
     "rate": 1.0
    },
-   "situations": []
+   "situations": [
+    {
+     "id": "pain",
+     "note": "non-verbal: no words; the text describes the sound",
+     "lines": [
+      {
+       "id": "giant.pain.1",
+       "text": "(chest grunt)",
+       "file": "voice/giant/pain_1.mp3"
+      },
+      {
+       "id": "giant.pain.2",
+       "text": "(deep bellow)",
+       "file": "voice/giant/pain_2.mp3"
+      },
+      {
+       "id": "giant.pain.3",
+       "text": "(short roar)",
+       "file": "voice/giant/pain_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "death",
+     "note": "non-verbal: no words; the text describes the sound",
+     "lines": [
+      {
+       "id": "giant.death.1",
+       "text": "(falling bellow)",
+       "file": "voice/giant/death_1.mp3"
+      },
+      {
+       "id": "giant.death.2",
+       "text": "(long roar, sinking)",
+       "file": "voice/giant/death_2.mp3"
+      },
+      {
+       "id": "giant.death.3",
+       "text": "(great breath out)",
+       "file": "voice/giant/death_3.mp3"
+      },
+      {
+       "id": "giant.death.4",
+       "text": "(rumbling collapse)",
+       "file": "voice/giant/death_4.mp3"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "minotaur",
@@ -8714,7 +8829,55 @@
     "pitch": 0.75,
     "rate": 1.0
    },
-   "situations": []
+   "situations": [
+    {
+     "id": "pain",
+     "note": "non-verbal: no words; the text describes the sound",
+     "lines": [
+      {
+       "id": "demon.pain.1",
+       "text": "(fierce snarl)",
+       "file": "voice/demon/pain_1.mp3"
+      },
+      {
+       "id": "demon.pain.2",
+       "text": "(hissing bark)",
+       "file": "voice/demon/pain_2.mp3"
+      },
+      {
+       "id": "demon.pain.3",
+       "text": "(scalded shriek)",
+       "file": "voice/demon/pain_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "death",
+     "note": "non-verbal: no words; the text describes the sound",
+     "lines": [
+      {
+       "id": "demon.death.1",
+       "text": "(roar into hiss)",
+       "file": "voice/demon/death_1.mp3"
+      },
+      {
+       "id": "demon.death.2",
+       "text": "(dry shriek)",
+       "file": "voice/demon/death_2.mp3"
+      },
+      {
+       "id": "demon.death.3",
+       "text": "(snarl, guttering)",
+       "file": "voice/demon/death_3.mp3"
+      },
+      {
+       "id": "demon.death.4",
+       "text": "(long hiss out)",
+       "file": "voice/demon/death_4.mp3"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "spider",

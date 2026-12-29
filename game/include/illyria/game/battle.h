@@ -151,6 +151,7 @@ struct CarriedSquad {
     int full = 0;
     std::vector<CarriedMan> men;
     bool fire = false;  // the squad has the fire option
+    int comesAt = 0;    // the other side's (SkirmishSetup::foeRoster): the second of the battle at which it sets out
 };
 
 // A skirmish as the Skirmish screen sets it up: a Conquest with a fence, so its army is bought at the Conquest's prices from a
@@ -176,6 +177,10 @@ struct SkirmishSetup {
     int arena = 0;
     // A siege's town without its timber works (sim::WorldConfig::noWorks): for measuring what they are worth. No screen sets it.
     bool bareWalls = false;
+    // A battle of few men (sim::WorldConfig::fewMen): each has a name, and is told when he falls. `foeRoster`: the other
+    // side's squads as they stand, coming in waves (CarriedSquad::comesAt); at the Ford only.
+    bool few = false;
+    std::vector<CarriedSquad> foeRoster;
 };
 inline constexpr int kFordPurse = 300;
 // The types a skirmish may buy: what a Conquest city trains (Conquest::trainable).
@@ -443,6 +448,7 @@ public:
     bool isInspected(sim::EntityId id) const { return inspectedUnit_ == id && id != 0; }
     // What the card of the one looked at shows (the page prints it).
     struct Glance {
+        std::string who;  // one of the risen dead of a Conquest: his name, and what he was
         bool any = false, gate = false, awake = false, broken = false;
         // A gate of ours: how open it is (0 shut .. 1000 open) and how it is held (0 let go, 1 open, 2 shut).
         bool ours = false, opens = false;  // opens: standing open or swinging open (a tap shuts it)
@@ -685,6 +691,9 @@ public:
     // Missile troops shoot at the spot; the rest march there, fighting
     // whoever they meet.
     void orderAttackGround(const V3& at);
+    // The archers selected who have fire arrows left loose one each at the spot: the ground burns where they fall.
+    void orderFireArrows(const V3& at, bool queue);
+    bool selectionHasFireArrows() const;
     // The selected who carry satchels walk there and lay one each, a few metres apart.
     // `queue` (Shift): behind the orders they have, for a line of charges.
     void orderLaySatchels(const V3& at, bool queue = false);
@@ -743,7 +752,8 @@ public:
     // is queued and the mode stays, for a line of them. Detonate: the next tap
     // is a satchel (or ground) to set off (orderDetonate).
     // Guard: the next tap is the friend the selection is to guard (orderGuard).
-    enum class OrderMode : uint8_t { Normal, Attack, ForceMarch, LaySatchel, Detonate, Guard, TakeSatchel, LightRun };
+    // FireArrows: the next tap is the ground archers with fire arrows set alight (orderFireArrows); Shift: another after it.
+    enum class OrderMode : uint8_t { Normal, Attack, ForceMarch, LaySatchel, Detonate, Guard, TakeSatchel, LightRun, FireArrows };
     void setOrderMode(OrderMode m) { orderMode_ = m; }
     OrderMode orderMode() const { return orderMode_; }
     // Modifier keys held on the desktop: force (Ctrl/Cmd) and march (Alt).
@@ -896,7 +906,7 @@ public:
     BattleMode* mode() const { return mode_.get(); }
     // A squad raised during the battle (a wave, reinforcements); its index.
     int addSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, int count, V3 centre, V3 facing,
-                 int rank = 0);
+                 int rank = 0, bool fire = false);
     // A squad of men already standing in the world (raised by whoever set them out: the tactics lab's Fight): they are
     // numbered as this battle's squads are and carded, selected and ordered as any. Its index.
     int adoptSquad(const std::string& name, sim::PlayerId owner, sim::UnitType type, const std::vector<sim::EntityId>& men,
@@ -1055,6 +1065,12 @@ public:
     // The small edges of the first of those selected (an awake man's, as the world has him; a sleeper's, as his army has them
     // on the map: sim/edges.h), "hero leads +2%", or "" with none.
     std::string selectionEdges() const;
+    // A battle of few men (SkirmishSetup::few): a soldier of the local side by name ("" in any other battle, and for a
+    // lord, who has his own); and the one man selected, "Wat Fletcher, Warriors, veteran, 4 kills" ("" when not one).
+    static constexpr int kFewArcherHp = 32;  // (two fifths of a warrior's: bowmen are worth much there, and must be guarded)
+    bool few() const { return few_; }
+    std::string manName(sim::EntityId id) const;
+    std::string selectionMan() const;
     bool selectionBatters() const;
     // 0 none of the squad selected, 1 some, 2 all its living soldiers.
     int squadSelection(const Squad& s) const;
@@ -1096,6 +1112,7 @@ public:
         std::vector<Row> rows;
         std::string best;                 // the squad with the most kills ("" with none)
         std::vector<std::string> fallen;  // heroes fallen, the local side's first
+        std::vector<std::string> men;     // a battle of few men: the local side's soldiers who fell, by name
         std::string advice;               // lost: what cost him most, and what to do about it (battle_end.cpp)
     };
     Result result() const;
@@ -1238,6 +1255,10 @@ private:
     bool aiHeld_ = false;  // (testHoldComputer)
     int stormers_ = 0;  // of besiegers_, the foot and horse (Role::Melee): who make a storm (aiBreakOff)
     bool bareWalls_ = false;
+    bool few_ = false;               // SkirmishSetup::few
+    uint64_t nameSeed_ = 0;
+    std::vector<uint32_t> comesAt_;  // by squad: the tick before which the computer keeps it in its camp (few men's waves)
+    std::vector<uint8_t> toldDead_;  // by soldier: his fall has been told (few men)
     uint32_t siegeLimit_ = 0;  // the tick by which the player's siege must have taken the town (0: none)
     V3 siegeCentre_{}, siegeOut_{};
     float siegeRadius_ = 0;

@@ -75,7 +75,7 @@ std::string_view fallbackOf(std::string_view name) {
     if (name == "celebrate") return "idle";
     if (name == "die_front" || name == "die_crumple") return "die_back";
     if (name == "die_burn") return "die_crumple";
-    if (name == "pickup" || name == "throw" || name == "slash") return "attack";
+    if (name == "pickup" || name == "throw" || name == "slash" || name == "knife") return "attack";
     return {};
 }
 
@@ -175,7 +175,7 @@ Shown choose(const Clips& clips, const Deeds& d, ClipMemory& m) {
     }
     // The attack: a bow drawn and loosed about its release, else a blow from its start.
     const bool claimed = (d.attackFrom == 1 && clips.find("pickup")) || (d.attackFrom == 2 && clips.find("throw"));
-    if (const Clip* c = clips.play("attack")) {
+    if (const Clip* c = clips.play(d.knife ? "knife" : "attack")) {
         const float len = c->length(d.attackSeconds);
         const float since = claimed ? -1.0f : d.sinceAttack;
         if (c->release >= 0) {

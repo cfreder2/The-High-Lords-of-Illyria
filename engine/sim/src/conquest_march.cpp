@@ -109,7 +109,7 @@ Ground Conquest::groundAt(int32_t cx, int32_t cy) const {
 
 int32_t Conquest::effort(Gait gait, Ground from, Ground to, int32_t rise, bool diagonal) {
     const Fixed a = gaitSpeed(gait, from), b = gaitSpeed(gait, to);
-    if (b <= Fixed::zero()) return kClosed;
+    if (b <= Fixed::zero() || to == Ground::DeepWater) return kClosed;  // (the sea and the peaks: to the undead too, who wade only in the fight)
     // Out of ground it could not have walked into (set down by a boat, or by
     // wings that have since lost a flier): at a plains pace.
     const Fixed out = a > Fixed::zero() ? a : Fixed::one();
@@ -203,7 +203,7 @@ bool Conquest::passable(const Stack& s, int32_t cx, int32_t cy) const {
     if (airborne(s)) return true;
     const Ground g = groundAt(cx, cy);
     for (const Army& a : s.armies)
-        if (gaitSpeed(gaitOf(a.type), g) <= Fixed::zero()) return false;
+        if (g == Ground::DeepWater || gaitSpeed(gaitOf(a.type), g) <= Fixed::zero()) return false;
     return !s.armies.empty();
 }
 

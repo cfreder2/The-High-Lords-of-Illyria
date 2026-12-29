@@ -15,7 +15,7 @@ class FirstBattle {
 public:
     enum class Step : uint8_t { Pick, Line, Bows, Begin, Shoot, Isle, Hold, Count };
 
-    // The battle it is fought in: the Ford, a small host of plain squads, an Easy computer.
+    // The battle it is fought in: the Ford, twenty named men (SkirmishSetup::few) against more and weaker, who come in waves.
     static SkirmishSetup setup();
 
     // On to the next step while this one is done; back to the isle when nobody holds it. True when the step changed.

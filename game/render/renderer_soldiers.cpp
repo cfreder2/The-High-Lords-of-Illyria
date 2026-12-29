@@ -135,7 +135,7 @@ bool Renderer::loadSoldier(ModelKind kind, const uint8_t* mesh, size_t meshBytes
     double sum = 0, locks = 0;
     for (size_t i = 0; i + skinned::kVertexBytes <= s.model.lods[0].vertices.size(); i += skinned::kVertexBytes) {
         const uint8_t* v = &s.model.lods[0].vertices[i];
-        if (v[15] != 1) continue;
+        if (v[15] != 1 && v[15] < 12) continue;  // (a wight's too: wighthair3d.py)
         uint16_t uv[2];
         std::memcpy(uv, v + 16, sizeof uv);
         const uint8_t* c = rgba + 4 * (static_cast<size_t>(uv[1] * (height - 1) / 65535) * static_cast<size_t>(width) + static_cast<size_t>(uv[0] * (width - 1) / 65535));

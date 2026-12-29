@@ -2380,6 +2380,43 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         mark(drag.anchor + drag.facing * len, yaw, 1.1f, kDecalArrow);
     }
 
+    // The unburied dead of the Conquest's old battlefields.
+    for (const Grave& g : graves_) {
+        const V3 off = g.at - camera.target();
+        if (off.x * off.x + off.y * off.y > 260.0f * 260.0f || camera.distance() > 420.0f) continue;
+        const float turn = static_cast<float>(g.seed % 628u) * 0.01f, side = static_cast<float>(g.seed / 7u % 628u) * 0.01f;
+        if (g.bones) {
+            float q[4];
+            const V3 along{std::cos(turn), std::sin(turn), 0}, across{-along.y, along.x, 0};
+            yawQuat(turn, q);
+            pushPart(capsules, spheres, sim::RemainKind::Bone, g.at, q, {1, 1, 1}, 1);
+            pushInstance(spheres, g.at + along * 0.62f + V3{0, 0, 0.09f}, q, {0.21f, 0.17f, 0.18f}, kBoneColor);
+            for (int k = 0; k < 3; ++k) {  // his ribs
+                yawQuat(turn + 1.57f, q);
+                pushInstance(capsules, g.at + along * (0.12f + 0.12f * static_cast<float>(k)) + V3{0, 0, 0.07f}, q, {0.3f, 0.04f, 0.09f}, kBoneColor * 0.9f);
+            }
+            yawQuat(turn + 0.5f, q);
+            pushInstance(capsules, g.at - along * 0.4f + across * 0.1f + V3{0, 0, 0.04f}, q, {0.5f, 0.07f, 0.07f}, kBoneColor * 0.85f);
+            if (g.seed % 3u != 0) {  // his blade, standing where it was dropped, rusted
+                const float lean = 0.18f + 0.02f * static_cast<float>(g.seed % 11u), half = (1.5708f - lean) / 2;
+                float yaw[4];
+                yawQuat(side, yaw);
+                // (turned to `side`, then its point tipped down: the yaw and the pitch as one)
+                const float sp = std::sin(-half), cp = std::cos(-half);
+                const float blade[4] = {-yaw[2] * sp, yaw[3] * sp, yaw[2] * cp, yaw[3] * cp};
+                pushInstance(capsules, g.at + across * 0.55f + V3{0, 0, 0.42f}, blade, {0.95f, 0.055f, 0.03f}, V3{0.34f, 0.27f, 0.22f});
+                pushInstance(capsules, g.at + across * 0.55f + V3{std::cos(side) * 0.05f, std::sin(side) * 0.05f, 0.72f}, q, {0.26f, 0.05f, 0.05f}, V3{0.2f, 0.16f, 0.13f});
+            }
+        }
+        if (g.light) {
+            const float t = static_cast<float>(std::fmod(timeSeconds, 3600.0)) + turn * 9.0f;
+            const float beat = 0.75f + 0.25f * std::sin(t * 1.7f);
+            const V3 p = g.at + V3{0.5f * std::sin(t * 0.43f), 0.5f * std::cos(t * 0.31f + side), 0.9f + 0.35f * std::sin(t * 0.6f)};
+            const float q[4] = {0, 0, 0, 1};
+            pushInstance(spheres, p, q, {0.13f * beat, 0.13f * beat, 0.17f * beat}, V3{1.6f, 3.4f, 2.9f} * beat);
+        }
+    }
+
     // Where the player's soldiers are going, and what they are after.
     pushOrderMarks(battle, static_cast<float>(timeSeconds), decals);
     pushRangeRings(battle, static_cast<float>(timeSeconds), decals);

@@ -89,6 +89,18 @@ void Battle::observeSquads() {
     ++eventClock_;
     if (eventClock_ % 5 != 0) return;
     std::vector<std::string> broke, wiped;
+    // A battle of few men: each who falls is told by name.
+    if (few_) {
+        std::vector<std::string> dead;
+        const auto& all = world_->units();
+        toldDead_.resize(all.size(), 0);
+        for (size_t i = 0; i < all.size(); ++i) {
+            if (all[i].alive() || toldDead_[i]) continue;
+            toldDead_[i] = 1;
+            if (const std::string name = manName(all[i].id); !name.empty()) dead.push_back(name);
+        }
+        if (!dead.empty()) announce(listOf(dead, "men") + (dead.size() == 1 ? " has fallen" : " have fallen"));
+    }
     for (size_t i = 0; i < squads_.size(); ++i) {
         const Squad& q = squads_[i];
         if (!controllable(q) || q.garrison) continue;

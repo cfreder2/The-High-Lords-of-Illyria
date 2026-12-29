@@ -1048,7 +1048,11 @@ void Hud::drawResult(Overlay& o, const Json& hud, float w, float h) {
     // Lost: what cost him most, and what to do about it.
     const std::vector<std::string> advice = r->str("advice").empty() ? std::vector<std::string>{} : wrap(o, r->str("advice"), 14, pw - 2 * kPad);
     const float adviceH = advice.empty() ? 0.0f : static_cast<float>(advice.size()) * 19 + 8;
-    const float ph = 262 + adviceH + static_cast<float>(shown) * kRow + (rows.size() > shown ? kRow : 0) + (fallen.empty() ? 0 : 20) + static_cast<float>(carry.size()) * 18;
+    // A battle of few men: those who fell, by name.
+    std::string dead;
+    for (const Json& m : r->list("men")) dead += (dead.empty() ? "The fallen: " : ", ") + m.string;
+    const std::vector<std::string> men = dead.empty() ? std::vector<std::string>{} : wrap(o, dead, 13, pw - 2 * kPad);
+    const float ph = 262 + adviceH + static_cast<float>(men.size()) * 18 + static_cast<float>(shown) * kRow + (rows.size() > shown ? kRow : 0) + (fallen.empty() ? 0 : 20) + static_cast<float>(carry.size()) * 18;
     const float x0 = (w - pw) / 2, y0 = std::max(40.0f, (h - ph) / 2 - 20);
     ui::panel(o, x0, y0, pw, ph);
     const std::string title = won ? "Victory" : r->flag("withdrew") ? "Withdrawn" : "Defeat";  // (a siege called off with light losses)
@@ -1106,6 +1110,10 @@ void Hud::drawResult(Overlay& o, const Json& hud, float w, float h) {
         const std::string t = "Heroes fallen: " + fallen;
         o.text(cName, y, t, kRed, fit(o, t, 13, pw - 2 * kPad));
         y += 20;
+    }
+    for (const std::string& l : men) {
+        o.text(cName, y, l, kRed, 13);
+        y += 18;
     }
     for (const std::string& l : carry) {
         o.text(cName, y, l, kInk, fit(o, l, 13, pw - 2 * kPad));
@@ -1170,8 +1178,9 @@ void Hud::draw(Overlay& o, float w, float h) {
         const int speed = static_cast<int>(camp.num("speed"));
         const std::string held = camp.flag("paused") ? " PAUSED" : "";
         const std::string sp = std::to_string(speed) + "x" + held;
-        status = {"Conquest  Day " + std::to_string(day) + "   Gold " + std::to_string(gold) + "   Towns " + std::to_string(towns) + "   Land " + std::to_string(land) + "   " + sp,
-                  "Day " + std::to_string(day) + "  Gold " + std::to_string(gold) + "  Towns " + std::to_string(towns) + "  " + sp,
+        const std::string light = camp.str("light").empty() ? "" : ", " + camp.str("light");
+        status = {"Conquest  Day " + std::to_string(day) + light + "   Gold " + std::to_string(gold) + "   Towns " + std::to_string(towns) + "   Land " + std::to_string(land) + "   " + sp,
+                  "Day " + std::to_string(day) + light + "  Gold " + std::to_string(gold) + "  Towns " + std::to_string(towns) + "  " + sp,
                   "Day " + std::to_string(day) + "  Gold " + std::to_string(gold) + held};
         if (day != savedDay_) {
             savedDay_ = day;
@@ -1437,7 +1446,7 @@ void Hud::draw(Overlay& o, float w, float h) {
             const float fade = std::min(1.0f, room / 24.0f);
             const auto alpha = [fade](uint8_t v) { return static_cast<uint8_t>(v * fade); };
             // names carry a dark shadow, so they read over forest, field and water alike
-            const Colour ink = f[0] == "2" || f[0] == "7" ? kDim : kInk;
+            const Colour ink = f[0] == "2" || f[0] == "7" ? kDim : f[0] == "6" && f[1] != "#ffffff" ? c : kInk;  // (an old battlefield's in its own colour)
             static const float kOutline[5][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {1, 1}};
             if (conquest && townId >= 0 && (f[0] == "0" || f[0] == "1") && fade > 0.5f) townHits.push_back({lx, y + 2, nw, size + 2, 5000 + townId});  // (and so is its name)
             for (const auto& d : kOutline) o.text(lx + d[0], y + 2 + d[1], name, rgba(0x000000, alpha(190)), size);
@@ -1544,7 +1553,7 @@ void Hud::draw(Overlay& o, float w, float h) {
             saveSettings();
         }
         // Not under a sheet: the results, a town's screen, the keys (the menus and setup pages draw nothing of a battle).
-        const bool sheetUp = hud.find("result") != nullptr || hud.find("guide") != nullptr || (conquest && camp.find("city") != nullptr) || help_;
+        const bool sheetUp = hud.find("result") != nullptr || hud.find("guide") != nullptr || (conquest && camp.find("city") != nullptr) || hud.find("inspect") != nullptr || help_;
         if (!hintSeen_ && !sheetUp) {
             const std::string hint = conquest ? "Right-click a town to march there. Hold the right button, then drag, to face." : "Right-click to march or attack, twice to run. Hold the right button, then drag, to face.";
             const float hw = o.width(hint, 14), alpha = hintFade_ < 0 ? 1.0f : static_cast<float>(hintFade_) / 45.0f;
@@ -1722,9 +1731,10 @@ void Hud::draw(Overlay& o, float w, float h) {
             int hit;
             bool show, lit;
         };
-        const std::string layText = "Lay satchel (" + keyNow(SDL_SCANCODE_T) + ")", sparkText = "Detonate (" + keyNow(SDL_SCANCODE_L) + ")",
+        const std::string torchText = "Fire arrows (" + keyNow(SDL_SCANCODE_T) + ")", layText = "Lay satchel (" + keyNow(SDL_SCANCODE_T) + ")", sparkText = "Detonate (" + keyNow(SDL_SCANCODE_L) + ")",
                           fireText = std::string(hud.flag("holdFire") ? "Holding fire" : "Hold fire") + " (Shift+" + keyNow(SDL_SCANCODE_K) + ")";
-        const Btn btns[] = {{layText.c_str(), kLayHit, hud.flag("lays"), mode == 3},
+        const Btn btns[] = {{torchText.c_str(), kLayHit, hud.flag("torches") && !hud.flag("lays"), mode == 8},
+                            {layText.c_str(), kLayHit, hud.flag("lays"), mode == 3},
                             {sparkText.c_str(), kDetonateHit, hud.flag("sparks"), mode == 4},
                             {fireText.c_str(), kHoldFireHit, hud.flag("stores"), hud.flag("holdFire")}};
         float bx = 8.0f;
@@ -1738,8 +1748,8 @@ void Hud::draw(Overlay& o, float w, float h) {
             hits_.push_back({bx, by, bw, 22, b.hit});
             bx += bw + 6;
         }
-        if (mode == 3 || mode == 4) {
-            const char* what = mode == 3 ? "Click to lay. Shift+click: a line." : "Click a satchel. Red ring: your men are in it.";
+        if (mode == 3 || mode == 4 || mode == 8) {
+            const char* what = mode == 8 ? "Click the ground to set it alight. Shift+click: again." : mode == 3 ? "Click to lay. Shift+click: a line." : "Click a satchel. Red ring: your men are in it.";
             o.rect(bx + 6, by, o.width(what, 13) + 16, 22, rgba(0x000000, 190));
             o.text(bx + 14, by + 4, what, kGold, 13);
         }
@@ -1773,6 +1783,8 @@ void Hud::draw(Overlay& o, float w, float h) {
         else if (in->num("mountMax") > 0)
             std::snprintf(buf, sizeof buf, "%s  rider %d / %d  mount %d / %d  morale %d", in->str("type").c_str(), static_cast<int>(in->num("hp")), static_cast<int>(in->num("max")),
                           static_cast<int>(in->num("mount")), static_cast<int>(in->num("mountMax")), static_cast<int>(in->num("morale")));
+        else if (!in->str("who").empty())
+            std::snprintf(buf, sizeof buf, "%s  hp %d / %d", in->str("who").c_str(), static_cast<int>(in->num("hp")), static_cast<int>(in->num("max")));
         else
             std::snprintf(buf, sizeof buf, "%s  hp %d / %d  morale %d", in->str("type").c_str(), static_cast<int>(in->num("hp")), static_cast<int>(in->num("max")),
                           static_cast<int>(in->num("morale")));
@@ -1840,7 +1852,7 @@ void Hud::draw(Overlay& o, float w, float h) {
               {hold + ", Shift + " + hold, "hold: stand fast; hold fire"},
               {k(SDL_SCANCODE_X), "scatter, when a bomb is in the air"},
               {k(SDL_SCANCODE_Y), "the lord rallies broken men within 60 m"},
-              {special + ", " + k(SDL_SCANCODE_L), "special (then click: lay a satchel), detonate"},
+              {special + ", " + k(SDL_SCANCODE_L), "special (then click: lay a satchel, fire arrows), detonate"},
               {k(SDL_SCANCODE_COMMA) + " + click", "guard that squad (or its card)"},
               {k(SDL_SCANCODE_PERIOD), "send the nearest free squad to a call for help"},
               {k(SDL_SCANCODE_O), "open or shut a gate of yours (Shift: let it go)"},

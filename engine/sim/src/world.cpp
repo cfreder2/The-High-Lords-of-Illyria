@@ -73,6 +73,8 @@ constexpr int64_t kGlanceDivisor = 24;
 // Veterancy. A soldier is promoted at these kill counts (regular, veteran,
 // elite); a hero gains a level at these (levels 2 to 9).
 constexpr int32_t kSoldierRanks[] = {2, 5, 10};
+constexpr int32_t kFewArrowPct = 55;  // what an arrow does among few men (its bursting kin do all of theirs)
+constexpr int32_t kFewRanks[] = {1, 3, 6};  // (a battle of few men: WorldConfig::fewMen)
 constexpr int32_t kHeroLevels[] = {3, 7, 12, 18, 25, 33, 42, 52};
 // Each blessing adds this much to a soldier's damage, and each rank or
 // blessing to the chance his shield turns a blow; a hero level adds damage
@@ -625,6 +627,7 @@ void World::step(std::span<const Command> commands) {
         u.stride = u.inAir() || (u.pos - before).flat().lengthSq() > Fixed::one() ? Vec3{} : (u.pos - before).flat();
     }
     separateBodies();
+    drown();
     updateTraps();
     updateProjectiles();
     stepMounts();
@@ -725,6 +728,7 @@ void World::startOrder(Unit& unit, const Command& cmd) {
     u->layOrdered = false;  // every order replaces the last
     u->scav.fetching = false;
     u->detonate = false;
+    u->torch = false;
     u->stationed = false;   // ... and an order is not a garrison's station
     u->occupying = false;   // ... nor ground to occupy, unless it says so (Move, below)
     u->posted = false;       // ... nor a post: the next order's end is the next post (Stop: none, he is free)
@@ -823,6 +827,10 @@ void World::startOrder(Unit& unit, const Command& cmd) {
         }
         case Command::Type::AttackGate:
         case Command::Type::AttackGround:
+            if (cmd.type == Command::Type::AttackGround && cmd.force) {  // (with fire: Unit::torch)
+                if (u->fireArrows <= 0) return;
+                u->torch = true;
+            }
             if (!armed(*u)) return;  // (nothing to throw, or nothing left: a rider whose one bottle is gone is a swordsman)
             u->hasAttackTarget = true;
             u->hasMoveTarget = false;
@@ -1498,7 +1506,7 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
     const auto barred = [&](Fixed x, Fixed y) {
         if (workBars(u, x, y) || ditchBars(u, x, y)) return true;  // timber, and a ditch to horse and wheels (world_works.cpp)
         const Ground g = groundAt(x, y);
-        if (g == Ground::DeepWater && groundAt(u.pos.x, u.pos.y) != Ground::DeepWater) return true;
+        if (g == Ground::DeepWater && !gaitWades(u.stats.gait) && groundAt(u.pos.x, u.pos.y) != Ground::DeepWater) return true;
         // Over the water beside a narrow deck: off the edge is the river.
         Fixed deck;
         if (g == Ground::Bridge && config_.region && !config_.region->deckAt(x, y, deck) && config_.region->underWater(x, y)) return true;
@@ -1885,7 +1893,11 @@ void World::updateUnit(Unit& u) {
             const bool atWalk = u.attackGate < 0 && aimHigh(u, aim, Fixed::fromRatio(9, 5));  // a man up there
             // Ordered there, and still held for a friend where it would come down, shot by shot (world_friends.cpp).
             if (holdsForFriends(u) && friendsInShot(u, u.pos, aim, atWalk, {}) && holdsShot(u)) heldFire(u, nullptr, true);
-            else fireAt(u, aim, atWalk);
+            else if (const size_t before = projectiles_.size(); fireAt(u, aim, atWalk) && u.torch && projectiles_.size() > before) {
+                projectiles_.back().fire = projectiles_.back().kindles = true;
+                --u.fireArrows;
+                u.hasAttackTarget = u.torch = false;  // (one, and he is back to his own marks)
+            }
         }
     } else if (u.scav.raiding) {
         // A scavenger let loose runs his own fight (world_scavenge.cpp); else
@@ -1912,7 +1924,9 @@ void World::updateUnit(Unit& u) {
                !shootsInstead(u, *enemy)) {
         // (Not one he cannot catch: shieldTarget, below. A man told to hold strikes only what comes to him.)
         u.support = kNoEntity;
-        support(u, *enemy);  // (horse round to the flank of a man busy with a friend; anyone else straight in)
+        // (A bowman with a foe on him draws his knife: `support` would have him keep his distance, and he stood there and died.)
+        if (missileTroop(u.stats) && withinHold(u, *enemy)) fight(u, *enemy);
+        else support(u, *enemy);  // (horse round to the flank of a man busy with a friend; anyone else straight in)
     } else if (u.stepTicks > 0 && stepToClear(u)) {
         // Held for friends in the way a while: a few metres aside or up, to a clear shot (world_friends.cpp).
     } else if (armed(u) && !u.holdFire && shootNearby(u)) {
@@ -2081,6 +2095,10 @@ void World::separateBodies() {
     // so that the many that are near but not touching are told apart by reading one run of numbers, not the soldiers.
     const Fixed maxRadius = Fixed::fromInt(3) + kPersonalSpace;
     const std::vector<uint32_t>& items = unitGrid_.items();
+    if (config_.region) {
+        stoodAt_.resize(units_.size());
+        for (size_t i = 0; i < units_.size(); ++i) stoodAt_[i] = units_[i].pos;
+    }
     bodies_.resize(items.size());
     bodyOf_.resize(units_.size());
     for (uint32_t m = 0; m < items.size(); ++m) {
@@ -2195,6 +2213,13 @@ void World::separateBodies() {
             offObstacles(true);
             offBases();
         }
+    }
+    // Nobody is jostled off the bank into deep water (or off a bridge's side): there he holds his ground.
+    for (size_t i = 0; i < units_.size(); ++i) {
+        Unit& u = units_[i];
+        if (!u.alive() || u.inAir() || u.offHisFeet() || u.flight != Unit::Flight::Grounded || gaitWades(u.stats.gait)) continue;
+        if (u.pos.flat() == stoodAt_[i].flat() || groundAt(u.pos.x, u.pos.y) != Ground::DeepWater) continue;
+        if (groundAt(stoodAt_[i].x, stoodAt_[i].y) != Ground::DeepWater) u.pos.x = stoodAt_[i].x, u.pos.y = stoodAt_[i].y;
     }
     for (Unit& u : units_) {
         if (u.present()) keepOnWalk(u);  // the thrown too
@@ -2528,7 +2553,7 @@ void World::creditKill(Unit& killer) {
         }
         return;
     }
-    while (killer.rank < 3 && killer.kills >= kSoldierRanks[killer.rank]) ++killer.rank;
+    while (killer.rank < 3 && killer.kills >= (config_.fewMen ? kFewRanks : kSoldierRanks)[killer.rank]) ++killer.rank;
 }
 
 int32_t World::gracePct(const Unit& u) const {
@@ -2817,6 +2842,7 @@ bool World::fire(Unit& u, const Vec3& target, bool atWalk, Placed placed, Fixed 
     }
     // (From a height over the mark the shot tells more: world_tactics.cpp.)
     p.damage = scaledDamage(w.damage, prowessPct(u), heightShotPct(heightOver(u, origin.z, target)) * loosePct(u) / 100);
+    if (config_.fewMen && w.explosive.radius == Fixed::zero()) p.damage = std::max(1, p.damage * kFewArrowPct / 100);
     p.explosive = w.explosive;
     p.fuse = w.explosive.fuseTicks;
     p.cause = w.damageType;
@@ -3136,6 +3162,7 @@ void World::updateProjectiles() {
                 if (p.fire && hit->alive() && hit->stats.gait == Gait::Wheeled && !douses(hit->pos)) hit->burning = std::max(hit->burning, 10 * kTicksPerSecond);
                 impacts_.push_back({ImpactEvent::Kind::Hit, at, p.vel, p.id, hit->id, killed, {}, -1, DamageType::Blunt, p.kind == ProjectileKind::Arrow && !p.thrown});
             }
+            if (p.kindles) torchGround({at.x, at.y, groundHeight(at.x, at.y)}, p.owner, p.shooter);  // (it drops at his feet)
             removed[i] = spent;
         } else if (groundT <= Fixed::one()) {
             const Vec3 at = prev + seg * groundT;
@@ -3145,6 +3172,7 @@ void World::updateProjectiles() {
                 placeRemain(RemainKind::Arrow, p.owner, at, normalized(p.vel));
                 impacts_.push_back({ImpactEvent::Kind::Ground, at, p.vel, p.id, kNoEntity, false, {}});
                 if (p.fire) jolt(at, Fixed::fromRatio(5, 4), {}, false, p.shooter);  // (a fire arrow in a powder keg)
+                if (p.kindles) torchGround(at, p.owner, p.shooter);
             }
             removed[i] = spent;
         } else if (p.ageTicks >= kMaxProjectileAgeTicks) {
@@ -3484,13 +3512,14 @@ uint64_t World::checksum() const {
             h.addU64(u.layOrdered);
         }
         if (u.stats.ranged.ammo > 0) h.addI64(u.ammo);
-        if (u.holdFire || u.detonate) h.addU64(static_cast<uint64_t>(u.holdFire) | (static_cast<uint64_t>(u.detonate) << 1));
+        if (u.holdFire || u.detonate || u.torch) h.addU64(static_cast<uint64_t>(u.holdFire) | (static_cast<uint64_t>(u.detonate) << 1) | (static_cast<uint64_t>(u.torch) << 2));
         if (u.menacedBy != kNoEntity) h.addU64(u.menacedBy);
         if (u.guard != kNoEntity) {
             h.addU64(u.guard);
             h.addU64(u.guardSquad);
         }
         if (u.burning != 0) h.addI64(u.burning);
+        if (u.drowning != 0) h.addI64(0xD20 + u.drowning);  // (only once one is in deep water)
         if (u.burnedTick != 0) h.addU64(u.burnedTick);  // (only once fire has burned him)
         if (u.fireAway) {
             h.addU64(0xF12E);
@@ -3647,6 +3676,7 @@ uint64_t World::checksum() const {
         h.addU64(static_cast<uint64_t>(p.cause));
         hashExplosive(h, p.explosive);
         if (p.thrown) h.addU64(p.thrown);
+        if (p.kindles) h.addU64(0xF1AE);
         // (Only once a boulder is on the ground, so a world with none hashes as before.)
         if (p.landed) {
             h.addU64(p.landed);

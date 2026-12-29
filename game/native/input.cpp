@@ -355,7 +355,7 @@ void Input::key(const SDL_KeyboardEvent& k) {
             hud_.toggleHud();
             break;
         case SDL_SCANCODE_I: hud_.toggleStats(); break;    // the developer line: frame rate and where the frame went
-        case SDL_SCANCODE_T: illyria_special(); break;   // a grenadier's next tap lays a satchel (Shift+tap: a line); the hyena-folk raid
+        case SDL_SCANCODE_T: illyria_special(); break;   // archers: the next click is where their fire arrows go; a grenadier's next tap lays a satchel (Shift+tap: a line); the hyena-folk raid
         case SDL_SCANCODE_L: illyria_detonate(); break;  // the next tap is the satchel to set off
         case SDL_SCANCODE_B: illyria_stop(); break;
         case SDL_SCANCODE_K:  // Hold: keep their place (again: back to support). With Shift: hold fire (again: at will)

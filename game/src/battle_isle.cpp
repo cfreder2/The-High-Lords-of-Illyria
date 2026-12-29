@@ -86,6 +86,7 @@ bool Battle::aiIsle(size_t q) {
     Isle g;
     if (!isle(g)) return false;
     const Squad& s = squads_[q];
+    if (q < comesAt_.size() && world_->tick() < comesAt_[q]) return true;  // (its wave has not set out; struck, its men fight)
     const Role role = roleOf(s.type);
     if (role == Role::Healer || role == Role::Scout || role == Role::Flier || role == Role::Siege) return false;  // as on any field
     const sim::UnitStats stats = sim::unitStats(s.type);
@@ -217,7 +218,7 @@ bool Battle::aiIsle(size_t q) {
         }
         // (One more while the pole is disputed or the other host's flag is on it.)
         const bool pressed = capture_.blocked() || (capture_.attacker() != s.owner && (capture_.attackersIn() > 0 || capture_.progress() > 0));
-        if (nearer < (aiSkill_ == AiSkill::Easy ? 1 : kIsleSquads) + (pressed ? 1 : 0)) {
+        if (few_ || nearer < (aiSkill_ == AiSkill::Easy ? 1 : kIsleSquads) + (pressed ? 1 : 0)) {  // (few men: every wave of foot goes for the pole)
             memo.bridge = -1;
             // On the isle with the foe on it too: cut him down. Else stand at the pole, each squad on its half of the isle.
             const sim::EntityId foe = pickFoe(s.owner, g.pole, static_cast<float>(CapturePoint::kNeutralRadiusM) + 3.0f, false);

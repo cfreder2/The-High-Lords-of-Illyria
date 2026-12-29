@@ -1029,5 +1029,104 @@
     "brief": "out/sound/b2-giant/BRIEF.md",
     "replaced": "synthesised: enormous bubbles",
     "status": "installed"
+  },
+  {
+    "file": "game/web/voice/undead/*.mp3 (cries)",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/voice-samples/cries-undead/undead/"
+    ],
+    "brief": "out/voice-samples/cries-undead/BRIEF.md",
+    "replaced": "synthesised cries, bubbling",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/archer/*.mp3 (cries)",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/voice-samples/cries-men/archer/"
+    ],
+    "brief": "out/voice-samples/cries-men/BRIEF.md",
+    "replaced": "synthesised cries, bubbling",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/wizard/*.mp3 (cries)",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/voice-samples/cries-men/wizard/"
+    ],
+    "brief": "out/voice-samples/cries-men/BRIEF.md",
+    "replaced": "synthesised cries, bubbling",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/wolf_rider/*.mp3 (cries)",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/voice-samples/cries-men/wolf_rider/"
+    ],
+    "brief": "out/voice-samples/cries-men/BRIEF.md",
+    "replaced": "synthesised cries, bubbling",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/giant/*.mp3 (cries)",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/voice-samples/cries-beasts/giant/"
+    ],
+    "brief": "out/voice-samples/cries-beasts/BRIEF.md",
+    "replaced": "synthesised cries, bubbling",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/demon/*.mp3 (cries)",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/voice-samples/cries-beasts/demon/"
+    ],
+    "brief": "out/voice-samples/cries-beasts/BRIEF.md",
+    "replaced": "synthesised cries, bubbling",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_move_giant_tread_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/b2-fix/after/snd_move_giant_tread_*.wav"
+    ],
+    "brief": "out/sound/b2-fix/BRIEF.md",
+    "replaced": "a tread that rang at 234 Hz",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_arrow_bowstring_release_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/b2-fix/after/snd_weap_arrow_bowstring_release_*.wav"
+    ],
+    "brief": "out/sound/b2-fix/BRIEF.md",
+    "replaced": "too hard an attack",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_arrow_whistle_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/b2-fix/after/snd_weap_arrow_whistle_*.wav"
+    ],
+    "brief": "out/sound/b2-fix/BRIEF.md",
+    "replaced": "too little hiss and passing",
+    "status": "installed"
   }
 ]

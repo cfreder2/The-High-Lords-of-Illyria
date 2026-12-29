@@ -215,6 +215,30 @@ void Battle::orderAttackGround(const V3& at) {
     answer(Situation::Attack, mine);
 }
 
+bool Battle::selectionHasFireArrows() const {
+    for (sim::EntityId id : selectedAlive())
+        if (world_->units()[id - 1].fireArrows > 0) return true;
+    return false;
+}
+
+void Battle::orderFireArrows(const V3& at, bool queue) {
+    std::vector<sim::EntityId> bows;
+    for (sim::EntityId id : selectedAlive())
+        if (world_->units()[id - 1].fireArrows > 0) bows.push_back(id);
+    if (bows.empty()) return refuse("No fire arrows left");
+    if (world_->douses(toSim(at))) {
+        say("Nothing burns in water");
+        return;
+    }
+    for (sim::EntityId id : bows) {
+        issue(local_, id, sim::Command::Type::AttackGround, at);
+        pending_.back().force = true;
+        pending_.back().queue = queue;
+    }
+    markOrdered(bows);
+    answer(Situation::Attack, bows);
+}
+
 void Battle::orderLaySatchels(const V3& at, bool queue) {
     // What a dwarf has been told to lay and has not yet been handed to the world (a deployment's clicks wait in pending_).
     const auto promised = [&](sim::EntityId id) {
@@ -309,14 +333,25 @@ void Battle::detonateAction() {
 }
 
 void Battle::specialAction() {
-    if (orderMode_ == OrderMode::LaySatchel) {
+    if (orderMode_ == OrderMode::LaySatchel || orderMode_ == OrderMode::FireArrows) {
         orderMode_ = OrderMode::Normal;  // pressed again: let go
         return;
     }
     const bool raid = selectionRaids(), satchels = selectionLaysSatchels();
     if (raid) orderRaid();
     if (satchels) orderMode_ = OrderMode::LaySatchel;
-    if (!raid && !satchels) refuse("Nothing special to do: grenadiers lay satchels, the hyena-folk raid");
+    if (raid || satchels) return;
+    if (selectionHasFireArrows()) {
+        orderMode_ = OrderMode::FireArrows;
+        return;
+    }
+    // Archers without them: why, and where they are to be had.
+    for (sim::EntityId id : selectedAlive()) {
+        const sim::UnitStats& st = world_->units()[id - 1].stats;
+        if (static_cast<UnitType>(st.type) != UnitType::Archers) continue;
+        return refuse(st.fireArrows > 0 ? "No fire arrows left" : "These archers have no fire arrows: buy them with the squad, or in a town");
+    }
+    refuse("Nothing special to do: grenadiers lay satchels, archers loose fire arrows, the hyena-folk raid");
 }
 
 void Battle::orderForceMarch(const V3& to, const V3* facing) {
@@ -618,7 +653,7 @@ Battle::Intent Battle::intentAt(const Camera& camera, float x, float y, float pi
     if (selectionSize() == 0) return p.kind == Pick::Kind::Own ? Intent::Select : Intent::None;
     using K = Pick::Kind;
     if (mode == OrderMode::ForceMarch) return p.kind == K::None ? Intent::None : Intent::ForceMarch;
-    if (mode == OrderMode::LaySatchel) {
+    if (mode == OrderMode::LaySatchel || mode == OrderMode::FireArrows) {
         if (p.kind == K::None) return Intent::None;
         return p.kind == K::Ground && world_->douses(toSim(p.at)) ? Intent::Cannot : Intent::AttackGround;  // (not in water)
     }

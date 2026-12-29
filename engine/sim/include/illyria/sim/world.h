@@ -174,7 +174,8 @@ struct UnitStats {
     int32_t moraleShockPct = 100;
     Scavenging scavenge;
     Satchels satchels;
-    // Fire arrows carried (bowmen), loosed only at timber: works, engines, wooden gates (world_works.cpp).
+    // Fire arrows carried (bowmen): loosed of his own accord only at timber (works, engines, wooden gates: world_works.cpp),
+    // and at the ground when ordered (Unit::torch).
     int32_t fireArrows = 0;
 };
 
@@ -270,7 +271,8 @@ struct Command {
     // Move: the way to face on arrival (Myth's gesture rotation); zero keeps
     // the way he walked.
     Vec3 face = {};
-    // Move: a force march, deaf to the enemy on the way. LaySatchel: laid beforehand (the deployment, before the battle
+    // Move: a force march, deaf to the enemy on the way. AttackGround: with fire: a bowman looses one fire arrow at the spot
+    // and the ground burns where it falls (Unit::torch; one with none left does nothing). LaySatchel: laid beforehand (the deployment, before the battle
     // begins: Battle sets it only then): the charge lies there at once, if the place is within World::kPrepareReach of
     // him and no foe is within World::kPrepareClear of it; else he walks there and lays it as ever.
     bool force = false;
@@ -351,7 +353,7 @@ struct FirePool {
     static constexpr int kSpokes = 12;
     // The grid of squares it may reach: kSpan across, its middle square the one `at` is in.
     static constexpr int32_t kHalf = 8, kSpan = 2 * kHalf + 1;
-    enum class Source : uint8_t { Oil, Fireball, Tree };
+    enum class Source : uint8_t { Oil, Fireball, Tree, Arrow };
     uint32_t id = 0;
     Source source = Source::Oil;
     PlayerId owner = 0;
@@ -622,6 +624,8 @@ struct Unit {
     int32_t ammo = 0;
     bool holdFire = false;
     bool detonate = false;
+    // His attack on the ground is with a fire arrow (Command::AttackGround with `force`): one, and the order is done.
+    bool torch = false;
     // A dwarf or a wizard with a foe closing on him (World::shyAway): who. His friends near him come to it (supportFoe).
     EntityId menacedBy = kNoEntity;
     // Guarding (Command::Guard, world_guard.cpp): a man of the squad he guards, and that squad's number (when the man
@@ -630,6 +634,8 @@ struct Unit {
     uint32_t guardSquad = 0;
     // Timber alight (an engine a Molotov's fire caught, world_fire.cpp): ticks it burns on. 0: not burning.
     int32_t burning = 0;
+    // Ticks a living man has been in water over his chest (World::drown): at kDrownTicks he is dead. 0: he is out of it.
+    int32_t drowning = 0;
     // The tick after the ground's fire last burned him (0: never). He is burned as the fire takes the ground he stands
     // on and each second he stays in it; once burned he is wary of it for a while: he gets out, and keeps clear of where
     // it spreads (world_fire.cpp).
@@ -717,6 +723,8 @@ struct Projectile {
     Fixed rolled;
     // A fire arrow (or a burning timber): it sets alight the timber it strikes (world_works.cpp).
     bool fire = false;
+    // ... and one loosed at the ground: a small fire where it comes down (World::torchGround).
+    bool kindles = false;
     // What it is if no catapult's stone (or grenadier's satchel): a log off a pile, that sweeps a lane as wide as it is
     // long; a boulder as tall as a man; a keg of powder, which rolls, lies where it stops, and goes up as a satchel does.
     // Rock: a boulder off a rockslide, rounder than a catapult's: it keeps going.
@@ -1014,6 +1022,10 @@ struct WorldConfig {
     // The region's timber works are left out and its iron-bound doors are plain doors (its ditches stay in the ground):
     // for measuring what the works are worth (tools/balance_siege.cpp). No game sets it.
     bool noWorks = false;
+    // A battle of few men (docs/GAME_DESIGN.md 4.1.4a): each is worth keeping. A man's blow in a melee and an arrow do about half the
+    // harm (a giant's blow, a charge and a blast do all of theirs), shocks shake him less, he is promoted at 1, 3 and 6
+    // kills, and each rank makes his blows and shots quicker (kFew* in the sources).
+    bool fewMen = false;
 };
 
 class World {
@@ -1984,6 +1996,8 @@ private:
     void updateFires();
     bool burnGate(Unit& u);
     void flashGround(const Vec3& at, PlayerId owner, EntityId by = kNoEntity);  // a fireball burst here: the grass or the woods under it catch
+    // A fire arrow come to earth: a fire a couple of metres wide, that burns itself out (dry ground that can burn; else nothing).
+    void torchGround(const Vec3& at, PlayerId owner, EntityId by);
     // A man the fire killed (in a pool, under a tree it felled) is counted a kill of the hand that lit it, if he was of
     // another side: counted and no more, as a blast's are (World::explode).
     void creditFire(EntityId by, PlayerId victimSide);
@@ -2426,6 +2440,12 @@ private:
     static bool sinksInWater(RemainKind kind);
     bool plunge(const Projectile& p, const Vec3& before);
     void driftAfloat();
+    // Deep water drowns the living: one thrown into it (nobody walks in, nor is jostled in) flounders toward the nearest
+    // footing, and is dead in kDrownTicks if he has not found it. The undead walk on its bed (gaitWades); wings are clear of it.
+    static constexpr int32_t kDrownTicks = 5 * kTicksPerSecond;
+    void drown();
+    bool overHisHead(const Unit& u) const;
+    std::vector<Vec3> stoodAt_;  // scratch of separateBodies: where each stood before the jostling
     bool carry(Vec3& pos, Fixed draught, bool heavy, uint32_t age, uint32_t who) const;
     bool drift(Vec3& pos, Fixed draught, bool heavy, uint32_t age, uint32_t who) const;
     void applyZone();

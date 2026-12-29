@@ -85,3 +85,73 @@ TEST(a_man_killed_on_dry_land_lies_where_he_fell) {
     CHECK(!u.afloat);
     CHECK(u.pos == fell);
 }
+
+TEST(deep_water_drowns_a_living_man) {
+    World w = world();
+    Vec3 at = kMidstream;
+    at.z = w.groundHeight(at.x, at.y);
+    const EntityId man = w.spawnUnit(0, at, kEast, unitStats(UnitType::HeavyInfantry));
+    const EntityId horse = w.spawnUnit(0, at + Vec3{m(0), m(6), m(0)}, kEast, unitStats(UnitType::HeavyCavalry));
+    const EntityId bones = w.spawnUnit(1, at + Vec3{m(0), m(40), m(0)}, kEast, unitStats(UnitType::Undead));
+    run(w, 4);
+    CHECK(w.findUnit(man)->alive());
+    CHECK(w.findUnit(man)->drowning > 0);
+    run(w, 2);
+    CHECK(!w.findUnit(man)->alive());
+    CHECK(!w.findUnit(horse)->alive());
+    CHECK(!w.findUnit(man)->gibbed);
+    run(w, 30);
+    CHECK(w.findUnit(bones)->alive());
+    CHECK(w.findUnit(bones)->hp == unitStats(UnitType::Undead).maxHp);
+}
+
+TEST(a_ford_drowns_nobody_and_a_man_near_the_bank_gets_out) {
+    World w = world();
+    Vec3 ford{m(560), m(512), m(0)};
+    ford.z = w.groundHeight(ford.x, ford.y);
+    const EntityId wader = w.spawnUnit(0, ford, kEast, unitStats(UnitType::HeavyInfantry));
+    // The first deep water in from the east bank: a stride of it between him and his footing.
+    Vec3 edge = kMidstream;
+    while (ground()->groundAt(edge.x, edge.y) == Ground::DeepWater) edge.x += Fixed::fromRatio(1, 4);
+    edge.x -= m(1);
+    edge.z = w.groundHeight(edge.x, edge.y);
+    const EntityId near = w.spawnUnit(0, edge, kEast, unitStats(UnitType::Archers));
+    run(w, 20);
+    CHECK(w.findUnit(wader)->alive());
+    CHECK(w.findUnit(near)->alive());
+    CHECK(w.findUnit(near)->drowning == 0);
+}
+
+TEST(the_undead_cross_a_river_on_its_bed_and_the_living_go_round) {
+    World w = world();
+    const Vec3 from{m(520), m(590), m(0)}, to{m(590), m(590), m(0)};
+    const auto put = [&](UnitType t, PlayerId side) {
+        Vec3 p = from;
+        p.z = w.groundHeight(p.x, p.y);
+        const EntityId id = w.spawnUnit(side, p, kEast, unitStats(t));
+        Command c;
+        c.type = Command::Type::Move;
+        c.player = side;
+        c.unit = id;
+        c.target = to;
+        w.step(std::span<const Command>(&c, 1));
+        return id;
+    };
+    const EntityId bones = put(UnitType::Undead, 0), man = put(UnitType::LightInfantry, 0);
+    Fixed deepest, wettest;
+    int32_t across = 0;
+    for (int t = 0; t < 240 * kTicksPerSecond; ++t) {
+        w.step({});
+        const Unit& b = *w.findUnit(bones);
+        deepest = max(deepest, w.waterDepth(b.pos.x, b.pos.y));
+        if (ground()->groundAt(w.findUnit(man)->pos.x, w.findUnit(man)->pos.y) == Ground::DeepWater) wettest = Fixed::one();
+        if (across == 0 && (b.pos - to).flat().length() < m(3)) across = t;
+    }
+    std::printf("  the dead man was across in %d s, under %.1f m of water\n", across / kTicksPerSecond, deepest.toDouble());
+    CHECK(across > 0);
+    CHECK(deepest > m(2));
+    CHECK(w.findUnit(bones)->alive());
+    CHECK(wettest == Fixed::zero());
+    CHECK(w.findUnit(man)->alive());
+    CHECK((w.findUnit(man)->pos - to).flat().length() < m(4));
+}

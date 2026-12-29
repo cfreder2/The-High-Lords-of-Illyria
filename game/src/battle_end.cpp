@@ -220,6 +220,8 @@ Battle::Result Battle::result() const {
             continue;
         }
         r.lost += total - alive;
+        for (sim::EntityId id : q.members)
+            if (const sim::Unit* u = world_->findUnit(id); few_ && u && !u->alive() && q.type != sim::UnitType::Hero) r.men.push_back(manName(id));
         // This battle's kills (a march's men bring their past ones: Battle::startKills_; a Conquest's army says its own).
         int kills = standing(q).kills;
         if (!q.told)

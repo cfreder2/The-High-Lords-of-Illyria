@@ -277,7 +277,7 @@ TEST(oakhaven_ford_the_computer_takes_the_isle_holds_a_bridge_with_its_pikes_kee
 TEST(the_first_battle_done_as_it_says_is_won) {
     using illyria::sim::kTicksPerSecond;
     using Step = FirstBattle::Step;
-    int won = 0;
+    int won = 0, byBow = 0, byHand = 0;
     for (uint64_t seed = 1; seed <= 6; ++seed) {
         Battle b(seed, Scenario::Ford, FirstBattle::setup());
         b.setAiSkill(Battle::AiSkill::Easy);
@@ -297,16 +297,16 @@ TEST(the_first_battle_done_as_it_says_is_won) {
                     if (u.alive() && u.owner != b.localSide() && (toV3(u.pos) - at).length() < 14) return b.orderAttackUnit(u.id);
             b.orderMove(at);
         };
-        CHECK(g.step() == Step::Pick && g.squads(b).size() == 4);
+        CHECK(g.step() == Step::Pick && g.squads(b).size() == 2);
         CHECK(!g.update(b));  // nobody is picked yet
         pick();
-        CHECK(b.selectedAlive().size() == 48);
+        CHECK(b.selectedAlive().size() == 10);
         b.toggleSquad(g.squads(b)[0]);
-        CHECK(b.selectedAlive().size() == 36);  // (again: out of it)
+        CHECK(b.selectedAlive().size() == 4);  // (again: out of it)
         b.toggleSquad(g.squads(b)[0]);
         CHECK(g.update(b) && g.step() == Step::Line);
         send();
-        CHECK(g.update(b) && g.step() == Step::Bows && g.squads(b).size() == 2);
+        CHECK(g.update(b) && g.step() == Step::Bows && g.squads(b).size() == 1);
         pick();
         send();
         CHECK(g.update(b) && g.step() == Step::Begin);
@@ -326,7 +326,10 @@ TEST(the_first_battle_done_as_it_says_is_won) {
         std::printf("  seed %d: %s in %d s, killed %d, lost %d; %d landings, the first at %d s\n", static_cast<int>(seed), r.outcome == 1 ? "won" : r.outcome == 2 ? "lost" : "undecided", r.seconds, r.killed,
                     r.lost, landings, landedAt);
         won += r.outcome == 1;
+        for (const Battle::Result::Row& row : r.rows) (row.name == "Archers" ? byBow : byHand) += row.kills;
     }
+    std::printf("  killed by the archers %d, by the rest %d\n", byBow, byHand);
+    CHECK(byBow < 2 * byHand);  // (the bows do not win it alone)
     CHECK(won == 6);
 }
 
@@ -345,4 +348,85 @@ TEST(a_lost_battle_says_what_lost_it) {
     std::printf("  outcome %d, killed %d, lost %d: %s\n", r.outcome, r.killed, r.lost, r.advice.c_str());
     CHECK(r.outcome == 2);
     CHECK(!r.advice.empty());
+}
+
+TEST(the_first_battle_is_twenty_named_men_and_rushing_the_isle_costs_half_of_them) {
+    using illyria::sim::kTicksPerSecond;
+    Battle b(3, Scenario::Ford, FirstBattle::setup());
+    b.setAiSkill(Battle::AiSkill::Easy);
+    std::vector<std::string> names;
+    int ours = 0, theirs = 0;
+    for (const illyria::sim::Unit& u : b.world().units()) {
+        ++(u.owner == b.localSide() ? ours : theirs);
+        const std::string n = b.manName(u.id);
+        if (!n.empty()) names.push_back(n);
+    }
+    CHECK(ours == 20 && theirs == 30);
+    CHECK(names.size() == 19);  // (the lord has his own)
+    std::sort(names.begin(), names.end());
+    CHECK(std::adjacent_find(names.begin(), names.end()) == names.end());
+    // One man picked: who he is.
+    b.select({b.squads()[0].members[0]});
+    CHECK(b.selectionMan().find(", recruit, 0 kills") != std::string::npos);
+    // Everyone into the water at once: won as often as not, at the cost of half of them (done as the guide says: a fifth),
+    // and the dead are named.
+    int lost = 0;
+    for (uint64_t seed = 1; seed <= 6; ++seed) {
+        Battle r(seed, Scenario::Ford, FirstBattle::setup());
+        r.setAiSkill(Battle::AiSkill::Easy);
+        for (const Squad& q : r.squads())
+            if (q.owner == r.localSide())
+                for (illyria::sim::EntityId id : q.members) r.issueCommand({r.localSide(), id, illyria::sim::Command::Type::Move, r.capturePoint().at()});
+        for (int t = 0; t < 420 * kTicksPerSecond && r.outcome() == 0; ++t) r.advance(1.0 / kTicksPerSecond + 1e-6);
+        const Battle::Result res = r.result();
+        CHECK(static_cast<int>(res.men.size()) == res.lost || static_cast<int>(res.men.size()) + 1 == res.lost);  // (the lord is told apart)
+        lost += res.lost;
+    }
+    std::printf("  rushed: %d men lost in six battles\n", lost);
+    CHECK(lost >= 6 * 8);
+}
+
+TEST(few_men_last_twice_as_long_learn_sooner_and_break_off_when_told) {
+    namespace sim = illyria::sim;
+    // Two lone warriors to the death, over and over: how long it takes, in a battle of few men and in any other.
+    double seconds[2] = {0, 0};
+    for (const bool few : {false, true})
+        for (uint64_t seed = 1; seed <= 20; ++seed) {
+            sim::WorldConfig cfg;
+            cfg.seed = seed;
+            cfg.fewMen = few;
+            sim::World w(cfg);
+            sim::UnitStats st = sim::unitStats(sim::UnitType::Warrior);
+            st.moraleShockPct = 0;
+            const auto a = w.spawnUnit(0, {}, {sim::Fixed::one(), {}, {}}, st), c = w.spawnUnit(1, {sim::Fixed::fromRatio(3, 2), {}, {}}, {-sim::Fixed::one(), {}, {}}, st);
+            int t = 0;
+            while (t < 300 * sim::kTicksPerSecond && w.units()[a - 1].alive() && w.units()[c - 1].alive()) w.step({}), ++t;
+            seconds[few] += t / static_cast<double>(sim::kTicksPerSecond) / 20;
+            // The one who won has a kill: that makes him a regular among few men, and not among many.
+            const sim::Unit& up = w.units()[(w.units()[a - 1].alive() ? a : c) - 1];
+            CHECK(up.kills == 1 && up.rank == (few ? 1 : 0));
+        }
+    std::printf("  a duel of warriors: %.0f s, among few men %.0f s\n", seconds[0], seconds[1]);
+    CHECK(seconds[1] > seconds[0] * 1.6 && seconds[1] < seconds[0] * 2.6);
+    // Six in a melee with eight, told to force march away: they are out of it, and most of them live.
+    sim::WorldConfig cfg;
+    cfg.seed = 4;
+    cfg.fewMen = true;
+    sim::World w(cfg);
+    for (int i = 0; i < 6; ++i) w.spawnUnit(0, {{}, sim::Fixed::fromInt(i * 2), {}}, {sim::Fixed::one(), {}, {}}, sim::unitStats(sim::UnitType::Warrior));
+    for (int i = 0; i < 8; ++i) w.spawnUnit(1, {sim::Fixed::fromInt(2), sim::Fixed::fromRatio(i * 3, 2), {}}, {-sim::Fixed::one(), {}, {}}, sim::unitStats(sim::UnitType::LightInfantry));
+    for (int t = 0; t < 6 * sim::kTicksPerSecond; ++t) w.step({});
+    std::vector<sim::Command> away;
+    for (sim::EntityId id = 1; id <= 6; ++id) {
+        sim::Command c{0, id, sim::Command::Type::Move, {-sim::Fixed::fromInt(40), sim::Fixed::fromInt(static_cast<int>(id) * 2), {}}};
+        c.force = true;
+        away.push_back(c);
+    }
+    int out = 0, in = 0;
+    for (sim::EntityId id = 1; id <= 6; ++id) in += w.units()[id - 1].alive();
+    w.step(away);
+    for (int t = 0; t < 12 * sim::kTicksPerSecond; ++t) w.step({});
+    for (sim::EntityId id = 1; id <= 6; ++id) out += w.units()[id - 1].alive() && w.units()[id - 1].pos.x < -sim::Fixed::fromInt(15);
+    std::printf("  %d of the %d in the melee got away\n", out, in);
+    CHECK(in >= 5 && out >= in - 1);
 }

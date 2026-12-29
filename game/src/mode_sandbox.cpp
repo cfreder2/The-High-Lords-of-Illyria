@@ -59,7 +59,7 @@ int SandboxMode::spawn(Battle& b, sim::UnitType type, sim::PlayerId side, int co
     at = b.clearSpot(type, count, at, facing);
     char name[48];
     std::snprintf(name, sizeof name, "%s %d", sim::unitTypeName(type), static_cast<int>(b.squads().size()) + 1);
-    const int q = b.addSquad(name, side, type, count, at, facing);
+    const int q = b.addSquad(name, side, type, count, at, facing, 0, type == sim::UnitType::Archers);  // (gold is nothing here: with their fire arrows)
     if (tuned_.count(static_cast<int>(type))) b.mutableWorld().retune(static_cast<uint8_t>(type), tuned_.at(static_cast<int>(type)));
     return q;
 }

@@ -107,6 +107,13 @@ public:
     // (gold, upkeep, training, boats), with the Warlords tables' numbers.
     static constexpr int32_t kTicksPerSecond = illyria::sim::kTicksPerSecond;
     static constexpr int32_t kTicksPerDay = 120 * kTicksPerSecond;
+    // The sun keeps its own time, slower than the calendar's days (which are the economy's): once round in four of them,
+    // eight minutes at normal speed, so that a fight is fought in one light and a night is long enough to be feared.
+    // It is up from the start of the game, two minutes and a half of darkness in each round.
+    static constexpr int32_t kSunTicks = 4 * kTicksPerDay;
+    static constexpr int32_t kDuskAt = kSunTicks * 58 / 100, kNightAt = kSunTicks * 64 / 100, kDawnAt = kSunTicks * 95 / 100;
+    enum class Light : uint8_t { Day, Dusk, Night, Dawn };
+    Light light() const;
     // Travel times (stepTime, Stack::progress) are in hundredths of a tick.
     static constexpr int32_t kTimeScale = 100;
     static constexpr int32_t kClosed = INT32_MAX;  // a travel time: no way through
@@ -211,7 +218,43 @@ public:
         // Its men were given orders in the world (an Order::Command): they stand to those, as a skirmish's do, and the
         // stack's own steering and habits (steer, fightAi) leave them alone until it is marched again.
         bool commanded = false;
+        uint32_t field = 0;    // the risen dead of this field (Field), or 0: of no side, up from nightfall to dawn
+        uint32_t burying = 0;  // the field whose dead its men are burying, or 0
     };
+    // Where men fell in the open (conquest_dead.cpp): the land remembers them. Left unburied for many days, enough of
+    // them wake at nightfall, and every night after until they are put down.
+    struct Fallen {
+        uint32_t man = 0;  // Man::id, his for ever: the name he had is the name he rises with
+        uint8_t owner = 0;
+        UnitType type = UnitType::LightInfantry;
+        int32_t rank = 0;
+        int32_t x = 0, y = 0;  // where he lies, mm on the continent
+    };
+    struct Field {
+        uint32_t id = 0;
+        int32_t x = 0, y = 0;  // the first to fall there, mm on the continent
+        uint32_t last = 0;     // when the last man fell
+        std::vector<Fallen> lie;
+        int32_t dug = 0;       // man-ticks of digging done (graveWork: all of it)
+        uint32_t stack = 0;    // the stack of the risen while they are up, or 0
+        bool woke = false;     // they have risen before: they do every night
+        bool told = false;     // the crows have been told of
+        uint8_t sides = 0;     // whose men they were, a bit each (kept for the news when all are put down)
+        std::string lord;      // the first hero to fall there
+    };
+    enum class Unrest : uint8_t { Quiet, Uneasy, Risen };  // Uneasy: crows and mist; they rise within kOmenTicks, or at the next nightfall
+    static constexpr int32_t kWakeLeast = 10;                       // fewer dead than this never wake
+    static constexpr int32_t kLieMost = 36;                         // and no more than this rise
+    static constexpr int32_t kWakeDaysMost = 16, kWakeDaysLeast = 6;  // days unburied before they do: fewer, the more of them
+    static constexpr int32_t kOmenTicks = 3 * kTicksPerDay;
+    static constexpr int32_t kGraveTicks = 40 * kTicksPerSecond;    // one man's work to bury one
+    static bool rises(UnitType t);
+    const std::vector<Field>& fields() const { return fields_; }
+    Unrest unrest(const Field& f) const;
+    uint32_t wakesAt(const Field& f) const;          // the tick they are ripe to rise (at the next night)
+    std::string fieldPlace(const Field& f) const;    // the nearest town's name
+    static int32_t graveWork(const Field& f) { return static_cast<int32_t>(f.lie.size()) * kGraveTicks; }
+    const Field* canBury(uint32_t stackId) const;    // the field the stack stands by and could bury now, or null
     // A city that changed hands, for the reports.
     struct Fight {
         uint8_t attacker = 0, defender = 0;
@@ -296,7 +339,7 @@ public:
     // tick, in the order they were submitted, so the same Orders over the same saved game give the same game on
     // every machine (the test in tests/test_conquest_save.cpp). The calls below are what an Order does.
     struct Order {
-        enum class Kind : uint8_t { Move, Produce, VectorProduction, Disband, Embark, Land, Search, Hire, BuildBoat, Command, Fire, Refit };
+        enum class Kind : uint8_t { Move, Produce, VectorProduction, Disband, Embark, Land, Search, Hire, BuildBoat, Command, Fire, Refit, Bury };
         Kind kind = Kind::Move;
         uint8_t side = 0;
         uint32_t tick = 0;     // the tick it takes effect at; 0: the next
@@ -582,7 +625,7 @@ public:
     // fire option, 10 before a fallen tree's pose), written byte for byte as the build of that layout wrote it, of what
     // that layout kept ("" for any other). For the tests of loading old saves: they are made from today's game, so a
     // new layout does not leave them reading a stale picture of the old one.
-    static constexpr uint32_t kSaveLayout = 11;
+    static constexpr uint32_t kSaveLayout = 12;
     std::string save(uint32_t layout = 0);
     static std::unique_ptr<Conquest> load(const Continent& continent, const std::string& text, std::string* error = nullptr);
     uint64_t seed() const { return seed_; }
@@ -795,6 +838,17 @@ private:
     std::vector<uint32_t> boarding_;  // (transient, within a step) the stacks that reached a quay with the sea next on their route
     std::vector<std::pair<uint32_t, uint32_t>> corpses_;  // (tick to take away, unit): the fallen lie a while
     std::vector<Command> commands_, playerCommands_;  // (the player's go into the world's step after the stacks' own)
+    // conquest_dead.cpp
+    void fell(const Stack& s, const Army& a, const Man& m);
+    void rise(Field& f);
+    void lieDown(Field& f);
+    void deadStep();
+    void digGraves();
+    void haunt(const Stack& s, std::vector<Command>& commands);
+    const Field* fieldBy(const Stack& s) const;
+    void tellOf(const Field& f, const std::string& text);
+    void hashDead(StateHasher& h) const;
+    std::vector<Field> fields_;
     // conquest_territory.cpp
     void initTerritory();
     void territoryStep();

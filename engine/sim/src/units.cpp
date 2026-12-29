@@ -258,7 +258,7 @@ UnitStats unitStats(UnitType type, bool fire) {
             s.ranged.drawTicks = sec(22, 15);  // 1.47 s: the draw he is seen to make before the release
             melee(s, 5, r(1, 2), sec(6, 5));
             s.aggroRange = m(6);
-            if (fire) s.fireArrows = kFireArrows;  // (the fire option) tow and pitch, for timber only (world_works.cpp)
+            if (fire) s.fireArrows = kFireArrows;  // (the fire option) tow and pitch, for timber (world_works.cpp) and the ground he is told to burn
             break;
         case T::Pikemen:
             s = base(type, r(2, 5), r(9, 5), m(2), 65);

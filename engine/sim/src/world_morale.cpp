@@ -30,6 +30,7 @@ constexpr int32_t kCalmTicks = 2 * kTicksPerSecond;
 constexpr Fixed kLeadReach = Fixed::fromInt(30);
 // Veterans are steadier: each step of veterancy takes 3% off a shock, and
 // they recover a quarter faster per step.
+constexpr int32_t kFewShockPct = 60;  // what a shock is worth in a battle of few men (WorldConfig::fewMen)
 constexpr int32_t kVetSteadyPct = 3;  // (8% before the small edges: a rank is a slight edge, edges.h)
 // A broken unit rallies at this morale with no foe within kSafeReachM metres; each
 // veterancy step lowers the bar by kRallyPerStep and shortens the reach by
@@ -70,7 +71,7 @@ void World::shakeMorale(Unit& u, int32_t points) {
     // (His formation steadies him or does not; out of order he is shaken worse: world_formation.cpp.)
     const int32_t shock =
         points * u.stats.moraleShockPct / 100 * (100 - kVetSteadyPct * veteranSteps(u)) / 100 * (100 - u.steady) / 100 * (100 + formShockPct(u)) / 100;
-    u.morale = std::max(0, u.morale - shock);
+    u.morale = std::max(0, u.morale - (config_.fewMen ? shock * kFewShockPct / 100 : shock));
     u.calmTicks = 0;
 }
 

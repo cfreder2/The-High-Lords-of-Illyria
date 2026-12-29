@@ -573,6 +573,7 @@ void Conquest::commandMen(const Order& o) {
                     }
                     // The men are the player's now: no route of the stack's is walked, no habit of its own taken.
                     s.commanded = true;
+                    s.burying = 0;
                     s.path.clear();
                     s.orderCell = -1;
                     playerCommands_.push_back(o.command);
@@ -601,6 +602,7 @@ void Conquest::applyPending() {
         switch (o.kind) {
             case Order::Kind::Move:
                 if (Stack* s = stackFor(o, true)) {
+                    s->burying = 0;
                     s->commanded = false;  // (marched again: its men follow the route)
                     move(s->id, o.a, o.b);
                 }
@@ -623,6 +625,10 @@ void Conquest::applyPending() {
                 break;
             case Order::Kind::Search:
                 if (ownStack()) search(o.stack);
+                break;
+            case Order::Kind::Bury:
+                if (ownStack())
+                    if (const Field* f = canBury(o.stack)) stackById(o.stack)->burying = f->id;
                 break;
             case Order::Kind::Hire: hire(o.side, o.a != 0); break;
             case Order::Kind::BuildBoat:
@@ -883,6 +889,7 @@ uint64_t Conquest::checksum() const {
     }
     hashQuests(h);
     hashTerritory(h);
+    hashDead(h);
     for (const Boat& b : boats_) {
         h.addU64(b.id);
         h.addU64(b.owner);

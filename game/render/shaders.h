@@ -2657,15 +2657,27 @@ vec3 hairOf(float dice) {
 void main() {
     vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
     // What of him this is (hair3d.py): 1 his own hair (9 to 11 its fuzz), 8 his skin, and what only some wear: 2 a beard, 3 long
-    // hair, 4 a cap, 5 a hood, 6 a coif, 7 a hat.
+    // hair, 4 a cap, 5 a hood, 6 a coif, 7 a hat. A wight's (wighthair3d.py): 12 his whole mane, 13 a few strands, 14 one side of
+    // his head, 15 a curtain about a bald crown, 16 a crop, 17 a beard.
     float what = floor(max(aNormal.w, 0.0) * 127.0 + 0.5), style = mod(uHair.y, 2.0) > 0.5 ? fract(iDice * 41.31) : 0.0;
     float wears = style < 0.20 ? 0.0 : style < 0.36 ? 1.0 : style < 0.54 ? 3.0 : style < 0.68 ? 4.0 : style < 0.78 ? 5.0 : style < 0.88 ? 6.0 : 7.0;
     float beard = fract(iDice * 53.93) / 0.48;  // (below one: he has a beard, and so trimmed)
-    bool locks = what > 0.5 && what < 1.5, fuzz = what > 8.5;
-    bool worn = locks || what < 0.5 || (what > 7.5 && !fuzz) || (what < 2.5 ? beard < 1.0 && wears != 5.0 && wears != 6.0 : fuzz ? wears < 3.5 : abs(what - wears) < 0.5);
+    bool locks = what > 0.5 && what < 1.5, fuzz = what > 8.5 && what < 11.5, dead = what > 11.5;
+    bool worn = locks || what < 0.5 || (what > 7.5 && !fuzz && !dead) || (what < 2.5 ? beard < 1.0 && wears != 5.0 && wears != 6.0 : fuzz ? wears < 3.5 : abs(what - wears) < 0.5);
+    if (dead) {
+        // Most have little left: bald, a few strands, half of it, a curtain, a crop; one in five the whole.
+        float left = fract(iDice * 61.27);
+        worn = what > 16.5 ? fract(iDice * 29.83) < 0.28
+             : left < 0.13 ? false
+             : left < 0.33 ? what > 12.5 && what < 13.5
+             : left < 0.48 ? what > 13.5 && what < 14.5
+             : left < 0.67 ? what > 14.5 && what < 15.5 || (left > 0.59 && what > 12.5 && what < 13.5)
+             : left < 0.81 ? what > 15.5
+             : what < 12.5;
+    }
     vec3 rest = aPos;
     if ((locks || fuzz) && wears > 0.5 && wears != 3.0) rest = uHairMid + (rest - uHairMid) * (wears == 5.0 ? 0.84 : 0.89);  // (hair3d.py CROP)
-    vHair = locks || fuzz ? 1.0 : 0.0;
+    vHair = locks || fuzz || dead ? 1.0 : 0.0;
     vSkin = what > 7.5 && what < 8.5 ? 1.0 : 0.0;
     vFur = what > 1.5 && what < 3.5 ? vec3(aUv, what) : fuzz ? vec3((what - 8.5) / 3.0, 1.0, 9.0) : vec3(0.0, 0.0, what > 3.5 && what < 7.5 ? 4.0 : 0.0);
     vTrim = mix(0.30, 1.0, smoothstep(0.0, 0.8, beard));
@@ -2673,6 +2685,11 @@ void main() {
     vDye = what < 3.5 || what > 7.5 ? hairOf(fract(iDice * 97.13)) * (0.85 + 0.3 * fract(iDice * 11.7))
          : what > 5.5 && what < 6.5 ? vec3(0.50, 0.46, 0.38)
          : felt < 0.35 ? vec3(0.125, 0.150, 0.080) : felt < 0.6 ? vec3(0.21, 0.135, 0.080) : felt < 0.8 ? vec3(0.255, 0.105, 0.065) : vec3(0.19, 0.185, 0.175);
+    if (dead) {  // (black with water, weed, rust, bone grey, white)
+        float a = fract(iDice * 97.13);
+        vDye = (a < 0.30 ? vec3(0.055, 0.060, 0.058) : a < 0.48 ? vec3(0.085, 0.115, 0.070) : a < 0.62 ? vec3(0.200, 0.110, 0.065) : a < 0.84 ? vec3(0.27, 0.275, 0.26) : vec3(0.52, 0.52, 0.48))
+             * (0.85 + 0.3 * fract(iDice * 11.7));
+    }
     int row = int(iRow + 0.5);
     float cut = 0.0;
     vGear = 0.0;

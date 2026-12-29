@@ -191,6 +191,15 @@ Boats carry armies; they do not fight (chapter [](#boats)).
 - A stack that lands is on the ground from that moment, and fights where it lands.
 - An empty boat lying in a port is taken with the port. An empty boat at anchor off a coast is burnt by an enemy boat with armies aboard that sails onto it.
 
+## Night, and the dead {#night}
+
+The sun goes round once in four of the calendar's days: at normal speed about five minutes of daylight and two and a half of night. The top bar tells you when it is dusk, night or dawn.
+
+Men who fall in open country lie where they fell. Leave ten or more unburied and, a week or two later, on some night, **they get up**: your men and the enemy's together, each under his own name, and nobody's soldiers now. They hunt anyone living within a bowshot or so, though never inside a town's walls, and a river does not stop them. At dawn they lie down again; the next night they rise again, until they are put down. They guard nothing. They are only dead.
+
+- **The signs.** Crows gather three days before, and you are told if men of yours lie there. The field's name on the map turns amber, and pale lights stand over the bones after dark.
+- **Bury them.** Stand an army on the field and press **Bury the dead**. A squad of twelve buries twenty men in a little over a minute. Do it by daylight.
+
 ## Territory and outposts {#territory}
 
 The land itself is held, hex by hex (the hexes are 89 m across). They are drawn faintly on the map, each washed in its holder's colour, stronger at the rim and the firmer the claim; the top bar shows ⚑ and how many you hold.

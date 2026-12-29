@@ -11,6 +11,7 @@
 #include <tuple>
 #include <string_view>
 #include <unordered_map>
+#include <memory>
 #include <vector>
 
 #include "illyria/game/battle.h"
@@ -50,6 +51,17 @@ public:
     // the continent gives it, the same each time a battle is fought there. Cosmetic: no order and no shot is changed by it.
     void setMood(int mood);
     int mood() const;  // the one shown, never -1
+    // A Conquest's sky by the sun's round (sim::Conquest::kSunTicks): `t` of the way from the one mood to the other. A mood
+    // chosen by hand (setMood) is shown before it.
+    void setSunSky(int from, int to, float t);
+    // The unburied dead of old battlefields (sim::Conquest::Field), a Conquest's: the bones where each lies, with his blade
+    // in the ground by him; and, over a field that stirs, a pale light above each after dark.
+    struct Grave {
+        V3 at;
+        uint32_t seed = 0;
+        bool bones = true, light = false;
+    };
+    void setGraves(std::vector<Grave> graves) { graves_ = std::move(graves); }
     static int moodCount();
     static const char* moodName(int mood);
     // Graphics settings. Everything here is cosmetic: none of it changes the
@@ -761,6 +773,8 @@ private:
     GLuint climateTex_ = 0;
     Program weather_;
     const SkyMood& skyMood() const;
+    std::shared_ptr<SkyMood> hour_;  // the sky of the hour (setSunSky), or null
+    std::vector<Grave> graves_;
     V3 sunDir() const;  // toward the sun, a unit
     Sky moodAt(const Battle& battle) const;
     void layOutMood(double timeSeconds);

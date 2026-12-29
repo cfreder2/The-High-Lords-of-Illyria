@@ -190,7 +190,7 @@ TEST(each_kind_has_its_ground) {
     CHECK(unitStats(UnitType::WolfRiders).gait == Gait::Wolf);
     CHECK(unitStats(UnitType::Minotaurs).gait == Gait::Giant);
     CHECK(unitStats(UnitType::Griffins).gait == Gait::Foot);  // fliers walk like men
-    for (int g = 0; g < kGaitCount; ++g) CHECK(gaitSpeed(static_cast<Gait>(g), Ground::DeepWater) == Fixed::zero());
+    for (int g = 0; g < kGaitCount; ++g) CHECK((gaitSpeed(static_cast<Gait>(g), Ground::DeepWater) > Fixed::zero()) == (static_cast<Gait>(g) == Gait::Undead));  // (the dead walk its bed)
 }
 
 TEST(paths_never_cut_a_corner_through_a_swamp) {

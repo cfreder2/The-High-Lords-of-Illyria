@@ -20,7 +20,7 @@ constexpr int32_t kSpeedPct[kGaitCount][kGroundCount] = {
     {100, 200, 70, 50, 35, 0, 80, 100, 55, 85},   // Dwarf
     {100, 200, 95, 55, 40, 0, 50, 100, 55, 85},   // Woodland
     {100, 200, 65, 60, 65, 0, 60, 100, 90, 90},   // Giant
-    {100, 200, 70, 100, 55, 0, 50, 100, 80, 85},  // Undead
+    {100, 200, 70, 100, 55, 45, 50, 100, 80, 85},  // Undead: they do not breathe, and cross a river on its bed
     {100, 200, 40, 25, 30, 0, 30, 100, 30, 60},   // Wheeled
     {100, 200, 90, 65, 50, 0, 80, 100, 75, 90},   // Hyena
 };
@@ -33,6 +33,8 @@ Fixed gaitSpeed(Gait gait, Ground ground) {
     if (gi < 0 || gi >= kGaitCount || g < 0 || g >= kGroundCount) return Fixed::one();
     return Fixed::fromRatio(kSpeedPct[gi][g], 100);
 }
+
+bool gaitWades(Gait gait) { return gaitSpeed(gait, Ground::DeepWater) > Fixed::zero(); }
 
 int32_t gaitClimbPct(Gait gait) {
     const int gi = static_cast<int>(gait);

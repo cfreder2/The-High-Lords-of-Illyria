@@ -20,7 +20,7 @@ enum class Gait : uint8_t {
     Dwarf,     // hill folk: rock and slopes slow them least
     Woodland,  // elves and spiders: at home among the trees
     Giant,     // giants, minotaurs, elephants, demons: long strides through mud and fords
-    Undead,    // the dead do not tire in the swamp
+    Undead,    // the dead do not tire in the swamp, nor drown
     Wheeled,   // engines: roads, or a crawl
     Hyena,     // the hyena-folk's lope: rough ground, bog and woods slow it little
     Count
@@ -47,6 +47,7 @@ constexpr Fixed gaitClearance(Gait gait) {
 // Speed multiplier on this ground for this gait (zero: impassable on foot).
 Fixed gaitSpeed(Gait gait, Ground ground);
 // Percent of the usual slowdown when climbing.
+bool gaitWades(Gait gait);  // walks on the bed of deep water: the undead (it drowns the living: World::drown)
 int32_t gaitClimbPct(Gait gait);
 // What a slope does to a rider (a horse's gait or a wolf's: cavalry, wolf riders, unicorns), in percent of what it does to a
 // man on foot: his pace up it, his blows up and down it and the blows on him, his charge up it. Nothing (docs/BALANCE.md,

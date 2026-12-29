@@ -577,6 +577,7 @@ void Conquest::syncMen(Stack& s) {
                 m.hp = 0;
                 a.soldiers = std::max(0, a.soldiers - 1);
                 corpses_.push_back({tick_ + kCorpseTicks, m.unit});
+                fell(s, a, m);
                 m.fightTick = tick_;
                 continue;
             }
@@ -866,7 +867,7 @@ void Conquest::fightAi(Stack& s, std::vector<Command>& commands) {
 void Conquest::quitFields() {
     std::vector<EntityId> ids;
     for (Stack& s : stacks_) {
-        if (s.boat || s.garrison || s.armies.empty() || tick_ < s.forceUntil || holdsTown(s)) continue;
+        if (s.boat || s.garrison || s.field || s.armies.empty() || tick_ < s.forceUntil || holdsTown(s)) continue;
         // Only in a fight: one of its men fought in the last five seconds.
         bool fighting = false, beaten = true, men = false;
         for (const Army& a : s.armies)
@@ -935,6 +936,10 @@ void Conquest::stepWorld() {
                     if (m.unit == gone) m.unit = 0;
     }
     const bool think = tick_ % kThinkTicks == 0;
+    if (think) {
+        deadStep();  // conquest_dead.cpp
+        seatNew();   // (those who rose)
+    }
     foeGridBuilt_ = false;
     commands_.clear();
     boarding_.clear();
@@ -942,6 +947,10 @@ void Conquest::stepWorld() {
     for (Stack& s : stacks_) {
         if (s.boat || s.armies.empty()) continue;
         steer(s, commands_, think);
+        if (s.field) {
+            if (think) haunt(s, commands_);
+            continue;
+        }
         // Marching, men fight with the battle's initiative (whoever strikes them or crosses their path); standing, the
         // computer lords' men and the player's alike meet whoever comes near their post (fightAi).
         if (think && s.path.empty() && !s.commanded && !((thinkerSides_ >> s.owner & 1) && !holdsTown(s))) fightAi(s, commands_);

@@ -61,8 +61,8 @@ void Battle::growUnits() {
     if (!foreign_.empty()) foreign_.resize(n, 0);
 }
 
-int Battle::addSquad(const std::string& name, sim::PlayerId owner, UnitType type, int count, V3 centre, V3 facing, int rank) {
-    spawnSquad(name, owner, type, std::max(1, count), centre, facing.normalized());
+int Battle::addSquad(const std::string& name, sim::PlayerId owner, UnitType type, int count, V3 centre, V3 facing, int rank, bool fire) {
+    spawnSquad(name, owner, type, std::max(1, count), centre, facing.normalized(), fire);
     if (rank > 0)
         for (sim::EntityId id : squads_.back().members) world_->setVeterancy(id, rank, 0);
     growUnits();

@@ -17,7 +17,7 @@ Every soldier walks at his **speed** (in the compendium) times what the ground u
 
 The same table sets every soldier's path: each takes the way that is quickest **for him**, which is why a mixed host on the march comes apart unless you move it as one formation (which keeps to the pace of the slowest).
 
-- **Deep water** cannot be walked. Fords and their margins are shallows and mud: slow to cross, slower to climb out of.
+- **Deep water** cannot be walked, and it drowns. A man thrown into it over his chest has five seconds to reach his footing. The undead do not breathe: they cross a river along its bed. Fords and their margins are shallows and mud: slow to cross, slower to climb out of.
 - **Bridges** are real: men walk on their decks, arrows land on them, and narrow timber footbridges take infantry over one at a time.
 - **His realm's own country.** A soldier walks **15% quicker** over the kind of land his realm is at home on (the table under [](#battle-edges)), and strikes harder there too.
 - **Climbing.** Speed divides by 1 + 1.875 × the slope × the gait's climb (a 1 in 4 slope takes a man about 1.5 times as long, a 1 in 8 slope a quarter longer), and going down is up to 15% quicker. Slopes steeper than 35% slow a walker a further fifth. Foot that charge uphill arrive late and tired. **Horse, wolf riders and fliers do not climb: a slope costs them nothing.**
@@ -171,7 +171,8 @@ No shot is sure. Every arrow, bottle, fireball and stone is a real thing in flig
 - **The arc.** A shot goes by the flat arc when the way is clear. With a brow, a tree, a house or a wall in the way it is lofted just enough to clear it; if only the high lob gets over, it is lobbed. If no arc gets there, it is not loosed, and men under orders move to find one. A catapult always throws high, at 53 degrees, and its stone comes down plunging.
 - **What it hits.** A missile strikes the **first body on its path**, whoever's it is, the shooter's own excepted. An arrow that misses flies on and comes down where it comes down. **Friendly fire** is real, but your archers look: one who sees that his arrow could come down on one of your men (fighting the man he aims at, beside him, or a few metres before or behind him on the line; the wider his aim at that range, the wider he looks) **holds it 95 times in 100** and looses anyway 5. Holding, he shoots another foe in reach whose shot is clear, or waits with the arrow drawn, and after 3 s steps a few metres aside or up to a clear shot (never within 10 m of a foe, never off his post; a squad on **Hold** keeps its place). Your own attack orders are held the same way, shot by shot: "Holding fire: friends in the way". The enemy's archers obey the same rule. (A kill of your own man earns no rank.)
 - **The hit.** A shield facing the arrow may turn it (above). If not, it does the bow's damage (an archer's 16), with the shooter's edges as they stood when he loosed, +30% in the flank, +60% in the back, and the plunge.
-- **Hand to hand.** A missile man with a foe within a few metres (an archer 6 m) fights him with his knife (5 a blow) rather than shoot. Keep the enemy off your archers.
+- **Hand to hand.** An archer with a foe on him (3 m or so) lowers his bow and fights with his knife, 5 a blow. It is a last resort: he loses to any soldier of the line. Keep the enemy off your archers.
+- **Fire arrows** set the ground alight where you order them (chapter [](#fire-arrows)): each lights a metre of grass that grows to about two and burns some seconds.
 - **Arrows stick** in wood (trees, timbers, gates) and in shields, which keep up to five; on stone they glance and fall. Arrows a shield turns stick in it half the time. Stuck or lying, they stay where they fell.
 - **Walls and houses** stop missiles.
 

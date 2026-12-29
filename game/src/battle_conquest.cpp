@@ -335,6 +335,13 @@ Battle::Glance Battle::glance() const {
     const sim::Unit* u = inspectedUnit_ ? world_->findUnit(inspectedUnit_) : nullptr;
     if (u && u->alive()) {
         g.any = g.awake = true;
+        if (conquest_) {  // one of the risen: who he was
+            const uint32_t man = manOfUnit_[inspectedUnit_ - 1];
+            for (const sim::Conquest::Field& f : conquest_->fields())
+                for (const sim::Conquest::Fallen& d : f.lie)
+                    if (f.stack && d.man == man && u->stats.type == static_cast<uint8_t>(sim::UnitType::Undead))
+                        g.who = manName(inspectedUnit_) + ", once " + (d.owner == local_ ? "one of your " : "of the ") + sim::unitTypeName(d.type);
+        }
         g.type = sim::unitTypeName(static_cast<sim::UnitType>(u->stats.type));
         g.owner = u->owner;
         g.hp = u->hp, g.max = u->stats.maxHp, g.mount = u->mountHp, g.mountMax = u->stats.mountHp, g.rank = sim::veteranGrade(*u);
@@ -360,6 +367,31 @@ const char* Battle::selectionLabel() const {
 std::string Battle::selectionEdges() const {
     const std::vector<sim::EntityId> chosen = selectedAlive();
     return chosen.empty() ? "" : world_->edgesOf(world_->units()[chosen.front() - 1]).describe();
+}
+
+std::string Battle::manName(sim::EntityId id) const {
+    // (In a Conquest every man of the player's has his name for the whole war, and keeps it if he rises: Conquest::Fallen.)
+    const sim::Unit* u = few_ || conquest_ ? world_->findUnit(id) : nullptr;
+    const bool risen = u && conquest_ && u->owner == sim::Conquest::kNeutral && u->stats.type == static_cast<uint8_t>(sim::UnitType::Undead);
+    if (!u || (u->owner != local_ && !risen) || u->stats.type == static_cast<uint8_t>(sim::UnitType::Hero)) return "";
+    // (The two lists have no common length, so the men of one battle have no name twice.)
+    static constexpr const char* kFirst[] = {"Wat", "Hob", "Osric", "Piers", "Gib", "Alard", "Tam", "Edric", "Jory", "Hamo", "Colm", "Rafe",
+                                             "Odo", "Perkin", "Ulf", "Godric", "Dickon", "Sefton", "Bertram", "Nib", "Wystan", "Lorcan", "Ivo", "Hew"};
+    static constexpr const char* kLast[] = {"Fletcher", "Reed", "Oxley", "Thatcher", "Halfpenny", "Marsh", "Cooper", "Blackwood", "Turnip", "Ashdown", "Ferryman", "Crook",
+                                            "Barrow", "Hollin", "Mudd", "Stone", "Harrow", "Tanner", "Longstride", "Fenn", "Gosling", "Wainwright", "Loveday"};
+    const uint64_t man = conquest_ ? (id <= manOfUnit_.size() ? manOfUnit_[id - 1] : 0) : id, seed = conquest_ ? conquest_->seed() : nameSeed_;
+    if (conquest_ && man == 0) return "";
+    const uint64_t k = seed * 7 + man;
+    return std::string(kFirst[k % std::size(kFirst)]) + " " + kLast[(k * 5 + seed) % std::size(kLast)];
+}
+
+std::string Battle::selectionMan() const {
+    const std::vector<sim::EntityId> chosen = selectedAlive();
+    std::string name = chosen.size() == 1 ? manName(chosen.front()) : "";
+    if (name.empty()) return "";
+    const sim::Unit& u = world_->units()[chosen.front() - 1];
+    static constexpr const char* kRank[] = {"recruit", "regular", "veteran", "elite"};
+    return name + ", " + sim::unitTypeName(static_cast<sim::UnitType>(u.stats.type)) + ", " + kRank[std::clamp(u.rank, 0, 3)] + ", " + std::to_string(u.kills) + (u.kills == 1 ? " kill" : " kills");
 }
 
 bool Battle::selectionBatters() const {

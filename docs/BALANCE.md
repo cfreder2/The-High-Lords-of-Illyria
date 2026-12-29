@@ -2246,3 +2246,27 @@ Old saves load with what they had: a Conquest's armies of fliers keep their wing
 men, and a stack of wings alone may stand over water or a peak where no walker could be put down), and what its towns and
 heroes offered of them (a levy not yet raised, a hero's band) is offered as the stand-in. A March save is of trained
 troops and never held a flier. The fliers' rules, models and tests stay in the tree; the tests build fliers directly.
+
+## Bowmen draw their knives (2026-12-29)
+
+An archer with a foe on him stood bow in hand and was cut down without a blow (`World::support` has a bowman keep his
+distance; he was sent there even at arm's length). Within `withinHold` he now fights (5 a blow, about every 1.1 s). One archer
+against one light infantryman still loses (`an_archer_with_a_foe_on_him_fights_with_his_knife`).
+
+## Twenty men: the First Battle (2026-12-29)
+
+After Myth, where few men make each one matter. Rules and hosts: docs/GAME_DESIGN.md §4.1.4a. Played headless as the guide says
+(`the_first_battle_done_as_it_says_is_won`; the cavalry, the lord and the healer are given no order), 24 seeds a row:
+
+| Foe (waves of foot, their times) | Won | Men lost: mean, most | Killed by the bows / the rest |
+|---|---|---|---|
+| 8, 8 at 50 s, 9 at 100 s | 18 | 3.7, 16 | 260 / 308 |
+| 8, 6, 7 | 22 | 2.8, 11 | 255 / 257 |
+| 8, 6, 7 at 120 s | 24 | 3.9, 11 | 281 / 252 |
+| **8, 7 at 60 s, 8 at 130 s, riders at 90 s (kept)** | **24** | **4.1, 12** | **254 / 344** |
+
+- With arrows at full harm and archers at 45 hp the bows made 22 of 25 kills in a battle played by hand.
+- Everyone sent to the isle at once (as kept): 17 of 24 won, 10.2 men lost, against 4.1 by the guide. (Before the last two
+  changes 1 of 16: the later waves and the softer arrows forgive a rush.) No order at all won none.
+- Landing at 35% of the foe's flag rather than 50%: 16 of 24. More of them stand on the isle, and he fights in the water.
+- A duel of warriors takes 19 s, 8 s in any other battle. Six pulled out of a melee with eight: none lived at a walk, all six at a run.

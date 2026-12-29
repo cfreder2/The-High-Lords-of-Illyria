@@ -50,7 +50,7 @@ const char* deathClip(sim::DeathKind kind, sim::DamageType cause, float along);
 
 // Every clip the game plays a soldier, by name, in the order the sandbox
 // offers them: a model may have others of its own besides.
-constexpr const char* kKnownClips[] = {"idle",   "walk",      "run",      "sprint",    "attack",    "throw",       "pickup",
+constexpr const char* kKnownClips[] = {"idle",   "walk",      "run",      "sprint",    "attack",    "knife",       "throw",       "pickup",
                                        "flinch", "celebrate", "die_back", "die_front", "die_crumple", "die_burn"};
 
 // What a model without the clip `name` plays instead ("" nothing): a sprint the run, run the
@@ -102,6 +102,7 @@ struct Deeds {
     // That attack tick was his stoop for a pickup (1) or his drawing back
     // for a throw (2), not a blow (0): on a model with that clip, it plays instead.
     int attackFrom = 0;
+    bool knife = false;      // a bowman's blow hand to hand: the clip "knife", where his model has one
     float sinceHit = -1;
     bool moving = false, inAir = false;
     float stepMetres = 0;    // ground covered since the last frame

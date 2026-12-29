@@ -135,6 +135,7 @@ void illyria_conquest_refit(int stack, int army);  // a squad in a town of ours:
 void illyria_conquest_vector(int city, int choose);  // where a town sends its new armies (choose: tap a town next; else keep them home)
 void illyria_conquest_build_boat(int city);
 int illyria_conquest_search();       // the ruin, temple or sage the selected army stands on
+int illyria_conquest_bury();  // ... buries the dead of the old battlefield it stands by
 int illyria_conquest_hire(int accept);  // the hero who offers his sword
 void illyria_conquest_disband(int army);
 void illyria_conquest_embark();

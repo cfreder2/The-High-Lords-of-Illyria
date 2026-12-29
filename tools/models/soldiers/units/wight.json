@@ -1,0 +1,13 @@
+{
+ "unit": "wight",
+ "body": "wight",
+ "height_m": 2.1,
+ "style": "hero",
+ "pace": 1.7,
+ "clear": false,
+ "items": [
+  {"name": "sword", "model": "rusty_dagger_7dd9389d", "hand": "Right", "hold": "grip", "size_m": 1.05, "grip": [0.5, 0.5, 0.12]}
+ ],
+ "exposure": 1.0,
+ "team_hue": 0.62
+}

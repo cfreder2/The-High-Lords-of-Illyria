@@ -59,6 +59,8 @@ struct PoolRule {
 constexpr PoolRule kOil = {Fixed::fromRatio(3, 2), Fixed::fromRatio(9, 2), Fixed::fromInt(6), 8 * kSec, 16 * kSec, 10, 8 * kSec};
 // A fireball's flash on dry ground: a small pool (no oil to feed it).
 constexpr PoolRule kFlash = {Fixed::fromInt(1), Fixed::fromInt(2), Fixed::fromRatio(7, 2), 5 * kSec, 10 * kSec, 10, 6 * kSec};
+// A fire arrow's: tow and pitch in the grass. One is little; a squad's volley is a patch of ground nobody can stand on.
+constexpr PoolRule kTow = {Fixed::fromInt(1), Fixed::fromRatio(3, 2), Fixed::fromRatio(5, 2), 4 * kSec, 8 * kSec, 10, 6 * kSec};
 // A burning tree come down on unburnt ground: its crown alight, the grass and litter under it.
 constexpr PoolRule kCrown = {Fixed::fromRatio(3, 2), Fixed::fromRatio(9, 2), Fixed::fromInt(6), 8 * kSec, 16 * kSec, 10, 8 * kSec};
 // In woods the litter carries it this much further and a square burns this much longer.
@@ -188,7 +190,7 @@ bool stillMoving(const SceneryFire& s, const Obstacle& o) {
     return s.state == SceneryFire::State::Burning || s.state == SceneryFire::State::Fallen || (isTree(o) && s.state == SceneryFire::State::Out && s.stage < 2);
 }
 
-const PoolRule& ruleOf(FirePool::Source s) { return s == FirePool::Source::Oil ? kOil : s == FirePool::Source::Fireball ? kFlash : kCrown; }
+const PoolRule& ruleOf(FirePool::Source s) { return s == FirePool::Source::Oil ? kOil : s == FirePool::Source::Fireball ? kFlash : s == FirePool::Source::Arrow ? kTow : kCrown; }
 
 }  // namespace
 
@@ -355,6 +357,11 @@ void World::flashGround(const Vec3& at, PlayerId owner, EntityId by) {
     // (Not one that burst on a wall-walk or a tower, well over the ground.)
     if (at.z > groundHeight(at.x, at.y) + kFireTall * 2 || douses(at)) return;
     lightPool(at, FirePool::Source::Fireball, owner, kFlash.burn, kFlash.burnTicks, by);
+}
+
+void World::torchGround(const Vec3& at, PlayerId owner, EntityId by) {
+    if (at.z > groundHeight(at.x, at.y) + kFireTall || douses(at)) return;
+    lightPool(at, FirePool::Source::Arrow, owner, kTow.burn, kTow.burnTicks, by);
 }
 
 uint32_t World::lightFire(const Vec3& at, PlayerId owner, EntityId by) {

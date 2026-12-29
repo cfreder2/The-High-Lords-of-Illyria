@@ -136,6 +136,8 @@ private:
     int64_t cell_ = kCellSize;
     int32_t sub_ = 1;  // terrain cells across a nav cell
     std::vector<uint8_t> open_;     // 0: blocked (water, cliff, wall, house, shut gate)
+    std::vector<uint8_t> deep_;     // shut by deep water alone: open to those who walk on its bed (gaitWades)
+    bool shut(size_t cell, Gait gait) const { return open_[cell] == 0 && !(deep_[cell] != 0 && gaitWades(gait)); }
     std::vector<uint8_t> ditch_, bars_;  // per cell: the region's ditches' bars, and those with the works' (setWorkBars)
     std::vector<uint8_t> fire_;          // per cell: burning ground in it (setFire); empty until the first fire
     std::vector<uint16_t> mask_;    // bit per walkable ground found in the cell

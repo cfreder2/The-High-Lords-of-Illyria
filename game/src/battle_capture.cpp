@@ -29,8 +29,9 @@ void CapturePoint::place(const sim::Vec3& at, sim::PlayerId defender, sim::Playe
     attacker_ = attacker;
 }
 
-void CapturePoint::placeNeutral(const sim::Vec3& at, sim::PlayerId a, sim::PlayerId b) {
+void CapturePoint::placeNeutral(const sim::Vec3& at, sim::PlayerId a, sim::PlayerId b, bool slow) {
     place(at, b, a);
+    slow_ = slow;
     neutral_ = true;
 }
 
@@ -52,7 +53,7 @@ void CapturePoint::stepNeutral(const sim::World& world) {
     } else if (mine > 0 && theirs == 0) {
         // kFull in kNeutralSeconds: five points every nine ticks.
         static_assert(kFull * 9 == kNeutralSeconds * sim::kTicksPerSecond * 5);
-        if (world.tick() % 9 < 5) ++progress_;
+        if (world.tick() % (slow_ ? 18 : 9) < 5) ++progress_;
     }
     attackersIn_ = mine;
     defendersIn_ = theirs;

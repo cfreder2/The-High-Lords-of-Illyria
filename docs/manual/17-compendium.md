@@ -154,7 +154,7 @@ The restless dead of the barrows, raised by old curses. They do not tire, do not
 
 **Conquest.** 12 dead. 1.6 m/s on open ground, and as fast in a marsh. Rare: found in ruins, behind the weaker guardians. A special army: +1 to every army in the stack in the dice. They have the familiar-ground edge (+4%) in marsh, mud and shallows.
 
-**On the field.** Slow and weak one by one, but they **never break**: they come on until destroyed. At home in the swamp. Their deaths leave bones, not blood.
+**On the field.** Slow and weak one by one, but they **never break**: they come on until destroyed. At home in the swamp, and on the bed of a river: deep water does not drown them. Their deaths leave bones, not blood.
 :::
 
 ::: unit Hero | hero

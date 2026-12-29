@@ -144,7 +144,8 @@ void World::applyOrder(Unit& u, const Command& cmd) {
     u.attackedTick = 0;
     u.forceMarch = false;
     u.graceTicks = 0;
-    u.hurrying = cmd.run && (cmd.type == Command::Type::Move || cmd.type == Command::Type::AttackUnit);
+    // (Among few men a force march is a run: walked, the foe walks beside him cutting him down, and nobody is ever pulled out.)
+    u.hurrying = (cmd.run || (config_.fewMen && cmd.force)) && (cmd.type == Command::Type::Move || cmd.type == Command::Type::AttackUnit);
     switch (cmd.type) {
         case Command::Type::Move:
             u.forceMarch = cmd.force;

@@ -71,7 +71,7 @@ void Renderer::setMood(int mood) {
     layOutMood(0);
 }
 
-// (The Conquest is the whole land and many days: it keeps the clear day, by which a map is read.)
+// (The Conquest is the whole land and many days: the clear day, and the hour's own light over it, setSunSky.)
 int Renderer::mood() const { return moodAsked_ >= 0 ? moodAsked_ : wholeLand_ ? static_cast<int>(Sky::Noon) : moodOfPlace_; }
 
 // The climate's texture over the far land's grid: R winter, G autumn, B drought (each 0 to 1), A the height the mist
@@ -153,7 +153,25 @@ Sky Renderer::moodAt(const Battle& battle) const {
     return pick({{Sky::Noon, 0.45f}, {Sky::Evening, 0.18f}, {Sky::Dawn, 0.17f}, {Sky::Storm, 0.12f}, {Sky::Night, 0.08f}});
 }
 
-const SkyMood& Renderer::skyMood() const { return kSkyMoods[mood()]; }
+const SkyMood& Renderer::skyMood() const { return hour_ && wholeLand_ && moodAsked_ < 0 ? *hour_ : kSkyMoods[mood()]; }
+
+void Renderer::setSunSky(int from, int to, float t) {
+    const auto of = [](int k) { return kSkyMoods[std::clamp(k, 0, moodCount() - 1)]; };
+    SkyMood a = of(from), b = of(to);
+    // (The sun comes up on the side the moon went down: the shadows shorten, and do not swing across the land.)
+    for (const auto& [k, m] : {std::pair<int, SkyMood*>{from, &a}, {to, &b}})
+        if (k == static_cast<int>(Sky::Dawn)) m->sun = {-0.70f, 0.44f, 0.50f};
+    t = std::clamp(t, 0.0f, 1.0f);
+    const auto mix = [t](const auto& x, const auto& y) { return x * (1.0f - t) + y * t; };
+    SkyMood m = t < 0.5f ? a : b;
+    for (V3 SkyMood::* p : {&SkyMood::sun, &SkyMood::sunlight, &SkyMood::skylight, &SkyMood::haze, &SkyMood::zenith, &SkyMood::glow, &SkyMood::cloud, &SkyMood::day, &SkyMood::men,
+                            &SkyMood::shadowTint, &SkyMood::lightTint})
+        m.*p = mix(a.*p, b.*p);
+    for (float SkyMood::* p : {&SkyMood::hazeDensity, &SkyMood::cloudCover, &SkyMood::cloudShade, &SkyMood::night, &SkyMood::mist, &SkyMood::wet, &SkyMood::snow, &SkyMood::rain,
+                               &SkyMood::flakes, &SkyMood::lightning, &SkyMood::exposure, &SkyMood::saturation})
+        m.*p = mix(a.*p, b.*p);
+    hour_ = std::make_shared<SkyMood>(m);
+}
 V3 Renderer::sunDir() const { return skyMood().sun.normalized(); }
 
 // The mood as the shaders have it (shaders.h kCommon names each part), at this moment: a storm's lightning lifts the sky's light.

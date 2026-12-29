@@ -1281,11 +1281,11 @@
 "recorded": true
 },
 "sfx/snd_move_giant_tread_4.mp3": {
-"seconds": 0.466,
+"seconds": 0.369,
 "peak_db": -1.0,
 "lufs": -18.0,
 "dc": 0.0,
-"bytes": 4268,
+"bytes": 3500,
 "recorded": true
 },
 "sfx/snd_move_giant_tread_5.mp3": {
@@ -1694,7 +1694,7 @@
 "recorded": true
 },
 "sfx/snd_weap_arrow_whistle_1.mp3": {
-"seconds": 0.438,
+"seconds": 0.437,
 "peak_db": -1.0,
 "lufs": -18.0,
 "dc": 0.0,
@@ -1702,15 +1702,15 @@
 "recorded": true
 },
 "sfx/snd_weap_arrow_whistle_2.mp3": {
-"seconds": 0.465,
+"seconds": 0.453,
 "peak_db": -1.0,
 "lufs": -18.0,
 "dc": 0.0,
-"bytes": 4268,
+"bytes": 4076,
 "recorded": true
 },
 "sfx/snd_weap_arrow_whistle_3.mp3": {
-"seconds": 0.385,
+"seconds": 0.389,
 "peak_db": -1.0,
 "lufs": -18.0,
 "dc": 0.0,
@@ -1718,7 +1718,7 @@
 "recorded": true
 },
 "sfx/snd_weap_arrow_whistle_4.mp3": {
-"seconds": 0.435,
+"seconds": 0.433,
 "peak_db": -1.0,
 "lufs": -18.0,
 "dc": 0.0,
@@ -1726,11 +1726,11 @@
 "recorded": true
 },
 "sfx/snd_weap_arrow_whistle_5.mp3": {
-"seconds": 0.437,
+"seconds": 0.426,
 "peak_db": -1.0,
 "lufs": -18.0,
 "dc": 0.0,
-"bytes": 4076,
+"bytes": 3884,
 "recorded": true
 },
 "sfx/snd_weap_block_shield_1.mp3": {

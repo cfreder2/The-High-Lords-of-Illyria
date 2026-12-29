@@ -17,10 +17,10 @@ constexpr float kLineM = 32.0f, kBowsM = 50.0f;
 constexpr float kNear = 26.0f, kAtPole = 14.0f;
 // The bows are done when they have thinned the men on the isle to this many; or the foe's flag is this far up (percent), or
 // nobody has come for this long.
-constexpr int kIsleCame = 6, kIsleThin = 5, kFlagUpPct = 50;
+constexpr int kIsleCame = 4, kIsleThin = 3, kFlagUpPct = 50;
 constexpr uint32_t kNobodyCame = 75 * sim::kTicksPerSecond;
 // The landing: this many of the line's squads on their way. With nobody at the pole for this long, it is to be made again.
-constexpr int kToIsle = 3;
+constexpr int kToIsle = 2;
 constexpr uint32_t kLost = 4 * sim::kTicksPerSecond;
 
 bool foot(UnitType t) { return t == UnitType::HeavyInfantry || t == UnitType::Pikemen || t == UnitType::Warrior; }
@@ -37,8 +37,18 @@ int foesAtPole(const Battle& b) {
 
 SkirmishSetup FirstBattle::setup() {
     SkirmishSetup s;
-    s.army = {{UnitType::HeavyInfantry, 2}, {UnitType::Pikemen, 1}, {UnitType::Warrior, 1}, {UnitType::Archers, 2}, {UnitType::HeavyCavalry, 1}};
-    for (const Buy& b : s.army) s.budget += sim::Conquest::price(b.type) * b.squads;
+    s.few = true;
+    const auto squad = [](const char* name, UnitType type, int men, int comesAt = 0) {
+        CarriedSquad c;
+        c.name = name, c.type = type, c.full = men, c.comesAt = comesAt;
+        c.men.resize(static_cast<size_t>(men));
+        return c;
+    };
+    s.roster = {squad("Warriors", UnitType::Warrior, 6), squad("Pikemen", UnitType::Pikemen, 4), squad("Archers", UnitType::Archers, 5),
+                squad("Heavy Cavalry", UnitType::HeavyCavalry, 3), squad("Healer", UnitType::Journeyman, 1), squad("The Lord", UnitType::Hero, 1)};
+    // Three waves on foot over the isle, a few bows behind them, and riders by a bridge.
+    s.foeRoster = {squad("First Wave", UnitType::LightInfantry, 8), squad("Bowmen", UnitType::Archers, 3), squad("Second Wave", UnitType::LightInfantry, 7, 60),
+                   squad("Wolf Riders", UnitType::WolfRiders, 4, 90), squad("Third Wave", UnitType::LightInfantry, 8, 130)};
     s.easy = true;
     return s;
 }
@@ -123,13 +133,13 @@ bool FirstBattle::update(const Battle& b) {
 
 std::string FirstBattle::text() const {
     switch (step_) {
-        case Step::Pick: return "This is your line. Click one glowing card, then hold Shift and click the other three.";
+        case Step::Pick: return "This is your line. Click one glowing card, then hold Shift and click the other.";
         case Step::Line: return "Right-click the gold flag. On the bank they fight on dry ground, and the enemy must wade.";
-        case Step::Bows: return "Now both squads of archers. Right-click the gold flag behind your line.";
+        case Step::Bows: return "Now your archers. Right-click the gold flag behind your line.";
         case Step::Begin: return "Your line is set. Press Enter to begin.";
-        case Step::Shoot: return "Wait. The enemy comes to the isle, and your archers can reach it. Let them shoot.";
+        case Step::Shoot: return "Wait. The enemy comes in waves, and your archers can reach the isle. Let them shoot.";
         case Step::Isle: return "Now take the isle, all together. Select the glowing cards and right-click the flagpole.";
-        case Step::Hold: return "Hold the isle until your flag is up. If they cross a bridge, right-click them with your cavalry.";
+        case Step::Hold: return "Hold the isle until your flag is up. Send cavalry at any who cross a bridge. To pull hurt men out, hold Alt and right-click.";
         case Step::Count: break;
     }
     return "";

@@ -122,6 +122,12 @@ void Renderer::showLiving(const Battle& battle, size_t i, const motion::Clips& c
         d.toThrow = striking ? motion::secondsToRelease(s.timer, alpha, tps) : -1.0f;
         d.sinceThrow = m.throwAt >= 0 ? gameSeconds - m.throwAt : -1.0f;
         if (attackTick != UINT32_MAX && attackTick == m.claimed) d.attackFrom = m.claimedBy;
+    } else if (const motion::Clip* k = u.stats.ranged.muzzleSpeed > sim::Fixed::zero() ? clips.find("knife") : nullptr;
+               k && !u.stats.mounted && (u.meleeCooldown > 0 || deeds::ticksToBlow(battle, i) != UINT32_MAX)) {
+        // A bowman caught hand to hand: his knife, as any other man's blow.
+        const uint32_t left = deeds::ticksToBlow(battle, i);
+        d.knife = true;
+        motion::observeBlow(m, d, k->release, left == UINT32_MAX ? -1.0f : std::max(0.0f, (static_cast<float>(left) - alpha) / tps), attackTick);
     } else if (const motion::Clip* a = clips.play("attack"); a && a->release >= 0 && u.stats.ranged.muzzleSpeed <= sim::Fixed::zero()) {
         // Hand to hand: he winds up as his arm is ready again, and the blow lands in the tick the sim strikes it.
         const uint32_t left = deeds::ticksToBlow(battle, i);

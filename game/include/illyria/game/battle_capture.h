@@ -44,8 +44,10 @@ public:
     void place(const sim::Vec3& at, sim::PlayerId defender, sim::PlayerId attacker, int ring = kNoRing);
     // A bare pole at `at` that either of two hosts may raise its flag on: men within `radiusM` of it are at the pole.
     static constexpr int32_t kNeutralSeconds = 60, kNeutralRadiusM = 12, kHaulDown = 3;
-    void placeNeutral(const sim::Vec3& at, sim::PlayerId a, sim::PlayerId b);
+    // (`slow`: a battle of few men, whose fights take longer: the flag climbs at half the pace.)
+    void placeNeutral(const sim::Vec3& at, sim::PlayerId a, sim::PlayerId b, bool slow = false);
     bool neutral() const { return neutral_; }
+    bool slow() const { return slow_; }
     // A neutral pole: whose flag is on it (attacker()), and none is while it is bare.
     bool bare() const { return neutral_ && progress_ == 0 && attackersIn_ == 0; }
     // A capital's keep: a pole to be taken after the one before it.
@@ -76,6 +78,7 @@ public:
 private:
     void stepNeutral(const sim::World& world);
     bool active_ = false, taken_ = false, neutral_ = false;
+    bool slow_ = false;
     std::vector<Stage> stages_{Stage{}};
     size_t stage_ = 0;
     sim::PlayerId defender_ = 1, attacker_ = 0;

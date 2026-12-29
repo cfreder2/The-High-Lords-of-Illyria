@@ -50,6 +50,10 @@ void Hud::drawWar(Overlay& o, const Json& camp, float w, float h, float floor) {
                                   : (kind == "ruin" ? "Search " : "Consult ") + name;
         acts.push_back({label, kWarSearch, site->flag("can")});
     }
+    if (const Json* dead = camp.find("dead")) {
+        const std::string n = std::to_string(static_cast<int>(dead->num("n")));
+        acts.push_back({dead->flag("digging") ? "Burying the " + n + " dead: " + std::to_string(static_cast<int>(dead->num("done"))) + "%" : "Bury the " + n + " dead", kWarBury, !dead->flag("digging")});
+    }
     if (const Json* ship = camp.find("aboard")) {
         acts.push_back({"Aboard the " + ship->str("name") + ", " + std::to_string(static_cast<int>(ship->num("count"))) + " of " + std::to_string(static_cast<int>(ship->num("cap"))) + (ship->flag("canLand") ? ": land" : ""), kWarBoat, ship->flag("canLand")});
     } else if (const Json* boat = camp.find("embark")) {
@@ -104,6 +108,8 @@ void Hud::warClick(int what) {
         for (const Json& n : camp.list("news")) newsShown_ += n.string + "|";
     } else if (what == kWarSearch) {
         illyria_conquest_search();
+    } else if (what == kWarBury) {
+        illyria_conquest_bury();
     } else if (what == kWarBoat) {
         if (camp.find("aboard")) illyria_conquest_land();
         else illyria_conquest_embark();
