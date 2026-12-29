@@ -236,7 +236,7 @@ void Runner::execute(const Command& c) {
             char buf[200];
             if (c.text == "conquest") {
                 const int lord = c.lord >= 0 ? c.lord : setup_.lord;
-                std::snprintf(buf, sizeof buf, "{\"hard\":%d,\"player\":%d,\"enemies\":%d,\"speed\":1}", (c.easy ? false : setup_.hard) ? 1 : 0, lord,
+                std::snprintf(buf, sizeof buf, "{\"hard\":%d,\"player\":%d,\"enemies\":%d,\"speed\":1,\"seed\":20261027}", (c.easy ? false : setup_.hard) ? 1 : 0, lord,
                               setup_.foes & ~(1 << lord) & 0xFF);
                 hud_.start("conquest", buf);
             } else if (c.text.rfind("skirmish ", 0) == 0) {
@@ -390,6 +390,7 @@ void Runner::execute(const Command& c) {
             (c.hasPoint ? illyria_portrait(static_cast<float>(c.a), static_cast<float>(c.b), static_cast<float>(c.c), static_cast<float>(c.d), static_cast<float>(c.up), static_cast<float>(c.pitch))
                         : illyria_set_camera(static_cast<float>(c.a), static_cast<float>(c.b), static_cast<float>(c.c), static_cast<float>(c.d)));
             break;
+        case Op::CameraLand: illyria_set_camera_world(static_cast<float>(c.a), static_cast<float>(c.b), static_cast<float>(c.c), static_cast<float>(c.d)); break;
         case Op::Print:
             std::printf("play: %s\n", c.text.c_str()), std::fflush(stdout);
             audio::recordMark(c.text.c_str());

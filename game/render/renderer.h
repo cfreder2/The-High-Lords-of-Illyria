@@ -353,7 +353,10 @@ public:
     // (Their files: model_files.h, in this order.)
     enum class ModelKind : int { Ruin = 0, LightInfantry, Archers, LightCavalry, HeavyCavalry, Giants, Minotaurs, Hero, DwarfGrenadier, Journeyman, Berserker, HeavyInfantry,
                                  Pikemen, WolfRiders, Spiders, Elephants, Unicorns, Wizards, Devils, Demons, Undead, Warrior, Catapult, Hyena, Dwarves, Griffins, Pegasi, Dragons, Archons,
-                                 LightRider, HeavyRider, Goblin, Count };  // (the last three: riders on foot, their mounts gone)
+                                 LightRider, HeavyRider, Goblin,  // (riders on foot, their mounts gone)
+                                 Wight, Bear, Ghost,
+                                 Cave, Wreck, Mill, Hoard, Cache, Well,  // the places of the wild, which do not move (sim::Conquest::Place::Kind's order)
+                                 Count };
     // The models of everybody in the battle, sent for: how many are not here yet.
     int awaitModels(const Battle& battle);
     void setModelRequest(std::function<void(int)> request) { modelRequest_ = std::move(request); }
@@ -363,6 +366,15 @@ public:
     // its texture, RGBA rows top first. False if malformed.
     bool loadModel(ModelKind kind, const uint8_t* mesh, size_t meshBytes, const uint8_t* rgba, int width, int height);
     bool modelLoaded(ModelKind kind) const { return kind == ModelKind::Ruin && ruinModel_.vao != 0; }
+    // The places of the wild (Conquest::places) in the view's coordinates: `kind` as sim::Conquest::Place::Kind, `turn` in radians, `spent`
+    // when what was there is gone or the well is dry. Their models are sent for when first shown.
+    struct StillPlace {
+        int kind = 0;
+        V3 at;
+        float turn = 0;
+        bool spent = false;
+    };
+    void setPlaces(const std::vector<StillPlace>& places);
     // For before/after comparisons: off, the sites are drawn as before the models.
     void enableModels(bool on) {
         modelsOn_ = on;
@@ -465,9 +477,13 @@ private:
         GLsizei indices = 0;
         size_t capacity = 0;
         std::vector<float> instances, visible;  // all of them; those in the pass's view
+        float reach = 0.8f, middle = 0.27f;     // the ball about it, for a model a unit across: how far from its middle, how high that is
     };
     Program model_, modelDepth_;
     Model ruinModel_;
+    static constexpr int kStills = static_cast<int>(ModelKind::Count) - static_cast<int>(ModelKind::Cave);
+    Model stills_[kStills];
+    void askModel(ModelKind kind);  // sends for it when first wanted, and again, ever less often, if it does not come
     std::vector<float> ruinInstances_;  // the sites' ruins, for whichever draws them
     void uploadRuins(const std::vector<float>& instances);
     void drawModel(const Program& p, Model& m, const Camera& camera, double timeSeconds, float gameSeconds);

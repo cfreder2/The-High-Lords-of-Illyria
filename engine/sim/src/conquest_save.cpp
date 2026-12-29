@@ -39,7 +39,11 @@ constexpr const char* kMagic8 = "ILC8.";
 // down laid where they would have come to rest, as it is loaded (World::restoreFire).
 // 12: the fields where men fell, who has risen from them and who is burying them (conquest_dead.cpp), after the fire option.
 // An older save has none: the dead of the war so far lie quiet.
+// 13: the landless war and the wild (Conquest::Setup::landless, ::wild; the seats, the places, the creatures' stacks:
+// conquest_wild.cpp), last before the checksum. An older save is of a war with neither, and plays on by those rules.
 constexpr uint32_t kFormat = Conquest::kSaveLayout;
+constexpr uint32_t kFormatWild = 13;
+constexpr uint32_t kFormatBeforeWild = 12;
 constexpr uint32_t kFormatBeforeDead = 11;
 constexpr uint32_t kFormatBeforeFall = 10;
 constexpr uint32_t kFormatBeforeOption = 9;
@@ -350,6 +354,7 @@ std::string Conquest::save(uint32_t layout) {
     w.u(seed_);
     w.u(setup_.player);
     w.u(setup_.enemies);
+    if (layout >= kFormatWild) w.u((setup_.landless ? 1u : 0u) | (setup_.wild ? 2u : 0u));
     w.u(mapPrint(*this));
     w.u(tick_);
     w.u(nextId_);
@@ -606,6 +611,27 @@ std::string Conquest::save(uint32_t layout) {
         for (size_t i = 0; i < stacks_.size(); ++i)
             if (stacks_[i].field || stacks_[i].burying) w.u(i), w.u(stacks_[i].field), w.u(stacks_[i].burying);
     }
+    if (layout >= kFormatWild) {
+        for (const Side& s : sides_) w.i(s.seat), w.u(s.peace);
+        w.u(places_.size());
+        for (const Place& p : places_) {
+            w.u(static_cast<uint64_t>(p.kind));
+            w.i(p.x);
+            w.i(p.y);
+            w.i(p.gold);
+            w.u(p.stack);
+            w.u(p.found);
+            w.b(p.taken);
+            w.u(p.holder);
+            w.i(p.hold);
+            w.u(p.dry);
+        }
+        size_t n = 0;
+        for (const Stack& s : stacks_) n += s.wild != Stack::Wild::None;
+        w.u(n);
+        for (size_t i = 0; i < stacks_.size(); ++i)
+            if (const Stack& s = stacks_[i]; s.wild != Stack::Wild::None) w.u(i), w.u(static_cast<uint64_t>(s.wild)), w.i(s.wx), w.i(s.wy), w.u(s.until);
+    }
     w.u(checksum());
     // And the bytes' own hash, for damage to what the checksum does not cover (names, the news).
     std::vector<uint8_t> bytes = w.bytes();
@@ -633,7 +659,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     if (seal != sealOf(bytes)) return fail("damaged");
     Reader r(std::move(bytes));
     const uint64_t format = r.u();
-    if (format != kFormat && format != kFormatBeforeDead && format != kFormatBeforeFall && format != kFormatBeforeOption && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
+    if (format != kFormat && format != kFormatBeforeWild && format != kFormatBeforeDead && format != kFormatBeforeFall && format != kFormatBeforeOption && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
     if (before && format != kFormatBeforeStores) return fail("saved by another version of the game");
     r.stores = format >= kFormatBeforeFire;
     const uint64_t seed = r.u();
@@ -641,7 +667,13 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     setup.player = static_cast<uint8_t>(r.u());
     setup.enemies = static_cast<uint8_t>(r.u());
     if (setup.player >= 8) return fail("damaged (players)");
+    if (format >= kFormatWild) {
+        const uint64_t how = r.u();
+        setup.landless = how & 1;
+        setup.wild = how & 2;
+    }
     auto c = std::make_unique<Conquest>(continent, seed, setup);
+    c->world_.reset();  // (made in the laying of the wild: made again when wanted, with the gates, fires and places of the save)
     // The print of the island as the saving build drew it. The game has one Illyria: a print that is not today's is an
     // earlier drawing of the same island (a river straightened, a road moved, ground cleared before a castle), and the
     // save is a player's game all the same. It is read, and what it keeps of the land (where its stacks and men stand)
@@ -930,6 +962,37 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             if (i >= c->stacks_.size()) return fail("damaged (the dead)");
             c->stacks_[static_cast<size_t>(i)].field = r.u32();
             c->stacks_[static_cast<size_t>(i)].burying = r.u32();
+        }
+    }
+    if (format >= kFormatWild) {
+        for (Side& s : c->sides_) {
+            s.seat = r.i32();
+            s.peace = r.u32();
+            if (s.seat < -1 || s.seat >= static_cast<int32_t>(c->cities_.size())) return fail("damaged (the seats)");
+        }
+        c->places_.resize(r.count());
+        for (Place& p : c->places_) {
+            const uint64_t kind = r.u();
+            if (kind >= static_cast<uint64_t>(kPlaceKinds)) return fail("damaged (the wild)");
+            p.kind = static_cast<Place::Kind>(kind);
+            p.x = r.i32();
+            p.y = r.i32();
+            p.gold = r.i32();
+            p.stack = r.u32();
+            p.found = r.u8();
+            p.taken = r.b();
+            p.holder = r.u8();
+            p.hold = r.i32();
+            p.dry = r.u32();
+        }
+        for (size_t n = r.count(); n > 0 && r.ok(); --n) {
+            const uint64_t i = r.u(), wild = r.u();
+            if (i >= c->stacks_.size() || wild > 2) return fail("damaged (the wild)");
+            Stack& s = c->stacks_[static_cast<size_t>(i)];
+            s.wild = static_cast<Stack::Wild>(wild);
+            s.wx = r.i32();
+            s.wy = r.i32();
+            s.until = r.u32();
         }
     }
     r.u();  // (the saving build's checksum of the Conquest: see below)

@@ -1,7 +1,7 @@
 # Sound effects
 
 Generated from `game/web/sfx/sounds.json` by `python3 tools/sfx/script.py`; do not edit by hand.
-93 sounds in 292 files (5.0 MB of MP3; the page fetches what a battle needs when audio starts, the rest soon after).
+93 sounds in 300 files (4.9 MB of MP3; the page fetches what a battle needs when audio starts, the rest soon after).
 
 ## How it works
 
@@ -99,14 +99,14 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 | **Point into flesh**<br>`snd_weap_pierce_flesh` | A pike, lance, fang or horn goes in. | one-shot, positional, 0.2-0.3 s | 5 (5 recorded) | -4 dB | Stab a melon or a cabbage with a screwdriver; a short wet push. |
 | **Blow on a shield**<br>`snd_weap_block_shield` | A blow is taken on a wooden shield: a solid wooden thud. | one-shot, positional, 0.2-0.3 s | 5 (5 recorded) | -3 dB | Hit a thick plank or a wooden chopping board with a stick. |
 | **Blow on bone**<br>`snd_weap_hit_bone` | A blow or arrow strikes the walking dead: dry bone crack and rattle. | one-shot, positional, 0.2-0.4 s | 5 (5 recorded) | -5 dB | Snap dry twigs or a chicken bone, rattle a bag of sticks. |
-| **Satchel thrown**<br>`snd_weap_satchel_throw` | A dwarf grenadier lobs a satchel charge (the grunt is the dwarf's voice). | one-shot, positional, 0.9-0.9 s | 3 (rendered) | -6 dB | A cloth bag of gravel and a half-full bottle swung and tossed onto grass. |
-| **Fuse hissing**<br>`snd_weap_satchel_fuse` | A satchel's lit fuse fizzing as it flies and rolls. | one-shot, positional, 1.6-1.7 s | 3 (rendered) | -10 dB | A sparkler or a match head hissing, close mic (outdoors, safely). |
-| **Fireball cast**<br>`snd_weap_fireball_cast` | A wizard gathers fire and hurls it: crackle building to a whoosh. | one-shot, positional, 1.8-1.8 s | 3 (rendered) | -4 dB | A torch whooshed past the mic, a gas burner lit; layer with crackling paper. |
+| **Satchel thrown**<br>`snd_weap_satchel_throw` | A dwarf grenadier lobs a satchel charge (the grunt is the dwarf's voice). | one-shot, positional, 0.5-0.6 s | 5 (5 recorded) | -6 dB | A cloth bag of gravel and a half-full bottle swung and tossed onto grass. |
+| **Fuse hissing**<br>`snd_weap_satchel_fuse` | A satchel's lit fuse fizzing as it flies and rolls. | one-shot, positional, 1.6-1.8 s | 5 (5 recorded) | -10 dB | A sparkler or a match head hissing, close mic (outdoors, safely). |
+| **Fireball cast**<br>`snd_weap_fireball_cast` | A wizard gathers fire and hurls it: crackle building to a whoosh. | one-shot, positional, 1.4-1.5 s | 4 (4 recorded) | -4 dB | A torch whooshed past the mic, a gas burner lit; layer with crackling paper. |
 | **Catapult release**<br>`snd_weap_catapult_release` | A catapult's arm slams into its crossbar: creak and thunk. | one-shot, positional, carries far, 2.0-2.0 s | 3 (rendered) | -2 dB | A heavy door slammed into its frame, a log dropped on a beam; creak a wooden chair first. |
 | **Thrown spear (future)**<br>`snd_weap_spear_scream` | For a future javelin unit (Myth's Soulless): a metallic scream into an air-rending whistle. (for javelin throwers: not played yet) | one-shot, positional, 1.0-1.1 s | 3 (rendered) | -4 dB | A metal rod scraped then whipped past the mic. |
 | **Lightning bolt (future)**<br>`snd_weap_lightning` | For a future storm caster (Myth's Fetch): an electric crackle building, then a huge snap. (for storm casters: not played yet) | one-shot, positional, 3.7-3.8 s | 3 (rendered) | -2 dB | A cracking whip close up layered with crackling foil and a big thunder clap. |
 | **Healing**<br>`snd_magic_heal` | A journeyman mends a wounded friend: a soft rising shimmer. | one-shot, positional, 2.9-2.9 s | 3 (rendered) | -10 dB | Rub a wet finger round a wine glass; brush wind chimes gently. |
-| **Satchel laid**<br>`snd_weap_satchel_lay` | A satchel is set down as a trap and its slow match struck: a soft thump, a flint scratch. | one-shot, positional, 0.9-0.9 s | 3 (rendered) | -8 dB | Set a canvas bag of sand on earth, then strike a match or a flint and steel close to the mic. |
+| **Satchel laid**<br>`snd_weap_satchel_lay` | A satchel is set down as a trap and its slow match struck: a soft thump, a flint scratch. | one-shot, positional, 0.7-0.8 s | 5 (5 recorded) | -8 dB | Set a canvas bag of sand on earth, then strike a match or a flint and steel close to the mic. |
 
 ## Impacts
 
@@ -130,8 +130,8 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 
 | Sound | When it plays | How | Variants | Level | How to record or source it |
 |---|---|---|---:|---:|---|
-| **Satchel charge**<br>`snd_expl_satchel` | A satchel charge explodes: huge sub-bass blast with a long tail. | one-shot, positional, carries far, 4.3-4.5 s | 4 (rendered) | +0 dB | Not recordable at home: use a CC0 explosion library, or a balloon burst close up pitched down an octave and layered with a sub sine drop. |
-| **Fireball bursts**<br>`snd_expl_fireball` | A fireball (or a dwarf's cocktail) lands: glass shatter crossfaded into a roaring, crackling fire whoosh. | one-shot, positional, carries far, 4.2-4.2 s | 4 (rendered) | -1 dB | A bottle broken in a bin (wear goggles) layered with a gas burner whoosh and crackling kindling. |
+| **Satchel charge**<br>`snd_expl_satchel` | A satchel charge explodes: huge sub-bass blast with a long tail. | one-shot, positional, carries far, 1.8-2.4 s | 5 (5 recorded) | +0 dB | Not recordable at home: use a CC0 explosion library, or a balloon burst close up pitched down an octave and layered with a sub sine drop. |
+| **Fireball bursts**<br>`snd_expl_fireball` | A fireball (or a dwarf's cocktail) lands: fire bursts outward with a thump and a roar, then embers. No glass. | one-shot, positional, carries far, 1.8-2.1 s | 4 (4 recorded) | -1 dB | A bottle broken in a bin (wear goggles) layered with a gas burner whoosh and crackling kindling. |
 | **Fire on water**<br>`snd_water_steam` | A fireball or a burning bottle bursts on water: a hiss of steam, the surface boiling and spitting. | one-shot, positional, 2.6-2.7 s | 3 (rendered) | -5 dB | Quench a hot pan or a burning stick in a bucket of water. |
 
 ## Gore

@@ -380,60 +380,76 @@
 "bytes": 21356
 },
 "sfx/snd_expl_fireball_1.mp3": {
-"seconds": 4.196,
-"peak_db": -2.86,
-"lufs": -18.01,
-"dc": -0.00017,
-"bytes": 34028
+"seconds": 1.772,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 14636,
+"recorded": true
 },
 "sfx/snd_expl_fireball_2.mp3": {
-"seconds": 4.154,
-"peak_db": -2.94,
-"lufs": -17.95,
-"dc": -0.00017,
-"bytes": 33836
+"seconds": 2.051,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 16940,
+"recorded": true
 },
 "sfx/snd_expl_fireball_3.mp3": {
-"seconds": 4.157,
-"peak_db": -2.65,
-"lufs": -17.93,
-"dc": -0.00022,
-"bytes": 33836
+"seconds": 1.884,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 15596,
+"recorded": true
 },
 "sfx/snd_expl_fireball_4.mp3": {
-"seconds": 4.222,
-"peak_db": -2.68,
-"lufs": -18.03,
+"seconds": 1.911,
+"peak_db": -1.0,
+"lufs": -18.0,
 "dc": 0.0,
-"bytes": 34220
+"bytes": 15788,
+"recorded": true
 },
 "sfx/snd_expl_satchel_1.mp3": {
-"seconds": 4.441,
-"peak_db": -1.2,
-"lufs": -18.01,
-"dc": -0.0001,
-"bytes": 36140
+"seconds": 2.42,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 19820,
+"recorded": true
 },
 "sfx/snd_expl_satchel_2.mp3": {
-"seconds": 4.448,
-"peak_db": -1.15,
-"lufs": -18.03,
-"dc": 5e-05,
-"bytes": 36140
+"seconds": 2.241,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 18476,
+"recorded": true
 },
 "sfx/snd_expl_satchel_3.mp3": {
-"seconds": 4.498,
-"peak_db": -2.43,
+"seconds": 1.771,
+"peak_db": -1.0,
 "lufs": -18.0,
-"dc": 7e-05,
-"bytes": 36524
+"dc": 0.0,
+"bytes": 14636,
+"recorded": true
 },
 "sfx/snd_expl_satchel_4.mp3": {
-"seconds": 4.35,
-"peak_db": -1.01,
-"lufs": -17.96,
-"dc": 2e-05,
-"bytes": 35372
+"seconds": 2.13,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 17516,
+"recorded": true
+},
+"sfx/snd_expl_satchel_5.mp3": {
+"seconds": 2.42,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 19820,
+"recorded": true
 },
 "sfx/snd_fire_catch_1.mp3": {
 "seconds": 2.101,
@@ -1835,25 +1851,36 @@
 "bytes": 16364
 },
 "sfx/snd_weap_fireball_cast_1.mp3": {
-"seconds": 1.803,
-"peak_db": -2.2,
-"lufs": -17.98,
-"dc": 5e-05,
-"bytes": 15020
+"seconds": 1.469,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 12332,
+"recorded": true
 },
 "sfx/snd_weap_fireball_cast_2.mp3": {
-"seconds": 1.779,
-"peak_db": -2.58,
-"lufs": -18.06,
-"dc": 0.0002,
-"bytes": 14828
+"seconds": 1.436,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 11948,
+"recorded": true
 },
 "sfx/snd_weap_fireball_cast_3.mp3": {
-"seconds": 1.802,
-"peak_db": -2.68,
-"lufs": -18.02,
-"dc": -0.00018,
-"bytes": 15020
+"seconds": 1.405,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 11756,
+"recorded": true
+},
+"sfx/snd_weap_fireball_cast_4.mp3": {
+"seconds": 1.433,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 11948,
+"recorded": true
 },
 "sfx/snd_weap_heavy_swing_1.mp3": {
 "seconds": 0.382,
@@ -1997,67 +2024,124 @@
 "recorded": true
 },
 "sfx/snd_weap_satchel_fuse_1.mp3": {
-"seconds": 1.721,
-"peak_db": -5.23,
-"lufs": -17.99,
-"dc": -0.0,
-"bytes": 14252
+"seconds": 1.66,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 13868,
+"recorded": true
 },
 "sfx/snd_weap_satchel_fuse_2.mp3": {
-"seconds": 1.606,
-"peak_db": -4.32,
-"lufs": -17.99,
+"seconds": 1.75,
+"peak_db": -1.0,
+"lufs": -18.0,
 "dc": 0.0,
-"bytes": 13292
+"bytes": 14444,
+"recorded": true
 },
 "sfx/snd_weap_satchel_fuse_3.mp3": {
-"seconds": 1.688,
-"peak_db": -5.4,
-"lufs": -17.95,
-"dc": -0.0,
-"bytes": 14060
+"seconds": 1.62,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 13484,
+"recorded": true
+},
+"sfx/snd_weap_satchel_fuse_4.mp3": {
+"seconds": 1.72,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 14252,
+"recorded": true
+},
+"sfx/snd_weap_satchel_fuse_5.mp3": {
+"seconds": 1.79,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 14828,
+"recorded": true
 },
 "sfx/snd_weap_satchel_lay_1.mp3": {
-"seconds": 0.91,
-"peak_db": -2.0,
-"lufs": -17.9,
-"dc": -5e-05,
-"bytes": 7724
+"seconds": 0.785,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 6764,
+"recorded": true
 },
 "sfx/snd_weap_satchel_lay_2.mp3": {
-"seconds": 0.884,
-"peak_db": -1.29,
-"lufs": -17.9,
-"dc": 1e-05,
-"bytes": 7532
+"seconds": 0.783,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 6764,
+"recorded": true
 },
 "sfx/snd_weap_satchel_lay_3.mp3": {
-"seconds": 0.911,
-"peak_db": -1.71,
+"seconds": 0.709,
+"peak_db": -1.0,
 "lufs": -18.0,
-"dc": 0.00017,
-"bytes": 7724
+"dc": 0.0,
+"bytes": 6188,
+"recorded": true
+},
+"sfx/snd_weap_satchel_lay_4.mp3": {
+"seconds": 0.704,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 6188,
+"recorded": true
+},
+"sfx/snd_weap_satchel_lay_5.mp3": {
+"seconds": 0.785,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 6764,
+"recorded": true
 },
 "sfx/snd_weap_satchel_throw_1.mp3": {
-"seconds": 0.866,
-"peak_db": -2.77,
-"lufs": -17.95,
-"dc": -2e-05,
-"bytes": 7532
+"seconds": 0.524,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 4652,
+"recorded": true
 },
 "sfx/snd_weap_satchel_throw_2.mp3": {
-"seconds": 0.882,
-"peak_db": -2.7,
-"lufs": -18.03,
-"dc": 2e-05,
-"bytes": 7532
+"seconds": 0.516,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 4652,
+"recorded": true
 },
 "sfx/snd_weap_satchel_throw_3.mp3": {
-"seconds": 0.867,
-"peak_db": -2.78,
+"seconds": 0.616,
+"peak_db": -1.0,
 "lufs": -18.0,
-"dc": -1e-05,
-"bytes": 7532
+"dc": 0.0,
+"bytes": 5420,
+"recorded": true
+},
+"sfx/snd_weap_satchel_throw_4.mp3": {
+"seconds": 0.494,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 4460,
+"recorded": true
+},
+"sfx/snd_weap_satchel_throw_5.mp3": {
+"seconds": 0.609,
+"peak_db": -1.0,
+"lufs": -18.0,
+"dc": 0.0,
+"bytes": 5420,
+"recorded": true
 },
 "sfx/snd_weap_spear_scream_1.mp3": {
 "seconds": 1.006,

@@ -883,6 +883,10 @@ def main():
         import spider3d
         top = os.path.expanduser(U.arg('--work') or os.environ.get('TRIPO_WORK') or '~/Downloads/tripo_work')
         made = spider3d.scene(os.path.join(top, 'units', unit), top)
+    elif unit in ('bear', 'ghost'):
+        made_by = __import__(unit + '3d')
+        top = os.path.expanduser(U.arg('--work') or os.environ.get('TRIPO_WORK') or '~/Downloads/tripo_work')
+        made = made_by.scene(os.path.join(top, 'units', unit), top)
     elif unit == 'archers':
         top = os.path.expanduser(U.arg('--work') or os.environ.get('TRIPO_WORK') or '~/Downloads/tripo_work')
         made = archer_scene(os.path.join(top, 'units', unit))

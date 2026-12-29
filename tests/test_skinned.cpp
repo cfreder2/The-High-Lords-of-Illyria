@@ -67,7 +67,7 @@ TEST(every_foot_soldier_strides_at_his_own_pace) {
     const std::pair<T, const char*> kinds[] = {
         {T::LightInfantry, "light_infantry"}, {T::HeavyInfantry, "heavy_infantry"}, {T::Archers, "archers"}, {T::Pikemen, "pikemen"},
         {T::Dwarves, "dwarves"}, {T::DwarfGrenadier, "dwarf_grenadier"}, {T::Giants, "giants"}, {T::Minotaurs, "minotaurs"}, {T::Wizards, "wizards"},
-        {T::Devils, "devils"}, {T::Demons, "demons"}, {T::Undead, "undead"}, {T::Archons, "archons"}, {T::Hero, "hero"}, {T::Journeyman, "journeyman"},
+        {T::Devils, "devils"}, {T::Demons, "demons"}, {T::Undead, "undead"}, {T::Wight, "wight"}, {T::Ghost, "ghost"}, {T::Bear, "bear"}, {T::Archons, "archons"}, {T::Hero, "hero"}, {T::Journeyman, "journeyman"},
         {T::Warrior, "warrior"}, {T::Berserker, "berserker"}};
     for (const auto& [type, unit] : kinds) {
         const std::vector<uint8_t> bytes = file(unit);

@@ -274,7 +274,9 @@ Conquest::Conquest(const Continent& continent, uint64_t seed, Setup setup) : con
     initRare();
     initSites();
     initSea();
+    if (setup_.landless) initWarbands();
     initTerritory();  // after the cities: they claim the land around them
+    if (setup_.wild) initWild();  // (it wants the ground as men stand on it: ensureWorld)
 }
 
 void Conquest::initTerrain() {
@@ -365,7 +367,7 @@ void Conquest::initCities() {
     for (size_t i = 0; i < continent_.cities().size(); ++i) {
         const Continent::City& c = continent_.cities()[i];
         CityState st;
-        st.owner = c.owner == kNeutral || !inGame(c.owner) ? kNeutral : factionOf(c.owner);  // (the faction's side)
+        st.owner = c.owner == kNeutral || !inGame(c.owner) || setup_.landless ? kNeutral : factionOf(c.owner);  // (the faction's side)
         st.cx = cellOf(static_cast<int32_t>(c.pos.x.floorToInt()));
         st.cy = cellOf(static_cast<int32_t>(c.pos.y.floorToInt()));
         terrain_[static_cast<size_t>(st.cy) * nx_ + st.cx] = Lay::City;
@@ -447,6 +449,17 @@ void Conquest::initCities() {
         const int32_t armies = c.capital ? 5 : st.defense;
         for (int32_t k = 0; k < armies; ++k) g.armies.push_back(makeArmy(order[k % 5], "Garrison of " + c.name));
     }
+}
+
+// What a landless lord has in the world: himself, a squad of foot, a squad of bows, his realm's rare troops, and a chest.
+void Conquest::startWarband(uint8_t side, uint8_t faction, int32_t cx, int32_t cy, const std::string& of) {
+    sides_[side].gold = realm(faction).gold;
+    std::vector<Army> band;
+    band.push_back(makeArmy(T::Hero, "Lord of " + of));
+    band.push_back(makeArmy(T::LightInfantry, "Exiles of " + of));
+    band.push_back(makeArmy(T::Archers, "Exiles of " + of));
+    for (UnitType t : rareStart(faction)) band.push_back(makeArmy(t, std::string(unitTypeName(t)) + " of " + of));
+    newStack(side, cx, cy).armies = std::move(band);
 }
 
 Army Conquest::makeArmy(UnitType type, const std::string& name) {
@@ -648,6 +661,9 @@ void Conquest::step() {
     ++tick_;
     applyPending();
     if (tick_ % kTicksPerDay == 0) newDay();
+    if (tick_ == 1 && setup_.landless)  // (nobody sits out the first day in a field)
+        for (size_t s = 0; s < sides_.size(); ++s)
+            if (!sides_[s].human && sides_[s].alive) runAi(static_cast<uint8_t>(s));
     moveStacks();
     stepWorld();  // every man on the land, as in any battle
     if (tick_ % kThinkTicks == 0) bannerStep();  // conquest_capture.cpp
@@ -822,6 +838,8 @@ uint64_t Conquest::checksum() const {
         h.addU64(static_cast<uint64_t>(s.difficulty));
         h.addI64(s.deserted);
         h.addU64(s.alive);
+        if (setup_.landless) h.addI64(s.seat);
+        if (setup_.wild) h.addU64(s.peace);
     }
     for (const CityState& c : cities_) {
         h.addU64(c.owner);
@@ -890,6 +908,7 @@ uint64_t Conquest::checksum() const {
     hashQuests(h);
     hashTerritory(h);
     hashDead(h);
+    hashWild(h);
     for (const Boat& b : boats_) {
         h.addU64(b.id);
         h.addU64(b.owner);

@@ -1347,33 +1347,17 @@ void Hud::draw(Overlay& o, float w, float h) {
     }
 
     // By the cursor, for the squads selected: what a click on a work will do to it ("Fire arrows at the palisade") or
-    // why it will do nothing, in gold or red; else the ground under it ("ford", "woods", "higher ground").
+    // why it will do nothing, in gold or red.
     if (pointerX_ >= 0 && !menu_ && pointerY_ > 40 && pointerY_ < h - 120) {
         const std::string said = illyria_hover_words(pointerX_, pointerY_);
-        const bool order = said.size() > 1, cannot = order && said[0] == '-';
-        const std::string words = order ? said.substr(1) : illyria_ground_at(pointerX_, pointerY_);
-        if (!words.empty()) {
-            const float size = order ? 13.0f : 12.0f, gw = o.width(words, size);
+        if (said.size() > 1) {
+            const std::string words = said.substr(1);
+            const float size = 13.0f, gw = o.width(words, size);
             const float gx = std::min(pointerX_ + 14, w - gw - 14);
-            o.rect(gx, pointerY_ + 12, gw + 8, size + 5, rgba(0x000000, order ? 190 : 150));
-            o.text(gx + 4, pointerY_ + 13, words, order ? (cannot ? kRed : kGold) : rgba(0xF4EAD0), size);
+            o.rect(gx, pointerY_ + 12, gw + 8, size + 5, rgba(0x000000, 190));
+            o.text(gx + 4, pointerY_ + 13, words, said[0] == '-' ? kRed : kGold, size);
         }
     }
-    // Position told: a word over the men it happened to, rising and fading (Battle::floats): gold for the viewer's gain, red for his loss.
-    std::vector<std::pair<float, float>> floated;  // where a word already stands: the same ground seen from far is one word, not a pile
-    for (const Json& f : hud.list("floats")) {
-        const double sec = f.num("age") / 30.0;
-        const uint8_t alpha = static_cast<uint8_t>(255 * std::clamp((3.0 - sec) / 1.0, 0.0, 1.0));
-        const std::string text = f.str("text");
-        const float fw = o.width(text, 15), fx = static_cast<float>(f.num("x")) - fw / 2, fy = static_cast<float>(f.num("y")) - 18 - static_cast<float>(sec) * 10;
-        if (fy < 38 || fx < 4 || fx + fw > w - 4) continue;
-        if (std::any_of(floated.begin(), floated.end(), [&](const std::pair<float, float>& p) { return std::abs(p.first - fx) < fw + 12 && std::abs(p.second - fy) < 22; })) continue;
-        floated.push_back({fx, fy});
-        const Colour c = f.flag("good") ? kGold : kRed;
-        o.rect(fx - 5, fy - 2, fw + 10, 20, rgba(0x000000, static_cast<uint8_t>(alpha * 140 / 255)));
-        o.text(fx, fy, text, {c.r, c.g, c.b, alpha}, 15);
-    }
-
     // Names of towns and places when the view is high.
     const size_t sel = static_cast<size_t>(hud.num("selCount"));
     const std::vector<Json>& squads = hud.list("squads");
@@ -1644,7 +1628,7 @@ void Hud::draw(Overlay& o, float w, float h) {
                 o.text(px, py, ammoText, facts.ammo ? kInk : kRed, 9);
             }
         }
-        // The count's line: the count, then the squad's ground (or on the full card its role) when there is room, and
+        // The count's line: the count, and
         // the status slot at the right: a white flag and the seconds until a broken squad rallies ("--" while a foe is on
         // it), else HELP, ANSWER, HOLD, IDLE (no order and nothing to fight: the J key steps through these).
         const float rowY = y + face.rowY + (cards.compact ? 0.0f : (static_cast<float>(nameLines.size()) - 1) * face.lineH);
@@ -1660,14 +1644,6 @@ void Hud::draw(Overlay& o, float w, float h) {
         if (o.width(count, 10) + 6 + markWidth() > cw - 12) markSize = 9;
         if (o.width(count, 10) + 6 + markWidth() > cw - 12) count = std::to_string(static_cast<int>(q.num("alive")));
         const float markW = markWidth();
-        // (A selected squad's ground, Battle::groundTag, in words a new player reads at once: "on high ground", else
-        // "uphill"; "in the ford", else "in ford"; nothing when neither fits beside the status word.)
-        const float rowRoom = cw - 12 - (markW > 0 ? markW + 6 : 0);
-        for (const std::string& after : ig::cardGroundWords(q.str("ground")))
-            if (o.width(count + "  " + after, 10) <= rowRoom) {
-                count += "  " + after;
-                break;
-            }
         o.text(x + 6, rowY, count, kDim, 10);
         if (!mark.empty()) {
             const float mx = x + cw - 6 - o.width(mark, markSize);

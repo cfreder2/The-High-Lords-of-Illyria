@@ -74,7 +74,8 @@ TEST(unit_sheet_is_locked) {
     // engines' reach.)
     // (were 0xc32952fbad975086 and 0xd4404e01f4701d05 before men on foot ran, each with his own pace and wind, and arrows hurt a running man more: docs/GAME_DESIGN.md, "Running and Wind")
     // (were 0x4404f9f24f5296f2 and 0x641e744730d35530 before a rider and his mount had each a life of his own: docs/GAME_DESIGN.md, "Rider and Mount")
-    constexpr uint64_t kPlainSheet = 0xdc4b9c0e7f5df034, kSheet = 0xc3c6b5a91686aa8d;
+    // (were 0xdc4b9c0e7f5df034 and 0xc3c6b5a91686aa8d before the wights, the bears and the ghosts of the wild: the sheet of the others is as it was)
+    constexpr uint64_t kPlainSheet = 0x90a7425c12c684e2, kSheet = 0x8b0c7b25ce2257ef;
     if (plain != kPlainSheet || h.value() != kSheet)
         std::printf("  unit sheet checksum: plain 0x%016llx, with the fire option's two 0x%016llx\n", static_cast<unsigned long long>(plain), static_cast<unsigned long long>(h.value()));
     CHECK(plain == kPlainSheet);

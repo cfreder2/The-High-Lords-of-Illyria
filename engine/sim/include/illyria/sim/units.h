@@ -42,6 +42,10 @@ enum class UnitType : uint8_t {
     Catapult,
     // Scavengers
     Hyena,  // the hyena-folk: fast, weak, throwing what lies about the field
+    // The wild (conquest_wild.cpp): nobody's soldiers. In the sandbox too.
+    Wight,  // the drowned dead: heavy, slow, never breaking, walking the beds of deep water
+    Bear,   // one beast
+    Ghost,  // light and frail; what it touches loses heart (UnitStats::dread)
     Count
 };
 

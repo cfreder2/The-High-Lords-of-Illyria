@@ -92,6 +92,15 @@ enum class Situation : uint8_t {
     Victory,
     Defeat,
     Idle,           // rare chatter when all is quiet
+    // What the ground and the ranks do to him (World::tactics), in his own words: nothing is written over the field.
+    HighGround,     // he, or a friend beside him, strikes down at a foe below
+    LowGround,      // fighting uphill: struck from above, or striking up a slope
+    InMud,          // struck while in mud or swamp
+    InWater,        // struck or shot while wading
+    Ambushed,       // struck by men he had not seen among the trees
+    Disordered,     // his squad's formation is lost
+    StandingFirm,   // braced pikes, a square or a shield wall take the blow and hold
+    ShotBlocked,    // a bowman holds his shot: friends are in the way
     // Cries (the death matrix's voices): heard through their own throttle, so
     // they never crowd out the talk.
     Pain,              // struck and hurt

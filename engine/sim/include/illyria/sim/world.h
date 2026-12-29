@@ -172,6 +172,7 @@ struct UnitStats {
     // Morale (world_morale.cpp): how hard shocks shake it, in percent of a
     // man's; 0 never breaks (the mindless dead, heroes).
     int32_t moraleShockPct = 100;
+    int32_t dread = 0;  // the heart each of his blows takes out of whoever it lands on, besides the hurt (World::shakeMorale)
     Scavenging scavenge;
     Satchels satchels;
     // Fire arrows carried (bowmen): loosed of his own accord only at timber (works, engines, wooden gates: world_works.cpp),

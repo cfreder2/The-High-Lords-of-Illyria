@@ -72,6 +72,7 @@ add_executable(illyria_tests
     test_conquest_rare.cpp
     test_conquest_save.cpp
     test_conquest_dead.cpp
+    test_conquest_wild.cpp
     test_conquest_soldiers.cpp
     test_conquest_nav.cpp
     test_audio_mix.cpp

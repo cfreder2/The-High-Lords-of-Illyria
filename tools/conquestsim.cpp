@@ -100,7 +100,11 @@ int main(int argc, char** argv) {
     if (seeds.empty()) seeds = {1, 2, 3};
     static const Continent continent(20261027);
     for (uint64_t seed : seeds) {
-        Conquest c(continent, seed);
+        const bool landless = std::getenv("ILLYRIA_SIM_OLD") == nullptr;  // (as the menu starts a war; =1: each lord in his capital, and no wild)
+        Conquest::Setup setup;
+        setup.landless = setup.wild = landless;
+        Conquest c(continent, seed, setup);
+        size_t told = 0;
         for (uint8_t s = 0; s < 8; ++s) c.setDifficulty(s, hard || (mixed && s == 0) ? Difficulty::Hard : Difficulty::Easy);
         const auto start = std::chrono::steady_clock::now();
         int decided = -1, lead = 0, firstOut = -1, half = -1, out = 0, lastDay = 0, seats = 0;
@@ -119,16 +123,28 @@ int main(int argc, char** argv) {
                     if (firstOut < 0) firstOut = day;
                     bool stormed = false;
                     for (const Conquest::Fight& f : c.fights())
-                        if (f.city == c.seatOf(s) && f.defender == s) {
+                        if (!landless && f.city == c.seatOf(s) && f.defender == s) {
                             stormed = true;
                             ++seats;
                             std::printf("      day %d: the seat of side %d fell to side %d, who now holds %d towns\n", day, s, f.attacker, c.citiesOwned(f.attacker));
                         }
-                    if (!stormed) {
+                    if (landless) std::printf("      day %d: side %d is out of the war\n", day, s);
+                    else if (!stormed) {
                         const uint8_t lord = c.cities()[static_cast<size_t>(c.seatOf(s))].owner;
                         std::printf("      day %d: side %d bent the knee to side %d, who now holds %d towns\n", day, s, lord, lord < 8 ? c.citiesOwned(lord) : 0);
                     }
                 }
+            }
+            // (ILLYRIA_SIM_NEWS=1: what each lord was told that has to do with the start, the seats and the wild)
+            for (; told < c.deeds().size(); ++told) {
+                const Conquest::Deed& d = c.deeds()[told];
+                static const char* const kNews[] = {"seat", "landless", "cave", "hull", "hoard", "cache", "mill", "well of life", "bear", "Bear", "ights", "pale", "Bones", "Brigands"};
+                if (std::getenv("ILLYRIA_SIM_NEWS"))
+                    for (const char* n : kNews)
+                        if (d.text.find(n) != std::string::npos) {
+                            std::printf("      day %u, side %d: %s\n", d.day + 1, d.side, d.text.c_str());
+                            break;
+                        }
             }
             lead = std::max(lead, most);
             if (half < 0 && most * 2 > static_cast<int>(c.cities().size())) half = day;
@@ -148,7 +164,7 @@ int main(int argc, char** argv) {
                     for (uint8_t s = 0; s < 8; ++s) {
                         // (at his seat: the armies standing in it; host: the most he has together in any other one place)
                         if (!c.sides()[s].alive) continue;
-                        const Conquest::CityState& seat = c.cities()[static_cast<size_t>(c.seatOf(s))];
+                        const Conquest::CityState& seat = c.cities()[static_cast<size_t>(c.seatOf(s) < 0 ? c.homeOf(s) : c.seatOf(s))];
                         int armies = 0, home = 0, host = 0;
                         for (const Conquest::Stack& st : c.stacks()) {
                             if (st.owner != s) continue;

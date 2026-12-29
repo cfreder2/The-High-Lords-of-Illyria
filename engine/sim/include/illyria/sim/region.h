@@ -208,6 +208,13 @@ public:
     // empty for level), ground per cell, no water, roads or scenery (but `scenery`, set where it is given: tests).
     static Region fromGround(int32_t cells, const std::vector<Ground>& ground, std::vector<Fixed> heights = {}, std::vector<Obstacle> scenery = {});
 
+    // This ground with more standing on it (a war's own ruins: Conquest::places), after all it had: the others keep their numbers.
+    Region with(const std::vector<Obstacle>& more) const {
+        Region r = *this;
+        r.obstacles_.insert(r.obstacles_.end(), more.begin(), more.end());
+        return r;
+    }
+
     const Terrain& terrain() const { return terrain_; }
     Fixed waterLevel() const { return waterLevel_; }
     // Continent coordinates of the region's (0, 0).

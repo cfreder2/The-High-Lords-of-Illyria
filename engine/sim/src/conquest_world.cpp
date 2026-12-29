@@ -228,6 +228,7 @@ int32_t Conquest::menInWorld() const {
 void Conquest::ensureWorld() {
     if (world_) return;
     region_ = islandRegion(continent_);
+    if (!places_.empty()) region_ = std::make_shared<const Region>(region_->with(placeStones()));
     WorldConfig cfg;
     // Each side at home on its realm's kind of land (edges.h).
     for (uint8_t side = 0; side < 8; ++side) cfg.sideLand[side] = inGame(factionOf(side)) ? realmLand(factionOf(side)) : 0;
@@ -867,7 +868,7 @@ void Conquest::fightAi(Stack& s, std::vector<Command>& commands) {
 void Conquest::quitFields() {
     std::vector<EntityId> ids;
     for (Stack& s : stacks_) {
-        if (s.boat || s.garrison || s.field || s.armies.empty() || tick_ < s.forceUntil || holdsTown(s)) continue;
+        if (s.boat || s.garrison || s.field || s.wild != Stack::Wild::None || s.armies.empty() || tick_ < s.forceUntil || holdsTown(s)) continue;
         // Only in a fight: one of its men fought in the last five seconds.
         bool fighting = false, beaten = true, men = false;
         for (const Army& a : s.armies)
@@ -938,6 +939,7 @@ void Conquest::stepWorld() {
     const bool think = tick_ % kThinkTicks == 0;
     if (think) {
         deadStep();  // conquest_dead.cpp
+        if (setup_.wild) wildStep();
         seatNew();   // (those who rose)
     }
     foeGridBuilt_ = false;
@@ -949,6 +951,10 @@ void Conquest::stepWorld() {
         steer(s, commands_, think);
         if (s.field) {
             if (think) haunt(s, commands_);
+            continue;
+        }
+        if (s.wild != Stack::Wild::None) {
+            if (think) prowl(s, commands_);
             continue;
         }
         // Marching, men fight with the battle's initiative (whoever strikes them or crosses their path); standing, the

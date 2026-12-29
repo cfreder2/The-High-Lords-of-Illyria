@@ -12,6 +12,9 @@ Things that go on (steps, hooves, wheels) are TEXTURES of 1.6-1.9 s with soft en
 **Done (2026-12-29):** batches 1 and 2, and `snd_move_giant_tread` of batch 4. `snd_weap_blunt_crush` lacks its layer of breaking bone (the service blocked it; not retried).
 Still to mend: the bows are a little like gunfire in a volley, the arrows' passing is buried in it. The cries still made by code (`game/web/voice/placeholder/`) want recording.
 
+Batch 3 (2026-12-29): the satchel's blast, throw, laying and fuse, the fireball and its cast are in. `snd_gore_gib_burst` and `snd_gore_blood_rain`: the service blocked the clip; not retried. Fire, tree and steam: one render made, its download failed, then the spend cap; briefs of batch 4 are written in `out/sound/b4-*`.
+The dwarf's bottle now breaks without glass: it shares the fireball's sound, and wants one of its own (code).
+
 ## Batch 1: heard all through a melee (scenes `melee`, `charge`)
 | id | what it must be |
 |---|---|

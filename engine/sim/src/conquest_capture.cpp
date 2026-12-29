@@ -185,11 +185,15 @@ void Conquest::transfer(int32_t city, uint8_t side) {
         if (st.owner == side && cityAt(st.cx, st.cy) == city) station(st);
     deed(side, "Our banner flies over " + name);
     if (seat) {
-        deed(loser, "Our seat is taken: the realm is no more");
+        const bool abroad = setup_.landless && std::any_of(stacks_.begin(), stacks_.end(), [&](const Stack& s) {
+            return s.owner == loser && cityAt(s.cx, s.cy) != city && std::any_of(s.armies.begin(), s.armies.end(), [](const Army& a) { return a.hero() && a.soldiers > 0; });
+        });
+        deed(loser, abroad ? "Our seat is taken and our towns are lost: we are landless again" : "Our seat is taken: the realm is no more");
         deed(side, "The realm of " + sides_[loser].name + " is ours: its towns swear to us");
         // (To the others it is a town changing hands: news to those who can see the town, as the page tells any such.)
-        fallOfRealm(loser, side);
+        fallOfRealm(loser, side, true);
     }
+    takeSeat(side, city);
     syncLand();
 }
 
@@ -198,7 +202,23 @@ int32_t Conquest::bannerSlow(int32_t city) const {
     return lord != kNeutral && seatOf(lord) == city ? kSeatBannerSlow : 1;
 }
 
+// A landless lord's first walled town is his seat, and his first capital after it.
+void Conquest::takeSeat(uint8_t side, int32_t city) {
+    if (!setup_.landless) return;
+    const Continent::City& town = continent_.cities()[static_cast<size_t>(city)];
+    const int32_t now = seatOf(side);
+    if (!town.walled || (now >= 0 && (now == city || !town.capital || continent_.cities()[static_cast<size_t>(now)].capital))) return;
+    sides_[side].seat = city;
+    deed(side, now < 0 ? "We raise our seat at " + town.name + ": hold it, for the realm hangs on it" : "Our seat moves to " + town.name);
+}
+
 int32_t Conquest::seatOf(uint8_t side) const {
+    if (!setup_.landless) return homeOf(side);
+    const int32_t seat = side < sides_.size() ? sides_[side].seat : -1;
+    return seat >= 0 && cities_[static_cast<size_t>(seat)].owner == side ? seat : -1;
+}
+
+int32_t Conquest::homeOf(uint8_t side) const {
     for (size_t i = 0; i < cities_.size(); ++i) {
         const Continent::City& c = continent_.cities()[i];
         if (c.capital && c.owner != kNeutral && inGame(c.owner) && factionOf(c.owner) == side) return static_cast<int32_t>(i);
@@ -206,17 +226,30 @@ int32_t Conquest::seatOf(uint8_t side) const {
     return -1;
 }
 
-void Conquest::fallOfRealm(uint8_t loser, uint8_t victor) {
+void Conquest::fallOfRealm(uint8_t loser, uint8_t victor, bool fights) {
     // His seat is taken, or he has bent the knee (ConquestAi, Conquest::council): the lord is out of the war and his realm
     // is the victor's. His chest; his towns; their garrisons, who open the gates and swear to the victor, man for man where
     // they stand. His armies in the field and at sea go home (they followed a lord, and there is none); he and his heroes
     // are gone, and what they carried lies where they stood.
-    sides_[victor].gold += sides_[loser].gold;
-    sides_[loser].gold = 0;
-    sides_[loser].alive = false;
+    // (In a landless war a lord in the field fights on, with whoever is with him and a third of his chest: every stack with
+    // a hero in it, unless it stands in a town of his, which is lost under it. He is out when he bends the knee.)
+    const auto abroad = [&](const Stack& s) {
+        if (!setup_.landless || !fights || s.owner != loser) return false;
+        // (The seat itself is the victor's by now: transfer.)
+        if (const int32_t town = cityAt(s.cx, s.cy); town >= 0 && (cities_[static_cast<size_t>(town)].owner == loser || cities_[static_cast<size_t>(town)].owner == victor)) return false;
+        return std::any_of(s.armies.begin(), s.armies.end(), [](const Army& a) { return a.hero() && a.soldiers > 0; });
+    };
+    std::vector<uint32_t> free;
+    for (const Stack& s : stacks_)
+        if (abroad(s)) free.push_back(s.id);
+    const int32_t kept = free.empty() ? 0 : sides_[loser].gold / 3;
+    sides_[victor].gold += sides_[loser].gold - kept;
+    sides_[loser].gold = kept;
+    sides_[loser].alive = !free.empty();
+    sides_[loser].seat = -1;
     offers_[loser].open = false;
     for (Stack& s : stacks_) {
-        if (s.owner != loser) continue;
+        if (s.owner != loser || std::find(free.begin(), free.end(), s.id) != free.end()) continue;
         const int32_t town = cityAt(s.cx, s.cy);
         const bool sworn = town >= 0 && cities_[static_cast<size_t>(town)].owner == loser && s.path.empty() && !s.boat;
         for (Army& a : s.armies) {

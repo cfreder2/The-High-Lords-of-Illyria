@@ -192,6 +192,7 @@ void hashStats(StateHasher& h, const UnitStats& s) {
     if (s.mountHp > 0) h.addI64(s.mountHp);
     h.addU64(s.bleeds);
     h.addI64(s.moraleShockPct);
+    if (s.dread > 0) h.addI64(s.dread);
     // Only for bowmen who draw, so battles without them hash as before.
     if (s.ranged.drawTicks > 0) h.addI64(s.ranged.drawTicks);
     // Only for those who carry satchels to lay, so battles without them hash as before.
@@ -2496,6 +2497,7 @@ bool World::tryHeal(Unit& u) {
 bool World::damage(Unit& target, int32_t amount, Unit* attacker, const Blow& blow) {
     if (!target.alive()) return false;
     if (attacker != nullptr) noteAttack(target, *attacker);
+    if (attacker != nullptr && attacker->stats.dread > 0 && attacker->owner != target.owner) shakeMorale(target, attacker->stats.dread);
     // A raider shot at knows where from, seen or not (world_scavenge.cpp).
     if (target.scav.raiding && blow.missile && attacker != nullptr && attacker->owner != target.owner) target.scav.shotBy = attacker->id;
     const int32_t dealt = defendedDamage(target, amount);

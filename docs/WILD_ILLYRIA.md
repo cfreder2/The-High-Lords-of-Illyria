@@ -1,0 +1,77 @@
+# Wild Illyria: the landless start and what lives between the towns
+
+The rules (built 2026-12-29) that make Conquest a war of small warbands in a dangerous country. The war is still won one way: by taking the
+country (the last lord standing, or more than half of the 80 towns, when the rest lay down their arms). Everything here is danger, or help, on the way to that.
+
+## 1. Nobody starts with a castle
+
+Every lord, the player's and the computer's, begins in open country in his old homeland with a warband and a war chest:
+his hero, a squad of light infantry, a squad of archers and his realm's few rare troops.
+
+- **The old capitals stand neutral**, each with a strong garrison. Your own is the nearest great prize, not a gift.
+- **The camps** lie clear of every town and at least eight cells (350 m) from one another, by a village each where the land allows.
+- **The first step is a village.** The news of day one names it and says which way it lies. The warband starts a short march from the open village nearest its homeland: eight men
+  of its levy hold the green. A village pays a little gold and raises light infantry, which takes days.
+- **The purse runs down** until you hold something. The band costs pay from the first dawn.
+- **Your seat** is the first walled town you take (deed: "We raise our seat at ..."). Take a capital, and your seat moves
+  there. A seat's banner is slow to pull down, as before.
+- **Losing the seat** loses the realm: your towns swear to the victor. But a lord who is himself in the field fights on,
+  landless again, with whoever is with him. He is out of the war only when he falls in it with nothing left, or (a computer
+  lord) when he bends the knee at a council.
+- Old saves, whose lords began with capitals, play on by the old rule (`Conquest::Setup::landless`).
+
+## 2. The creatures
+
+Three new kinds, of no side. They never fight one another, or a neutral garrison.
+
+| | Life | Blow | Pace | Nature |
+|---|---|---|---|---|
+| **Wight** | 105 | 17 | a slow man's | Drowned dead. Walks the bed of deep water. Never breaks |
+| **Bear** | 260 | 30 | faster than a man | One animal. Bleeds, and runs when badly hurt |
+| **Ghost** | 55 | 9 | a man's | Passes over water. Its touch frightens: a squad breaks before it dies |
+
+Fire is the answer to a wight, pikes to a bear, a hero or veterans (who do not break) to a ghost.
+
+## 3. Places in the wild
+
+Laid down at the start from the war's seed: on land a man can reach, away from towns and from one another. 42 in all: 8 caves,
+8 boats, 5 mills, 8 hoards, 7 caches, 6 wells (now and then one short, where a seed leaves no ground for it). They stand on the
+land as solid things, turned to their slope, river or shore, and can be seen by whoever looks (there is no fog of war yet); a place is named
+and marked on a lord's map once his men come near it (120 m). Each gives once, except the wells.
+
+| Place | Where | What keeps it | What it gives |
+|---|---|---|---|
+| **Bear's cave** | hills and woods | a bear, two in the wilder country | 90 to 150 gold |
+| **Broken boat** | a shore | four to seven wights, up out of the water | 130 to 210 gold |
+| **Crumbling mill** | a river bank | ghosts and wights | a book: every squad there gains a rank |
+| **Buried hoard** | anywhere | nobody, or a few of the dead | 40 to 80 gold |
+| **Soldier's cache** | by an old road | nobody, or a few of the dead | 30 to 60 gold; every squad there is made ready again |
+| **Well of life** | plains and woods | nobody | heals every man and brings lost men back; then dry for twelve days. Not spent on men who are whole |
+
+- **Keepers stir** when the living come within 60 m, hunt within about 90 m, and go back when nobody is left to hunt.
+  Those put down stay down.
+- **Taking it**: with the keepers gone, stand men on the spot for a few seconds. There is no button to miss. A computer
+  lord's men take what they come on by the same rule.
+- The **ruins** stay what they were: the big risk for the big reward.
+
+## 4. Chance encounters
+
+An army in open country (150 m or more from any town) may be met on its way.
+
+- **By day** seldom: a bear, or brigands.
+- **By night** about four times as often (one roll in 14 against one in 56, every ten seconds): skeletons, wights, ghosts, a bear.
+- **By water or marsh**, wights at any hour, and by day oftener than elsewhere (one in 34). Dusk is as bad.
+- **Sized to be won** by a band that is paying attention: reckoned from the men it has there, a quarter of their
+  weight by day, a third by night. They come from 50 to 75 m off, and you are told, so there is time to turn and face them.
+- Never while anyone else is within 160 m, and for a day and a half after one a lord meets no other.
+- The dead of the night sink back at dawn. A bear goes home when it has lost you.
+- They carry nothing. A bear is a bear.
+
+## 5. In the code
+
+- `Conquest::Setup::landless`, `::wild`: both on for every new war from the menu, off for the older tests and saves.
+- `engine/sim/src/conquest_wild.cpp`: the places (`Place`), their keepers, the encounters, the hunting.
+- `Stack::wild`: the stack is one of these (never a garrison, never quits a field, never raises a banner).
+- Deterministic like the rest: the seeded generator and integers only, saved (layout 13) and in the checksum.
+- Drawn by the page: the props at each place its side has found, the creatures as soldiers are.
+- Models: `tools/models/creatures/`, `tools/models/soldiers/{bear3d,ghost3d}.py`, `tools/models/props/`. Tests: `tests/test_conquest_wild.cpp`.

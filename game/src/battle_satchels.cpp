@@ -19,10 +19,6 @@ V3 dir2(const V3& from, const V3& to) {
     return len > 1e-4f ? d * (1.0f / len) : V3{1, 0, 0};
 }
 
-// A blast's dead are counted together while they keep falling: the tally closes this long after the last.
-constexpr uint32_t kTallyQuiet = sim::kTicksPerSecond * 3 / 2;
-// This many of the foe down in one tally is worth the word.
-constexpr int kAmbushMen = 3;
 // The computer: a foe this near its dwarf or wizard and he is taken out of the way; a choke this near is his to mine.
 constexpr float kThreatM = 14.0f;
 constexpr float kChokeM = 90.0f;
@@ -184,41 +180,6 @@ bool Battle::satchelShown(const sim::Projectile& p) const {
     // A foe's charge lying in wait: small, and only where the viewer's own side sees the ground (fog).
     const V3 at = toV3(p.pos);
     return sees(p.owner, at.x, at.y);
-}
-
-void Battle::collectBlasts() {
-    const uint32_t now = world_->tick();
-    // Water's word, where it happened.
-    for (const sim::ImpactEvent& e : world_->impacts()) {
-        if (e.kind != sim::ImpactEvent::Kind::Doused && e.kind != sim::ImpactEvent::Kind::Steam) continue;
-        const V3 at = toV3(e.pos);
-        if (!sees(local_, at.x, at.y) && conquest_) continue;
-        floats_.push_back({now, sim::kNoEntity, at, e.kind == sim::ImpactEvent::Kind::Doused ? "Doused" : "Steam", false});
-    }
-    // The dead of a satchel's blast, of the foe (those the viewer may see) and of his own.
-    for (const sim::DeathEvent& d : world_->deathEvents()) {
-        if (d.cause != sim::DamageType::Explosive) continue;
-        const V3 at = toV3(d.pos);
-        const bool own = d.owner == local_;
-        if (!own && !sees(d.owner, at.x, at.y)) continue;
-        if (blast_.foes + blast_.own == 0) blast_.at = {0, 0, 0};
-        blast_.at = blast_.at + at;
-        (own ? blast_.own : blast_.foes) += 1;
-        blast_.last = now;
-    }
-    if (blast_.foes + blast_.own == 0 || now - blast_.last < kTallyQuiet) return;
-    const V3 at = blast_.at * (1.0f / static_cast<float>(blast_.foes + blast_.own));
-    if (blast_.foes >= kAmbushMen) {
-        const std::string word = "Ambush: " + std::to_string(blast_.foes) + " down";
-        announce(word);
-        floats_.push_back({now, sim::kNoEntity, at, word, true});
-    }
-    if (blast_.own > 0) {
-        const std::string word = "Own blast: " + std::to_string(blast_.own) + " down";
-        announce(word);
-        floats_.push_back({now, sim::kNoEntity, at + V3{0, 0, 1.5f}, word, false});
-    }
-    blast_ = {};
 }
 
 // --- The satchel run ------------------------------------------------------------------------------------------------

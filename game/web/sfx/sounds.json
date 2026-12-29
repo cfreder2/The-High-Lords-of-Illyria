@@ -248,14 +248,16 @@
    "title": "Satchel thrown",
    "when": "A dwarf grenadier lobs a satchel charge (the grunt is the dwarf's voice).",
    "behaviour": "one-shot, positional",
-   "variants": 3,
+   "variants": 5,
    "record": "A cloth bag of gravel and a half-full bottle swung and tossed onto grass.",
    "emitted_by": "game",
    "level": -6,
    "files": [
     "sfx/snd_weap_satchel_throw_1.mp3",
     "sfx/snd_weap_satchel_throw_2.mp3",
-    "sfx/snd_weap_satchel_throw_3.mp3"
+    "sfx/snd_weap_satchel_throw_3.mp3",
+    "sfx/snd_weap_satchel_throw_4.mp3",
+    "sfx/snd_weap_satchel_throw_5.mp3"
    ]
   },
   {
@@ -264,14 +266,16 @@
    "title": "Fuse hissing",
    "when": "A satchel's lit fuse fizzing as it flies and rolls.",
    "behaviour": "one-shot, positional",
-   "variants": 3,
+   "variants": 5,
    "record": "A sparkler or a match head hissing, close mic (outdoors, safely).",
    "emitted_by": "game",
    "level": -10,
    "files": [
     "sfx/snd_weap_satchel_fuse_1.mp3",
     "sfx/snd_weap_satchel_fuse_2.mp3",
-    "sfx/snd_weap_satchel_fuse_3.mp3"
+    "sfx/snd_weap_satchel_fuse_3.mp3",
+    "sfx/snd_weap_satchel_fuse_4.mp3",
+    "sfx/snd_weap_satchel_fuse_5.mp3"
    ]
   },
   {
@@ -280,14 +284,15 @@
    "title": "Fireball cast",
    "when": "A wizard gathers fire and hurls it: crackle building to a whoosh.",
    "behaviour": "one-shot, positional",
-   "variants": 3,
+   "variants": 4,
    "record": "A torch whooshed past the mic, a gas burner lit; layer with crackling paper.",
    "emitted_by": "game",
    "level": -4,
    "files": [
     "sfx/snd_weap_fireball_cast_1.mp3",
     "sfx/snd_weap_fireball_cast_2.mp3",
-    "sfx/snd_weap_fireball_cast_3.mp3"
+    "sfx/snd_weap_fireball_cast_3.mp3",
+    "sfx/snd_weap_fireball_cast_4.mp3"
    ]
   },
   {
@@ -568,7 +573,7 @@
    "title": "Satchel charge",
    "when": "A satchel charge explodes: huge sub-bass blast with a long tail.",
    "behaviour": "one-shot, positional, carries far",
-   "variants": 4,
+   "variants": 5,
    "record": "Not recordable at home: use a CC0 explosion library, or a balloon burst close up pitched down an octave and layered with a sub sine drop.",
    "emitted_by": "game",
    "level": 0,
@@ -576,14 +581,15 @@
     "sfx/snd_expl_satchel_1.mp3",
     "sfx/snd_expl_satchel_2.mp3",
     "sfx/snd_expl_satchel_3.mp3",
-    "sfx/snd_expl_satchel_4.mp3"
+    "sfx/snd_expl_satchel_4.mp3",
+    "sfx/snd_expl_satchel_5.mp3"
    ]
   },
   {
    "id": "snd_expl_fireball",
    "category": "explosions",
    "title": "Fireball bursts",
-   "when": "A fireball (or a dwarf's cocktail) lands: glass shatter crossfaded into a roaring, crackling fire whoosh.",
+   "when": "A fireball (or a dwarf's cocktail) lands: fire bursts outward with a thump and a roar, then embers. No glass.",
    "behaviour": "one-shot, positional, carries far",
    "variants": 4,
    "record": "A bottle broken in a bin (wear goggles) layered with a gas burner whoosh and crackling kindling.",
@@ -1184,14 +1190,16 @@
    "title": "Satchel laid",
    "when": "A satchel is set down as a trap and its slow match struck: a soft thump, a flint scratch.",
    "behaviour": "one-shot, positional",
-   "variants": 3,
+   "variants": 5,
    "record": "Set a canvas bag of sand on earth, then strike a match or a flint and steel close to the mic.",
    "emitted_by": "game",
    "level": -8,
    "files": [
     "sfx/snd_weap_satchel_lay_1.mp3",
     "sfx/snd_weap_satchel_lay_2.mp3",
-    "sfx/snd_weap_satchel_lay_3.mp3"
+    "sfx/snd_weap_satchel_lay_3.mp3",
+    "sfx/snd_weap_satchel_lay_4.mp3",
+    "sfx/snd_weap_satchel_lay_5.mp3"
    ]
   },
   {

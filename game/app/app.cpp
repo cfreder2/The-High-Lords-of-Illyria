@@ -569,6 +569,34 @@ void placeDead() {
     app->renderer.setGraves(std::move(graves));
 }
 
+// The places of the wild (Conquest::places): the mills, the wells and the rest, standing whether or not anybody has found them.
+void placeWild() {
+    using C = illyria::sim::Conquest;
+    std::vector<Renderer::StillPlace> shown;
+    if (app->camp.on) {
+        const C& c = *app->camp.c;
+        const V3 o = app->battle->origin(), eye = app->camera.target();
+        const float reach = std::max(700.0f, app->camera.distance() * 2.0f);
+        for (const C::Place& p : c.places()) {
+            Renderer::StillPlace s;
+            s.kind = static_cast<int>(p.kind);
+            s.at = {static_cast<float>(p.x) / 1000.0f - o.x, static_cast<float>(p.y) / 1000.0f - o.y, 0};
+            if (std::hypot(s.at.x - eye.x, s.at.y - eye.y) > reach) continue;
+            s.turn = static_cast<float>(c.placeTurn(p)) * 0.78539816f;
+            // Its foot at the lowest of the ground about it, less a hand: no corner hangs in the air.
+            const float half = p.kind == C::Place::Kind::Mill || p.kind == C::Place::Kind::BearCave ? 3.4f : p.kind == C::Place::Kind::Wreck ? 2.6f : 1.0f;
+            s.at.z = app->battle->heightAt(s.at.x, s.at.y);
+            const float middle = s.at.z;
+            for (int k = 0; k < 8; ++k)
+                s.at.z = std::min(s.at.z, std::max(middle - 0.7f, app->battle->heightAt(s.at.x + half * std::cos(static_cast<float>(k) * 0.785398f), s.at.y + half * std::sin(static_cast<float>(k) * 0.785398f))));
+            if (p.kind == C::Place::Kind::Hoard) s.at.z = middle + 0.08f;  // (thrown earth, higher than the grass about it)
+            s.spent = p.taken || c.tick() < p.dry;
+            shown.push_back(s);
+        }
+    }
+    app->renderer.setPlaces(shown);
+}
+
 // The flags on poles, every frame: on the conquest map the banners rising
 // over towns being taken (the old colours coming down as the new go up) and
 // the outposts' flags, with the towns' tower banners and the land in their
@@ -699,6 +727,7 @@ void placeFlags(float dt) {
     app->poles.endFrame();
     app->renderer.setFlags(flags);
     placeDead();
+    placeWild();
 }
 
 // The buying screens' one line for the fire option: what it gives and what it costs ("Molotovs: 1 each, +40 gold").
@@ -851,7 +880,7 @@ void startConquest(std::unique_ptr<illyria::sim::Conquest> conquest) {
     cv.heading.clear();
     placePiers();
     presentConquest(0);
-    // Over your capital, high enough to see the neighbouring towns, its army selected.
+    // Over your army, high enough to see the country about it, the army selected.
     for (const C::Stack& s : cv.c->stacks()) {
         if (s.owner != cv.c->localSide()) continue;
         app->battle->selectStack(s.id);
@@ -869,11 +898,11 @@ void startConquest(std::unique_ptr<illyria::sim::Conquest> conquest) {
     }
 }
 
-void startConquest(bool hard, illyria::sim::Conquest::Setup setup) {
+void startConquest(bool hard, illyria::sim::Conquest::Setup setup, uint64_t seed = kBattleSeed) {
     App::ConquestView& cv = app->camp;
     cv.continent = app->battle->continentShared();
     cv.setup = setup;
-    auto c = std::make_unique<illyria::sim::Conquest>(*cv.continent, kBattleSeed, setup);
+    auto c = std::make_unique<illyria::sim::Conquest>(*cv.continent, seed, setup);
     c->setHuman(0, true);
     c->setComputerDifficulty(hard ? illyria::sim::Difficulty::Hard : illyria::sim::Difficulty::Easy);
     startConquest(std::move(c));
@@ -2232,14 +2261,6 @@ ILLYRIA_API int illyria_answer_call() {
     app->camera.lookAt(at.x, at.y, app->camera.distance());
     return 1;
 }
-// The ground under the pointer as it would tell for the selection sent there ("ford", "woods", "higher ground"; "" plain),
-// for the word by the cursor while ordering.
-ILLYRIA_API const char* illyria_ground_at(float x, float y) {
-    if (!app || app->title || app->battle->selectedAlive().empty()) return "";
-    V3 hit;
-    const float s = app->pixelRatio;
-    return app->camera.pickGround(x * s, y * s, hit) ? app->battle->groundAt(hit) : "";
-}
 // What a click at (x, y) CSS pixels would do to a work, a wall or a house, in words for beside the cursor (Battle::
 // intentWords): "+" and what will happen ("+Fire arrows at the palisade"), "-" and why nothing will; "" for none.
 ILLYRIA_API const char* illyria_hover_words(float x, float y) {
@@ -2771,6 +2792,21 @@ ILLYRIA_API const char* illyria_labels() {
             const illyria::sim::Vec3 at{illyria::sim::Fixed::fromInt(illyria::sim::Conquest::centre(op.cx)),
                                         illyria::sim::Fixed::fromInt(illyria::sim::Conquest::centre(op.cy)), {}};
             add(7, w < illyria::sim::Conquest::kNeutral ? factionColor(w) : V3{0.85f, 0.85f, 0.85f}, at, d < 1000 && !op.name.empty() ? op.name + " tower" : "", -1, 30.0f);
+        }
+    }
+    // The places of the wild his men have found, till there is nothing left in them (kind 6, a plain name).
+    if (app->camp.on && d < 2667) {
+        const illyria::sim::Conquest& cc = *app->camp.c;
+        using P = illyria::sim::Conquest::Place;
+        for (const P& p : cc.places()) {
+            if (!(p.found >> cc.localSide() & 1) || p.taken) continue;
+            std::string n = illyria::sim::Conquest::placeName(p.kind);
+            n[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(n[0])));
+            const bool dry = cc.tick() < p.dry;
+            if (dry) n += ", dry for " + std::to_string((p.dry - cc.tick()) / static_cast<uint32_t>(illyria::sim::Conquest::kTicksPerDay) + 1) + " days";
+            else if (p.stack) n += ", guarded";
+            const V3 colour = dry ? V3{0.6f, 0.6f, 0.6f} : p.kind == P::Kind::Well ? V3{0.62f, 1.0f, 0.75f} : p.stack ? V3{1.0f, 0.62f, 0.5f} : V3{1.0f, 0.86f, 0.5f};
+            add(6, colour, {illyria::sim::Fixed::fromRatio(p.x, 1000), illyria::sim::Fixed::fromRatio(p.y, 1000), {}}, n, -1, 55.0f);
         }
     }
     // Old battlefields: whose dead lie unburied, and whether they stir (kind 6, a plain name).
@@ -3784,6 +3820,9 @@ static const char* squadTip(illyria::sim::UnitType t) {
         case T::Berserker: return "fast, hard hitting, no shield";
         case T::Catapult: return "break gates from far off, guard them";
         case T::Hyena: return "T lets them loose to raid";
+        case T::Wight: return "the drowned, slow and hard to put down, at home in deep water";
+        case T::Bear: return "very strong, charges, leaves when badly hurt";
+        case T::Ghost: return "steel hardly touches her, fire does, men lose heart near her";
         default: return "";
     }
 }
@@ -3969,25 +4008,9 @@ ILLYRIA_API const char* illyria_hud() {
         }
         std::snprintf(buf, sizeof buf, "],\"orders\":%u,", b.ordersGiven());
         s += buf;
-        // Position told: the words floated over the men it happened to, where they are on the screen (Battle::floats).
-        s += "\"floats\":[";
-        {
-            bool any = false;
-            for (const Battle::Float& f : b.floats()) {
-                V3 p = f.pos;
-                if (f.unit >= 1 && f.unit <= b.world().units().size() && b.world().units()[f.unit - 1].alive()) p = b.unitPosition(f.unit - 1);
-                p.z += 3.0f;
-                float px, py;
-                if (!app->camera.project(p, px, py)) continue;
-                std::snprintf(buf, sizeof buf, "%s{\"x\":%.0f,\"y\":%.0f,\"text\":\"%s\",\"good\":%s,\"age\":%u}", any ? "," : "", px / app->pixelRatio,
-                              py / app->pixelRatio, f.text.c_str(), f.good ? "true" : "false", b.world().tick() - f.tick);
-                s += buf;
-                any = true;
-            }
-        }
         {
             const Battle::RallyState r = b.rallyState();
-            std::snprintf(buf, sizeof buf, "],\"rally\":{\"lord\":%s,\"cooldown\":%d,\"heard\":%d},\"holding\":%s,", r.lord ? "true" : "false", r.cooldown, r.heard,
+            std::snprintf(buf, sizeof buf, "\"rally\":{\"lord\":%s,\"cooldown\":%d,\"heard\":%d},\"holding\":%s,", r.lord ? "true" : "false", r.cooldown, r.heard,
                           b.selectionHolds() ? "true" : "false");
             s += buf;
             // The trap's buttons: someone selected lays satchels, can spark one, carries a store; and whether they hold their fire.
@@ -4044,18 +4067,18 @@ ILLYRIA_API const char* illyria_hud() {
         const Standing st = b.standing(q);
         // Whose it is, seen from the local side (Battle::localSide): mine to order, or an ally's (my side, another seat).
         const bool mine = b.controllable(q);
-        const Battle::SquadState state = b.squadState(q, mine && b.squadSelection(q) == 2);  // (the ground's word for the squads selected)
+        const Battle::SquadState state = b.squadState(q);
         const Battle::Load load = b.squadLoad(q);  // satchels and missiles left of a store (the card's counters)
         std::snprintf(buf, sizeof buf,
                       "%s{\"i\":%zu,\"key\":\"%s%u\",\"name\":\"%s\",\"type\":\"%s\",\"owner\":%d,\"role\":\"%s\",\"formation\":\"%s\",\"alive\":%d,\"total\":%d,"
                       "\"strength\":%d,\"rank\":%d,\"level\":%d,\"blessings\":%d,\"kills\":%d,\"battles\":%d,\"broken\":%d,\"sel\":%d,\"mine\":%s,"
-                      "\"ally\":%s,\"rare\":%s,\"hired\":%s,\"command\":%d,\"arms\":\"%s\",\"idle\":%s,\"hold\":%s,\"posted\":%s,\"rallyIn\":%d,\"calling\":%s,\"answering\":%s,\"ground\":\"%s\","
+                      "\"ally\":%s,\"rare\":%s,\"hired\":%s,\"command\":%d,\"arms\":\"%s\",\"idle\":%s,\"hold\":%s,\"posted\":%s,\"rallyIn\":%d,\"calling\":%s,\"answering\":%s,"
                       "\"sat\":%d,\"satMax\":%d,\"ammo\":%d,\"ammoMax\":%d,\"holdFire\":%s,\"lit\":%s,\"guards\":\"%s\",\"guarded\":%s}",
                       firstSquad ? "" : ",", i, q.army ? "a" : "s", q.army ? q.army : static_cast<uint32_t>(i), q.name.c_str(), illyria::sim::unitTypeName(q.type), q.owner,
                       kRoles[static_cast<int>(roleOf(q.type))], formationName(q.formation), b.aliveCount(q), b.totalCount(q), st.strength, st.rank,
                       st.level, st.blessings, st.kills, st.battles, st.broken, mine ? b.squadSelection(q) : 0, mine ? "true" : "false", !mine ? "true" : "false",
                       q.rare ? "true" : "false", q.hired ? "true" : "false", q.command, q.arms.c_str(), mine && state.idle ? "true" : "false",
-                      state.hold ? "true" : "false", state.posted ? "true" : "false", state.rally, state.calling ? "true" : "false", state.answering ? "true" : "false", state.ground, load.satchels, load.satchelsMax, load.ammo, load.ammoMax, load.holdFire ? "true" : "false", load.lit ? "true" : "false",
+                      state.hold ? "true" : "false", state.posted ? "true" : "false", state.rally, state.calling ? "true" : "false", state.answering ? "true" : "false", load.satchels, load.satchelsMax, load.ammo, load.ammoMax, load.holdFire ? "true" : "false", load.lit ? "true" : "false",
                       b.guards(q).c_str(), b.guarded(q) ? "true" : "false");
         s += buf;
         if (load.bought) s.pop_back(), s += ",\"bought\":true}";  // (the fire option's arrows: the card counts them always)
@@ -4266,7 +4289,12 @@ static int startMode(const char* id, const char* options) {
             illyria::sim::Conquest::Setup setup;
             setup.player = static_cast<uint8_t>(std::clamp(static_cast<int>(optionNumber(opts, "player", 0)), 0, 7));
             setup.enemies = static_cast<uint8_t>(std::clamp(static_cast<int>(optionNumber(opts, "enemies", 255)), 0, 255));
-            startConquest(optionNumber(opts, "hard", 1) != 0, setup);
+            // Every lord begins with a warband and no walls, in a land with things of its own in it (docs/WILD_ILLYRIA.md); and no two
+            // wars alike, unless one is asked for by its number.
+            setup.landless = setup.wild = true;
+            const double asked = optionNumber(opts, "seed", 0);
+            const uint64_t seed = asked >= 1 ? static_cast<uint64_t>(asked) : static_cast<uint64_t>(std::chrono::system_clock::now().time_since_epoch().count()) >> 10 & 0xFFFFFFFF;
+            startConquest(optionNumber(opts, "hard", 1) != 0, setup, seed);
         }
         app->title = false;
         app->camp.speed = std::clamp(static_cast<int>(optionNumber(opts, "speed", 1)), 1, 8);

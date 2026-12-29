@@ -6,7 +6,7 @@
 — Dame Isolde of Kingshold
 :::
 
-Cities are everything. They pay you, they train your armies, they hold your realm's land around them, and the war is won by holding them. Every lord starts with one, its capital. Every other city must be taken.
+Cities are everything. They pay you, they train your armies, they hold your realm's land around them, and the war is won by holding them. Every lord starts with none. Every city, your own old capital too, must be taken.
 
 ## What a city gives {#city-gives}
 
@@ -93,7 +93,7 @@ The beasts and monsters of Illyria, the allies of the old powers and the special
 
 The rare troops are the **heroes**; the beasts and monsters (**giants, minotaurs, giant spiders, elephants, unicorns**); the allies (**wizards, devils, demons, the undead**); and the specialists (**journeymen, berserkers**). (**Fliers are out of the game for now**: no griffins, pegasi, dragons or archons are raised or offered anywhere, and where one was, ground troops of the same strength are: chapter [](#realms). A Conquest saved before this keeps the fliers it has.) The grey card of one you look at says so, and disbanding one warns you that it cannot be replaced. A city's panel folds out the full list of rare kinds and where each can be had. They come from:
 
-- **The realms' own.** Each lord's hero stands in his capital on the first day with a company of light infantry, the capital's guard of archers and heavy infantry, and rare troops of the realm, all in one stack: the Throne a band of unicorns; the Giants two giants; the Dwarves two bands of minotaurs; the Orcs a minotaur and berserkers; the Elves two bands of unicorns; the Riders elephants; the Order wizards and journeymen; Malvoren giant spiders and a minotaur.
+- **The realms' own.** Each lord's hero camps in open country on the first day with twelve light infantry, twelve archers and rare troops of the realm, all in one band: the Throne a band of unicorns; the Giants two giants; the Dwarves two bands of minotaurs; the Orcs a minotaur and berserkers; the Elves two bands of unicorns; the Riders elephants; the Order wizards and journeymen; Malvoren giant spiders and a minotaur.
 - **Levies.** Every capital holds a **one-off levy** of its realm's rare troops, and so do a few towns and villages (about one in twelve: giants or minotaurs in the hills; spiders, unicorns or berserkers in the woods; elephants or unicorns on the plains). A levy is shown in violet in the city's panel with how many are left. Each army of it takes **3 days** to muster (2 in a capital) and **5 gold for every point of strength** (giants, strength 6: 30 gold), once; whoever holds the city may muster it. A town's or village's levy is two armies, or one of elephants.
 - **The temples.** The first hero to kneel at each temple is followed by its guard, blessed there and serving for no pay (chapter [](#temples)).
 - **Heroes for hire.** One hero in three who offers his sword brings a band of rare troops with him (chapter [](#hire)).

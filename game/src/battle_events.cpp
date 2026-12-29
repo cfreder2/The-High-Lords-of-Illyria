@@ -145,7 +145,7 @@ void Battle::observeSquads() {
             if (q.owner == conquest_->localSide()) {
                 announce("Your host has quit the field");
                 fight_.weQuit = !fight_.armies.empty();
-            } else if (sees(q.owner, static_cast<float>(q.px) / 1000.0f - o.x, static_cast<float>(q.py) / 1000.0f - o.y)) {
+            } else if (const float x = static_cast<float>(q.px) / 1000.0f - o.x, y = static_cast<float>(q.py) / 1000.0f - o.y; sees(q.owner, x, y) && concerns(q.owner, x, y)) {
                 announce("The enemy has quit the field");
                 fight_.foeQuit = !fight_.armies.empty();
             }

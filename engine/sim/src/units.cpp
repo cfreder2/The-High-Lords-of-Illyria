@@ -93,6 +93,7 @@ void onFoot(UnitStats& s, UnitType type) {
         case T::Minotaurs: return run(m(5), 8);
         case T::Devils: return run(r(24, 5), 10);
         case T::Demons: return run(r(28, 5), 8);
+        case T::Bear: return run(r(13, 2), 7);
         default: return;
     }
 }
@@ -152,7 +153,10 @@ Gait gaitOf(UnitType type) {
         case T::Elephants:
         case T::Devils:
         case T::Demons: return Gait::Giant;
-        case T::Undead: return Gait::Undead;
+        case T::Undead:
+        case T::Wight:
+        case T::Ghost: return Gait::Undead;
+        case T::Bear: return Gait::Woodland;
         case T::Catapult: return Gait::Wheeled;
         case T::Hyena: return Gait::Hyena;
         default: return Gait::Foot;
@@ -171,6 +175,7 @@ bool bearsBlade(UnitType type) {
         case T::WolfRiders:
         case T::Pegasi:
         case T::Undead:
+        case T::Wight:
         case T::Archons:
         case T::Hero:
         case T::Warrior:
@@ -225,6 +230,9 @@ int32_t moraleShockPct(UnitType type) {
         case T::Warrior: return 85;
         case T::Berserker: return 35;
         case T::Catapult: return 110;
+        case T::Wight: return 0;
+        case T::Bear: return 60;  // (a beast alone: it takes a deal of hurting)
+        case T::Ghost: return 0;
         case T::Hyena: return 0;  // he cares nothing for his own life; his falling back is his own cunning
         case T::Count: break;
     }
@@ -440,6 +448,27 @@ UnitStats unitStats(UnitType type, bool fire) {
             s.aggroRange = m(8);
             s.scavenge = {m(35), m(17), m(24), m(5), sec(3, 10)};
             break;
+        case T::Wight:  // what the water kept: a rusted blade and a great deal of patience
+            s = base(type, r(2, 5), r(19, 10), r(17, 10), 105);
+            melee(s, 17, r(3, 5), sec(3, 2));
+            s.bleeds = false;
+            s.mass = r(13, 10);
+            s.aggroRange = m(30);
+            break;
+        case T::Bear:
+            s = base(type, r(4, 5), r(3, 2), r(13, 5), 260);
+            melee(s, 30, r(9, 10), sec(17, 10), m(5));
+            s.mass = m(4);
+            s.aggroRange = m(22);
+            break;
+        case T::Ghost:
+            s = base(type, r(7, 20), r(19, 10), r(23, 10), 55);
+            melee(s, 9, r(7, 10), sec(13, 10));
+            s.bleeds = false;
+            s.dread = 130;
+            s.mass = r(3, 5);
+            s.aggroRange = m(30);
+            break;
         case T::Count:
             break;
     }
@@ -505,6 +534,9 @@ const char* unitTypeName(UnitType type) {
         case T::Berserker: return "Berserkers";
         case T::Catapult: return "Catapults";
         case T::Hyena: return "Hyena-folk";
+        case T::Wight: return "Wights";
+        case T::Bear: return "Bears";
+        case T::Ghost: return "Ghosts";
         case T::Count: break;
     }
     return "?";
@@ -541,6 +573,9 @@ int warlordsStrength(UnitType type) {
         case T::Berserker: return 5;
         case T::Catapult: return 3;  // weak in the field; +2 against a town (Conquest::battle)
         case T::Hyena: return 3;
+        case T::Wight: return 6;
+        case T::Bear: return 6;
+        case T::Ghost: return 4;
         case T::Count: break;
     }
     return 1;
@@ -553,6 +588,9 @@ FormationKind musterFormation(UnitType type) {
         case UnitType::Wizards:
         case UnitType::Journeyman:
         case UnitType::Hyena:
+        case UnitType::Wight:
+        case UnitType::Bear:
+        case UnitType::Ghost:
         case UnitType::Griffins:
         case UnitType::Pegasi:
         case UnitType::Archons:

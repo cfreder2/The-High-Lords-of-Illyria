@@ -24,6 +24,16 @@ struct ConquestOrders {
     // A side's chest, and a man of a stack's army, to set a scene (tests/test_fire_option.cpp).
     static int32_t& gold(Conquest& c, uint8_t side) { return c.sides_[side].gold; }
     static uint32_t& tick(Conquest& c) { return c.tick_; }  // (the clock put on by whole days, for a rule that waits for a day of the war)
+    // The wild (tests/test_conquest_wild.cpp): a place to change, its taking, a roll of what is met on the march, a stack gone.
+    static Conquest::Place& place(Conquest& c, size_t i) { return c.places_[i]; }
+    static Conquest::Stack& stack(Conquest& c, uint32_t id) { return *c.stackById(id); }
+    static void take(Conquest& c, size_t i, uint8_t side) { c.take(c.places_[i], side); }
+    static void encounter(Conquest& c) { c.encounter(); }
+    static void peace(Conquest& c, uint8_t side, uint32_t until) { c.sides_[side].peace = until; }
+    static void begone(Conquest& c, uint32_t stack) {
+        if (Conquest::Stack* s = c.stackById(stack))
+            while (c.findStack(stack) && !s->armies.empty() && c.disband(stack, s->armies.front().id)) {}
+    }
     static Man& man(Conquest& c, uint32_t stack, size_t army, size_t man) { return c.stackById(stack)->armies[army].men[man]; }
 };
 

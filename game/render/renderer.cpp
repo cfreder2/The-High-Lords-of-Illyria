@@ -1979,6 +1979,7 @@ void Renderer::renderShadowMap(const Camera& camera, double timeSeconds, float g
     }
     drawTrees(camera, timeSeconds, gameSeconds);
     drawModel(modelDepth_, ruinModel_, camera, timeSeconds, gameSeconds);
+    for (Model& m : stills_) drawModel(modelDepth_, m, camera, timeSeconds, gameSeconds);
     drawSoldiers(camera, timeSeconds, gameSeconds, true);
     features_ = features;
     viewProjOverride_ = nullptr;
@@ -2611,6 +2612,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     drawMeshes(town, camera, timeSeconds, gameSeconds);
     part_ = Part::Buildings;
     drawModel(model_, ruinModel_, camera, timeSeconds, gameSeconds);
+    for (Model& m : stills_) drawModel(model_, m, camera, timeSeconds, gameSeconds);
     if (!showUnits_) drawMeshes({&ships_, &sails_, &piers_}, camera, timeSeconds, gameSeconds);
     drawMeshes(scenery(camera.distance() <= 450.0f), camera, timeSeconds, gameSeconds);
     drawTrees(camera, timeSeconds, gameSeconds);

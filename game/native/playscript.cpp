@@ -264,6 +264,11 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
         if (!nums(1, n)) return false;
         c.a = v[0], c.b = v[1], c.c = v[2], c.d = v[3];
         if (n == 6) c.hasPoint = true, c.up = v[4], c.pitch = v[5];
+    } else if (verb == "camera_land") {  // the same, at metres on the continent (a conquest)
+        c.op = Op::CameraLand;
+        if (n != 4) return usage("camera_land X Y DISTANCE YAW");
+        if (!nums(1, n)) return false;
+        c.a = v[0], c.b = v[1], c.c = v[2], c.d = v[3];
     } else if (verb == "focus") {
         c.op = Op::Focus;
         if (n != 1 || (w[1] != "away" && w[1] != "back")) return usage("focus away | back");

@@ -53,6 +53,9 @@ HP of the mounted kinds is the rider's and his mount's, two lives: docs/GAME_DES
 | Berserkers | 5 | 85 | 1.90 | 0.45 | 1.2 | 3.6 | 25 | cleave | 0.93 s | 0.6 | 0 |  | 35% |  |
 | Catapults | 3 | 380 | 2.50 | 1.60 | 25.0 | 1.4 | 0 |  | 0.00 s | 0.0 | 0 |  | 110% | no blood;  |
 | Hyena-folk | 3 | 35 | 1.55 | 0.40 | 0.9 | 6.0 | 8 | slash | 1.00 s | 0.9 | 0 |  | never |  |
+| Wights | 6 | 105 | 1.90 | 0.40 | 1.3 | 1.7 | 17 | slash | 1.50 s | 0.6 | 0 |  | never | no blood;  |
+| Bears | 6 | 260 | 1.50 | 0.80 | 4.0 | 2.6 | 30 | slash | 1.70 s | 0.9 | 5 |  | 60% |  |
+| Ghosts | 4 | 55 | 1.90 | 0.35 | 0.6 | 2.3 | 9 | slash | 1.30 s | 0.7 | 0 |  | never | no blood;  |
 
 ## Running
 
@@ -251,7 +254,7 @@ all else, and it goes off where he is; a lit satchel is never thrown away.
 |---|---|---|---|---|---|---|
 | Hyena-folk | 35 m | 17 m/s | 24 m | 14 m | 5 m | 0.3 s |
 
-Blades are taken from the bodies of: Light Infantry, Heavy Infantry, Pikemen, Light Cavalry, Heavy Cavalry, Wolf Riders, Pegasi, Undead, Archons, Hero, Warriors, Berserkers, Hyena-folk.
+Blades are taken from the bodies of: Light Infantry, Heavy Infantry, Pikemen, Light Cavalry, Heavy Cavalry, Wolf Riders, Pegasi, Undead, Archons, Hero, Warriors, Berserkers, Hyena-folk, Wights.
 
 ## Ground
 
@@ -273,8 +276,8 @@ road, a hill as plains to be climbed, marsh as swamp, mountains and water closed
 | Horse | 2.00 | 1.00 | 0.50 | 0.30 | 0.35 | 0.40 | 0.40 | 0.80 | 1.00 | 0% | Light Cavalry, Heavy Cavalry, Unicorns |
 | Wolf | 2.00 | 1.00 | 0.85 | 0.35 | 0.35 | 0.55 | 0.45 | 0.80 | 1.00 | 0% | Wolf Riders |
 | Dwarf | 2.00 | 1.00 | 0.70 | 0.50 | 0.35 | 0.80 | 0.55 | 0.85 | 1.00 | 50% | Dwarven Grenadiers |
-| Woodland | 2.00 | 1.00 | 0.95 | 0.55 | 0.40 | 0.50 | 0.55 | 0.85 | 1.00 | 100% | Archers, Giant Spiders |
+| Woodland | 2.00 | 1.00 | 0.95 | 0.55 | 0.40 | 0.50 | 0.55 | 0.85 | 1.00 | 100% | Archers, Giant Spiders, Bears |
 | Giant | 2.00 | 1.00 | 0.65 | 0.60 | 0.65 | 0.60 | 0.90 | 0.90 | 1.00 | 80% | Giants, Minotaurs, Elephants, Devils, Demons |
-| Undead | 2.00 | 1.00 | 0.70 | 1.00 | 0.55 | 0.50 | 0.80 | 0.85 | 1.00 | 100% | Undead |
+| Undead | 2.00 | 1.00 | 0.70 | 1.00 | 0.55 | 0.50 | 0.80 | 0.85 | 1.00 | 100% | Undead, Wights, Ghosts |
 | Wheeled | 2.00 | 1.00 | 0.40 | 0.25 | 0.30 | 0.30 | 0.30 | 0.60 | 1.00 | 150% | Catapults |
 | Hyena | 2.00 | 1.00 | 0.90 | 0.65 | 0.50 | 0.80 | 0.75 | 0.90 | 1.00 | 70% | Hyena-folk |

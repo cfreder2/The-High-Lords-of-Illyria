@@ -70,14 +70,14 @@ The levies of rare troops (chapter [](#rare-troops)): 3 days each in a town or v
 | Walls (the panel's number) | 6 | 3 to 5 | 1 (none to see) |
 | Gold a day | 50 | 21 to 30 (15, 2 a point of walls, and up to 5) | 8 to 12 |
 | Trains | light infantry and the realm's kinds, two days' drill a day | light infantry and one or two kinds of the land | light infantry |
-| Neutral garrison | five armies, in the walled town's order (only where its realm is not in the war) | as many armies as its walls: archers, light infantry, archers, heavy infantry, pikemen, in that order | one levy of eight men: light infantry or pikemen |
+| Neutral garrison | five armies, in the walled town's order | as many armies as its walls: archers, light infantry, archers, heavy infantry, pikemen, in that order | one levy of eight men: light infantry or pikemen |
 
 | Gold | |
 |---|---|
 | The land | 1 a day for every 5 hexes held |
 | The Purse of Plenty | 10 a day to the lord whose hero carries it |
 | Taking a lord's city | he loses his gold divided by his cities; half of that is yours; and the sack, four days of the city's income |
-| Taking a lord's seat | besides: he is out of the war, and his chest, his places and their garrisons are yours; the banner climbs at a third of the pace |
+| Taking a lord's seat | besides: he is out of the war (unless a hero of his is in the field), and his chest, his places and their garrisons are yours; the banner climbs at a third of the pace |
 | The council | from day 30, every tenth dawn: the weakest computer lord bends the knee to the strongest lord, if he holds twice his places (on Easy: only if he is you) |
 | Winning | the last lord standing, or 41 of the 80 places |
 | A boat | 20 gold, 4 days; 2 a day; carries 7 armies at 6 m/s (720 m a day) |

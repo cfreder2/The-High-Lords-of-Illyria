@@ -83,16 +83,14 @@ For **archers**, height is reach: missile range grows by a metre for every metre
 
 ### Position {#position}
 
-Beyond the small edge, position has teeth in the fight itself, and a word floats over the men when it tells:
+Beyond the small edge, position has teeth in the fight itself, and the men shout about it when it tells ("We need higher ground!"). Nothing is written over the field; listen to them:
 
-- **The high ground.** A blow struck downhill does **+3% for each 0.01 of grade**, at most **+40%** (a 1 in 8 slope); struck uphill it does as much less, at most **-35%**, and the man who struck up is a quarter slower to strike again ("High ground", "Uphill"). **This is between men on foot.** A slope is nothing to a rider (cavalry, wolf riders, unicorns) or a flier, in his own blows or in the blows struck at him, up or down: a hill held by bowmen or loose foot is no hill to horse. What holds a hill against horse is what holds the level: pikes and closed ranks standing.
+- **The high ground.** A blow struck downhill does **+3% for each 0.01 of grade**, at most **+40%** (a 1 in 8 slope); struck uphill it does as much less, at most **-35%**, and the man who struck up is a quarter slower to strike again. **This is between men on foot.** A slope is nothing to a rider (cavalry, wolf riders, unicorns) or a flier, in his own blows or in the blows struck at him, up or down: a hill held by bowmen or loose foot is no hill to horse. What holds a hill against horse is what holds the level: pikes and closed ranks standing.
 - **A volley from above** does **+5% for each metre** the shooter stands over his mark beyond the first, at most **+50%**; shot uphill it loses as much, at most **-40%**. The height is the land's (or a wall's): a flier in the air is neither above nor below anyone, for his own missiles or for those shot at him.
-- **Water.** Any man wading, on either side (not the giants and their like, who are at home there), strikes **half as hard**; a man on firm ground strikes him **half as hard again**, and each such blow shakes him; missiles do **three quarters more** to him; his shield turns half as many blows and arrows; what he looses from the water himself is **40% weaker**; he cannot brace a pike and keeps no formation ("In the ford", "Shot in the water"). Deep water is not crossed at all. Fight from the bank, never from the stream.
-- **Mud and swamp.** The same, less: a quarter weaker, struck a quarter harder, **+30%** from missiles, no brace, no formation ("In the mud").
-- **Woods.** Four arrows in ten meant for a man among the trees are stopped ("Cover"). Horse cannot gallop there, and neither horse nor closed ranks keep their order. Men in a wood are not shot at or gone for by a side with nobody within **25 m** of them, and their first blow or volley out of it is an **ambush**: it shakes the man struck by 250 and costs him his order ("Ambush").
+- **Water.** Any man wading, on either side (not the giants and their like, who are at home there), strikes **half as hard**; a man on firm ground strikes him **half as hard again**, and each such blow shakes him; missiles do **three quarters more** to him; his shield turns half as many blows and arrows; what he looses from the water himself is **40% weaker**; he cannot brace a pike and keeps no formation. Deep water is not crossed at all. Fight from the bank, never from the stream.
+- **Mud and swamp.** The same, less: a quarter weaker, struck a quarter harder, **+30%** from missiles, no brace, no formation.
+- **Woods.** Four arrows in ten meant for a man among the trees are stopped. Horse cannot gallop there, and neither horse nor closed ranks keep their order. Men in a wood are not shot at or gone for by a side with nobody within **25 m** of them, and their first blow or volley out of it is an **ambush**: it shakes the man struck by 250 and costs him his order.
 - **Bridges.** The men filing over a bridge count for half their number to the men waiting at its end. Numbers do not tell at a choke.
-
-The card of a selected squad says where it stands when the ground tells ("high ground", "low ground", "in the ford", "in the mud", "in woods", "hidden in woods", "on the road"), and with men selected a word by the cursor names the ground you are about to send them to ("ford", "woods", "higher ground").
 
 ## Formations {#formation-rules}
 
@@ -113,7 +111,7 @@ What each is for: a line wraps two ranks; two ranks hold a wedge; a wedge goes t
 
 A formed body turns as slowly as horse (120 degrees a second); loose order turns as a man does (270). So a line taken in the flank is struck before it can face about.
 
-**Disorder.** A formation is lost for a few seconds by a rider who has just charged home (3 s), by men taken in the flank or back by a charge and the friends at their shoulders (4 s), by anyone in water or mud, and by horse or closed ranks among trees (until 2 s after they are out). Out of order a man has no formation, strikes 20% weaker, is shaken 30% worse and cannot brace ("Disordered").
+**Disorder.** A formation is lost for a few seconds by a rider who has just charged home (3 s), by men taken in the flank or back by a charge and the friends at their shoulders (4 s), by anyone in water or mud, and by horse or closed ranks among trees (until 2 s after they are out). Out of order a man has no formation, strikes 20% weaker, is shaken 30% worse and cannot brace.
 
 ::: tip
 Square when horse is coming and you have no pikes in the way. Loose when arrows fall and nobody is at your throat. Close up again before the foot arrives: loose order loses a melee. The computer follows the same rules.
@@ -150,7 +148,7 @@ Being charged shakes a man (chapter [](#morale)): **150** met head on, **400** i
 
 ### Braced pikes {#pikes}
 
-A charge into the **front** of pikemen who are standing or already fighting (not marching) runs onto their points: the rider deals nothing, takes the pikeman's blow with its bonus against riders, half again (+150%, then x1.5: 52) and the whole of his own impact, is thrown back and badly shaken ("Braced"). Heavy cavalry lose about 78 of their 130 hit points in that moment. Into their flank or rear, the charge goes home as usual (69 to the pikeman in the flank, 92 in the back), and pikemen carry no shield.
+A charge into the **front** of pikemen who are standing or already fighting (not marching) runs onto their points: the rider deals nothing, takes the pikeman's blow with its bonus against riders, half again (+150%, then x1.5: 52) and the whole of his own impact, is thrown back and badly shaken. Heavy cavalry lose about 78 of their 130 hit points in that moment. Into their flank or rear, the charge goes home as usual (69 to the pikeman in the flank, 92 in the back), and pikemen carry no shield.
 
 In an ordinary melee the pike's bonus holds too: a pikeman's blow on any rider is 35 where it is 14 on a man on foot.
 
@@ -184,7 +182,7 @@ A grenadier throws **Molotovs**, bottles of burning oil that do not explode: eac
 
 **Guard them.** A dwarf or a wizard alone is ridden down: that is meant. Select a squad of pikes or heavy foot, press **,** and click the dwarves (or their card): the guards ring them, strike whatever comes to the ring, and stay until you order them elsewhere. The cards say GUARD and GUARDED. When horse or bowmen turn on your dwarves or wizard they call "hunted"; **.** sends the nearest free squad.
 
-**Water puts them out.** A Molotov that lands in water does nothing ("Doused"). A satchel cannot be laid in water, and one that ends there is dead. A fireball that bursts on water, or on a man standing in a ford, is steam: a third of its width and of its damage ("Steam"). Mine the bank, not the ford. **Fireballs** (wizards) burst where they strike, and burn. A **catapult stone** lands in a plunging arc and smashes everything within 3 m. Blasts do far more to a gate than blows do (chapter [](#gates)).
+**Water puts them out.** A Molotov that lands in water does nothing. A satchel cannot be laid in water, and one that ends there is dead. A fireball that bursts on water, or on a man standing in a ford, is steam: a third of its width and of its damage ("Steam"). Mine the bank, not the ford. **Fireballs** (wizards) burst where they strike, and burn. A **catapult stone** lands in a plunging arc and smashes everything within 3 m. Blasts do far more to a gate than blows do (chapter [](#gates)).
 
 A blast does its full damage at its centre, falling evenly to nothing at its edge, and throws in the same proportion:
 

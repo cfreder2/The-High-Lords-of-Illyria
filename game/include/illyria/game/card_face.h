@@ -83,27 +83,6 @@ inline bool cardShowsSatchels(const CardFacts& f) { return f.satMax > 0; }
 inline bool cardShowsAmmo(const CardFacts& f) { return f.ammoMax > 0 && (f.bought || f.ammoMax <= 24 || f.ammo * 4 <= f.ammoMax); }
 inline int cardRankPips(const CardFacts& f) { return std::clamp(f.rank, 0, 3); }
 
-// "in the ford" -> "ford", "high ground" -> "high", "in woods" -> "woods": the one word that tells.
-inline std::string cardGroundTag(std::string ground) {
-    for (const char* lead : {"in the ", "in ", "on the ", "on "})
-        if (ground.rfind(lead, 0) == 0) ground.erase(0, std::string(lead).size());
-    if (const size_t sp = ground.find(' '); sp != std::string::npos) ground.erase(sp);
-    return ground;
-}
-
-// What the card says of a squad's ground (Battle::groundTag), the longest first: the first that fits is drawn, none
-// if none fits. Every one is plain words ("uphill", not "high"; "on road", not "road").
-inline std::vector<std::string> cardGroundWords(const std::string& ground) {
-    if (ground.empty()) return {};
-    if (ground == "high ground") return {"on high ground", "high ground", "uphill"};
-    if (ground == "low ground") return {"on low ground", "low ground", "downhill"};
-    if (ground == "in the ford") return {"in the ford", "in ford"};
-    if (ground == "in the mud") return {"in the mud", "in mud"};
-    if (ground == "hidden in woods") return {"hidden in woods", "hidden"};
-    if (ground == "on the road") return {"on the road", "on road"};
-    return {ground};
-}
-
 // Where each slot is in a card `cw` by `ch`, from the card's top left. `counterW` and `pipsW` are the widths the
 // counter slot and the pips row need (0: nothing to show, and they take no room).
 struct CardFace {

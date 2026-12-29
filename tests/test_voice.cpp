@@ -11,6 +11,7 @@
 #include "illyria/game/mode.h"
 #include "illyria/game/mode_sandbox.h"
 #include "illyria/game/voice.h"
+#include "illyria/sim/region.h"
 #include "json.h"
 #include "test.h"
 
@@ -174,4 +175,33 @@ TEST(the_herald_never_talks_over_himself) {
     for (const VoiceCue& c : reports) std::printf("  %s at %.1f s\n", situationName(c.situation), static_cast<double>(c.tick) / illyria::sim::kTicksPerSecond);
     CHECK(reports.size() >= 2);
     for (size_t i = 1; i < reports.size(); ++i) CHECK(reports[i].tick - reports[i - 1].tick >= 3u * illyria::sim::kTicksPerSecond);
+}
+
+// What the ground does to men they say themselves (no word is written over the field): the ones above, and the ones below.
+TEST(men_on_a_slope_shout_about_the_high_ground) {
+    using namespace illyria::sim;
+    MadeGround g;
+    g.slopes.push_back({-24, 24, 125});  // rising eastward, 1 in 8
+    WorldConfig cfg;
+    cfg.region = makeGround(g);
+    const int mid = g.metres / 2;
+    World w(cfg);
+    const auto m = [](int v) { return Fixed::fromInt(v); };
+    for (int i = 0; i < 6; ++i) {
+        w.spawnUnit(0, {m(mid + 4), m(mid - 5 + 2 * i), m(0)}, {m(-1), m(0), m(0)}, unitStats(UnitType::LightInfantry));
+        w.spawnUnit(1, {m(mid - 4), m(mid - 5 + 2 * i), m(0)}, {m(1), m(0), m(0)}, unitStats(UnitType::HeavyInfantry));
+    }
+    Voice voice(0);
+    bool high = false, low = false;
+    for (int i = 0; i < 25 * kTicksPerSecond; ++i) {
+        w.step({});
+        voice.observe(w, 0);
+        for (const VoiceCue& c : voice.take()) {
+            high = high || (c.situation == Situation::HighGround && c.side == 0);
+            low = low || (c.situation == Situation::LowGround && c.side == 1);
+            CHECK(!(c.situation == Situation::HighGround && c.side == 1));
+        }
+    }
+    CHECK(high);
+    CHECK(low);
 }

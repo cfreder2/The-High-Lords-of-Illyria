@@ -70,6 +70,14 @@ constexpr int kCooldownTenths[kSituationCount] = {
     0,    // Victory
     0,    // Defeat
     450,  // Idle
+    120,  // HighGround
+    100,  // LowGround
+    120,  // InMud
+    100,  // InWater
+    150,  // Ambushed
+    120,  // Disordered
+    120,  // StandingFirm
+    120,  // ShotBlocked
     30,   // Pain
     5,    // Death
     8,    // DeathMoan
@@ -114,10 +122,15 @@ constexpr const char* kSituationNames[kSituationCount] = {
     "rallied",    "wavering",      "breaking",      "hero_fell", "enemy_hero_fell", "friend_killed", "kill",
     "vet_kill",   "promoted",      "wounded",       "arrow_fire", "flanked",  "call_help", "answering", "friendly_fire", "fuse",
     "healing",    "engine_loose",  "gate_broken",   "enemy_sighted", "victory", "defeat", "idle",
+    "high_ground", "low_ground", "in_mud", "in_water",
+    "ambushed", "disordered", "standing_firm", "shot_blocked",
     "pain",       "death",         "death_moan",    "cackle",  "groan",       "casualties", "severe_casualties",
     "total_casualties", "wave_incoming", "boss_wave", "wave_cleared", "reinforcements", "hill_contested",
     "flag_attacked", "flag_lost", "enemy_flag_taken"};
 
+// What the ground and the ranks do to men. They wait for a gap in the talk like the rest of it but do not keep others quiet
+// after them: the wounded and the frightened are worth more, and a kind with no recording of these yet must not hush the rest.
+bool isGround(Situation s) { return s >= Situation::HighGround && s <= Situation::ShotBlocked; }
 bool isCry(Situation s) { return s == Situation::Pain || s == Situation::Death || s == Situation::DeathMoan; }
 bool isReport(Situation s) {
     return s == Situation::Casualties || s == Situation::SevereCasualties || s == Situation::TotalCasualties ||
@@ -144,6 +157,8 @@ VoiceSet voiceSetOf(UnitType type) {
         case UnitType::Wizards: return VoiceSet::Wizard;
         case UnitType::Berserker: return VoiceSet::Berserker;
         case UnitType::Archons: return VoiceSet::Archon;
+        case UnitType::Wight:
+        case UnitType::Ghost:
         case UnitType::Undead: return VoiceSet::Undead;
         case UnitType::Catapult: return VoiceSet::Engine;
         case UnitType::LightInfantry: return VoiceSet::LightInfantry;
@@ -164,6 +179,7 @@ VoiceSet voiceSetOf(UnitType type) {
         case UnitType::Elephants: return VoiceSet::Elephants;
         case UnitType::Unicorns: return VoiceSet::Unicorns;
         case UnitType::Dragons: return VoiceSet::Dragons;
+        case UnitType::Bear: return VoiceSet::Beast;
         case UnitType::Hyena: return VoiceSet::Hyena;
         default: return VoiceSet::Soldier;
     }
@@ -232,6 +248,7 @@ bool voices(VoiceSet kind, Situation s) {
         case S::Wavering:
         case S::Breaking:
         case S::Rallied: return set != VoiceSet::Hero;
+        case S::StandingFirm: return set != VoiceSet::Engine;
         case S::Fuse: return set == VoiceSet::Dwarf;
         case S::Healing: return set == VoiceSet::Wizard;
         case S::EngineLoose: return set == VoiceSet::Engine;
@@ -267,7 +284,14 @@ int priorityOf(Situation s) {
         case S::Wavering:
         case S::VetKill:
         case S::Healing:
-        case S::EngineLoose: return 1;
+        case S::EngineLoose:
+        case S::HighGround:
+        case S::LowGround:
+        case S::InMud:
+        case S::InWater:
+        case S::Disordered:
+        case S::StandingFirm:
+        case S::ShotBlocked: return 1;
         case S::Kill:
         case S::Promoted:
         case S::Breaking:
@@ -275,6 +299,7 @@ int priorityOf(Situation s) {
         case S::Charge:
         case S::ChargeSeen:
         case S::Fuse:
+        case S::Ambushed:
         case S::FriendlyFire: return 2;
         case S::Selected:
         case S::Move:
@@ -406,9 +431,11 @@ bool Voice::gate(const sim::World& world, const Candidate& c) {
     lastSituation_[side][si] = tick_;
     lastSpoke_[c.speaker] = std::max<uint32_t>(tick_, 1);
     // Orders and grave news hold back the chatter after them too.
-    anyAmbient_ = true;
-    lastAmbient_ = tick_;
-    if (!isOrder) window_.push_back(tick_);
+    if (!isGround(c.situation)) {
+        anyAmbient_ = true;
+        lastAmbient_ = tick_;
+        if (!isOrder) window_.push_back(tick_);
+    }
     if (isReport(c.situation)) lastReport_ = std::max<uint32_t>(tick_, 1);
     out_.push_back(cue);
     log_.push_back(cue);
@@ -446,6 +473,45 @@ void Voice::observe(const sim::World& world, int outcome) {
         if (c.owner != player_) continue;  // (a side hears its own calls: another's would tell of men it may not see)
         want(S::CallHelp, c.caller);
         if (c.answerer != sim::kNoEntity) want(S::Answering, c.answerer);
+    }
+
+    // What the ground and the ranks did to men (world_tactics.cpp), said by those it happened to.
+    for (const sim::TacticEvent& e : world.tactics()) {
+        using K = sim::TacticEvent::Kind;
+        const sim::Unit* him = unitAt(e.unit);
+        if (!him || !him->alive() || him->routed) continue;
+        switch (e.kind) {
+            case K::Uphill: want(S::LowGround, e.unit); break;
+            case K::Mire: want(S::InMud, e.unit); break;
+            case K::Ford:
+            case K::Volley: want(S::InWater, e.unit); break;
+            case K::Ambush: want(S::Ambushed, e.unit); break;
+            case K::Disordered: want(S::Disordered, e.unit); break;
+            case K::Braced:
+            case K::Square:
+            case K::Wall: want(S::StandingFirm, e.unit); break;
+            case K::HeldFire: want(S::ShotBlocked, e.unit); break;
+            case K::HighGround: {
+                want(S::LowGround, e.unit);
+                // Those above him know it: the nearest foe of his, if that side has not just said so.
+                sim::EntityId above = sim::kNoEntity;
+                float best = 8.0f * 8.0f;
+                const V3 at = toV3(him->pos);
+                if (hasListener_ && flat(at - listenAt_).length() > 200.0f) break;
+                const int side = him->owner == player_ ? 1 : 0;
+                const uint32_t cd = static_cast<uint32_t>(kCooldownTenths[static_cast<int>(S::HighGround)] * kTps / 10);
+                if (heardSituation_[side][static_cast<int>(S::HighGround)] && tick_ - lastSituation_[side][static_cast<int>(S::HighGround)] < cd) break;
+                for (const sim::Unit& u : units) {
+                    if (!u.alive() || u.owner == him->owner || u.routed || u.pos.z <= him->pos.z) continue;
+                    if (!voices(voiceSetOf(static_cast<UnitType>(u.stats.type)), S::HighGround)) continue;
+                    const V3 d = flat(toV3(u.pos) - at);
+                    if (d.dot(d) < best) best = d.dot(d), above = u.id;
+                }
+                want(S::HighGround, above);
+                break;
+            }
+            default: break;  // (the flank, the back and the charge have their own shouts below; the trees keep their own counsel)
+        }
     }
 
     // A target down: one who presses on cries out as he goes at the next

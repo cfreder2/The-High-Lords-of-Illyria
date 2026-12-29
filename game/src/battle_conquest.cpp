@@ -21,6 +21,17 @@ bool Battle::sees(uint8_t owner, float x, float y) const {
     return !conquest_ || conquest_->canSee(conquest_->localSide(), owner, x + origin().x, y + origin().y);
 }
 
+bool Battle::concerns(uint8_t owner, float x, float y) const {
+    if (!conquest_ || owner == conquest_->localSide()) return true;
+    const V3 o = origin();
+    for (const sim::Conquest::Stack& s : conquest_->stacks()) {
+        if (s.owner != conquest_->localSide()) continue;
+        const float dx = static_cast<float>(s.px) / 1000.0f - o.x - x, dy = static_cast<float>(s.py) / 1000.0f - o.y - y;
+        if (dx * dx + dy * dy < 400.0f * 400.0f) return true;
+    }
+    return false;
+}
+
 void Battle::borrow(sim::Conquest* conquest) {
     // Everything that names units of the world presented now goes before another is: ids of one world are not places in
     // the other (a conquest's 1700 men against a field of none: setLocalSide read the old selection in the new world).

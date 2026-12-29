@@ -265,6 +265,19 @@ bool Conquest::findPath(const Stack& s, int32_t tx, int32_t ty, std::vector<std:
         if (o.armies.empty() || &o == &s) continue;
         if (o.owner != s.owner) foe[static_cast<size_t>(o.cy) * nx_ + o.cx] = 1;
     }
+    // In a landless war a band keeps out of bowshot of a shut town that is not its own, if there is any way round: the
+    // ground under such walls counts for five times its length. (Not where it means to go to that very town.)
+    std::vector<uint8_t> walls;
+    if (setup_.landless && !airborne(s)) {
+        constexpr int32_t kShun = 3;
+        walls.assign(n, 0);
+        for (size_t i = 0; i < cities_.size(); ++i) {
+            const CityState& c = cities_[i];
+            if (!continent_.cities()[i].walled || c.owner == s.owner || (std::abs(c.cx - tx) <= kShun && std::abs(c.cy - ty) <= kShun)) continue;
+            for (int32_t y = std::max(0, c.cy - kShun); y <= std::min(ny_ - 1, c.cy + kShun); ++y)
+                for (int32_t x = std::max(0, c.cx - kShun); x <= std::min(nx_ - 1, c.cx + kShun); ++x) walls[static_cast<size_t>(y) * nx_ + x] = 1;
+        }
+    }
     using Node = std::pair<int64_t, int32_t>;  // (f, index)
     std::priority_queue<Node, std::vector<Node>, std::greater<Node>> open;
     const int32_t start = s.cy * nx_ + s.cx, goal = ty * nx_ + tx;
@@ -289,7 +302,7 @@ bool Conquest::findPath(const Stack& s, int32_t tx, int32_t ty, std::vector<std:
             // Another side's stack blocks the way, except where the route ends (an attack).
             const int32_t ni = y * nx_ + x;
             if (ni != goal && foe[static_cast<size_t>(ni)]) continue;
-            const int64_t ng = int64_t{g[static_cast<size_t>(cur)]} + t;
+            const int64_t ng = int64_t{g[static_cast<size_t>(cur)]} + (!walls.empty() && walls[static_cast<size_t>(ni)] ? int64_t{t} * 5 : t);
             if (ng < g[static_cast<size_t>(ni)]) {
                 g[static_cast<size_t>(ni)] = static_cast<int32_t>(std::min<int64_t>(ng, INT32_MAX - 1));
                 parent[static_cast<size_t>(ni)] = cur;

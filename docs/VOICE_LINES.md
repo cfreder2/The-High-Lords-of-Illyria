@@ -45,24 +45,24 @@ the sound. Growl, moan, hiss, roar; layering two takes, or an animal recording, 
 
 | Voice | Used by | Situations | Lines |
 |---|---|---:|---:|
-| Soldier (`soldier`) | Light Infantry, Heavy Infantry, Pikemen, Warriors | 29 | 99 |
-| Archer (`archer`) | Archers | 29 | 98 |
-| Dwarf (`dwarf`) | Dwarves, Dwarf Grenadiers | 31 | 104 |
-| Rider (`rider`) | Light Cavalry, Heavy Cavalry, Wolf Riders | 29 | 98 |
-| Hero (`hero`) | Heroes | 26 | 89 |
-| Wizard (`wizard`) | Wizards, Journeymen | 30 | 101 |
-| Berserker (`berserker`) | Berserkers | 29 | 97 |
-| Archon (`archon`) | Archons | 29 | 96 |
+| Soldier (`soldier`) | Light Infantry, Heavy Infantry, Pikemen, Warriors | 37 | 123 |
+| Archer (`archer`) | Archers | 37 | 122 |
+| Dwarf (`dwarf`) | Dwarves, Dwarf Grenadiers | 39 | 128 |
+| Rider (`rider`) | Light Cavalry, Heavy Cavalry, Wolf Riders | 37 | 122 |
+| Hero (`hero`) | Heroes | 34 | 113 |
+| Wizard (`wizard`) | Wizards, Journeymen | 38 | 125 |
+| Berserker (`berserker`) | Berserkers | 37 | 121 |
+| Archon (`archon`) | Archons | 37 | 120 |
 | Engine crew (`engine`) (else soldier) | Catapult | 17 | 58 |
 | Brute (`brute`) | Giants, Minotaurs | 15 | 49 |
 | Undead (`undead`) | Undead | 11 | 39 |
 | Fiend (`fiend`) | Devils, Demons | 14 | 46 |
 | Beast (`beast`) | Spiders, Griffins, Pegasi, Elephants, Unicorns, Dragons | 14 | 46 |
 | Herald (`herald`) | (the battle's narrator) | 11 | 33 |
-| Light Infantry (`light_infantry`) (else soldier) | Light Infantry | 13 | 47 |
-| Heavy Infantry (`heavy_infantry`) (else soldier) | Heavy Infantry | 3 | 10 |
-| Pikemen (`pikemen`) (else soldier) | Pikemen | 15 | 54 |
-| Warriors (`warrior`) (else soldier) | Warriors | 0 | 0 |
+| Light Infantry (`light_infantry`) (else soldier) | Light Infantry | 21 | 71 |
+| Heavy Infantry (`heavy_infantry`) (else soldier) | Heavy Infantry | 11 | 34 |
+| Pikemen (`pikemen`) (else soldier) | Pikemen | 23 | 78 |
+| Warriors (`warrior`) (else soldier) | Warriors | 8 | 24 |
 | Light Cavalry (`light_cavalry`) (else rider) | Light Cavalry | 0 | 0 |
 | Heavy Cavalry (`heavy_cavalry`) (else rider) | Heavy Cavalry | 0 | 0 |
 | Wolf Riders (`wolf_rider`) (else rider) | Wolf Riders | 3 | 10 |
@@ -78,7 +78,7 @@ the sound. Growl, moan, hiss, roar; layering two takes, or an animal recording, 
 | Unicorns (`unicorn`) (else beast) | Unicorns | 0 | 0 |
 | Dragons (`dragon`) (else beast) | Dragons | 0 | 0 |
 | Hyena-folk (`hyena`) (else beast) | Hyena-folk | 0 | 0 |
-| **Total** | | | **1188** |
+| **Total** | | | **1476** |
 
 ## Situations
 
@@ -114,6 +114,14 @@ the sound. Growl, moan, hiss, roar; layering two takes, or an animal recording, 
 | `victory` | Victory | The battle is won. | 5 |
 | `defeat` | Defeat | The battle is lost. | 5 |
 | `idle` | Idle chatter | Rare, when nothing has happened for a while. | 0 |
+| `high_ground` | High ground | He, or a friend beside him, strikes down at a foe below. | 1 |
+| `low_ground` | Low ground | Fighting uphill: struck from above, or striking up a slope. | 1 |
+| `in_mud` | In the mud | Struck while in mud or swamp. | 1 |
+| `in_water` | In the water | Struck or shot while wading. | 1 |
+| `ambushed` | Ambushed | Struck by men he had not seen among the trees. | 2 |
+| `disordered` | Out of order | His squad's formation is lost. | 1 |
+| `standing_firm` | Standing firm | Braced pikes, a square or a shield wall take the blow and hold. | 1 |
+| `shot_blocked` | No clear shot | A bowman holds his shot: friends are in the way. | 1 |
 | `pain` | Hurt | Struck and hurt, still standing: a grunt or a cry. | 1 |
 | `death` | Death cry | Killed: a scream, or a last grunt as he goes down. | 2 |
 | `death_moan` | Shot dead | Killed by an arrow: a short, choking moan. | 2 |
@@ -133,7 +141,7 @@ the sound. Growl, moan, hiss, roar; layering two takes, or an animal recording, 
 
 Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only when all is quiet).
 
-## Soldier (`soldier`): 99 lines
+## Soldier (`soldier`): 123 lines
 
 *Used by:* Light Infantry, Heavy Infantry, Pikemen, Warriors.  
 *Casting:* A seasoned foot soldier of thirty or forty: plain-spoken, rough, dependable. Myth's dwarf-less warriors; no accent needed.
@@ -434,6 +442,94 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `soldier/idle_3.wav` | Wish I was home. | relaxed, bored aside; quiet |
 | `soldier/idle_4.wav` | Anyone got bread? | relaxed, bored aside; quiet |
 
+### Soldier: High ground (`high_ground`)
+
+*When:* He, or a friend beside him, strikes down at a foe below.  
+*Delivery:* pleased, shouted along the line
+
+| File | Line | Delivery |
+|---|---|---|
+| `soldier/high_ground_1.wav` | We've the high ground! | pleased, shouted along the line |
+| `soldier/high_ground_2.wav` | Above them! Push down! | pleased, shouted along the line |
+| `soldier/high_ground_3.wav` | They're climbing to us! Hold here! | pleased, shouted along the line |
+
+### Soldier: Low ground (`low_ground`)
+
+*When:* Fighting uphill: struck from above, or striking up a slope.  
+*Delivery:* strained, out of breath, shouted up at the captain
+
+| File | Line | Delivery |
+|---|---|---|
+| `soldier/low_ground_1.wav` | We need higher ground! | strained, out of breath, shouted up at the captain |
+| `soldier/low_ground_2.wav` | They're above us! | strained, out of breath, shouted up at the captain |
+| `soldier/low_ground_3.wav` | It's all uphill! Get round them! | strained, out of breath, shouted up at the captain |
+
+### Soldier: In the mud (`in_mud`)
+
+*When:* Struck while in mud or swamp.  
+*Delivery:* straining, one leg stuck; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `soldier/in_mud_1.wav` | I'm stuck in this mud! | straining, one leg stuck; shouted |
+| `soldier/in_mud_2.wav` | Can't get my feet out! | straining, one leg stuck; shouted |
+| `soldier/in_mud_3.wav` | Get us onto firm ground! | straining, one leg stuck; shouted |
+
+### Soldier: In the water (`in_water`)
+
+*When:* Struck or shot while wading.  
+*Delivery:* gasping, cold, water round the legs; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `soldier/in_water_1.wav` | Get out of the water! | gasping, cold, water round the legs; shouted |
+| `soldier/in_water_2.wav` | Can't fight in this river! | gasping, cold, water round the legs; shouted |
+| `soldier/in_water_3.wav` | To the bank! To the bank! | gasping, cold, water round the legs; shouted |
+
+### Soldier: Ambushed (`ambushed`)
+
+*When:* Struck by men he had not seen among the trees.  
+*Delivery:* shock; a sharp shout, turning
+
+| File | Line | Delivery |
+|---|---|---|
+| `soldier/ambushed_1.wav` | In the trees! They're in the trees! | shock; a sharp shout, turning |
+| `soldier/ambushed_2.wav` | Ambush! | shock; a sharp shout, turning |
+| `soldier/ambushed_3.wav` | Where did they come from? | shock; a sharp shout, turning |
+
+### Soldier: Out of order (`disordered`)
+
+*When:* His squad's formation is lost.  
+*Delivery:* urgent, shouted at the men beside him
+
+| File | Line | Delivery |
+|---|---|---|
+| `soldier/disordered_1.wav` | Close up! Close up! | urgent, shouted at the men beside him |
+| `soldier/disordered_2.wav` | Where's my line? | urgent, shouted at the men beside him |
+| `soldier/disordered_3.wav` | Back in your ranks! | urgent, shouted at the men beside him |
+
+### Soldier: Standing firm (`standing_firm`)
+
+*When:* Braced pikes, a square or a shield wall take the blow and hold.  
+*Delivery:* fierce, teeth gritted, pushing back
+
+| File | Line | Delivery |
+|---|---|---|
+| `soldier/standing_firm_1.wav` | Holding! We're holding! | fierce, teeth gritted, pushing back |
+| `soldier/standing_firm_2.wav` | They can't break us! | fierce, teeth gritted, pushing back |
+| `soldier/standing_firm_3.wav` | Is that all you've got? | fierce, teeth gritted, pushing back |
+
+### Soldier: No clear shot (`shot_blocked`)
+
+*When:* A bowman holds his shot: friends are in the way.  
+*Delivery:* annoyed, urgent; shouted at a friend's back
+
+| File | Line | Delivery |
+|---|---|---|
+| `soldier/shot_blocked_1.wav` | Mind our own men! | annoyed, urgent; shouted at a friend's back |
+| `soldier/shot_blocked_2.wav` | Can't, they're in the way! | annoyed, urgent; shouted at a friend's back |
+| `soldier/shot_blocked_3.wav` | No clear throw! | annoyed, urgent; shouted at a friend's back |
+
 ### Soldier: Hurt (`pain`)
 
 *When:* Struck and hurt, still standing: a grunt or a cry.  
@@ -469,7 +565,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `soldier/death_moan_2.wav` | Uhhh... (a gurgling moan) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 | `soldier/death_moan_3.wav` | Ghh... (choking) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 
-## Archer (`archer`): 98 lines
+## Archer (`archer`): 122 lines
 
 *Used by:* Archers.  
 *Casting:* A younger bowman: sharp-eyed, a little cocky, quick-tongued. Lighter and higher than the Soldier.
@@ -769,6 +865,94 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `archer/idle_3.wav` | Wind's shifting. | relaxed, bored aside; quiet |
 | `archer/idle_4.wav` | Bet I hit that crow. | relaxed, bored aside; quiet |
 
+### Archer: High ground (`high_ground`)
+
+*When:* He, or a friend beside him, strikes down at a foe below.  
+*Delivery:* pleased, shouted along the line
+
+| File | Line | Delivery |
+|---|---|---|
+| `archer/high_ground_1.wav` | High ground! They're in range! | pleased, shouted along the line |
+| `archer/high_ground_2.wav` | Good height. Shoot down at them. | pleased, shouted along the line |
+| `archer/high_ground_3.wav` | I can see all of them from here. | pleased, shouted along the line |
+
+### Archer: Low ground (`low_ground`)
+
+*When:* Fighting uphill: struck from above, or striking up a slope.  
+*Delivery:* strained, out of breath, shouted up at the captain
+
+| File | Line | Delivery |
+|---|---|---|
+| `archer/low_ground_1.wav` | They're above us! We need height! | strained, out of breath, shouted up at the captain |
+| `archer/low_ground_2.wav` | Can't reach them up there! | strained, out of breath, shouted up at the captain |
+| `archer/low_ground_3.wav` | Higher ground! Find me a hill! | strained, out of breath, shouted up at the captain |
+
+### Archer: In the mud (`in_mud`)
+
+*When:* Struck while in mud or swamp.  
+*Delivery:* straining, one leg stuck; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `archer/in_mud_1.wav` | Can't get a stance in this mud! | straining, one leg stuck; shouted |
+| `archer/in_mud_2.wav` | String's filthy! Get us out! | straining, one leg stuck; shouted |
+| `archer/in_mud_3.wav` | My feet won't hold! | straining, one leg stuck; shouted |
+
+### Archer: In the water (`in_water`)
+
+*When:* Struck or shot while wading.  
+*Delivery:* gasping, cold, water round the legs; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `archer/in_water_1.wav` | My strings are soaked! | gasping, cold, water round the legs; shouted |
+| `archer/in_water_2.wav` | Out of the water! We're easy marks! | gasping, cold, water round the legs; shouted |
+| `archer/in_water_3.wav` | Keep the bows dry! Get out! | gasping, cold, water round the legs; shouted |
+
+### Archer: Ambushed (`ambushed`)
+
+*When:* Struck by men he had not seen among the trees.  
+*Delivery:* shock; a sharp shout, turning
+
+| File | Line | Delivery |
+|---|---|---|
+| `archer/ambushed_1.wav` | The trees! They were in the trees! | shock; a sharp shout, turning |
+| `archer/ambushed_2.wav` | Ambush! Too close! | shock; a sharp shout, turning |
+| `archer/ambushed_3.wav` | I never saw them! | shock; a sharp shout, turning |
+
+### Archer: Out of order (`disordered`)
+
+*When:* His squad's formation is lost.  
+*Delivery:* urgent, shouted at the men beside him
+
+| File | Line | Delivery |
+|---|---|---|
+| `archer/disordered_1.wav` | Spread out properly! | urgent, shouted at the men beside him |
+| `archer/disordered_2.wav` | We're all over the place! | urgent, shouted at the men beside him |
+| `archer/disordered_3.wav` | Back in line, bows! | urgent, shouted at the men beside him |
+
+### Archer: Standing firm (`standing_firm`)
+
+*When:* Braced pikes, a square or a shield wall take the blow and hold.  
+*Delivery:* fierce, teeth gritted, pushing back
+
+| File | Line | Delivery |
+|---|---|---|
+| `archer/standing_firm_1.wav` | They stopped. Shoot! | fierce, teeth gritted, pushing back |
+| `archer/standing_firm_2.wav` | Still standing! | fierce, teeth gritted, pushing back |
+| `archer/standing_firm_3.wav` | That held! Keep loosing! | fierce, teeth gritted, pushing back |
+
+### Archer: No clear shot (`shot_blocked`)
+
+*When:* A bowman holds his shot: friends are in the way.  
+*Delivery:* annoyed, urgent; shouted at a friend's back
+
+| File | Line | Delivery |
+|---|---|---|
+| `archer/shot_blocked_1.wav` | Our own men are in the way! | annoyed, urgent; shouted at a friend's back |
+| `archer/shot_blocked_2.wav` | No clear shot! | annoyed, urgent; shouted at a friend's back |
+| `archer/shot_blocked_3.wav` | Move! I can't shoot through you! | annoyed, urgent; shouted at a friend's back |
+
 ### Archer: Hurt (`pain`)
 
 *When:* Struck and hurt, still standing: a grunt or a cry.  
@@ -804,7 +988,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `archer/death_moan_2.wav` | Ohh... (a short moan) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 | `archer/death_moan_3.wav` | Ghh... | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 
-## Dwarf (`dwarf`): 104 lines
+## Dwarf (`dwarf`): 128 lines
 
 *Used by:* Dwarves, Dwarf Grenadiers.  
 *Casting:* A gruff old dwarf: deep, gravelly, stubborn, dry humour. Myth's dwarves: a Scots or northern burr suits.
@@ -1116,6 +1300,94 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `dwarf/idle_3.wav` | Too much sky up here. | relaxed, bored aside; quiet |
 | `dwarf/idle_4.wav` | Rain again... | relaxed, bored aside; quiet |
 
+### Dwarf: High ground (`high_ground`)
+
+*When:* He, or a friend beside him, strikes down at a foe below.  
+*Delivery:* pleased, shouted along the line
+
+| File | Line | Delivery |
+|---|---|---|
+| `dwarf/high_ground_1.wav` | High ground! Best place to throw from! | pleased, shouted along the line |
+| `dwarf/high_ground_2.wav` | Up here, I'm tall! | pleased, shouted along the line |
+| `dwarf/high_ground_3.wav` | Rolls nicely downhill, this! | pleased, shouted along the line |
+
+### Dwarf: Low ground (`low_ground`)
+
+*When:* Fighting uphill: struck from above, or striking up a slope.  
+*Delivery:* strained, out of breath, shouted up at the captain
+
+| File | Line | Delivery |
+|---|---|---|
+| `dwarf/low_ground_1.wav` | Get us off this slope! | strained, out of breath, shouted up at the captain |
+| `dwarf/low_ground_2.wav` | They're above us! I hate that! | strained, out of breath, shouted up at the captain |
+| `dwarf/low_ground_3.wav` | Higher ground! My knees! | strained, out of breath, shouted up at the captain |
+
+### Dwarf: In the mud (`in_mud`)
+
+*When:* Struck while in mud or swamp.  
+*Delivery:* straining, one leg stuck; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `dwarf/in_mud_1.wav` | I'm in it to the beard! | straining, one leg stuck; shouted |
+| `dwarf/in_mud_2.wav` | Mud! My powder! | straining, one leg stuck; shouted |
+| `dwarf/in_mud_3.wav` | Stone! Give me honest stone! | straining, one leg stuck; shouted |
+
+### Dwarf: In the water (`in_water`)
+
+*When:* Struck or shot while wading.  
+*Delivery:* gasping, cold, water round the legs; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `dwarf/in_water_1.wav` | Water! Keep the powder dry! | gasping, cold, water round the legs; shouted |
+| `dwarf/in_water_2.wav` | I don't swim! I sink! | gasping, cold, water round the legs; shouted |
+| `dwarf/in_water_3.wav` | Out! Out of the wet! | gasping, cold, water round the legs; shouted |
+
+### Dwarf: Ambushed (`ambushed`)
+
+*When:* Struck by men he had not seen among the trees.  
+*Delivery:* shock; a sharp shout, turning
+
+| File | Line | Delivery |
+|---|---|---|
+| `dwarf/ambushed_1.wav` | Trees! Never trust trees! | shock; a sharp shout, turning |
+| `dwarf/ambushed_2.wav` | Ambush! Sneaky beggars! | shock; a sharp shout, turning |
+| `dwarf/ambushed_3.wav` | They were in the bushes! | shock; a sharp shout, turning |
+
+### Dwarf: Out of order (`disordered`)
+
+*When:* His squad's formation is lost.  
+*Delivery:* urgent, shouted at the men beside him
+
+| File | Line | Delivery |
+|---|---|---|
+| `dwarf/disordered_1.wav` | Where's the line gone? | urgent, shouted at the men beside him |
+| `dwarf/disordered_2.wav` | Get back here, you lot! | urgent, shouted at the men beside him |
+| `dwarf/disordered_3.wav` | Close up, before I fall over you! | urgent, shouted at the men beside him |
+
+### Dwarf: Standing firm (`standing_firm`)
+
+*When:* Braced pikes, a square or a shield wall take the blow and hold.  
+*Delivery:* fierce, teeth gritted, pushing back
+
+| File | Line | Delivery |
+|---|---|---|
+| `dwarf/standing_firm_1.wav` | Like bedrock! | fierce, teeth gritted, pushing back |
+| `dwarf/standing_firm_2.wav` | Try harder, longshanks! | fierce, teeth gritted, pushing back |
+| `dwarf/standing_firm_3.wav` | We don't shift! | fierce, teeth gritted, pushing back |
+
+### Dwarf: No clear shot (`shot_blocked`)
+
+*When:* A bowman holds his shot: friends are in the way.  
+*Delivery:* annoyed, urgent; shouted at a friend's back
+
+| File | Line | Delivery |
+|---|---|---|
+| `dwarf/shot_blocked_1.wav` | Get out of my throw! | annoyed, urgent; shouted at a friend's back |
+| `dwarf/shot_blocked_2.wav` | I'll blow up our own! | annoyed, urgent; shouted at a friend's back |
+| `dwarf/shot_blocked_3.wav` | Move, or lose a leg! | annoyed, urgent; shouted at a friend's back |
+
 ### Dwarf: Hurt (`pain`)
 
 *When:* Struck and hurt, still standing: a grunt or a cry.  
@@ -1161,7 +1433,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `dwarf/cackle_3.wav` | Hee hee! Look at 'em fly! | manic, breathless glee; 1-1.5 s |
 | `dwarf/cackle_4.wav` | Ha! Another! | manic, breathless glee; 1-1.5 s |
 
-## Rider (`rider`): 98 lines
+## Rider (`rider`): 122 lines
 
 *Used by:* Light Cavalry, Heavy Cavalry, Wolf Riders.  
 *Casting:* A horseman: proud, dashing, loud from the saddle. Breathier on the move lines, as if riding.
@@ -1461,6 +1733,94 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `rider/idle_3.wav` | Easy, girl. | relaxed, bored aside; quiet |
 | `rider/idle_4.wav` | Nothing to chase. | relaxed, bored aside; quiet |
 
+### Rider: High ground (`high_ground`)
+
+*When:* He, or a friend beside him, strikes down at a foe below.  
+*Delivery:* pleased, shouted along the line
+
+| File | Line | Delivery |
+|---|---|---|
+| `rider/high_ground_1.wav` | We have the slope! Ride down! | pleased, shouted along the line |
+| `rider/high_ground_2.wav` | High ground! Good charging country! | pleased, shouted along the line |
+| `rider/high_ground_3.wav` | Down on them! | pleased, shouted along the line |
+
+### Rider: Low ground (`low_ground`)
+
+*When:* Fighting uphill: struck from above, or striking up a slope.  
+*Delivery:* strained, out of breath, shouted up at the captain
+
+| File | Line | Delivery |
+|---|---|---|
+| `rider/low_ground_1.wav` | They're above us! Go round! | strained, out of breath, shouted up at the captain |
+| `rider/low_ground_2.wav` | Uphill! Find a better way! | strained, out of breath, shouted up at the captain |
+| `rider/low_ground_3.wav` | We need the higher ground! | strained, out of breath, shouted up at the captain |
+
+### Rider: In the mud (`in_mud`)
+
+*When:* Struck while in mud or swamp.  
+*Delivery:* straining, one leg stuck; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `rider/in_mud_1.wav` | The horses are stuck! | straining, one leg stuck; shouted |
+| `rider/in_mud_2.wav` | No gallop in this mud! | straining, one leg stuck; shouted |
+| `rider/in_mud_3.wav` | Firm ground! Turn her! | straining, one leg stuck; shouted |
+
+### Rider: In the water (`in_water`)
+
+*When:* Struck or shot while wading.  
+*Delivery:* gasping, cold, water round the legs; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `rider/in_water_1.wav` | Out of the river! Up the bank! | gasping, cold, water round the legs; shouted |
+| `rider/in_water_2.wav` | She can't stand in this! | gasping, cold, water round the legs; shouted |
+| `rider/in_water_3.wav` | Too deep! Pull out! | gasping, cold, water round the legs; shouted |
+
+### Rider: Ambushed (`ambushed`)
+
+*When:* Struck by men he had not seen among the trees.  
+*Delivery:* shock; a sharp shout, turning
+
+| File | Line | Delivery |
+|---|---|---|
+| `rider/ambushed_1.wav` | Riders in the trees! Wheel! | shock; a sharp shout, turning |
+| `rider/ambushed_2.wav` | Ambush! Get clear! | shock; a sharp shout, turning |
+| `rider/ambushed_3.wav` | They hid from us! | shock; a sharp shout, turning |
+
+### Rider: Out of order (`disordered`)
+
+*When:* His squad's formation is lost.  
+*Delivery:* urgent, shouted at the men beside him
+
+| File | Line | Delivery |
+|---|---|---|
+| `rider/disordered_1.wav` | Knee to knee! Close up! | urgent, shouted at the men beside him |
+| `rider/disordered_2.wav` | We've lost our order! | urgent, shouted at the men beside him |
+| `rider/disordered_3.wav` | Re-form! Re-form! | urgent, shouted at the men beside him |
+
+### Rider: Standing firm (`standing_firm`)
+
+*When:* Braced pikes, a square or a shield wall take the blow and hold.  
+*Delivery:* fierce, teeth gritted, pushing back
+
+| File | Line | Delivery |
+|---|---|---|
+| `rider/standing_firm_1.wav` | We hold! Steady the horses! | fierce, teeth gritted, pushing back |
+| `rider/standing_firm_2.wav` | They broke on us! | fierce, teeth gritted, pushing back |
+| `rider/standing_firm_3.wav` | Good lad. Stand. | fierce, teeth gritted, pushing back |
+
+### Rider: No clear shot (`shot_blocked`)
+
+*When:* A bowman holds his shot: friends are in the way.  
+*Delivery:* annoyed, urgent; shouted at a friend's back
+
+| File | Line | Delivery |
+|---|---|---|
+| `rider/shot_blocked_1.wav` | Ours are in front of me! | annoyed, urgent; shouted at a friend's back |
+| `rider/shot_blocked_2.wav` | Not through our own! | annoyed, urgent; shouted at a friend's back |
+| `rider/shot_blocked_3.wav` | Clear the way! | annoyed, urgent; shouted at a friend's back |
+
 ### Rider: Hurt (`pain`)
 
 *When:* Struck and hurt, still standing: a grunt or a cry.  
@@ -1496,7 +1856,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `rider/death_moan_2.wav` | Ohh... | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 | `rider/death_moan_3.wav` | Ghh... (gurgling) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 
-## Hero (`hero`): 89 lines
+## Hero (`hero`): 113 lines
 
 *Used by:* Heroes.  
 *Casting:* The lord or lady at the army's head: noble, commanding, warm with his own men and iron with the foe. One actor; the enemy's heroes play the same lines pitched darker.
@@ -1764,6 +2124,94 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `hero/idle_3.wav` | I have seen too many wars. | relaxed, bored aside; quiet |
 | `hero/idle_4.wav` | Stay sharp. | relaxed, bored aside; quiet |
 
+### Hero: High ground (`high_ground`)
+
+*When:* He, or a friend beside him, strikes down at a foe below.  
+*Delivery:* pleased, shouted along the line
+
+| File | Line | Delivery |
+|---|---|---|
+| `hero/high_ground_1.wav` | We have the high ground! Use it! | pleased, shouted along the line |
+| `hero/high_ground_2.wav` | Let them climb to us! | pleased, shouted along the line |
+| `hero/high_ground_3.wav` | The hill is ours! Keep it! | pleased, shouted along the line |
+
+### Hero: Low ground (`low_ground`)
+
+*When:* Fighting uphill: struck from above, or striking up a slope.  
+*Delivery:* strained, out of breath, shouted up at the captain
+
+| File | Line | Delivery |
+|---|---|---|
+| `hero/low_ground_1.wav` | We need higher ground! | strained, out of breath, shouted up at the captain |
+| `hero/low_ground_2.wav` | They hold the height! Take it! | strained, out of breath, shouted up at the captain |
+| `hero/low_ground_3.wav` | Do not fight them from below! | strained, out of breath, shouted up at the captain |
+
+### Hero: In the mud (`in_mud`)
+
+*When:* Struck while in mud or swamp.  
+*Delivery:* straining, one leg stuck; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `hero/in_mud_1.wav` | This mud will bury us! Move! | straining, one leg stuck; shouted |
+| `hero/in_mud_2.wav` | Firm ground! Follow me! | straining, one leg stuck; shouted |
+| `hero/in_mud_3.wav` | Get out of the mire! | straining, one leg stuck; shouted |
+
+### Hero: In the water (`in_water`)
+
+*When:* Struck or shot while wading.  
+*Delivery:* gasping, cold, water round the legs; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `hero/in_water_1.wav` | Out of the water! To the bank! | gasping, cold, water round the legs; shouted |
+| `hero/in_water_2.wav` | Not here! Not in the river! | gasping, cold, water round the legs; shouted |
+| `hero/in_water_3.wav` | Cross! Do not stop to fight! | gasping, cold, water round the legs; shouted |
+
+### Hero: Ambushed (`ambushed`)
+
+*When:* Struck by men he had not seen among the trees.  
+*Delivery:* shock; a sharp shout, turning
+
+| File | Line | Delivery |
+|---|---|---|
+| `hero/ambushed_1.wav` | Ambush! To me! | shock; a sharp shout, turning |
+| `hero/ambushed_2.wav` | The trees! Turn and face them! | shock; a sharp shout, turning |
+| `hero/ambushed_3.wav` | So that's where they were. | shock; a sharp shout, turning |
+
+### Hero: Out of order (`disordered`)
+
+*When:* His squad's formation is lost.  
+*Delivery:* urgent, shouted at the men beside him
+
+| File | Line | Delivery |
+|---|---|---|
+| `hero/disordered_1.wav` | Hold your ranks! | urgent, shouted at the men beside him |
+| `hero/disordered_2.wav` | Close the line! On me! | urgent, shouted at the men beside him |
+| `hero/disordered_3.wav` | Order! Keep your order! | urgent, shouted at the men beside him |
+
+### Hero: Standing firm (`standing_firm`)
+
+*When:* Braced pikes, a square or a shield wall take the blow and hold.  
+*Delivery:* fierce, teeth gritted, pushing back
+
+| File | Line | Delivery |
+|---|---|---|
+| `hero/standing_firm_1.wav` | Well stood! Well stood! | fierce, teeth gritted, pushing back |
+| `hero/standing_firm_2.wav` | See? They cannot break us! | fierce, teeth gritted, pushing back |
+| `hero/standing_firm_3.wav` | Hold! They are failing! | fierce, teeth gritted, pushing back |
+
+### Hero: No clear shot (`shot_blocked`)
+
+*When:* A bowman holds his shot: friends are in the way.  
+*Delivery:* annoyed, urgent; shouted at a friend's back
+
+| File | Line | Delivery |
+|---|---|---|
+| `hero/shot_blocked_1.wav` | Hold! Our men are there! | annoyed, urgent; shouted at a friend's back |
+| `hero/shot_blocked_2.wav` | Not through our own! | annoyed, urgent; shouted at a friend's back |
+| `hero/shot_blocked_3.wav` | Clear my way! | annoyed, urgent; shouted at a friend's back |
+
 ### Hero: Hurt (`pain`)
 
 *When:* Struck and hurt, still standing: a grunt or a cry.  
@@ -1798,7 +2246,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `hero/death_moan_2.wav` | Uhhh... | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 | `hero/death_moan_3.wav` | Ghh... | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 
-## Wizard (`wizard`): 101 lines
+## Wizard (`wizard`): 125 lines
 
 *Used by:* Wizards, Journeymen.  
 *Casting:* An old scholar-mage and healer: measured, faintly eerie, a little proud. Speaks as if half his mind is elsewhere.
@@ -2110,6 +2558,94 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `wizard/idle_3.wav` | Do you hear that? | relaxed, bored aside; quiet |
 | `wizard/idle_4.wav` | The air tastes of rain. | relaxed, bored aside; quiet |
 
+### Wizard: High ground (`high_ground`)
+
+*When:* He, or a friend beside him, strikes down at a foe below.  
+*Delivery:* pleased, shouted along the line
+
+| File | Line | Delivery |
+|---|---|---|
+| `wizard/high_ground_1.wav` | A fine height. They will regret it. | pleased, shouted along the line |
+| `wizard/high_ground_2.wav` | We stand above them. Good. | pleased, shouted along the line |
+| `wizard/high_ground_3.wav` | The hill favours us. | pleased, shouted along the line |
+
+### Wizard: Low ground (`low_ground`)
+
+*When:* Fighting uphill: struck from above, or striking up a slope.  
+*Delivery:* strained, out of breath, shouted up at the captain
+
+| File | Line | Delivery |
+|---|---|---|
+| `wizard/low_ground_1.wav` | They stand above us. Unwise. | strained, out of breath, shouted up at the captain |
+| `wizard/low_ground_2.wav` | We need higher ground! | strained, out of breath, shouted up at the captain |
+| `wizard/low_ground_3.wav` | I cannot work from down here! | strained, out of breath, shouted up at the captain |
+
+### Wizard: In the mud (`in_mud`)
+
+*When:* Struck while in mud or swamp.  
+*Delivery:* straining, one leg stuck; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `wizard/in_mud_1.wav` | The mud has hold of me! | straining, one leg stuck; shouted |
+| `wizard/in_mud_2.wav` | This ground is no friend! | straining, one leg stuck; shouted |
+| `wizard/in_mud_3.wav` | Somebody pull me out! | straining, one leg stuck; shouted |
+
+### Wizard: In the water (`in_water`)
+
+*When:* Struck or shot while wading.  
+*Delivery:* gasping, cold, water round the legs; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `wizard/in_water_1.wav` | The water smothers the fire! | gasping, cold, water round the legs; shouted |
+| `wizard/in_water_2.wav` | Out of the river! Quickly! | gasping, cold, water round the legs; shouted |
+| `wizard/in_water_3.wav` | My robes! Get me out! | gasping, cold, water round the legs; shouted |
+
+### Wizard: Ambushed (`ambushed`)
+
+*When:* Struck by men he had not seen among the trees.  
+*Delivery:* shock; a sharp shout, turning
+
+| File | Line | Delivery |
+|---|---|---|
+| `wizard/ambushed_1.wav` | The trees had eyes! | shock; a sharp shout, turning |
+| `wizard/ambushed_2.wav` | Ambush! I should have felt it! | shock; a sharp shout, turning |
+| `wizard/ambushed_3.wav` | They were hidden there! | shock; a sharp shout, turning |
+
+### Wizard: Out of order (`disordered`)
+
+*When:* His squad's formation is lost.  
+*Delivery:* urgent, shouted at the men beside him
+
+| File | Line | Delivery |
+|---|---|---|
+| `wizard/disordered_1.wav` | You are scattering! Come back! | urgent, shouted at the men beside him |
+| `wizard/disordered_2.wav` | Stand together, fools! | urgent, shouted at the men beside him |
+| `wizard/disordered_3.wav` | The pattern is broken! | urgent, shouted at the men beside him |
+
+### Wizard: Standing firm (`standing_firm`)
+
+*When:* Braced pikes, a square or a shield wall take the blow and hold.  
+*Delivery:* fierce, teeth gritted, pushing back
+
+| File | Line | Delivery |
+|---|---|---|
+| `wizard/standing_firm_1.wav` | It holds. It holds! | fierce, teeth gritted, pushing back |
+| `wizard/standing_firm_2.wav` | They break like water. | fierce, teeth gritted, pushing back |
+| `wizard/standing_firm_3.wav` | Unmoved. | fierce, teeth gritted, pushing back |
+
+### Wizard: No clear shot (`shot_blocked`)
+
+*When:* A bowman holds his shot: friends are in the way.  
+*Delivery:* annoyed, urgent; shouted at a friend's back
+
+| File | Line | Delivery |
+|---|---|---|
+| `wizard/shot_blocked_1.wav` | I will burn our own! | annoyed, urgent; shouted at a friend's back |
+| `wizard/shot_blocked_2.wav` | Stand aside! | annoyed, urgent; shouted at a friend's back |
+| `wizard/shot_blocked_3.wav` | Friends! I dare not! | annoyed, urgent; shouted at a friend's back |
+
 ### Wizard: Hurt (`pain`)
 
 *When:* Struck and hurt, still standing: a grunt or a cry.  
@@ -2144,7 +2680,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `wizard/death_moan_2.wav` | Ohh... | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 | `wizard/death_moan_3.wav` | Ghh... | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 
-## Berserker (`berserker`): 97 lines
+## Berserker (`berserker`): 121 lines
 
 *Used by:* Berserkers.  
 *Casting:* A wild northman, half-mad with battle joy: hoarse, laughing, shouting. Little patience for orders.
@@ -2444,6 +2980,94 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `berserker/idle_3.wav` | Hrrr... | relaxed, bored aside; quiet |
 | `berserker/idle_4.wav` | Need a fight. | relaxed, bored aside; quiet |
 
+### Berserker: High ground (`high_ground`)
+
+*When:* He, or a friend beside him, strikes down at a foe below.  
+*Delivery:* pleased, shouted along the line
+
+| File | Line | Delivery |
+|---|---|---|
+| `berserker/high_ground_1.wav` | DOWN ON THEM! | pleased, shouted along the line |
+| `berserker/high_ground_2.wav` | I SEE ALL OF YOU! | pleased, shouted along the line |
+| `berserker/high_ground_3.wav` | JUMP! JUMP ON THEM! | pleased, shouted along the line |
+
+### Berserker: Low ground (`low_ground`)
+
+*When:* Fighting uphill: struck from above, or striking up a slope.  
+*Delivery:* strained, out of breath, shouted up at the captain
+
+| File | Line | Delivery |
+|---|---|---|
+| `berserker/low_ground_1.wav` | COME DOWN HERE! | strained, out of breath, shouted up at the captain |
+| `berserker/low_ground_2.wav` | UP! UP THE HILL! | strained, out of breath, shouted up at the captain |
+| `berserker/low_ground_3.wav` | I'LL PULL YOU DOWN! | strained, out of breath, shouted up at the captain |
+
+### Berserker: In the mud (`in_mud`)
+
+*When:* Struck while in mud or swamp.  
+*Delivery:* straining, one leg stuck; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `berserker/in_mud_1.wav` | THE MUD BITES! | straining, one leg stuck; shouted |
+| `berserker/in_mud_2.wav` | LET GO OF ME, MUD! | straining, one leg stuck; shouted |
+| `berserker/in_mud_3.wav` | CRAWL! CRAWL AND KILL! | straining, one leg stuck; shouted |
+
+### Berserker: In the water (`in_water`)
+
+*When:* Struck or shot while wading.  
+*Delivery:* gasping, cold, water round the legs; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `berserker/in_water_1.wav` | THE RIVER'S IN MY WAY! | gasping, cold, water round the legs; shouted |
+| `berserker/in_water_2.wav` | OUT! OUT AND KILL! | gasping, cold, water round the legs; shouted |
+| `berserker/in_water_3.wav` | I'LL DRINK IT DRY! | gasping, cold, water round the legs; shouted |
+
+### Berserker: Ambushed (`ambushed`)
+
+*When:* Struck by men he had not seen among the trees.  
+*Delivery:* shock; a sharp shout, turning
+
+| File | Line | Delivery |
+|---|---|---|
+| `berserker/ambushed_1.wav` | HIDING FROM ME? | shock; a sharp shout, turning |
+| `berserker/ambushed_2.wav` | THE TREES! KILL THE TREES! | shock; a sharp shout, turning |
+| `berserker/ambushed_3.wav` | AMBUSH? GOOD! | shock; a sharp shout, turning |
+
+### Berserker: Out of order (`disordered`)
+
+*When:* His squad's formation is lost.  
+*Delivery:* urgent, shouted at the men beside him
+
+| File | Line | Delivery |
+|---|---|---|
+| `berserker/disordered_1.wav` | WHO CARES WHERE I STAND! | urgent, shouted at the men beside him |
+| `berserker/disordered_2.wav` | WHERE ARE THE REST OF YOU? | urgent, shouted at the men beside him |
+| `berserker/disordered_3.wav` | TO ME! OR DON'T! | urgent, shouted at the men beside him |
+
+### Berserker: Standing firm (`standing_firm`)
+
+*When:* Braced pikes, a square or a shield wall take the blow and hold.  
+*Delivery:* fierce, teeth gritted, pushing back
+
+| File | Line | Delivery |
+|---|---|---|
+| `berserker/standing_firm_1.wav` | HIT ME AGAIN! | fierce, teeth gritted, pushing back |
+| `berserker/standing_firm_2.wav` | THAT TICKLES! | fierce, teeth gritted, pushing back |
+| `berserker/standing_firm_3.wav` | I DON'T MOVE! | fierce, teeth gritted, pushing back |
+
+### Berserker: No clear shot (`shot_blocked`)
+
+*When:* A bowman holds his shot: friends are in the way.  
+*Delivery:* annoyed, urgent; shouted at a friend's back
+
+| File | Line | Delivery |
+|---|---|---|
+| `berserker/shot_blocked_1.wav` | OUT OF MY WAY! | annoyed, urgent; shouted at a friend's back |
+| `berserker/shot_blocked_2.wav` | MOVE OR I GO THROUGH YOU! | annoyed, urgent; shouted at a friend's back |
+| `berserker/shot_blocked_3.wav` | WHOSE HEAD IS THAT? | annoyed, urgent; shouted at a friend's back |
+
 ### Berserker: Hurt (`pain`)
 
 *When:* Struck and hurt, still standing: a grunt or a cry.  
@@ -2478,7 +3102,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `berserker/death_moan_2.wav` | Grrr... (a dying growl) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 | `berserker/death_moan_3.wav` | Ghh... | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 
-## Archon (`archon`): 96 lines
+## Archon (`archon`): 120 lines
 
 *Used by:* Archons.  
 *Casting:* A winged warrior of the heavens: calm, resonant, unearthly, never hurried. Record dry; the page adds no reverb.
@@ -2777,6 +3401,94 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `archon/idle_2.wav` | We wait. | relaxed, bored aside; quiet |
 | `archon/idle_3.wav` | All is still. | relaxed, bored aside; quiet |
 | `archon/idle_4.wav` | Patience, mortal. | relaxed, bored aside; quiet |
+
+### Archon: High ground (`high_ground`)
+
+*When:* He, or a friend beside him, strikes down at a foe below.  
+*Delivery:* pleased, shouted along the line
+
+| File | Line | Delivery |
+|---|---|---|
+| `archon/high_ground_1.wav` | The height is ours. | pleased, shouted along the line |
+| `archon/high_ground_2.wav` | We look down on them. | pleased, shouted along the line |
+| `archon/high_ground_3.wav` | They climb to their judgement. | pleased, shouted along the line |
+
+### Archon: Low ground (`low_ground`)
+
+*When:* Fighting uphill: struck from above, or striking up a slope.  
+*Delivery:* strained, out of breath, shouted up at the captain
+
+| File | Line | Delivery |
+|---|---|---|
+| `archon/low_ground_1.wav` | They stand above us. | strained, out of breath, shouted up at the captain |
+| `archon/low_ground_2.wav` | We must rise higher. | strained, out of breath, shouted up at the captain |
+| `archon/low_ground_3.wav` | Take the height. | strained, out of breath, shouted up at the captain |
+
+### Archon: In the mud (`in_mud`)
+
+*When:* Struck while in mud or swamp.  
+*Delivery:* straining, one leg stuck; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `archon/in_mud_1.wav` | The earth clings. | straining, one leg stuck; shouted |
+| `archon/in_mud_2.wav` | Rise out of the mire. | straining, one leg stuck; shouted |
+| `archon/in_mud_3.wav` | This ground is unclean. | straining, one leg stuck; shouted |
+
+### Archon: In the water (`in_water`)
+
+*When:* Struck or shot while wading.  
+*Delivery:* gasping, cold, water round the legs; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `archon/in_water_1.wav` | Leave the water. | gasping, cold, water round the legs; shouted |
+| `archon/in_water_2.wav` | The river drags at us. | gasping, cold, water round the legs; shouted |
+| `archon/in_water_3.wav` | To the bank. | gasping, cold, water round the legs; shouted |
+
+### Archon: Ambushed (`ambushed`)
+
+*When:* Struck by men he had not seen among the trees.  
+*Delivery:* shock; a sharp shout, turning
+
+| File | Line | Delivery |
+|---|---|---|
+| `archon/ambushed_1.wav` | They hid from the light. | shock; a sharp shout, turning |
+| `archon/ambushed_2.wav` | Ambush. Turn. | shock; a sharp shout, turning |
+| `archon/ambushed_3.wav` | The trees concealed them. | shock; a sharp shout, turning |
+
+### Archon: Out of order (`disordered`)
+
+*When:* His squad's formation is lost.  
+*Delivery:* urgent, shouted at the men beside him
+
+| File | Line | Delivery |
+|---|---|---|
+| `archon/disordered_1.wav` | Restore the line. | urgent, shouted at the men beside him |
+| `archon/disordered_2.wav` | We are scattered. | urgent, shouted at the men beside him |
+| `archon/disordered_3.wav` | Stand as one. | urgent, shouted at the men beside him |
+
+### Archon: Standing firm (`standing_firm`)
+
+*When:* Braced pikes, a square or a shield wall take the blow and hold.  
+*Delivery:* fierce, teeth gritted, pushing back
+
+| File | Line | Delivery |
+|---|---|---|
+| `archon/standing_firm_1.wav` | We do not yield. | fierce, teeth gritted, pushing back |
+| `archon/standing_firm_2.wav` | They break upon us. | fierce, teeth gritted, pushing back |
+| `archon/standing_firm_3.wav` | Unshaken. | fierce, teeth gritted, pushing back |
+
+### Archon: No clear shot (`shot_blocked`)
+
+*When:* A bowman holds his shot: friends are in the way.  
+*Delivery:* annoyed, urgent; shouted at a friend's back
+
+| File | Line | Delivery |
+|---|---|---|
+| `archon/shot_blocked_1.wav` | Our own stand there. | annoyed, urgent; shouted at a friend's back |
+| `archon/shot_blocked_2.wav` | I will not strike them. | annoyed, urgent; shouted at a friend's back |
+| `archon/shot_blocked_3.wav` | Clear the way. | annoyed, urgent; shouted at a friend's back |
 
 ### Archon: Hurt (`pain`)
 
@@ -3770,7 +4482,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `herald/enemy_flag_taken_2.wav` | Their flag is ours! | clear and grave, a herald's report, mono; urgent for the alarms, never shouted |
 | `herald/enemy_flag_taken_3.wav` | One banner fewer against us. | clear and grave, a herald's report, mono; urgent for the alarms, never shouted |
 
-## Light Infantry (`light_infantry`): 47 lines
+## Light Infantry (`light_infantry`): 71 lines
 
 *Used by:* Light Infantry.  
 *Casting:* A conscript of nineteen or twenty: lean, quick, frightened, rural English. Clueless and quite sincere about it: unsure which way is forward, who the enemy is, or what a flank is. Never jokes; he really wants to know.
@@ -3894,6 +4606,94 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `light_infantry/idle_4.wav` | Anyone got bread? | small, sincere, bored; quiet |
 | `light_infantry/idle_5.wav` | Nobody's told me anything. | small, sincere, bored; quiet |
 
+### Light Infantry: High ground (`high_ground`)
+
+*When:* He, or a friend beside him, strikes down at a foe below.  
+*Delivery:* pleased, shouted along the line
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/high_ground_1.wav` | We're higher up! Is that good? | pleased, shouted along the line |
+| `light_infantry/high_ground_2.wav` | High ground! We've got it! | pleased, shouted along the line |
+| `light_infantry/high_ground_3.wav` | They've got to climb! Ha! | pleased, shouted along the line |
+
+### Light Infantry: Low ground (`low_ground`)
+
+*When:* Fighting uphill: struck from above, or striking up a slope.  
+*Delivery:* strained, out of breath, shouted up at the captain
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/low_ground_1.wav` | Why are we at the bottom? | strained, out of breath, shouted up at the captain |
+| `light_infantry/low_ground_2.wav` | They're up there! We need higher ground! | strained, out of breath, shouted up at the captain |
+| `light_infantry/low_ground_3.wav` | Who picked this hill? | strained, out of breath, shouted up at the captain |
+
+### Light Infantry: In the mud (`in_mud`)
+
+*When:* Struck while in mud or swamp.  
+*Delivery:* straining, one leg stuck; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/in_mud_1.wav` | My boot! It's got my boot! | straining, one leg stuck; shouted |
+| `light_infantry/in_mud_2.wav` | I'm stuck! Lads, I'm stuck! | straining, one leg stuck; shouted |
+| `light_infantry/in_mud_3.wav` | It's just mud. It's all mud! | straining, one leg stuck; shouted |
+
+### Light Infantry: In the water (`in_water`)
+
+*When:* Struck or shot while wading.  
+*Delivery:* gasping, cold, water round the legs; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/in_water_1.wav` | It's cold! It's so cold! | gasping, cold, water round the legs; shouted |
+| `light_infantry/in_water_2.wav` | Can we fight on the dry bit? | gasping, cold, water round the legs; shouted |
+| `light_infantry/in_water_3.wav` | Out of the water! Out! | gasping, cold, water round the legs; shouted |
+
+### Light Infantry: Ambushed (`ambushed`)
+
+*When:* Struck by men he had not seen among the trees.  
+*Delivery:* shock; a sharp shout, turning
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/ambushed_1.wav` | The trees! The trees have men in! | shock; a sharp shout, turning |
+| `light_infantry/ambushed_2.wav` | Ambush! I think! Yes! Ambush! | shock; a sharp shout, turning |
+| `light_infantry/ambushed_3.wav` | Nobody said they were in there! | shock; a sharp shout, turning |
+
+### Light Infantry: Out of order (`disordered`)
+
+*When:* His squad's formation is lost.  
+*Delivery:* urgent, shouted at the men beside him
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/disordered_1.wav` | Where am I meant to stand? | urgent, shouted at the men beside him |
+| `light_infantry/disordered_2.wav` | Is this our line? Is this us? | urgent, shouted at the men beside him |
+| `light_infantry/disordered_3.wav` | Wait, wait for me! | urgent, shouted at the men beside him |
+
+### Light Infantry: Standing firm (`standing_firm`)
+
+*When:* Braced pikes, a square or a shield wall take the blow and hold.  
+*Delivery:* fierce, teeth gritted, pushing back
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/standing_firm_1.wav` | We're still here! We're still here! | fierce, teeth gritted, pushing back |
+| `light_infantry/standing_firm_2.wav` | It worked! It actually worked! | fierce, teeth gritted, pushing back |
+| `light_infantry/standing_firm_3.wav` | Hold! Like he showed us! | fierce, teeth gritted, pushing back |
+
+### Light Infantry: No clear shot (`shot_blocked`)
+
+*When:* A bowman holds his shot: friends are in the way.  
+*Delivery:* annoyed, urgent; shouted at a friend's back
+
+| File | Line | Delivery |
+|---|---|---|
+| `light_infantry/shot_blocked_1.wav` | You're in my way! | annoyed, urgent; shouted at a friend's back |
+| `light_infantry/shot_blocked_2.wav` | Don't throw! That's ours! | annoyed, urgent; shouted at a friend's back |
+| `light_infantry/shot_blocked_3.wav` | Move your head! | annoyed, urgent; shouted at a friend's back |
+
 ### Light Infantry: Hurt (`pain`)
 
 *When:* Struck and hurt, still standing: a grunt or a cry.  
@@ -3928,12 +4728,100 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `light_infantry/death_moan_2.wav` | Uhhh... (a last breath) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 | `light_infantry/death_moan_3.wav` | Ghh... (choking) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 
-## Heavy Infantry (`heavy_infantry`): 10 lines
+## Heavy Infantry (`heavy_infantry`): 34 lines
 
 *Used by:* Heavy Infantry.  
 *Casting:* An armoured sergeant of forty-five: thick chest voice, slow, weary, unshakeable. Northern English. Has outlived three captains and expects to outlive this one.
   
 *Anything not listed here is said in the `soldier` voice.*
+
+### Heavy Infantry: High ground (`high_ground`)
+
+*When:* He, or a friend beside him, strikes down at a foe below.  
+*Delivery:* pleased, shouted along the line
+
+| File | Line | Delivery |
+|---|---|---|
+| `heavy_infantry/high_ground_1.wav` | High ground's ours. Make 'em climb. | pleased, shouted along the line |
+| `heavy_infantry/high_ground_2.wav` | Let them come up. We'll wait. | pleased, shouted along the line |
+| `heavy_infantry/high_ground_3.wav` | Downhill. For once. | pleased, shouted along the line |
+
+### Heavy Infantry: Low ground (`low_ground`)
+
+*When:* Fighting uphill: struck from above, or striking up a slope.  
+*Delivery:* strained, out of breath, shouted up at the captain
+
+| File | Line | Delivery |
+|---|---|---|
+| `heavy_infantry/low_ground_1.wav` | Uphill. In this armour. | strained, out of breath, shouted up at the captain |
+| `heavy_infantry/low_ground_2.wav` | We need higher ground! | strained, out of breath, shouted up at the captain |
+| `heavy_infantry/low_ground_3.wav` | They're above us! Shields up! | strained, out of breath, shouted up at the captain |
+
+### Heavy Infantry: In the mud (`in_mud`)
+
+*When:* Struck while in mud or swamp.  
+*Delivery:* straining, one leg stuck; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `heavy_infantry/in_mud_1.wav` | This mail won't swim in mud! | straining, one leg stuck; shouted |
+| `heavy_infantry/in_mud_2.wav` | Sinking! Find firm ground! | straining, one leg stuck; shouted |
+| `heavy_infantry/in_mud_3.wav` | Mud. Always mud. | straining, one leg stuck; shouted |
+
+### Heavy Infantry: In the water (`in_water`)
+
+*When:* Struck or shot while wading.  
+*Delivery:* gasping, cold, water round the legs; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `heavy_infantry/in_water_1.wav` | Out of the river, before we rust! | gasping, cold, water round the legs; shouted |
+| `heavy_infantry/in_water_2.wav` | No footing here! To the bank! | gasping, cold, water round the legs; shouted |
+| `heavy_infantry/in_water_3.wav` | Steel sinks! Get out! | gasping, cold, water round the legs; shouted |
+
+### Heavy Infantry: Ambushed (`ambushed`)
+
+*When:* Struck by men he had not seen among the trees.  
+*Delivery:* shock; a sharp shout, turning
+
+| File | Line | Delivery |
+|---|---|---|
+| `heavy_infantry/ambushed_1.wav` | Trees! Shields to the trees! | shock; a sharp shout, turning |
+| `heavy_infantry/ambushed_2.wav` | Ambush! Close in! | shock; a sharp shout, turning |
+| `heavy_infantry/ambushed_3.wav` | They were lying in wait! | shock; a sharp shout, turning |
+
+### Heavy Infantry: Out of order (`disordered`)
+
+*When:* His squad's formation is lost.  
+*Delivery:* urgent, shouted at the men beside him
+
+| File | Line | Delivery |
+|---|---|---|
+| `heavy_infantry/disordered_1.wav` | Dress that line! | urgent, shouted at the men beside him |
+| `heavy_infantry/disordered_2.wav` | Gaps! I see gaps! | urgent, shouted at the men beside him |
+| `heavy_infantry/disordered_3.wav` | Shoulder to shoulder! Now! | urgent, shouted at the men beside him |
+
+### Heavy Infantry: Standing firm (`standing_firm`)
+
+*When:* Braced pikes, a square or a shield wall take the blow and hold.  
+*Delivery:* fierce, teeth gritted, pushing back
+
+| File | Line | Delivery |
+|---|---|---|
+| `heavy_infantry/standing_firm_1.wav` | Nothing gets past. | fierce, teeth gritted, pushing back |
+| `heavy_infantry/standing_firm_2.wav` | Is that your best? | fierce, teeth gritted, pushing back |
+| `heavy_infantry/standing_firm_3.wav` | Solid! Stay solid! | fierce, teeth gritted, pushing back |
+
+### Heavy Infantry: No clear shot (`shot_blocked`)
+
+*When:* A bowman holds his shot: friends are in the way.  
+*Delivery:* annoyed, urgent; shouted at a friend's back
+
+| File | Line | Delivery |
+|---|---|---|
+| `heavy_infantry/shot_blocked_1.wav` | Ours are in front! | annoyed, urgent; shouted at a friend's back |
+| `heavy_infantry/shot_blocked_2.wav` | Hold it! Friends! | annoyed, urgent; shouted at a friend's back |
+| `heavy_infantry/shot_blocked_3.wav` | No room to throw! | annoyed, urgent; shouted at a friend's back |
 
 ### Heavy Infantry: Hurt (`pain`)
 
@@ -3969,7 +4857,7 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `heavy_infantry/death_moan_2.wav` | Uhhh... (a last breath) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 | `heavy_infantry/death_moan_3.wav` | Ghh... (choking) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 
-## Pikemen (`pikemen`): 54 lines
+## Pikemen (`pikemen`): 78 lines
 
 *Used by:* Pikemen.  
 *Casting:* Weary English chaps of fifty who have stood in the same line for thirty years: light, dry, southern voices, unhurried, politely disappointed by everything. Understatement in the face of cavalry. The drill shouts are sharp; the rest is a sigh.
@@ -4116,6 +5004,94 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `pikemen/idle_4.wav` | Lovely spot to die. | tired, dry, quiet |
 | `pikemen/idle_5.wav` | It's never a short pike, is it? | tired, dry, quiet |
 
+### Pikemen: High ground (`high_ground`)
+
+*When:* He, or a friend beside him, strikes down at a foe below.  
+*Delivery:* pleased, shouted along the line
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/high_ground_1.wav` | Oh, lovely. A view. | pleased, shouted along the line |
+| `pikemen/high_ground_2.wav` | High ground! Points down, chaps! | pleased, shouted along the line |
+| `pikemen/high_ground_3.wav` | They have to come up. Splendid. | pleased, shouted along the line |
+
+### Pikemen: Low ground (`low_ground`)
+
+*When:* Fighting uphill: struck from above, or striking up a slope.  
+*Delivery:* strained, out of breath, shouted up at the captain
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/low_ground_1.wav` | They're above us. How rude. | strained, out of breath, shouted up at the captain |
+| `pikemen/low_ground_2.wav` | Higher ground, please! Quickly! | strained, out of breath, shouted up at the captain |
+| `pikemen/low_ground_3.wav` | Pushing pikes uphill. Marvellous. | strained, out of breath, shouted up at the captain |
+
+### Pikemen: In the mud (`in_mud`)
+
+*When:* Struck while in mud or swamp.  
+*Delivery:* straining, one leg stuck; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/in_mud_1.wav` | I appear to be stuck! | straining, one leg stuck; shouted |
+| `pikemen/in_mud_2.wav` | One cannot brace in soup! | straining, one leg stuck; shouted |
+| `pikemen/in_mud_3.wav` | Firm ground! Any firm ground! | straining, one leg stuck; shouted |
+
+### Pikemen: In the water (`in_water`)
+
+*When:* Struck or shot while wading.  
+*Delivery:* gasping, cold, water round the legs; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/in_water_1.wav` | I'm wet to the waist! | gasping, cold, water round the legs; shouted |
+| `pikemen/in_water_2.wav` | Out of the water! No footing! | gasping, cold, water round the legs; shouted |
+| `pikemen/in_water_3.wav` | This is not a good place for pikes! | gasping, cold, water round the legs; shouted |
+
+### Pikemen: Ambushed (`ambushed`)
+
+*When:* Struck by men he had not seen among the trees.  
+*Delivery:* shock; a sharp shout, turning
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/ambushed_1.wav` | I say! There's men in those trees! | shock; a sharp shout, turning |
+| `pikemen/ambushed_2.wav` | Ambush! Points left! No, right! | shock; a sharp shout, turning |
+| `pikemen/ambushed_3.wav` | That was hardly sporting! | shock; a sharp shout, turning |
+
+### Pikemen: Out of order (`disordered`)
+
+*When:* His squad's formation is lost.  
+*Delivery:* urgent, shouted at the men beside him
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/disordered_1.wav` | Untangle yourselves! | urgent, shouted at the men beside him |
+| `pikemen/disordered_2.wav` | Whose pike is this? | urgent, shouted at the men beside him |
+| `pikemen/disordered_3.wav` | Form up! Points forward! | urgent, shouted at the men beside him |
+
+### Pikemen: Standing firm (`standing_firm`)
+
+*When:* Braced pikes, a square or a shield wall take the blow and hold.  
+*Delivery:* fierce, teeth gritted, pushing back
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/standing_firm_1.wav` | And that's what the pointy end's for! | fierce, teeth gritted, pushing back |
+| `pikemen/standing_firm_2.wav` | Steady! They're stopping! | fierce, teeth gritted, pushing back |
+| `pikemen/standing_firm_3.wav` | Lean into it! It holds! | fierce, teeth gritted, pushing back |
+
+### Pikemen: No clear shot (`shot_blocked`)
+
+*When:* A bowman holds his shot: friends are in the way.  
+*Delivery:* annoyed, urgent; shouted at a friend's back
+
+| File | Line | Delivery |
+|---|---|---|
+| `pikemen/shot_blocked_1.wav` | You're standing in my way! | annoyed, urgent; shouted at a friend's back |
+| `pikemen/shot_blocked_2.wav` | Not through our own chaps! | annoyed, urgent; shouted at a friend's back |
+| `pikemen/shot_blocked_3.wav` | I can't see past you! | annoyed, urgent; shouted at a friend's back |
+
 ### Pikemen: Hurt (`pain`)
 
 *When:* Struck and hurt, still standing: a grunt or a cry.  
@@ -4150,12 +5126,100 @@ Priority 5 is the gravest news (always heard); 0 is idle chatter (heard only whe
 | `pikemen/death_moan_2.wav` | Uhhh... (a last breath) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 | `pikemen/death_moan_3.wav` | Ghh... (choking) | short, choked, as if the breath were cut off; 0.4-0.8 s; quieter |
 
-## Warriors (`warrior`): 0 lines
+## Warriors (`warrior`): 24 lines
 
 *Used by:* Warriors.  
 *Casting:* A wild Highland Scot of thirty-five, cheerfully mad: high-strung, hoarse, quick, grinning. Hears advice from the sky and his sword, delighted to be outnumbered. Drops without warning from a cackle to a soft, sane, frightening calm.
   
 *Anything not listed here is said in the `soldier` voice.*
+
+### Warriors: High ground (`high_ground`)
+
+*When:* He, or a friend beside him, strikes down at a foe below.  
+*Delivery:* pleased, shouted along the line
+
+| File | Line | Delivery |
+|---|---|---|
+| `warrior/high_ground_1.wav` | Aye, look down on them, lads! | pleased, shouted along the line |
+| `warrior/high_ground_2.wav` | We've the hill! Roll them off it! | pleased, shouted along the line |
+| `warrior/high_ground_3.wav` | Come up here and die! | pleased, shouted along the line |
+
+### Warriors: Low ground (`low_ground`)
+
+*When:* Fighting uphill: struck from above, or striking up a slope.  
+*Delivery:* strained, out of breath, shouted up at the captain
+
+| File | Line | Delivery |
+|---|---|---|
+| `warrior/low_ground_1.wav` | Get up that brae! | strained, out of breath, shouted up at the captain |
+| `warrior/low_ground_2.wav` | They've the hill! Take it off them! | strained, out of breath, shouted up at the captain |
+| `warrior/low_ground_3.wav` | We need higher ground! Climb! | strained, out of breath, shouted up at the captain |
+
+### Warriors: In the mud (`in_mud`)
+
+*When:* Struck while in mud or swamp.  
+*Delivery:* straining, one leg stuck; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `warrior/in_mud_1.wav` | This bog's eating me! | straining, one leg stuck; shouted |
+| `warrior/in_mud_2.wav` | Out the bog! Out! | straining, one leg stuck; shouted |
+| `warrior/in_mud_3.wav` | I've fought in worse! Not much! | straining, one leg stuck; shouted |
+
+### Warriors: In the water (`in_water`)
+
+*When:* Struck or shot while wading.  
+*Delivery:* gasping, cold, water round the legs; shouted
+
+| File | Line | Delivery |
+|---|---|---|
+| `warrior/in_water_1.wav` | Out the burn, ye daft beggars! | gasping, cold, water round the legs; shouted |
+| `warrior/in_water_2.wav` | It's up to ma knees! | gasping, cold, water round the legs; shouted |
+| `warrior/in_water_3.wav` | To the bank! Then kill them! | gasping, cold, water round the legs; shouted |
+
+### Warriors: Ambushed (`ambushed`)
+
+*When:* Struck by men he had not seen among the trees.  
+*Delivery:* shock; a sharp shout, turning
+
+| File | Line | Delivery |
+|---|---|---|
+| `warrior/ambushed_1.wav` | They're in the trees! Good! | shock; a sharp shout, turning |
+| `warrior/ambushed_2.wav` | Ambush! Get in amongst them! | shock; a sharp shout, turning |
+| `warrior/ambushed_3.wav` | Hidin', were ye? | shock; a sharp shout, turning |
+
+### Warriors: Out of order (`disordered`)
+
+*When:* His squad's formation is lost.  
+*Delivery:* urgent, shouted at the men beside him
+
+| File | Line | Delivery |
+|---|---|---|
+| `warrior/disordered_1.wav` | Where's everybody away to? | urgent, shouted at the men beside him |
+| `warrior/disordered_2.wav` | Thegither! Get thegither! | urgent, shouted at the men beside him |
+| `warrior/disordered_3.wav` | Who needs a line? We do! Form! | urgent, shouted at the men beside him |
+
+### Warriors: Standing firm (`standing_firm`)
+
+*When:* Braced pikes, a square or a shield wall take the blow and hold.  
+*Delivery:* fierce, teeth gritted, pushing back
+
+| File | Line | Delivery |
+|---|---|---|
+| `warrior/standing_firm_1.wav` | Shift me! Go on, try! | fierce, teeth gritted, pushing back |
+| `warrior/standing_firm_2.wav` | No' one step! | fierce, teeth gritted, pushing back |
+| `warrior/standing_firm_3.wav` | Ye'll break afore we do! | fierce, teeth gritted, pushing back |
+
+### Warriors: No clear shot (`shot_blocked`)
+
+*When:* A bowman holds his shot: friends are in the way.  
+*Delivery:* annoyed, urgent; shouted at a friend's back
+
+| File | Line | Delivery |
+|---|---|---|
+| `warrior/shot_blocked_1.wav` | Shift yer big heid! | annoyed, urgent; shouted at a friend's back |
+| `warrior/shot_blocked_2.wav` | That's oor lads, ye fool! | annoyed, urgent; shouted at a friend's back |
+| `warrior/shot_blocked_3.wav` | Get oot the road! | annoyed, urgent; shouted at a friend's back |
 
 ## Light Cavalry (`light_cavalry`): 0 lines
 

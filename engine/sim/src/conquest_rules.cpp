@@ -61,6 +61,7 @@ int32_t typeTerrain(UnitType t, Lay lay) {
         case T::Spiders: row = kWolves; break;
         case T::Pegasi: row = kPegasi; break;
         case T::Griffins: row = kGriffins; break;
+        case T::Wight:
         case T::Undead: row = kUndead; break;
         case T::Demons:
         case T::Devils: row = kDemons; break;

@@ -10,7 +10,7 @@ Heroes are what make the war more than a contest of production. A hero leads a s
 
 ## Heroes {#hero-rules}
 
-Every lord begins with one hero, its lord, named for its capital (*Lord of Kingshold*), in one stack with an escort of light infantry, the realm's own rare troops and the capital's guard of archers and heavy infantry. More heroes come by **hire** (below). A hero:
+Every lord begins with one hero, its lord, named for its capital (*Lord of Kingshold*), in one band with twelve light infantry, twelve archers and the realm's own rare troops. More heroes come by **hire** (below). A hero:
 
 - is an army of one man, strength **3 + his level** (and a point for each battle artifact and blessing, never past 9);
 - rises a level with kills, in any fight: 3 kills for level 2, then 7, 12, 18, 25, 33, 42 and 52 for level 9. Each level is 6% more damage and 20 more hit points (chapter [](#hero-levels-in-battle));

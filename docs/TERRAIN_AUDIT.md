@@ -311,20 +311,21 @@ Drawn as rock meshes with the land's rocks (before the water, which is blended o
 ring of foam and a dark wet patch on the water round each that breaks the surface (the waterfalls' batch, kind 2). Beyond the
 close-up land's reach no water rock is drawn (the far land has no scenery but its trees).
 
-### Waves on the shore
+### The water and the shore, made new (2026-12-29)
 
-One function, `shoreSwash` in `kCommon` (shaders.h), takes the height of the ground over the water at a point, its steepness, an
-energy and the pixel size, and returns the foam, the wet sand and the water lying over the beach. The water's own program
-(`kWaterFs`, over the shallows), the battlefield's and close-up land's terrain program (over the beach) and the far land all call
-it, so the line of foam crosses from water to sand unbroken. A wave is born offshore, runs in as a bright thin line, runs up the
-beach to a run-up height, and slides back with a lace of foam behind its front, leaving the sand dark, which dries over several
-seconds. Phase varies with position (value noise), so the waves do not pulse in step; the size of each wave comes from noise at its
-own wave number, and a slow swell (a minute or two) modulates the set; on a sea shore a second, smaller wave sometimes trails the
-first. Pure time-and-position shader: nothing in the sim.
+All in `game/render/shaders.h`, a picture only: where a man wades, drowns or drifts is the simulation's, and nothing in it changed.
 
-`shoreEnergy(surface, flowSpeed)` is the water body kind: the sea's level (under 0.5 to 1.1 m: the far land's inland/sea split) is
-1.0 (run-up 0.1 to 0.3 m of height, so 1 to 3 m along a gentle beach, wave 7.5 to 14 s apart), a lake's 0.13 (a few cm of height, slow),
-and the current kills it: a river, which runs, has none, and a river's mouth fades out up the estuary as the flow takes over.
+- **One edge.** `shoreAt` says where the water ends for the water (`kWaterFs`) and for the land beside it, by a smooth curve through the
+  simulation's 4 m samples, set back unevenly and lapping (`swash`, `waveClock`). It was a ruler's line or a saw's. (It replaces `shoreSwash`.)
+- **One water.** `waterBody` (its colour by depth: silty green over the shoals, near black in the deep, no swimming-pool blue),
+  `waterCover` (how much of the bed it hides), `waterOptics` (sky, sun and moon in it), `seaWaves`, `breakers` and `foamLace` are used
+  by the battlefield's water and by the far sea alike, so no edge of the map or the battlefield shows.
+- **Rivers** carry their ripples and foam with the current; blood, rings and the drifting dead ride on it as before.
+- **The beach:** wet sand and the sheet of each spent wave, wind ribs, shingle, a line of weed and driftwood at the highest water,
+  marram further up; silt, shingle and rushes by a river.
+- **Cost** (GPU ms a frame at 1600x900, one run each, noisy): the ford close 7.6 to 8.5, at Retina scale 14.4 to 17.6 (the worst seen);
+  the sea shore 9.0 to 9.7; a lake and a meadow the same as before.
+- **Known, left alone:** `renderer.cpp` draws piers and boats only while `showUnits_` is false, which nothing sets, so they are never seen.
 
 ## River mouths and the far sea (the strategic view)
 

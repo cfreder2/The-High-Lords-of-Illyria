@@ -25,6 +25,7 @@ enum class Op {
     Wait,       // wait SECONDS        (wall clock)
     WaitTicks,  // wait_ticks N        (simulation ticks, 30 a second)
     Speed,      // speed N
+    CameraLand, // camera_land X Y DISTANCE YAW   (metres on the continent: a conquest)
     Camera,     // camera X Y DISTANCE YAW   (battle metres, as --camera)
     Deaths,     // deaths spawn X Y | melee X Y | blast | fell | burn | cut | shot   (the death demo: every unit type in a grid, then killed that way; or two lines set to fight there)
     Boulder,    // boulder men X Y DX DY N [own] | throw X Y TX TY | count | ground X Y   (the boulder demo: standing men, a stone thrown, the toll)

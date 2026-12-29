@@ -84,8 +84,8 @@ void Conquest::initSites() {
         if (site.kind == Continent::Site::Kind::Temple) st.bit = static_cast<uint8_t>(1u << (temples++ % 8));
         if (site.kind == Continent::Site::Kind::Ruin) {
             int32_t near = INT32_MAX;
-            for (const CityState& c : cities_)
-                if (c.owner != kNeutral) near = std::min(near, std::max(std::abs(c.cx - st.cx), std::abs(c.cy - st.cy)));
+            for (size_t k = 0; k < cities_.size(); ++k)
+                if (const CityState& c = cities_[k]; c.owner != kNeutral || (setup_.landless && continent_.cities()[k].capital && inGame(continent_.cities()[k].owner))) near = std::min(near, std::max(std::abs(c.cx - st.cx), std::abs(c.cy - st.cy)));
             const int32_t band = near < 20 ? 0 : near < 30 ? 1 : near < 40 ? 2 : 3;
             const int32_t roll = static_cast<int32_t>((noise::lattice(sg, static_cast<int64_t>(i), 1) * 4).floorToInt());
             st.guardian = std::min(kGuardianCount - 1, band + roll);

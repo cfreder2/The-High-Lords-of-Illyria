@@ -549,6 +549,7 @@ private:
             if (strikeFrom(k, lead)) continue;
             if (pinned(k)) continue;  // stays to hold a threatened city
             if (t_.gather && (gather(k, lead) || muster(k))) continue;
+            if (mine_.empty() && firstTown(k)) continue;
             goHome(k);
         }
     }
@@ -560,6 +561,8 @@ private:
         for (size_t i = 0; i < c_.cities_.size(); ++i) {
             const C::CityState& t = c_.cities_[i];
             if (t.owner == side_) continue;
+            // (a warband with no town has nobody to bring engines up behind it: under shut gates it only dies)
+            if (mine_.empty() && c_.continent_.cities()[i].walled) continue;
             if (std::find(claimed_.begin(), claimed_.end(), static_cast<int32_t>(i)) != claimed_.end()) continue;
             const int32_t when = eta(s, static_cast<int32_t>(i));
             if (when > t_.rangeDays10) continue;
@@ -747,6 +750,25 @@ private:
             }
         }
         return false;
+    }
+
+    // A lord with no town at all does not stand in a field waiting for good odds: his purse is running out. He goes at the
+    // open village that costs him the least, by the men there and the march.
+    bool firstTown(size_t k) {
+        const C::Stack& s = c_.stacks_[k];
+        int32_t best = -1;
+        int64_t bestCost = INT64_MAX;
+        for (size_t i = 0; i < c_.cities_.size(); ++i) {
+            const int32_t city = static_cast<int32_t>(i);
+            if (c_.continent_.cities()[i].walled || std::find(claimed_.begin(), claimed_.end(), city) != claimed_.end()) continue;
+            const int32_t when = eta(s, city);
+            if (when == INT32_MAX) continue;
+            const int64_t cost = int64_t{when} + menMet(c_.cities_[i].cx, c_.cities_[i].cy);
+            if (cost < bestCost) bestCost = cost, best = city;
+        }
+        if (best < 0 || !march(k, c_.cities_[static_cast<size_t>(best)].cx, c_.cities_[static_cast<size_t>(best)].cy)) return false;
+        claimed_.push_back(best);
+        return true;
     }
 
     // A stack idle in the field goes to the nearest city of ours.
@@ -940,7 +962,7 @@ void Conquest::bannerAlarm(int32_t city) {
 }
 
 void Conquest::runAi(uint8_t side) {
-    questAi(side);   // heroes go exploring when it is safe (conquest_quests.cpp)
+    if (!setup_.landless || citiesOwned(side) > 0) questAi(side);   // (a landless lord wants a town first) heroes go exploring when it is safe (conquest_quests.cpp)
     runSeaAi(side);  // boats first: targets across the water (conquest_sea.cpp)
     ConquestAi(*this, side).run();  // then the war on land
 }

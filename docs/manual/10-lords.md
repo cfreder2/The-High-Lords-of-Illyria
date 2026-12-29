@@ -88,18 +88,18 @@ When you win, the field says *High Lord of Illyria*: "The other lords of Illyria
 
 ### A seat is a realm {#seat}
 
-A lord's **seat** is the capital he began the war in. **Whoever takes it takes his realm.** When your banner reaches the top over a lord's seat:
+Nobody begins the war with a seat. **The first walled town a lord takes is his seat**, and the first capital he takes after that becomes his seat in its place. **Whoever takes it takes his realm.** When your banner reaches the top over a lord's seat:
 
-- he is **out of the war**, at once;
+- he is **out of the war**, at once, unless he or a hero of his is in the field, outside the place: then he fights on without land, with the armies those heroes lead and a third of his chest;
 - **every place he held is yours**, wherever it lies, with its land;
 - **the garrisons of those places swear to you**, man for man where they stand, wounds, ranks and all, and are yours to pay from the next dawn;
-- his armies in the field and at sea **go home**: they followed a lord, and there is none;
-- he and his heroes are gone, and what they carried lies where they stood for the next hero to take up;
-- **his whole chest is yours**, besides the sack of the seat.
+- his other armies in the field and at sea **go home**: they followed a lord, and there is none;
+- if he is out, he and his heroes are gone, and what they carried lies where they stood for the next hero to take up;
+- **his chest is yours** (two thirds of it, if he fights on), besides the sack of the seat.
 
-It is the same for you. **Lose your seat and you have lost the war**, however many towns you hold. A banner climbs over a seat at **a third of the usual pace** (a lone army a day and a half, a full stack about a minute at normal speed), so there is time to come back; use it.
+It is the same for you. **Lose your seat and you lose every town you hold**, and the war too if no hero of yours is in the field. A banner climbs over a seat at **a third of the usual pace** (a lone army a day and a half, a full stack about a minute at normal speed), so there is time to come back; use it.
 
-A capital you took from another lord is not a seat of yours: losing it again costs you only the place.
+Any other town, or a second capital, is not your seat: losing it costs you only the place.
 
 ### The council of the tenth day {#council}
 

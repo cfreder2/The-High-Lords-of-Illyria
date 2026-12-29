@@ -154,6 +154,8 @@ public:
         bool human = false;  // the computer plays the others (Conquest::runAi)
         Difficulty difficulty = Difficulty::Hard;
         int32_t deserted = 0;  // armies lost for want of pay
+        int32_t seat = -1;     // (a landless war) the walled town he has made his seat, or -1
+        uint32_t peace = 0;    // (the wild) nothing comes at his men in the open before this tick
     };
     struct Option {  // something a city can train
         UnitType type;
@@ -220,7 +222,35 @@ public:
         bool commanded = false;
         uint32_t field = 0;    // the risen dead of this field (Field), or 0: of no side, up from nightfall to dawn
         uint32_t burying = 0;  // the field whose dead its men are burying, or 0
+        // Of the wild (conquest_wild.cpp), and of no side: the keepers of a Place, or what is met on the march. It hunts
+        // about its lair, and a Roamer is gone when its time is up.
+        enum class Wild : uint8_t { None, Keeper, Roamer };
+        Wild wild = Wild::None;
+        int32_t wx = 0, wy = 0;  // its lair (a roamer: where it came from), mm on the continent
+        uint32_t until = 0;      // a roamer's last tick
     };
+    // Places in the wild (docs/WILD_ILLYRIA.md §3): laid down when the war begins, known to a side once its men have come
+    // near, and taken, their keepers gone, by standing on them a while.
+    struct Place {
+        enum class Kind : uint8_t { BearCave, Wreck, Mill, Hoard, Cache, Well };
+        Kind kind = Kind::Hoard;
+        int32_t x = 0, y = 0;    // mm on the continent
+        int32_t gold = 0;
+        uint32_t stack = 0;      // its keepers while they stand, or 0
+        uint8_t found = 0;       // the sides that know of it, a bit each
+        bool taken = false;
+        uint8_t holder = 0;      // whose men are standing on it ...
+        int32_t hold = 0;        // ... and for how many ticks
+        uint32_t dry = 0;        // a well: no water in it before this tick
+    };
+    static constexpr int32_t kPlaceKinds = 6;
+    static constexpr int32_t kHoldTicks = 4 * kTicksPerSecond;
+    static constexpr int32_t kWellDays = 12;
+    const std::vector<Place>& places() const { return places_; }
+    static const char* placeName(Place::Kind k);
+    // Which way it is turned, in eighths: a mill's wheel is to its river, a cave's mouth downhill, a boat lies along the shore.
+    int32_t placeTurn(const Place& p) const;
+    std::string near(int32_t xMm, int32_t yMm) const;  // the nearest town's name
     // Where men fell in the open (conquest_dead.cpp): the land remembers them. Left unburied for many days, enough of
     // them wake at nightfall, and every night after until they are put down.
     struct Fallen {
@@ -324,7 +354,10 @@ public:
     struct Setup {
         uint8_t player = 0;
         uint8_t enemies = 0xFF;
-        bool operator==(const Setup& o) const { return player == o.player && (enemies & ~(1u << player)) == (o.enemies & ~(1u << o.player)); }
+        // Nobody begins with a castle (docs/WILD_ILLYRIA.md): each lord camps in the open with a warband, his old capital
+        // neutral behind its garrison. And the wild: places to find, their keepers, and what is met on the march.
+        bool landless = false, wild = false;
+        bool operator==(const Setup& o) const { return player == o.player && landless == o.landless && wild == o.wild && (enemies & ~(1u << player)) == (o.enemies & ~(1u << o.player)); }
     };
     Conquest(const Continent& continent, uint64_t seed) : Conquest(continent, seed, Setup{0, 0xFF}) {}
     Conquest(const Continent& continent, uint64_t seed, Setup setup);
@@ -569,8 +602,8 @@ public:
     static bool trainable(UnitType t);
     static bool rare(UnitType t) { return !trainable(t) && !fieldOnly(t) && !retired(t); }
     // Types not in the conquest at all (no city trains them, no realm has
-    // them): the hyena-folk, so far only in the sandbox and the battles laid out with them.
-    static bool fieldOnly(UnitType t) { return t == UnitType::Hyena; }
+    // them): the hyena-folk, so far only in the sandbox and the battles laid out with them, and the creatures of the wild.
+    static bool fieldOnly(UnitType t) { return t == UnitType::Hyena || t == UnitType::Wight || t == UnitType::Bear || t == UnitType::Ghost; }
     // "No companion" as saves and checksums write it: the number
     // UnitType::Count had when both were pinned (the hyena-folk have it now).
     // A companion is only ever a hireable rare type, never a hyena, so the
@@ -597,7 +630,10 @@ public:
     static constexpr int32_t kHexesPerGold = 5;
     // The sack of a lord's town: so many days of its income to whoever takes it (conquest_capture.cpp).
     static constexpr int32_t kSackDays = 4;
-    // A lord's seat: the capital he began the war with (-1: a side not in the game). Whoever takes it takes his realm.
+    // The capital of a side's homeland (-1: a side not in the game), whoever holds it.
+    int32_t homeOf(uint8_t side) const;
+    // A lord's seat: the capital he began the war with; in a landless war the first walled town he took, or the first
+    // capital (-1: he has none). Whoever takes it takes his realm.
     int32_t seatOf(uint8_t side) const;
     // The council (conquest_ai.cpp): from this day, every so many days, the computer lords take stock of the war.
     static constexpr uint32_t kCouncilFrom = 30, kCouncilEvery = 10;
@@ -625,7 +661,7 @@ public:
     // fire option, 10 before a fallen tree's pose), written byte for byte as the build of that layout wrote it, of what
     // that layout kept ("" for any other). For the tests of loading old saves: they are made from today's game, so a
     // new layout does not leave them reading a stale picture of the old one.
-    static constexpr uint32_t kSaveLayout = 12;
+    static constexpr uint32_t kSaveLayout = 13;
     std::string save(uint32_t layout = 0);
     static std::unique_ptr<Conquest> load(const Continent& continent, const std::string& text, std::string* error = nullptr);
     uint64_t seed() const { return seed_; }
@@ -670,7 +706,11 @@ private:
     void syncLand();
     void initTerrain();
     void initCities();
+    static std::vector<UnitType> rareStart(uint8_t faction);  // conquest_rare.cpp: the rare troops a realm begins with
     void initRare();  // conquest_rare.cpp: the realms' rare troops and the levies
+    void initWarbands();  // conquest_wild.cpp: a landless war's lords, each camped in his homeland
+    void startWarband(uint8_t side, uint8_t faction, int32_t cx, int32_t cy, const std::string& of);  // conquest.cpp
+    void takeSeat(uint8_t side, int32_t city);  // conquest_capture.cpp: (a landless war) a town taken, and perhaps made his seat
     void newDay();
     void runAi(uint8_t side);  // conquest_ai.cpp
     void bannerAlarm(int32_t city);  // conquest_ai.cpp: a Hard lord answers an enemy banner over his town at once
@@ -776,7 +816,8 @@ private:
     int32_t armiesInTown(int32_t city, int32_t (&in)[9]) const;
     void transfer(int32_t city, uint8_t side);
     void handOver(int32_t city, uint8_t side);       // the town, its gates and its land change lord (no spoils, no news)
-    void fallOfRealm(uint8_t loser, uint8_t victor); // a lord's seat was taken, or he bent the knee: his towns and their garrisons are the victor's
+    // (`fights`: his seat was stormed, and a landless war's lord who is in the field himself is not done.)
+    void fallOfRealm(uint8_t loser, uint8_t victor, bool fights = false); // a lord's seat was taken, or he bent the knee: his towns and their garrisons are the victor's
     void council();  // conquest_ai.cpp: (every tenth dawn, newDay) the weakest computer lord, outmatched, bends the knee to the strongest
     // conquest_world.cpp: the men on the land.
     void ensureWorld();
@@ -849,6 +890,18 @@ private:
     void tellOf(const Field& f, const std::string& text);
     void hashDead(StateHasher& h) const;
     std::vector<Field> fields_;
+    // conquest_wild.cpp
+    void initWild();
+    std::vector<Obstacle> placeStones() const;  // what of the places stands in a man's way, in the region's coordinates
+    void wildStep();
+    void encounter();
+    void take(Place& p, uint8_t side);
+    void prowl(const Stack& s, std::vector<Command>& commands);
+    void hashWild(StateHasher& h) const;
+    bool isWaterAt(int64_t xMm, int64_t yMm) const;
+    uint32_t spawnWild(Stack::Wild how, int32_t x, int32_t y, const std::vector<std::pair<UnitType, int32_t>>& what, const std::string& name);
+    void refresh(Army& a);  // its men put back in the world as they are now kept (healed, filled, risen a rank)
+    std::vector<Place> places_;
     // conquest_territory.cpp
     void initTerritory();
     void territoryStep();

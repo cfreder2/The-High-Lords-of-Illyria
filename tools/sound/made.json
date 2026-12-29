@@ -1128,5 +1128,71 @@
     "brief": "out/sound/b2-fix/BRIEF.md",
     "replaced": "too little hiss and passing",
     "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_expl_satchel_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, layered and cut",
+    "sources": [
+      "out/sound/install-b3/snd_expl_satchel_*.wav"
+    ],
+    "brief": "out/sound/b3-blast/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_expl_fireball_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, layered and cut",
+    "sources": [
+      "out/sound/install-b3/snd_expl_fireball_*.wav"
+    ],
+    "brief": "out/sound/b3-blast/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_fireball_cast_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, layered and cut",
+    "sources": [
+      "out/sound/install-b3/snd_weap_fireball_cast_*.wav"
+    ],
+    "brief": "out/sound/b3-throw/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_satchel_throw_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, layered and cut",
+    "sources": [
+      "out/sound/install-b3/snd_weap_satchel_throw_*.wav"
+    ],
+    "brief": "out/sound/b3-throw/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_satchel_lay_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, layered and cut",
+    "sources": [
+      "out/sound/install-b3/snd_weap_satchel_lay_*.wav"
+    ],
+    "brief": "out/sound/b3-throw/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_satchel_fuse_*.mp3",
+    "date": "2026-12-29",
+    "tool": "OpenAI Sound generate_audio, layered and cut",
+    "sources": [
+      "out/sound/install-b3/snd_weap_satchel_fuse_*.wav"
+    ],
+    "brief": "out/sound/b3-throw/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
   }
 ]

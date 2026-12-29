@@ -200,12 +200,38 @@ Men who fall in open country lie where they fell. Leave ten or more unburied and
 - **The signs.** Crows gather three days before, and you are told if men of yours lie there. The field's name on the map turns amber, and pale lights stand over the bones after dark.
 - **Bury them.** Stand an army on the field and press **Bury the dead**. A squad of twelve buries twenty men in a little over a minute. Do it by daylight.
 
+## What lives between the towns {#wild}
+
+The country is not empty. **An army on the march in open country** may be met on its way: by day seldom, a bear or a band of brigands; by night about four times as often, and then mostly the dead. Near water and marsh there are **wights** at any hour. You are told when something has seen your men, and it comes from fifty to seventy-five metres off, so there is time to turn and face it. A band that is paying attention should win. One that is strung out, or asleep at the shore, may not. None of these carry anything worth having: a bear is a bear.
+
+- **Wights** are the drowned. They are slow, hard to kill, never run, and walk along the bottom of deep water. Fire is the answer.
+- **Bears** are faster than a man and strike like a giant. Meet one with pikes or arrows. Badly hurt, it runs.
+- **Ghosts** pass over water. Their touch frightens more than it wounds: a squad breaks before it dies. A hero beside the men, or veterans, will hold.
+- **Skeletons** walk at night and sink back at dawn.
+
+![Wights about a broken boat, by night.](images/shots/wild_wreck.jpg)
+
+### Places worth finding {#places-in-the-wild}
+
+Forty-two places lie about the land, in different spots every war. Come near one and it is named on your map. Put down what guards it, stand some men on the spot for a few seconds, and what it holds is yours.
+
+| Place | Look for it | What guards it | What it gives |
+|---|---|---|---|
+| A bear's cave | in hills and woods | one bear, or two | 90 to 150 gold |
+| A broken boat | on a shore | four to seven wights | 130 to 210 gold |
+| A crumbling mill | on a river bank | ghosts and wights | a book: every squad there gains a rank |
+| A buried hoard | anywhere off the road | nobody, or a few of the dead | 40 to 80 gold |
+| A soldier's cache | beside a road | nobody, or a few of the dead | 30 to 60 gold, and every squad there is made ready again |
+| A well of life | in plains and woods | nobody | heals every man and brings lost men back; then it is dry for twelve days |
+
+Guards stir when you come within sixty metres and do not follow far. Those you put down stay down. The great prizes, and the great dangers, are still in the ruins (chapter [](#heroes)).
+
 ## Territory and outposts {#territory}
 
 The land itself is held, hex by hex (the hexes are 89 m across). They are drawn faintly on the map, each washed in its holder's colour, stronger at the rim and the firmer the claim; the top bar shows ⚑ and how many you hold.
 
 - **Claiming.** Ten times a day each hex of land is reckoned. Where one lord's armies stand and nobody else's, that lord's claim grows: 10 points, and 5 more for each army there (four at most, so 30 at best), to 100. Another lord's claim is worn away first, then the hex changes colour. Where two lords stand, nothing changes. Where nobody stands it fades a point at a time (a full claim in ten days) and is nobody's at nothing. A stack counts in the hex it stands in; armies aboard a boat and neutral garrisons claim nothing.
-- **Towns** claim their own hex and the six round it as two armies would (20 points a reckoning), so a town's land is its lord's unless an enemy stands on it. Each lord begins with the seven hexes of his capital at a full claim; taking a town hands you its seven at once, at half a claim or better.
+- **Towns** claim their own hex and the six round it as two armies would (20 points a reckoning), so a town's land is its lord's unless an enemy stands on it. Nobody holds any land at the start; taking a town hands you its seven at once, at half a claim or better.
 - **Outposts.** A tower stands at the river crossings, the fords and the bridges, one to a hex. An outpost's hex is claimed twice as fast, and once held (half a claim or more) it claims the six hexes round it as one army would. On the map each shows as ♜ with its name, in its holder's colour.
 ![Hexes washed in their holders' colours: here Kingshold's land, gone orange after the town fell while its lord was away.](images/shots/camp_land.jpg)
 

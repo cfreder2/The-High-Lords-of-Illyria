@@ -185,6 +185,54 @@
    "priority": 0
   },
   {
+   "id": "high_ground",
+   "title": "High ground",
+   "when": "He, or a friend beside him, strikes down at a foe below.",
+   "priority": 1
+  },
+  {
+   "id": "low_ground",
+   "title": "Low ground",
+   "when": "Fighting uphill: struck from above, or striking up a slope.",
+   "priority": 1
+  },
+  {
+   "id": "in_mud",
+   "title": "In the mud",
+   "when": "Struck while in mud or swamp.",
+   "priority": 1
+  },
+  {
+   "id": "in_water",
+   "title": "In the water",
+   "when": "Struck or shot while wading.",
+   "priority": 1
+  },
+  {
+   "id": "ambushed",
+   "title": "Ambushed",
+   "when": "Struck by men he had not seen among the trees.",
+   "priority": 2
+  },
+  {
+   "id": "disordered",
+   "title": "Out of order",
+   "when": "His squad's formation is lost.",
+   "priority": 1
+  },
+  {
+   "id": "standing_firm",
+   "title": "Standing firm",
+   "when": "Braced pikes, a square or a shield wall take the blow and hold.",
+   "priority": 1
+  },
+  {
+   "id": "shot_blocked",
+   "title": "No clear shot",
+   "when": "A bowman holds his shot: friends are in the way.",
+   "priority": 1
+  },
+  {
    "id": "pain",
    "title": "Hurt",
    "when": "Struck and hurt, still standing: a grunt or a cry.",
@@ -896,6 +944,174 @@
      ]
     },
     {
+     "id": "high_ground",
+     "note": "pleased, shouted along the line",
+     "lines": [
+      {
+       "id": "soldier.high_ground.1",
+       "text": "We've the high ground!",
+       "file": "voice/soldier/high_ground_1.mp3"
+      },
+      {
+       "id": "soldier.high_ground.2",
+       "text": "Above them! Push down!",
+       "file": "voice/soldier/high_ground_2.mp3"
+      },
+      {
+       "id": "soldier.high_ground.3",
+       "text": "They're climbing to us! Hold here!",
+       "file": "voice/soldier/high_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "low_ground",
+     "note": "strained, out of breath, shouted up at the captain",
+     "lines": [
+      {
+       "id": "soldier.low_ground.1",
+       "text": "We need higher ground!",
+       "file": "voice/soldier/low_ground_1.mp3"
+      },
+      {
+       "id": "soldier.low_ground.2",
+       "text": "They're above us!",
+       "file": "voice/soldier/low_ground_2.mp3"
+      },
+      {
+       "id": "soldier.low_ground.3",
+       "text": "It's all uphill! Get round them!",
+       "file": "voice/soldier/low_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_mud",
+     "note": "straining, one leg stuck; shouted",
+     "lines": [
+      {
+       "id": "soldier.in_mud.1",
+       "text": "I'm stuck in this mud!",
+       "file": "voice/soldier/in_mud_1.mp3"
+      },
+      {
+       "id": "soldier.in_mud.2",
+       "text": "Can't get my feet out!",
+       "file": "voice/soldier/in_mud_2.mp3"
+      },
+      {
+       "id": "soldier.in_mud.3",
+       "text": "Get us onto firm ground!",
+       "file": "voice/soldier/in_mud_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_water",
+     "note": "gasping, cold, water round the legs; shouted",
+     "lines": [
+      {
+       "id": "soldier.in_water.1",
+       "text": "Get out of the water!",
+       "file": "voice/soldier/in_water_1.mp3"
+      },
+      {
+       "id": "soldier.in_water.2",
+       "text": "Can't fight in this river!",
+       "file": "voice/soldier/in_water_2.mp3"
+      },
+      {
+       "id": "soldier.in_water.3",
+       "text": "To the bank! To the bank!",
+       "file": "voice/soldier/in_water_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "ambushed",
+     "note": "shock; a sharp shout, turning",
+     "lines": [
+      {
+       "id": "soldier.ambushed.1",
+       "text": "In the trees! They're in the trees!",
+       "file": "voice/soldier/ambushed_1.mp3"
+      },
+      {
+       "id": "soldier.ambushed.2",
+       "text": "Ambush!",
+       "file": "voice/soldier/ambushed_2.mp3"
+      },
+      {
+       "id": "soldier.ambushed.3",
+       "text": "Where did they come from?",
+       "file": "voice/soldier/ambushed_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "disordered",
+     "note": "urgent, shouted at the men beside him",
+     "lines": [
+      {
+       "id": "soldier.disordered.1",
+       "text": "Close up! Close up!",
+       "file": "voice/soldier/disordered_1.mp3"
+      },
+      {
+       "id": "soldier.disordered.2",
+       "text": "Where's my line?",
+       "file": "voice/soldier/disordered_2.mp3"
+      },
+      {
+       "id": "soldier.disordered.3",
+       "text": "Back in your ranks!",
+       "file": "voice/soldier/disordered_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "standing_firm",
+     "note": "fierce, teeth gritted, pushing back",
+     "lines": [
+      {
+       "id": "soldier.standing_firm.1",
+       "text": "Holding! We're holding!",
+       "file": "voice/soldier/standing_firm_1.mp3"
+      },
+      {
+       "id": "soldier.standing_firm.2",
+       "text": "They can't break us!",
+       "file": "voice/soldier/standing_firm_2.mp3"
+      },
+      {
+       "id": "soldier.standing_firm.3",
+       "text": "Is that all you've got?",
+       "file": "voice/soldier/standing_firm_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "shot_blocked",
+     "note": "annoyed, urgent; shouted at a friend's back",
+     "lines": [
+      {
+       "id": "soldier.shot_blocked.1",
+       "text": "Mind our own men!",
+       "file": "voice/soldier/shot_blocked_1.mp3"
+      },
+      {
+       "id": "soldier.shot_blocked.2",
+       "text": "Can't, they're in the way!",
+       "file": "voice/soldier/shot_blocked_2.mp3"
+      },
+      {
+       "id": "soldier.shot_blocked.3",
+       "text": "No clear throw!",
+       "file": "voice/soldier/shot_blocked_3.mp3"
+      }
+     ]
+    },
+    {
      "id": "pain",
      "note": "short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch",
      "lines": [
@@ -1583,6 +1799,174 @@
        "id": "archer.idle.4",
        "text": "Bet I hit that crow.",
        "file": "voice/archer/idle_4.mp3"
+      }
+     ]
+    },
+    {
+     "id": "high_ground",
+     "note": "pleased, shouted along the line",
+     "lines": [
+      {
+       "id": "archer.high_ground.1",
+       "text": "High ground! They're in range!",
+       "file": "voice/archer/high_ground_1.mp3"
+      },
+      {
+       "id": "archer.high_ground.2",
+       "text": "Good height. Shoot down at them.",
+       "file": "voice/archer/high_ground_2.mp3"
+      },
+      {
+       "id": "archer.high_ground.3",
+       "text": "I can see all of them from here.",
+       "file": "voice/archer/high_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "low_ground",
+     "note": "strained, out of breath, shouted up at the captain",
+     "lines": [
+      {
+       "id": "archer.low_ground.1",
+       "text": "They're above us! We need height!",
+       "file": "voice/archer/low_ground_1.mp3"
+      },
+      {
+       "id": "archer.low_ground.2",
+       "text": "Can't reach them up there!",
+       "file": "voice/archer/low_ground_2.mp3"
+      },
+      {
+       "id": "archer.low_ground.3",
+       "text": "Higher ground! Find me a hill!",
+       "file": "voice/archer/low_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_mud",
+     "note": "straining, one leg stuck; shouted",
+     "lines": [
+      {
+       "id": "archer.in_mud.1",
+       "text": "Can't get a stance in this mud!",
+       "file": "voice/archer/in_mud_1.mp3"
+      },
+      {
+       "id": "archer.in_mud.2",
+       "text": "String's filthy! Get us out!",
+       "file": "voice/archer/in_mud_2.mp3"
+      },
+      {
+       "id": "archer.in_mud.3",
+       "text": "My feet won't hold!",
+       "file": "voice/archer/in_mud_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_water",
+     "note": "gasping, cold, water round the legs; shouted",
+     "lines": [
+      {
+       "id": "archer.in_water.1",
+       "text": "My strings are soaked!",
+       "file": "voice/archer/in_water_1.mp3"
+      },
+      {
+       "id": "archer.in_water.2",
+       "text": "Out of the water! We're easy marks!",
+       "file": "voice/archer/in_water_2.mp3"
+      },
+      {
+       "id": "archer.in_water.3",
+       "text": "Keep the bows dry! Get out!",
+       "file": "voice/archer/in_water_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "ambushed",
+     "note": "shock; a sharp shout, turning",
+     "lines": [
+      {
+       "id": "archer.ambushed.1",
+       "text": "The trees! They were in the trees!",
+       "file": "voice/archer/ambushed_1.mp3"
+      },
+      {
+       "id": "archer.ambushed.2",
+       "text": "Ambush! Too close!",
+       "file": "voice/archer/ambushed_2.mp3"
+      },
+      {
+       "id": "archer.ambushed.3",
+       "text": "I never saw them!",
+       "file": "voice/archer/ambushed_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "disordered",
+     "note": "urgent, shouted at the men beside him",
+     "lines": [
+      {
+       "id": "archer.disordered.1",
+       "text": "Spread out properly!",
+       "file": "voice/archer/disordered_1.mp3"
+      },
+      {
+       "id": "archer.disordered.2",
+       "text": "We're all over the place!",
+       "file": "voice/archer/disordered_2.mp3"
+      },
+      {
+       "id": "archer.disordered.3",
+       "text": "Back in line, bows!",
+       "file": "voice/archer/disordered_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "standing_firm",
+     "note": "fierce, teeth gritted, pushing back",
+     "lines": [
+      {
+       "id": "archer.standing_firm.1",
+       "text": "They stopped. Shoot!",
+       "file": "voice/archer/standing_firm_1.mp3"
+      },
+      {
+       "id": "archer.standing_firm.2",
+       "text": "Still standing!",
+       "file": "voice/archer/standing_firm_2.mp3"
+      },
+      {
+       "id": "archer.standing_firm.3",
+       "text": "That held! Keep loosing!",
+       "file": "voice/archer/standing_firm_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "shot_blocked",
+     "note": "annoyed, urgent; shouted at a friend's back",
+     "lines": [
+      {
+       "id": "archer.shot_blocked.1",
+       "text": "Our own men are in the way!",
+       "file": "voice/archer/shot_blocked_1.mp3"
+      },
+      {
+       "id": "archer.shot_blocked.2",
+       "text": "No clear shot!",
+       "file": "voice/archer/shot_blocked_2.mp3"
+      },
+      {
+       "id": "archer.shot_blocked.3",
+       "text": "Move! I can't shoot through you!",
+       "file": "voice/archer/shot_blocked_3.mp3"
       }
      ]
     },
@@ -2305,6 +2689,174 @@
      ]
     },
     {
+     "id": "high_ground",
+     "note": "pleased, shouted along the line",
+     "lines": [
+      {
+       "id": "dwarf.high_ground.1",
+       "text": "High ground! Best place to throw from!",
+       "file": "voice/dwarf/high_ground_1.mp3"
+      },
+      {
+       "id": "dwarf.high_ground.2",
+       "text": "Up here, I'm tall!",
+       "file": "voice/dwarf/high_ground_2.mp3"
+      },
+      {
+       "id": "dwarf.high_ground.3",
+       "text": "Rolls nicely downhill, this!",
+       "file": "voice/dwarf/high_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "low_ground",
+     "note": "strained, out of breath, shouted up at the captain",
+     "lines": [
+      {
+       "id": "dwarf.low_ground.1",
+       "text": "Get us off this slope!",
+       "file": "voice/dwarf/low_ground_1.mp3"
+      },
+      {
+       "id": "dwarf.low_ground.2",
+       "text": "They're above us! I hate that!",
+       "file": "voice/dwarf/low_ground_2.mp3"
+      },
+      {
+       "id": "dwarf.low_ground.3",
+       "text": "Higher ground! My knees!",
+       "file": "voice/dwarf/low_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_mud",
+     "note": "straining, one leg stuck; shouted",
+     "lines": [
+      {
+       "id": "dwarf.in_mud.1",
+       "text": "I'm in it to the beard!",
+       "file": "voice/dwarf/in_mud_1.mp3"
+      },
+      {
+       "id": "dwarf.in_mud.2",
+       "text": "Mud! My powder!",
+       "file": "voice/dwarf/in_mud_2.mp3"
+      },
+      {
+       "id": "dwarf.in_mud.3",
+       "text": "Stone! Give me honest stone!",
+       "file": "voice/dwarf/in_mud_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_water",
+     "note": "gasping, cold, water round the legs; shouted",
+     "lines": [
+      {
+       "id": "dwarf.in_water.1",
+       "text": "Water! Keep the powder dry!",
+       "file": "voice/dwarf/in_water_1.mp3"
+      },
+      {
+       "id": "dwarf.in_water.2",
+       "text": "I don't swim! I sink!",
+       "file": "voice/dwarf/in_water_2.mp3"
+      },
+      {
+       "id": "dwarf.in_water.3",
+       "text": "Out! Out of the wet!",
+       "file": "voice/dwarf/in_water_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "ambushed",
+     "note": "shock; a sharp shout, turning",
+     "lines": [
+      {
+       "id": "dwarf.ambushed.1",
+       "text": "Trees! Never trust trees!",
+       "file": "voice/dwarf/ambushed_1.mp3"
+      },
+      {
+       "id": "dwarf.ambushed.2",
+       "text": "Ambush! Sneaky beggars!",
+       "file": "voice/dwarf/ambushed_2.mp3"
+      },
+      {
+       "id": "dwarf.ambushed.3",
+       "text": "They were in the bushes!",
+       "file": "voice/dwarf/ambushed_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "disordered",
+     "note": "urgent, shouted at the men beside him",
+     "lines": [
+      {
+       "id": "dwarf.disordered.1",
+       "text": "Where's the line gone?",
+       "file": "voice/dwarf/disordered_1.mp3"
+      },
+      {
+       "id": "dwarf.disordered.2",
+       "text": "Get back here, you lot!",
+       "file": "voice/dwarf/disordered_2.mp3"
+      },
+      {
+       "id": "dwarf.disordered.3",
+       "text": "Close up, before I fall over you!",
+       "file": "voice/dwarf/disordered_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "standing_firm",
+     "note": "fierce, teeth gritted, pushing back",
+     "lines": [
+      {
+       "id": "dwarf.standing_firm.1",
+       "text": "Like bedrock!",
+       "file": "voice/dwarf/standing_firm_1.mp3"
+      },
+      {
+       "id": "dwarf.standing_firm.2",
+       "text": "Try harder, longshanks!",
+       "file": "voice/dwarf/standing_firm_2.mp3"
+      },
+      {
+       "id": "dwarf.standing_firm.3",
+       "text": "We don't shift!",
+       "file": "voice/dwarf/standing_firm_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "shot_blocked",
+     "note": "annoyed, urgent; shouted at a friend's back",
+     "lines": [
+      {
+       "id": "dwarf.shot_blocked.1",
+       "text": "Get out of my throw!",
+       "file": "voice/dwarf/shot_blocked_1.mp3"
+      },
+      {
+       "id": "dwarf.shot_blocked.2",
+       "text": "I'll blow up our own!",
+       "file": "voice/dwarf/shot_blocked_2.mp3"
+      },
+      {
+       "id": "dwarf.shot_blocked.3",
+       "text": "Move, or lose a leg!",
+       "file": "voice/dwarf/shot_blocked_3.mp3"
+      }
+     ]
+    },
+    {
      "id": "pain",
      "note": "short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch",
      "lines": [
@@ -3016,6 +3568,174 @@
      ]
     },
     {
+     "id": "high_ground",
+     "note": "pleased, shouted along the line",
+     "lines": [
+      {
+       "id": "rider.high_ground.1",
+       "text": "We have the slope! Ride down!",
+       "file": "voice/rider/high_ground_1.mp3"
+      },
+      {
+       "id": "rider.high_ground.2",
+       "text": "High ground! Good charging country!",
+       "file": "voice/rider/high_ground_2.mp3"
+      },
+      {
+       "id": "rider.high_ground.3",
+       "text": "Down on them!",
+       "file": "voice/rider/high_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "low_ground",
+     "note": "strained, out of breath, shouted up at the captain",
+     "lines": [
+      {
+       "id": "rider.low_ground.1",
+       "text": "They're above us! Go round!",
+       "file": "voice/rider/low_ground_1.mp3"
+      },
+      {
+       "id": "rider.low_ground.2",
+       "text": "Uphill! Find a better way!",
+       "file": "voice/rider/low_ground_2.mp3"
+      },
+      {
+       "id": "rider.low_ground.3",
+       "text": "We need the higher ground!",
+       "file": "voice/rider/low_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_mud",
+     "note": "straining, one leg stuck; shouted",
+     "lines": [
+      {
+       "id": "rider.in_mud.1",
+       "text": "The horses are stuck!",
+       "file": "voice/rider/in_mud_1.mp3"
+      },
+      {
+       "id": "rider.in_mud.2",
+       "text": "No gallop in this mud!",
+       "file": "voice/rider/in_mud_2.mp3"
+      },
+      {
+       "id": "rider.in_mud.3",
+       "text": "Firm ground! Turn her!",
+       "file": "voice/rider/in_mud_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_water",
+     "note": "gasping, cold, water round the legs; shouted",
+     "lines": [
+      {
+       "id": "rider.in_water.1",
+       "text": "Out of the river! Up the bank!",
+       "file": "voice/rider/in_water_1.mp3"
+      },
+      {
+       "id": "rider.in_water.2",
+       "text": "She can't stand in this!",
+       "file": "voice/rider/in_water_2.mp3"
+      },
+      {
+       "id": "rider.in_water.3",
+       "text": "Too deep! Pull out!",
+       "file": "voice/rider/in_water_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "ambushed",
+     "note": "shock; a sharp shout, turning",
+     "lines": [
+      {
+       "id": "rider.ambushed.1",
+       "text": "Riders in the trees! Wheel!",
+       "file": "voice/rider/ambushed_1.mp3"
+      },
+      {
+       "id": "rider.ambushed.2",
+       "text": "Ambush! Get clear!",
+       "file": "voice/rider/ambushed_2.mp3"
+      },
+      {
+       "id": "rider.ambushed.3",
+       "text": "They hid from us!",
+       "file": "voice/rider/ambushed_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "disordered",
+     "note": "urgent, shouted at the men beside him",
+     "lines": [
+      {
+       "id": "rider.disordered.1",
+       "text": "Knee to knee! Close up!",
+       "file": "voice/rider/disordered_1.mp3"
+      },
+      {
+       "id": "rider.disordered.2",
+       "text": "We've lost our order!",
+       "file": "voice/rider/disordered_2.mp3"
+      },
+      {
+       "id": "rider.disordered.3",
+       "text": "Re-form! Re-form!",
+       "file": "voice/rider/disordered_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "standing_firm",
+     "note": "fierce, teeth gritted, pushing back",
+     "lines": [
+      {
+       "id": "rider.standing_firm.1",
+       "text": "We hold! Steady the horses!",
+       "file": "voice/rider/standing_firm_1.mp3"
+      },
+      {
+       "id": "rider.standing_firm.2",
+       "text": "They broke on us!",
+       "file": "voice/rider/standing_firm_2.mp3"
+      },
+      {
+       "id": "rider.standing_firm.3",
+       "text": "Good lad. Stand.",
+       "file": "voice/rider/standing_firm_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "shot_blocked",
+     "note": "annoyed, urgent; shouted at a friend's back",
+     "lines": [
+      {
+       "id": "rider.shot_blocked.1",
+       "text": "Ours are in front of me!",
+       "file": "voice/rider/shot_blocked_1.mp3"
+      },
+      {
+       "id": "rider.shot_blocked.2",
+       "text": "Not through our own!",
+       "file": "voice/rider/shot_blocked_2.mp3"
+      },
+      {
+       "id": "rider.shot_blocked.3",
+       "text": "Clear the way!",
+       "file": "voice/rider/shot_blocked_3.mp3"
+      }
+     ]
+    },
+    {
      "id": "pain",
      "note": "short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch",
      "lines": [
@@ -3645,6 +4365,174 @@
        "id": "hero.idle.4",
        "text": "Stay sharp.",
        "file": "voice/hero/idle_4.mp3"
+      }
+     ]
+    },
+    {
+     "id": "high_ground",
+     "note": "pleased, shouted along the line",
+     "lines": [
+      {
+       "id": "hero.high_ground.1",
+       "text": "We have the high ground! Use it!",
+       "file": "voice/hero/high_ground_1.mp3"
+      },
+      {
+       "id": "hero.high_ground.2",
+       "text": "Let them climb to us!",
+       "file": "voice/hero/high_ground_2.mp3"
+      },
+      {
+       "id": "hero.high_ground.3",
+       "text": "The hill is ours! Keep it!",
+       "file": "voice/hero/high_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "low_ground",
+     "note": "strained, out of breath, shouted up at the captain",
+     "lines": [
+      {
+       "id": "hero.low_ground.1",
+       "text": "We need higher ground!",
+       "file": "voice/hero/low_ground_1.mp3"
+      },
+      {
+       "id": "hero.low_ground.2",
+       "text": "They hold the height! Take it!",
+       "file": "voice/hero/low_ground_2.mp3"
+      },
+      {
+       "id": "hero.low_ground.3",
+       "text": "Do not fight them from below!",
+       "file": "voice/hero/low_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_mud",
+     "note": "straining, one leg stuck; shouted",
+     "lines": [
+      {
+       "id": "hero.in_mud.1",
+       "text": "This mud will bury us! Move!",
+       "file": "voice/hero/in_mud_1.mp3"
+      },
+      {
+       "id": "hero.in_mud.2",
+       "text": "Firm ground! Follow me!",
+       "file": "voice/hero/in_mud_2.mp3"
+      },
+      {
+       "id": "hero.in_mud.3",
+       "text": "Get out of the mire!",
+       "file": "voice/hero/in_mud_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_water",
+     "note": "gasping, cold, water round the legs; shouted",
+     "lines": [
+      {
+       "id": "hero.in_water.1",
+       "text": "Out of the water! To the bank!",
+       "file": "voice/hero/in_water_1.mp3"
+      },
+      {
+       "id": "hero.in_water.2",
+       "text": "Not here! Not in the river!",
+       "file": "voice/hero/in_water_2.mp3"
+      },
+      {
+       "id": "hero.in_water.3",
+       "text": "Cross! Do not stop to fight!",
+       "file": "voice/hero/in_water_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "ambushed",
+     "note": "shock; a sharp shout, turning",
+     "lines": [
+      {
+       "id": "hero.ambushed.1",
+       "text": "Ambush! To me!",
+       "file": "voice/hero/ambushed_1.mp3"
+      },
+      {
+       "id": "hero.ambushed.2",
+       "text": "The trees! Turn and face them!",
+       "file": "voice/hero/ambushed_2.mp3"
+      },
+      {
+       "id": "hero.ambushed.3",
+       "text": "So that's where they were.",
+       "file": "voice/hero/ambushed_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "disordered",
+     "note": "urgent, shouted at the men beside him",
+     "lines": [
+      {
+       "id": "hero.disordered.1",
+       "text": "Hold your ranks!",
+       "file": "voice/hero/disordered_1.mp3"
+      },
+      {
+       "id": "hero.disordered.2",
+       "text": "Close the line! On me!",
+       "file": "voice/hero/disordered_2.mp3"
+      },
+      {
+       "id": "hero.disordered.3",
+       "text": "Order! Keep your order!",
+       "file": "voice/hero/disordered_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "standing_firm",
+     "note": "fierce, teeth gritted, pushing back",
+     "lines": [
+      {
+       "id": "hero.standing_firm.1",
+       "text": "Well stood! Well stood!",
+       "file": "voice/hero/standing_firm_1.mp3"
+      },
+      {
+       "id": "hero.standing_firm.2",
+       "text": "See? They cannot break us!",
+       "file": "voice/hero/standing_firm_2.mp3"
+      },
+      {
+       "id": "hero.standing_firm.3",
+       "text": "Hold! They are failing!",
+       "file": "voice/hero/standing_firm_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "shot_blocked",
+     "note": "annoyed, urgent; shouted at a friend's back",
+     "lines": [
+      {
+       "id": "hero.shot_blocked.1",
+       "text": "Hold! Our men are there!",
+       "file": "voice/hero/shot_blocked_1.mp3"
+      },
+      {
+       "id": "hero.shot_blocked.2",
+       "text": "Not through our own!",
+       "file": "voice/hero/shot_blocked_2.mp3"
+      },
+      {
+       "id": "hero.shot_blocked.3",
+       "text": "Clear my way!",
+       "file": "voice/hero/shot_blocked_3.mp3"
       }
      ]
     },
@@ -4361,6 +5249,174 @@
      ]
     },
     {
+     "id": "high_ground",
+     "note": "pleased, shouted along the line",
+     "lines": [
+      {
+       "id": "wizard.high_ground.1",
+       "text": "A fine height. They will regret it.",
+       "file": "voice/wizard/high_ground_1.mp3"
+      },
+      {
+       "id": "wizard.high_ground.2",
+       "text": "We stand above them. Good.",
+       "file": "voice/wizard/high_ground_2.mp3"
+      },
+      {
+       "id": "wizard.high_ground.3",
+       "text": "The hill favours us.",
+       "file": "voice/wizard/high_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "low_ground",
+     "note": "strained, out of breath, shouted up at the captain",
+     "lines": [
+      {
+       "id": "wizard.low_ground.1",
+       "text": "They stand above us. Unwise.",
+       "file": "voice/wizard/low_ground_1.mp3"
+      },
+      {
+       "id": "wizard.low_ground.2",
+       "text": "We need higher ground!",
+       "file": "voice/wizard/low_ground_2.mp3"
+      },
+      {
+       "id": "wizard.low_ground.3",
+       "text": "I cannot work from down here!",
+       "file": "voice/wizard/low_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_mud",
+     "note": "straining, one leg stuck; shouted",
+     "lines": [
+      {
+       "id": "wizard.in_mud.1",
+       "text": "The mud has hold of me!",
+       "file": "voice/wizard/in_mud_1.mp3"
+      },
+      {
+       "id": "wizard.in_mud.2",
+       "text": "This ground is no friend!",
+       "file": "voice/wizard/in_mud_2.mp3"
+      },
+      {
+       "id": "wizard.in_mud.3",
+       "text": "Somebody pull me out!",
+       "file": "voice/wizard/in_mud_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_water",
+     "note": "gasping, cold, water round the legs; shouted",
+     "lines": [
+      {
+       "id": "wizard.in_water.1",
+       "text": "The water smothers the fire!",
+       "file": "voice/wizard/in_water_1.mp3"
+      },
+      {
+       "id": "wizard.in_water.2",
+       "text": "Out of the river! Quickly!",
+       "file": "voice/wizard/in_water_2.mp3"
+      },
+      {
+       "id": "wizard.in_water.3",
+       "text": "My robes! Get me out!",
+       "file": "voice/wizard/in_water_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "ambushed",
+     "note": "shock; a sharp shout, turning",
+     "lines": [
+      {
+       "id": "wizard.ambushed.1",
+       "text": "The trees had eyes!",
+       "file": "voice/wizard/ambushed_1.mp3"
+      },
+      {
+       "id": "wizard.ambushed.2",
+       "text": "Ambush! I should have felt it!",
+       "file": "voice/wizard/ambushed_2.mp3"
+      },
+      {
+       "id": "wizard.ambushed.3",
+       "text": "They were hidden there!",
+       "file": "voice/wizard/ambushed_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "disordered",
+     "note": "urgent, shouted at the men beside him",
+     "lines": [
+      {
+       "id": "wizard.disordered.1",
+       "text": "You are scattering! Come back!",
+       "file": "voice/wizard/disordered_1.mp3"
+      },
+      {
+       "id": "wizard.disordered.2",
+       "text": "Stand together, fools!",
+       "file": "voice/wizard/disordered_2.mp3"
+      },
+      {
+       "id": "wizard.disordered.3",
+       "text": "The pattern is broken!",
+       "file": "voice/wizard/disordered_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "standing_firm",
+     "note": "fierce, teeth gritted, pushing back",
+     "lines": [
+      {
+       "id": "wizard.standing_firm.1",
+       "text": "It holds. It holds!",
+       "file": "voice/wizard/standing_firm_1.mp3"
+      },
+      {
+       "id": "wizard.standing_firm.2",
+       "text": "They break like water.",
+       "file": "voice/wizard/standing_firm_2.mp3"
+      },
+      {
+       "id": "wizard.standing_firm.3",
+       "text": "Unmoved.",
+       "file": "voice/wizard/standing_firm_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "shot_blocked",
+     "note": "annoyed, urgent; shouted at a friend's back",
+     "lines": [
+      {
+       "id": "wizard.shot_blocked.1",
+       "text": "I will burn our own!",
+       "file": "voice/wizard/shot_blocked_1.mp3"
+      },
+      {
+       "id": "wizard.shot_blocked.2",
+       "text": "Stand aside!",
+       "file": "voice/wizard/shot_blocked_2.mp3"
+      },
+      {
+       "id": "wizard.shot_blocked.3",
+       "text": "Friends! I dare not!",
+       "file": "voice/wizard/shot_blocked_3.mp3"
+      }
+     ]
+    },
+    {
      "id": "pain",
      "note": "short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch",
      "lines": [
@@ -5046,6 +6102,174 @@
      ]
     },
     {
+     "id": "high_ground",
+     "note": "pleased, shouted along the line",
+     "lines": [
+      {
+       "id": "berserker.high_ground.1",
+       "text": "DOWN ON THEM!",
+       "file": "voice/berserker/high_ground_1.mp3"
+      },
+      {
+       "id": "berserker.high_ground.2",
+       "text": "I SEE ALL OF YOU!",
+       "file": "voice/berserker/high_ground_2.mp3"
+      },
+      {
+       "id": "berserker.high_ground.3",
+       "text": "JUMP! JUMP ON THEM!",
+       "file": "voice/berserker/high_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "low_ground",
+     "note": "strained, out of breath, shouted up at the captain",
+     "lines": [
+      {
+       "id": "berserker.low_ground.1",
+       "text": "COME DOWN HERE!",
+       "file": "voice/berserker/low_ground_1.mp3"
+      },
+      {
+       "id": "berserker.low_ground.2",
+       "text": "UP! UP THE HILL!",
+       "file": "voice/berserker/low_ground_2.mp3"
+      },
+      {
+       "id": "berserker.low_ground.3",
+       "text": "I'LL PULL YOU DOWN!",
+       "file": "voice/berserker/low_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_mud",
+     "note": "straining, one leg stuck; shouted",
+     "lines": [
+      {
+       "id": "berserker.in_mud.1",
+       "text": "THE MUD BITES!",
+       "file": "voice/berserker/in_mud_1.mp3"
+      },
+      {
+       "id": "berserker.in_mud.2",
+       "text": "LET GO OF ME, MUD!",
+       "file": "voice/berserker/in_mud_2.mp3"
+      },
+      {
+       "id": "berserker.in_mud.3",
+       "text": "CRAWL! CRAWL AND KILL!",
+       "file": "voice/berserker/in_mud_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_water",
+     "note": "gasping, cold, water round the legs; shouted",
+     "lines": [
+      {
+       "id": "berserker.in_water.1",
+       "text": "THE RIVER'S IN MY WAY!",
+       "file": "voice/berserker/in_water_1.mp3"
+      },
+      {
+       "id": "berserker.in_water.2",
+       "text": "OUT! OUT AND KILL!",
+       "file": "voice/berserker/in_water_2.mp3"
+      },
+      {
+       "id": "berserker.in_water.3",
+       "text": "I'LL DRINK IT DRY!",
+       "file": "voice/berserker/in_water_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "ambushed",
+     "note": "shock; a sharp shout, turning",
+     "lines": [
+      {
+       "id": "berserker.ambushed.1",
+       "text": "HIDING FROM ME?",
+       "file": "voice/berserker/ambushed_1.mp3"
+      },
+      {
+       "id": "berserker.ambushed.2",
+       "text": "THE TREES! KILL THE TREES!",
+       "file": "voice/berserker/ambushed_2.mp3"
+      },
+      {
+       "id": "berserker.ambushed.3",
+       "text": "AMBUSH? GOOD!",
+       "file": "voice/berserker/ambushed_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "disordered",
+     "note": "urgent, shouted at the men beside him",
+     "lines": [
+      {
+       "id": "berserker.disordered.1",
+       "text": "WHO CARES WHERE I STAND!",
+       "file": "voice/berserker/disordered_1.mp3"
+      },
+      {
+       "id": "berserker.disordered.2",
+       "text": "WHERE ARE THE REST OF YOU?",
+       "file": "voice/berserker/disordered_2.mp3"
+      },
+      {
+       "id": "berserker.disordered.3",
+       "text": "TO ME! OR DON'T!",
+       "file": "voice/berserker/disordered_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "standing_firm",
+     "note": "fierce, teeth gritted, pushing back",
+     "lines": [
+      {
+       "id": "berserker.standing_firm.1",
+       "text": "HIT ME AGAIN!",
+       "file": "voice/berserker/standing_firm_1.mp3"
+      },
+      {
+       "id": "berserker.standing_firm.2",
+       "text": "THAT TICKLES!",
+       "file": "voice/berserker/standing_firm_2.mp3"
+      },
+      {
+       "id": "berserker.standing_firm.3",
+       "text": "I DON'T MOVE!",
+       "file": "voice/berserker/standing_firm_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "shot_blocked",
+     "note": "annoyed, urgent; shouted at a friend's back",
+     "lines": [
+      {
+       "id": "berserker.shot_blocked.1",
+       "text": "OUT OF MY WAY!",
+       "file": "voice/berserker/shot_blocked_1.mp3"
+      },
+      {
+       "id": "berserker.shot_blocked.2",
+       "text": "MOVE OR I GO THROUGH YOU!",
+       "file": "voice/berserker/shot_blocked_2.mp3"
+      },
+      {
+       "id": "berserker.shot_blocked.3",
+       "text": "WHOSE HEAD IS THAT?",
+       "file": "voice/berserker/shot_blocked_3.mp3"
+      }
+     ]
+    },
+    {
      "id": "pain",
      "note": "short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch",
      "lines": [
@@ -5727,6 +6951,174 @@
        "id": "archon.idle.4",
        "text": "Patience, mortal.",
        "file": "voice/archon/idle_4.mp3"
+      }
+     ]
+    },
+    {
+     "id": "high_ground",
+     "note": "pleased, shouted along the line",
+     "lines": [
+      {
+       "id": "archon.high_ground.1",
+       "text": "The height is ours.",
+       "file": "voice/archon/high_ground_1.mp3"
+      },
+      {
+       "id": "archon.high_ground.2",
+       "text": "We look down on them.",
+       "file": "voice/archon/high_ground_2.mp3"
+      },
+      {
+       "id": "archon.high_ground.3",
+       "text": "They climb to their judgement.",
+       "file": "voice/archon/high_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "low_ground",
+     "note": "strained, out of breath, shouted up at the captain",
+     "lines": [
+      {
+       "id": "archon.low_ground.1",
+       "text": "They stand above us.",
+       "file": "voice/archon/low_ground_1.mp3"
+      },
+      {
+       "id": "archon.low_ground.2",
+       "text": "We must rise higher.",
+       "file": "voice/archon/low_ground_2.mp3"
+      },
+      {
+       "id": "archon.low_ground.3",
+       "text": "Take the height.",
+       "file": "voice/archon/low_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_mud",
+     "note": "straining, one leg stuck; shouted",
+     "lines": [
+      {
+       "id": "archon.in_mud.1",
+       "text": "The earth clings.",
+       "file": "voice/archon/in_mud_1.mp3"
+      },
+      {
+       "id": "archon.in_mud.2",
+       "text": "Rise out of the mire.",
+       "file": "voice/archon/in_mud_2.mp3"
+      },
+      {
+       "id": "archon.in_mud.3",
+       "text": "This ground is unclean.",
+       "file": "voice/archon/in_mud_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_water",
+     "note": "gasping, cold, water round the legs; shouted",
+     "lines": [
+      {
+       "id": "archon.in_water.1",
+       "text": "Leave the water.",
+       "file": "voice/archon/in_water_1.mp3"
+      },
+      {
+       "id": "archon.in_water.2",
+       "text": "The river drags at us.",
+       "file": "voice/archon/in_water_2.mp3"
+      },
+      {
+       "id": "archon.in_water.3",
+       "text": "To the bank.",
+       "file": "voice/archon/in_water_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "ambushed",
+     "note": "shock; a sharp shout, turning",
+     "lines": [
+      {
+       "id": "archon.ambushed.1",
+       "text": "They hid from the light.",
+       "file": "voice/archon/ambushed_1.mp3"
+      },
+      {
+       "id": "archon.ambushed.2",
+       "text": "Ambush. Turn.",
+       "file": "voice/archon/ambushed_2.mp3"
+      },
+      {
+       "id": "archon.ambushed.3",
+       "text": "The trees concealed them.",
+       "file": "voice/archon/ambushed_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "disordered",
+     "note": "urgent, shouted at the men beside him",
+     "lines": [
+      {
+       "id": "archon.disordered.1",
+       "text": "Restore the line.",
+       "file": "voice/archon/disordered_1.mp3"
+      },
+      {
+       "id": "archon.disordered.2",
+       "text": "We are scattered.",
+       "file": "voice/archon/disordered_2.mp3"
+      },
+      {
+       "id": "archon.disordered.3",
+       "text": "Stand as one.",
+       "file": "voice/archon/disordered_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "standing_firm",
+     "note": "fierce, teeth gritted, pushing back",
+     "lines": [
+      {
+       "id": "archon.standing_firm.1",
+       "text": "We do not yield.",
+       "file": "voice/archon/standing_firm_1.mp3"
+      },
+      {
+       "id": "archon.standing_firm.2",
+       "text": "They break upon us.",
+       "file": "voice/archon/standing_firm_2.mp3"
+      },
+      {
+       "id": "archon.standing_firm.3",
+       "text": "Unshaken.",
+       "file": "voice/archon/standing_firm_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "shot_blocked",
+     "note": "annoyed, urgent; shouted at a friend's back",
+     "lines": [
+      {
+       "id": "archon.shot_blocked.1",
+       "text": "Our own stand there.",
+       "file": "voice/archon/shot_blocked_1.mp3"
+      },
+      {
+       "id": "archon.shot_blocked.2",
+       "text": "I will not strike them.",
+       "file": "voice/archon/shot_blocked_2.mp3"
+      },
+      {
+       "id": "archon.shot_blocked.3",
+       "text": "Clear the way.",
+       "file": "voice/archon/shot_blocked_3.mp3"
       }
      ]
     },
@@ -8050,6 +9442,174 @@
      ]
     },
     {
+     "id": "high_ground",
+     "note": "pleased, shouted along the line",
+     "lines": [
+      {
+       "id": "light_infantry.high_ground.1",
+       "text": "We're higher up! Is that good?",
+       "file": "voice/light_infantry/high_ground_1.mp3"
+      },
+      {
+       "id": "light_infantry.high_ground.2",
+       "text": "High ground! We've got it!",
+       "file": "voice/light_infantry/high_ground_2.mp3"
+      },
+      {
+       "id": "light_infantry.high_ground.3",
+       "text": "They've got to climb! Ha!",
+       "file": "voice/light_infantry/high_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "low_ground",
+     "note": "strained, out of breath, shouted up at the captain",
+     "lines": [
+      {
+       "id": "light_infantry.low_ground.1",
+       "text": "Why are we at the bottom?",
+       "file": "voice/light_infantry/low_ground_1.mp3"
+      },
+      {
+       "id": "light_infantry.low_ground.2",
+       "text": "They're up there! We need higher ground!",
+       "file": "voice/light_infantry/low_ground_2.mp3"
+      },
+      {
+       "id": "light_infantry.low_ground.3",
+       "text": "Who picked this hill?",
+       "file": "voice/light_infantry/low_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_mud",
+     "note": "straining, one leg stuck; shouted",
+     "lines": [
+      {
+       "id": "light_infantry.in_mud.1",
+       "text": "My boot! It's got my boot!",
+       "file": "voice/light_infantry/in_mud_1.mp3"
+      },
+      {
+       "id": "light_infantry.in_mud.2",
+       "text": "I'm stuck! Lads, I'm stuck!",
+       "file": "voice/light_infantry/in_mud_2.mp3"
+      },
+      {
+       "id": "light_infantry.in_mud.3",
+       "text": "It's just mud. It's all mud!",
+       "file": "voice/light_infantry/in_mud_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_water",
+     "note": "gasping, cold, water round the legs; shouted",
+     "lines": [
+      {
+       "id": "light_infantry.in_water.1",
+       "text": "It's cold! It's so cold!",
+       "file": "voice/light_infantry/in_water_1.mp3"
+      },
+      {
+       "id": "light_infantry.in_water.2",
+       "text": "Can we fight on the dry bit?",
+       "file": "voice/light_infantry/in_water_2.mp3"
+      },
+      {
+       "id": "light_infantry.in_water.3",
+       "text": "Out of the water! Out!",
+       "file": "voice/light_infantry/in_water_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "ambushed",
+     "note": "shock; a sharp shout, turning",
+     "lines": [
+      {
+       "id": "light_infantry.ambushed.1",
+       "text": "The trees! The trees have men in!",
+       "file": "voice/light_infantry/ambushed_1.mp3"
+      },
+      {
+       "id": "light_infantry.ambushed.2",
+       "text": "Ambush! I think! Yes! Ambush!",
+       "file": "voice/light_infantry/ambushed_2.mp3"
+      },
+      {
+       "id": "light_infantry.ambushed.3",
+       "text": "Nobody said they were in there!",
+       "file": "voice/light_infantry/ambushed_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "disordered",
+     "note": "urgent, shouted at the men beside him",
+     "lines": [
+      {
+       "id": "light_infantry.disordered.1",
+       "text": "Where am I meant to stand?",
+       "file": "voice/light_infantry/disordered_1.mp3"
+      },
+      {
+       "id": "light_infantry.disordered.2",
+       "text": "Is this our line? Is this us?",
+       "file": "voice/light_infantry/disordered_2.mp3"
+      },
+      {
+       "id": "light_infantry.disordered.3",
+       "text": "Wait, wait for me!",
+       "file": "voice/light_infantry/disordered_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "standing_firm",
+     "note": "fierce, teeth gritted, pushing back",
+     "lines": [
+      {
+       "id": "light_infantry.standing_firm.1",
+       "text": "We're still here! We're still here!",
+       "file": "voice/light_infantry/standing_firm_1.mp3"
+      },
+      {
+       "id": "light_infantry.standing_firm.2",
+       "text": "It worked! It actually worked!",
+       "file": "voice/light_infantry/standing_firm_2.mp3"
+      },
+      {
+       "id": "light_infantry.standing_firm.3",
+       "text": "Hold! Like he showed us!",
+       "file": "voice/light_infantry/standing_firm_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "shot_blocked",
+     "note": "annoyed, urgent; shouted at a friend's back",
+     "lines": [
+      {
+       "id": "light_infantry.shot_blocked.1",
+       "text": "You're in my way!",
+       "file": "voice/light_infantry/shot_blocked_1.mp3"
+      },
+      {
+       "id": "light_infantry.shot_blocked.2",
+       "text": "Don't throw! That's ours!",
+       "file": "voice/light_infantry/shot_blocked_2.mp3"
+      },
+      {
+       "id": "light_infantry.shot_blocked.3",
+       "text": "Move your head!",
+       "file": "voice/light_infantry/shot_blocked_3.mp3"
+      }
+     ]
+    },
+    {
      "id": "pain",
      "note": "short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch",
      "lines": [
@@ -8133,6 +9693,174 @@
     "rate": 1.0
    },
    "situations": [
+    {
+     "id": "high_ground",
+     "note": "pleased, shouted along the line",
+     "lines": [
+      {
+       "id": "heavy_infantry.high_ground.1",
+       "text": "High ground's ours. Make 'em climb.",
+       "file": "voice/heavy_infantry/high_ground_1.mp3"
+      },
+      {
+       "id": "heavy_infantry.high_ground.2",
+       "text": "Let them come up. We'll wait.",
+       "file": "voice/heavy_infantry/high_ground_2.mp3"
+      },
+      {
+       "id": "heavy_infantry.high_ground.3",
+       "text": "Downhill. For once.",
+       "file": "voice/heavy_infantry/high_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "low_ground",
+     "note": "strained, out of breath, shouted up at the captain",
+     "lines": [
+      {
+       "id": "heavy_infantry.low_ground.1",
+       "text": "Uphill. In this armour.",
+       "file": "voice/heavy_infantry/low_ground_1.mp3"
+      },
+      {
+       "id": "heavy_infantry.low_ground.2",
+       "text": "We need higher ground!",
+       "file": "voice/heavy_infantry/low_ground_2.mp3"
+      },
+      {
+       "id": "heavy_infantry.low_ground.3",
+       "text": "They're above us! Shields up!",
+       "file": "voice/heavy_infantry/low_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_mud",
+     "note": "straining, one leg stuck; shouted",
+     "lines": [
+      {
+       "id": "heavy_infantry.in_mud.1",
+       "text": "This mail won't swim in mud!",
+       "file": "voice/heavy_infantry/in_mud_1.mp3"
+      },
+      {
+       "id": "heavy_infantry.in_mud.2",
+       "text": "Sinking! Find firm ground!",
+       "file": "voice/heavy_infantry/in_mud_2.mp3"
+      },
+      {
+       "id": "heavy_infantry.in_mud.3",
+       "text": "Mud. Always mud.",
+       "file": "voice/heavy_infantry/in_mud_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_water",
+     "note": "gasping, cold, water round the legs; shouted",
+     "lines": [
+      {
+       "id": "heavy_infantry.in_water.1",
+       "text": "Out of the river, before we rust!",
+       "file": "voice/heavy_infantry/in_water_1.mp3"
+      },
+      {
+       "id": "heavy_infantry.in_water.2",
+       "text": "No footing here! To the bank!",
+       "file": "voice/heavy_infantry/in_water_2.mp3"
+      },
+      {
+       "id": "heavy_infantry.in_water.3",
+       "text": "Steel sinks! Get out!",
+       "file": "voice/heavy_infantry/in_water_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "ambushed",
+     "note": "shock; a sharp shout, turning",
+     "lines": [
+      {
+       "id": "heavy_infantry.ambushed.1",
+       "text": "Trees! Shields to the trees!",
+       "file": "voice/heavy_infantry/ambushed_1.mp3"
+      },
+      {
+       "id": "heavy_infantry.ambushed.2",
+       "text": "Ambush! Close in!",
+       "file": "voice/heavy_infantry/ambushed_2.mp3"
+      },
+      {
+       "id": "heavy_infantry.ambushed.3",
+       "text": "They were lying in wait!",
+       "file": "voice/heavy_infantry/ambushed_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "disordered",
+     "note": "urgent, shouted at the men beside him",
+     "lines": [
+      {
+       "id": "heavy_infantry.disordered.1",
+       "text": "Dress that line!",
+       "file": "voice/heavy_infantry/disordered_1.mp3"
+      },
+      {
+       "id": "heavy_infantry.disordered.2",
+       "text": "Gaps! I see gaps!",
+       "file": "voice/heavy_infantry/disordered_2.mp3"
+      },
+      {
+       "id": "heavy_infantry.disordered.3",
+       "text": "Shoulder to shoulder! Now!",
+       "file": "voice/heavy_infantry/disordered_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "standing_firm",
+     "note": "fierce, teeth gritted, pushing back",
+     "lines": [
+      {
+       "id": "heavy_infantry.standing_firm.1",
+       "text": "Nothing gets past.",
+       "file": "voice/heavy_infantry/standing_firm_1.mp3"
+      },
+      {
+       "id": "heavy_infantry.standing_firm.2",
+       "text": "Is that your best?",
+       "file": "voice/heavy_infantry/standing_firm_2.mp3"
+      },
+      {
+       "id": "heavy_infantry.standing_firm.3",
+       "text": "Solid! Stay solid!",
+       "file": "voice/heavy_infantry/standing_firm_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "shot_blocked",
+     "note": "annoyed, urgent; shouted at a friend's back",
+     "lines": [
+      {
+       "id": "heavy_infantry.shot_blocked.1",
+       "text": "Ours are in front!",
+       "file": "voice/heavy_infantry/shot_blocked_1.mp3"
+      },
+      {
+       "id": "heavy_infantry.shot_blocked.2",
+       "text": "Hold it! Friends!",
+       "file": "voice/heavy_infantry/shot_blocked_2.mp3"
+      },
+      {
+       "id": "heavy_infantry.shot_blocked.3",
+       "text": "No room to throw!",
+       "file": "voice/heavy_infantry/shot_blocked_3.mp3"
+      }
+     ]
+    },
     {
      "id": "pain",
      "note": "short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch",
@@ -8510,6 +10238,174 @@
      ]
     },
     {
+     "id": "high_ground",
+     "note": "pleased, shouted along the line",
+     "lines": [
+      {
+       "id": "pikemen.high_ground.1",
+       "text": "Oh, lovely. A view.",
+       "file": "voice/pikemen/high_ground_1.mp3"
+      },
+      {
+       "id": "pikemen.high_ground.2",
+       "text": "High ground! Points down, chaps!",
+       "file": "voice/pikemen/high_ground_2.mp3"
+      },
+      {
+       "id": "pikemen.high_ground.3",
+       "text": "They have to come up. Splendid.",
+       "file": "voice/pikemen/high_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "low_ground",
+     "note": "strained, out of breath, shouted up at the captain",
+     "lines": [
+      {
+       "id": "pikemen.low_ground.1",
+       "text": "They're above us. How rude.",
+       "file": "voice/pikemen/low_ground_1.mp3"
+      },
+      {
+       "id": "pikemen.low_ground.2",
+       "text": "Higher ground, please! Quickly!",
+       "file": "voice/pikemen/low_ground_2.mp3"
+      },
+      {
+       "id": "pikemen.low_ground.3",
+       "text": "Pushing pikes uphill. Marvellous.",
+       "file": "voice/pikemen/low_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_mud",
+     "note": "straining, one leg stuck; shouted",
+     "lines": [
+      {
+       "id": "pikemen.in_mud.1",
+       "text": "I appear to be stuck!",
+       "file": "voice/pikemen/in_mud_1.mp3"
+      },
+      {
+       "id": "pikemen.in_mud.2",
+       "text": "One cannot brace in soup!",
+       "file": "voice/pikemen/in_mud_2.mp3"
+      },
+      {
+       "id": "pikemen.in_mud.3",
+       "text": "Firm ground! Any firm ground!",
+       "file": "voice/pikemen/in_mud_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_water",
+     "note": "gasping, cold, water round the legs; shouted",
+     "lines": [
+      {
+       "id": "pikemen.in_water.1",
+       "text": "I'm wet to the waist!",
+       "file": "voice/pikemen/in_water_1.mp3"
+      },
+      {
+       "id": "pikemen.in_water.2",
+       "text": "Out of the water! No footing!",
+       "file": "voice/pikemen/in_water_2.mp3"
+      },
+      {
+       "id": "pikemen.in_water.3",
+       "text": "This is not a good place for pikes!",
+       "file": "voice/pikemen/in_water_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "ambushed",
+     "note": "shock; a sharp shout, turning",
+     "lines": [
+      {
+       "id": "pikemen.ambushed.1",
+       "text": "I say! There's men in those trees!",
+       "file": "voice/pikemen/ambushed_1.mp3"
+      },
+      {
+       "id": "pikemen.ambushed.2",
+       "text": "Ambush! Points left! No, right!",
+       "file": "voice/pikemen/ambushed_2.mp3"
+      },
+      {
+       "id": "pikemen.ambushed.3",
+       "text": "That was hardly sporting!",
+       "file": "voice/pikemen/ambushed_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "disordered",
+     "note": "urgent, shouted at the men beside him",
+     "lines": [
+      {
+       "id": "pikemen.disordered.1",
+       "text": "Untangle yourselves!",
+       "file": "voice/pikemen/disordered_1.mp3"
+      },
+      {
+       "id": "pikemen.disordered.2",
+       "text": "Whose pike is this?",
+       "file": "voice/pikemen/disordered_2.mp3"
+      },
+      {
+       "id": "pikemen.disordered.3",
+       "text": "Form up! Points forward!",
+       "file": "voice/pikemen/disordered_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "standing_firm",
+     "note": "fierce, teeth gritted, pushing back",
+     "lines": [
+      {
+       "id": "pikemen.standing_firm.1",
+       "text": "And that's what the pointy end's for!",
+       "file": "voice/pikemen/standing_firm_1.mp3"
+      },
+      {
+       "id": "pikemen.standing_firm.2",
+       "text": "Steady! They're stopping!",
+       "file": "voice/pikemen/standing_firm_2.mp3"
+      },
+      {
+       "id": "pikemen.standing_firm.3",
+       "text": "Lean into it! It holds!",
+       "file": "voice/pikemen/standing_firm_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "shot_blocked",
+     "note": "annoyed, urgent; shouted at a friend's back",
+     "lines": [
+      {
+       "id": "pikemen.shot_blocked.1",
+       "text": "You're standing in my way!",
+       "file": "voice/pikemen/shot_blocked_1.mp3"
+      },
+      {
+       "id": "pikemen.shot_blocked.2",
+       "text": "Not through our own chaps!",
+       "file": "voice/pikemen/shot_blocked_2.mp3"
+      },
+      {
+       "id": "pikemen.shot_blocked.3",
+       "text": "I can't see past you!",
+       "file": "voice/pikemen/shot_blocked_3.mp3"
+      }
+     ]
+    },
+    {
      "id": "pain",
      "note": "short and sharp, from the gut; 0.2-0.5 s; vary the vowel and pitch",
      "lines": [
@@ -8592,7 +10488,176 @@
     "pitch": 0.92,
     "rate": 1.0
    },
-   "situations": []
+   "situations": [
+    {
+     "id": "high_ground",
+     "note": "pleased, shouted along the line",
+     "lines": [
+      {
+       "id": "warrior.high_ground.1",
+       "text": "Aye, look down on them, lads!",
+       "file": "voice/warrior/high_ground_1.mp3"
+      },
+      {
+       "id": "warrior.high_ground.2",
+       "text": "We've the hill! Roll them off it!",
+       "file": "voice/warrior/high_ground_2.mp3"
+      },
+      {
+       "id": "warrior.high_ground.3",
+       "text": "Come up here and die!",
+       "file": "voice/warrior/high_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "low_ground",
+     "note": "strained, out of breath, shouted up at the captain",
+     "lines": [
+      {
+       "id": "warrior.low_ground.1",
+       "text": "Get up that brae!",
+       "file": "voice/warrior/low_ground_1.mp3"
+      },
+      {
+       "id": "warrior.low_ground.2",
+       "text": "They've the hill! Take it off them!",
+       "file": "voice/warrior/low_ground_2.mp3"
+      },
+      {
+       "id": "warrior.low_ground.3",
+       "text": "We need higher ground! Climb!",
+       "file": "voice/warrior/low_ground_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_mud",
+     "note": "straining, one leg stuck; shouted",
+     "lines": [
+      {
+       "id": "warrior.in_mud.1",
+       "text": "This bog's eating me!",
+       "file": "voice/warrior/in_mud_1.mp3"
+      },
+      {
+       "id": "warrior.in_mud.2",
+       "text": "Out the bog! Out!",
+       "file": "voice/warrior/in_mud_2.mp3"
+      },
+      {
+       "id": "warrior.in_mud.3",
+       "text": "I've fought in worse! Not much!",
+       "file": "voice/warrior/in_mud_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "in_water",
+     "note": "gasping, cold, water round the legs; shouted",
+     "lines": [
+      {
+       "id": "warrior.in_water.1",
+       "text": "Out the burn, ye daft beggars!",
+       "file": "voice/warrior/in_water_1.mp3"
+      },
+      {
+       "id": "warrior.in_water.2",
+       "text": "It's up to ma knees!",
+       "file": "voice/warrior/in_water_2.mp3"
+      },
+      {
+       "id": "warrior.in_water.3",
+       "text": "To the bank! Then kill them!",
+       "file": "voice/warrior/in_water_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "ambushed",
+     "note": "shock; a sharp shout, turning",
+     "lines": [
+      {
+       "id": "warrior.ambushed.1",
+       "text": "They're in the trees! Good!",
+       "file": "voice/warrior/ambushed_1.mp3"
+      },
+      {
+       "id": "warrior.ambushed.2",
+       "text": "Ambush! Get in amongst them!",
+       "file": "voice/warrior/ambushed_2.mp3"
+      },
+      {
+       "id": "warrior.ambushed.3",
+       "text": "Hidin', were ye?",
+       "file": "voice/warrior/ambushed_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "disordered",
+     "note": "urgent, shouted at the men beside him",
+     "lines": [
+      {
+       "id": "warrior.disordered.1",
+       "text": "Where's everybody away to?",
+       "file": "voice/warrior/disordered_1.mp3"
+      },
+      {
+       "id": "warrior.disordered.2",
+       "text": "Thegither! Get thegither!",
+       "file": "voice/warrior/disordered_2.mp3"
+      },
+      {
+       "id": "warrior.disordered.3",
+       "text": "Who needs a line? We do! Form!",
+       "file": "voice/warrior/disordered_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "standing_firm",
+     "note": "fierce, teeth gritted, pushing back",
+     "lines": [
+      {
+       "id": "warrior.standing_firm.1",
+       "text": "Shift me! Go on, try!",
+       "file": "voice/warrior/standing_firm_1.mp3"
+      },
+      {
+       "id": "warrior.standing_firm.2",
+       "text": "No' one step!",
+       "file": "voice/warrior/standing_firm_2.mp3"
+      },
+      {
+       "id": "warrior.standing_firm.3",
+       "text": "Ye'll break afore we do!",
+       "file": "voice/warrior/standing_firm_3.mp3"
+      }
+     ]
+    },
+    {
+     "id": "shot_blocked",
+     "note": "annoyed, urgent; shouted at a friend's back",
+     "lines": [
+      {
+       "id": "warrior.shot_blocked.1",
+       "text": "Shift yer big heid!",
+       "file": "voice/warrior/shot_blocked_1.mp3"
+      },
+      {
+       "id": "warrior.shot_blocked.2",
+       "text": "That's oor lads, ye fool!",
+       "file": "voice/warrior/shot_blocked_2.mp3"
+      },
+      {
+       "id": "warrior.shot_blocked.3",
+       "text": "Get oot the road!",
+       "file": "voice/warrior/shot_blocked_3.mp3"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "light_cavalry",

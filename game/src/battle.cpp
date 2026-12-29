@@ -1010,7 +1010,6 @@ void Battle::afterWorldStep() {
         if (units[i].meleeCooldown > readied_[i].first || units[i].reloadRemaining > readied_[i].second) attackTick_[i] = world_->tick();
     collectEvents();
     collectTactics();
-    collectBlasts();
     collectCalls();
     voice_.observe(*world_, outcome());
     presentDeaths();

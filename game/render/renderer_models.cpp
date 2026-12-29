@@ -4,6 +4,7 @@
 // stand: the ruin. Until it arrives, or if it fails, the ruins are the box
 // model built in code (meshes::ruin), as before.
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 
@@ -38,8 +39,9 @@ uint32_t readU32(const uint8_t* p) {
 }  // namespace
 
 bool Renderer::loadModel(ModelKind kind, const uint8_t* mesh, size_t meshBytes, const uint8_t* rgba, int width, int height) {
-    if (kind > ModelKind::Ruin && kind < ModelKind::Count) return loadSoldier(kind, mesh, meshBytes, rgba, width, height);
-    if (kind != ModelKind::Ruin || !mesh || !rgba || width <= 0 || height <= 0) return false;
+    if (kind > ModelKind::Ruin && kind < ModelKind::Cave) return loadSoldier(kind, mesh, meshBytes, rgba, width, height);
+    const bool still = kind >= ModelKind::Cave && kind < ModelKind::Count;
+    if ((kind != ModelKind::Ruin && !still) || !mesh || !rgba || width <= 0 || height <= 0) return false;
     if (meshBytes < kHeader || std::memcmp(mesh, "IMDL", 4) != 0 || readU32(mesh + 4) != 1) return false;
     const uint32_t vertices = readU32(mesh + 8), indices = readU32(mesh + 12);
     if (vertices == 0 || vertices > 65536 || indices == 0 || indices % 3 != 0) return false;
@@ -52,7 +54,13 @@ bool Renderer::loadModel(ModelKind kind, const uint8_t* mesh, size_t meshBytes, 
         if (k >= vertices) return false;
     }
 
-    Model& m = ruinModel_;
+    Model& m = still ? stills_[static_cast<int>(kind) - static_cast<int>(ModelKind::Cave)] : ruinModel_;
+    if (still) {  // (in metres, its foot at 0)
+        float box[6];
+        std::memcpy(box, mesh + 16, sizeof box);
+        m.middle = (box[2] + box[5]) / 2;
+        m.reach = std::hypot(std::max(std::fabs(box[0]), std::fabs(box[3])), std::max(std::fabs(box[1]), std::fabs(box[4])), (box[5] - box[2]) / 2);
+    }
     if (!m.vao) {
         glGenVertexArrays(1, &m.vao);
         glGenBuffers(1, &m.vertexVbo);
@@ -99,7 +107,7 @@ bool Renderer::loadModel(ModelKind kind, const uint8_t* mesh, size_t meshBytes, 
     if (hasExtension("texture_filter_anisotropic")) glTexParameterf(GL_TEXTURE_2D, kMaxAnisotropy, 4.0f);
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    uploadRuins(ruinInstances_);  // the sites already laid out now get the model
+    if (!still) uploadRuins(ruinInstances_);  // the sites already laid out now get the model
     return true;
 }
 
@@ -109,6 +117,28 @@ void Renderer::uploadRuins(const std::vector<float>& instances) {
     const bool model = m.vao && modelsOn_;
     uploadMeshInstances(ruins_, model ? std::vector<float>{} : instances);
     m.instances = model ? instances : std::vector<float>{};
+}
+
+void Renderer::setPlaces(const std::vector<StillPlace>& places) {
+    for (Model& m : stills_) m.instances.clear();
+    for (const StillPlace& p : places) {
+        if (p.kind < 0 || p.kind >= kStills) continue;
+        const ModelKind kind = static_cast<ModelKind>(static_cast<int>(ModelKind::Cave) + p.kind);
+        if (!stills_[p.kind].vao) askModel(kind);
+        // (The tint's red tells the shader that this is no ruin but one of these, and whether what was in it is gone: kModelFs.)
+        const float half = p.turn / 2;
+        const float row[13] = {p.at.x, p.at.y, p.at.z, 0, 0, std::sin(half), std::cos(half), 1, 1, 1, p.spent ? 4.0f : 3.0f, 1, 1};
+        stills_[p.kind].instances.insert(stills_[p.kind].instances.end(), row, row + 13);
+    }
+}
+
+void Renderer::askModel(ModelKind kind) {
+    Asked& asked = modelsRequested_[static_cast<int>(kind)];
+    const auto now = std::chrono::steady_clock::now();
+    if (modelRequest_ && (asked.times == 0 || now - asked.at > std::chrono::seconds(30) * asked.times)) {
+        asked.at = now, ++asked.times;
+        modelRequest_(static_cast<int>(kind));
+    }
 }
 
 void Renderer::drawModel(const Program& p, Model& m, const Camera& camera, double timeSeconds, float gameSeconds) {
@@ -125,8 +155,8 @@ void Renderer::drawModel(const Program& p, Model& m, const Camera& camera, doubl
     for (size_t k = 0; k + 13 <= m.instances.size(); k += 13) {
         const float* in = &m.instances[k];
         const float scale = std::max(in[7], std::max(in[8], in[9]));
-        const V3 c{in[0], in[1], in[2] + 0.27f * in[9]};
-        const float radius = 0.8f * scale;
+        const V3 c{in[0], in[1], in[2] + m.middle * in[9]};
+        const float radius = m.reach * scale;
         bool inside = true;
         for (const auto& pl : planes) {
             const float len = std::sqrt(pl[0] * pl[0] + pl[1] * pl[1] + pl[2] * pl[2]);

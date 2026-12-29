@@ -2270,3 +2270,14 @@ After Myth, where few men make each one matter. Rules and hosts: docs/GAME_DESIG
   changes 1 of 16: the later waves and the softer arrows forgive a rush.) No order at all won none.
 - Landing at 35% of the foe's flag rather than 50%: 16 of 24. More of them stand on the isle, and he fights in the water.
 - A duel of warriors takes 19 s, 8 s in any other battle. Six pulled out of a melee with eight: none lived at a walk, all six at a run.
+
+## A war nobody begins with a castle (2026-12-29)
+
+Rules: docs/WILD_ILLYRIA.md. A band of 12 light infantry, 12 archers, a lord and the realm's rare troops.
+
+- **Encounters**, 1,500 rolls on one band by a shore: 54 met by day (32 wights, 22 brigands), 113 by night (70 wights, 33 other
+  dead). In play a lord then has a day and a half's peace, so he meets far fewer.
+- **The first night**, Moonhaven's band standing idle in its camp: eight ghosts came, eight fell, nobody was lost, 32 seconds.
+- **Computer lords alone, 70 days**, four wars (`illyria_conquestsim 70 hard 1`, `hard 2`, `easy 1`, `mixed 3`): lords out of the war 5 (first
+  on day 30), 5 (day 30), 2 (day 21), 2 (day 5, a lord lost with his only band before he held anything). None was won by day 70: a landless
+  war is slower than one begun from capitals. Not tuned further.

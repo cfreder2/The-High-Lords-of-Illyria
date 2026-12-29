@@ -36,13 +36,15 @@ float grimeOf(Renderer::ModelKind kind) {
     using K = Renderer::ModelKind;
     switch (kind) {
         case K::Undead: return 1.0f;
+        case K::Ghost: return -1.0f;  // (no man of flesh: kSoldierFs draws her as what she is)
+        case K::Wight: return 0.35f;  // (his rot is painted on him)
         case K::Hyena: case K::Berserker: case K::WolfRiders: case K::Minotaurs: return 0.9f;
         case K::Giants: case K::DwarfGrenadier: case K::Catapult: return 0.85f;
         case K::LightInfantry: case K::Pikemen: case K::Dwarves: case K::Warrior: return 0.75f;
         case K::Archers: case K::Elephants: case K::Journeyman: return 0.65f;
         case K::HeavyInfantry: case K::LightCavalry: case K::Devils: case K::Demons: return 0.55f;
         case K::HeavyCavalry: case K::Hero: case K::Spiders: return 0.45f;
-        case K::Dragons: case K::Griffins: return 0.35f;
+        case K::Dragons: case K::Griffins: case K::Bear: return 0.35f;
         case K::Wizards: return 0.3f;
         case K::Archons: case K::Pegasi: case K::Unicorns: return 0.1f;
         default: return 0.5f;
@@ -56,7 +58,7 @@ float tonesOf(Renderer::ModelKind kind) {
         case K::LightInfantry: case K::HeavyInfantry: case K::Pikemen: case K::Archers: case K::Warrior: case K::Berserker: case K::Hero:
         case K::Journeyman: case K::Wizards: case K::LightCavalry: case K::HeavyCavalry: return 1.0f;
         case K::Dwarves: case K::DwarfGrenadier: return 0.5f;
-        case K::Undead: case K::Catapult: return 0.0f;
+        case K::Undead: case K::Catapult: case K::Wight: case K::Ghost: return 0.0f;
         default: return 0.25f;
     }
 }
@@ -94,6 +96,9 @@ Renderer::ModelKind Renderer::soldierModel(int type) {
         case sim::UnitType::Pegasi: return ModelKind::Pegasi;
         case sim::UnitType::Dragons: return ModelKind::Dragons;
         case sim::UnitType::Archons: return ModelKind::Archons;
+        case sim::UnitType::Wight: return ModelKind::Wight;
+        case sim::UnitType::Bear: return ModelKind::Bear;
+        case sim::UnitType::Ghost: return ModelKind::Ghost;
         default: break;
     }
     switch (static_cast<sim::UnitType>(type - kAfoot)) {
@@ -198,13 +203,7 @@ const Renderer::Soldier* Renderer::soldierFor(int type) {
     if (kind == ModelKind::Ruin) return nullptr;
     const auto it = soldiers_.find(static_cast<int>(kind));
     if (it != soldiers_.end()) return &it->second;
-    // Sent for when first wanted; and again, ever less often, if it does not come.
-    Asked& asked = modelsRequested_[static_cast<int>(kind)];
-    const auto now = std::chrono::steady_clock::now();
-    if (modelRequest_ && (asked.times == 0 || now - asked.at > std::chrono::seconds(30) * asked.times)) {
-        asked.at = now, ++asked.times;
-        modelRequest_(static_cast<int>(kind));
-    }
+    askModel(kind);
     return nullptr;
 }
 
@@ -592,9 +591,10 @@ void Renderer::drawSoldiers(const Camera& camera, double timeSeconds, float game
         // A shadow is an outline: the crowd's level does, and the one before for those near by.
         const SoldierLod& g = s.lods[std::min(static_cast<size_t>(!shadow ? lod : lod == 0 ? skinned::kCrowd - 1 : skinned::kCrowd), s.lods.size() - 1)];
         const auto kind = static_cast<ModelKind>(std::get<0>(d.key));
+        if (shadow && kind == ModelKind::Ghost) continue;  // (she throws none)
         // His hair: how light it is painted, whether he has a choice how to wear it, and his kind's years (a wizard has seen many winters).
-        // (A giant's and a dwarf's keep the colour they are painted in: only some of it is marked, and dyed it would be in patches.)
-        glUniform3f(p.hair, kind == ModelKind::Giants || kind == ModelKind::DwarfGrenadier ? 0.0f : s.hair, (s.model.styled ? 1.0f : 0.0f) + (s.model.skinned ? 2.0f : 0.0f), kind == ModelKind::Wizards ? 0.80f : kind == ModelKind::Berserker ? -0.55f : 0.0f);
+        // (A giant's, a dwarf's and a bear's keep the colour they are painted in: only some of it is marked, and dyed it would be in patches.)
+        glUniform3f(p.hair, kind == ModelKind::Giants || kind == ModelKind::DwarfGrenadier || kind == ModelKind::Bear ? 0.0f : s.hair, (s.model.styled ? 1.0f : 0.0f) + (s.model.skinned ? 2.0f : 0.0f), kind == ModelKind::Wizards ? 0.80f : kind == ModelKind::Berserker ? -0.55f : 0.0f);
         glUniform3fv(p.hairMid, 1, s.model.hairMid);
         // Which bones carry his weapon and shield: they char, but not to flesh.
         GLuint gear[4] = {};

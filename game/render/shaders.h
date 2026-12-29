@@ -281,74 +281,72 @@ vec4 farField(vec2 p) {
     return s0.y * (s0.x * texture(uFarField, vec2(h0.x, h0.y)) + s1.x * texture(uFarField, vec2(h1.x, h0.y))) +
            s1.y * (s0.x * texture(uFarField, vec2(h0.x, h1.y)) + s1.x * texture(uFarField, vec2(h1.x, h1.y)));
 }
-// The colour of inland water, one for rivers, lakes and pools, from how deep it is in metres: the bed shows through
-// the shallows, silt-green gives way to deep blue by three metres. The battlefield's water, the far land's and the
-// far river ribbons all use it, so a river runs into a lake (or a lake into a river) without a change of colour.
+// What water is made of, one rule for every water the player can see, near and far: `sea` 1 for the sea (0 inland), `river` 1 for
+// a running river (0 still). waterBody: the light the water itself gives back, from how deep it is (metres): a sandy, silty green
+// over the shoals, near black in the deep (peat-dark and cold: no swimming-pool blue). waterCover: how much of the bed it hides,
+// looked at from `vz` over the level: a river's silt hides it within a metre, a lake is clearer and the sea clearer still.
+vec3 waterBody(float depth, float sea, float river) {
+    vec3 deep = mix(mix(vec3(0.036, 0.088, 0.104), vec3(0.022, 0.078, 0.106), sea), vec3(0.040, 0.089, 0.100), river);
+    vec3 shoal = mix(mix(vec3(0.120, 0.170, 0.142), vec3(0.100, 0.180, 0.168), sea), vec3(0.150, 0.172, 0.126), river);
+    return mix(shoal, deep, 1.0 - exp(-max(depth, 0.0) * 0.75));
+}
+float waterCover(float depth, float vz, float sea, float river) {
+    return 1.0 - exp(-max(depth, 0.0) * mix(mix(0.85, 0.65, sea), 1.35, river) / max(vz, 0.4));
+}
+// Inland water from high up, over its bed (one for rivers, lakes and pools, so a river runs into a lake without a change of colour).
 vec3 inlandWater(float depth, vec2 p) {
-    vec3 bed = mix(vec3(0.46, 0.40, 0.30), vec3(0.36, 0.34, 0.26), valueNoise2(p * 0.7));
-    // (Peat-dark and green, as the rivers of a moorland are: no swimming-pool blue.)
-    vec3 water = mix(vec3(0.15, 0.28, 0.23), vec3(0.04, 0.11, 0.14), smoothstep(0.5, 3.0, depth));
-    return mix(bed, water, 1.0 - exp(-max(depth, 0.0) * 1.6));
+    vec3 bed = mix(vec3(0.30, 0.26, 0.19), vec3(0.23, 0.21, 0.15), valueNoise2(p * 0.7));
+    return mix(bed, waterBody(depth, 0.0, 0.5), waterCover(depth, 1.0, 0.0, 0.5));
 }
 // The energy of the waves on a shore, 0..1, from the surface level of the water (the sea is at 0 and rivers reach it at their
 // mouths; a lake stands higher) and how fast it flows (rivers run, lakes and the sea do not). The sea: the full swell; a lake: a
 // gentle lap; a river: none, and a river's mouth dies away up the estuary as the current takes over. The one rule the battlefield's
-// land and water, the close-up land and the far land all use (the same classification as the far land's inland/sea split, 0.8 m).
+// land and water and the close-up land use (the same classification as the far land's inland/sea split, 0.8 m).
 float shoreEnergy(float surface, float flowSpeed) {
     float sea = 1.0 - smoothstep(0.5, 1.1, surface);
     return mix(0.13, 1.0, sea) * (1.0 - smoothstep(0.04, 0.3, flowSpeed));
 }
-// One wave of the lapping at a shore (shoreSwash adds a second behind it). `u`: the height of the ground over the water (below it
-// when negative), `grad`: how steep the ground is (rise over run), `tt`: the wave's time in periods (its whole part is which wave,
-// so each wave has its own size), `scale`: its share of the full size. Returns (foam, wet, sheet).
-vec3 swashWave(vec2 p, float u, float grad, float e, float px, float tt, float scale, float set) {
-    float k = floor(tt), tau = fract(tt);
-    float rise = 0.3;
-    float reach = mix(0.1, 1.0, e);  // how far out (metres of water over the bed) the wave is first seen
-    // This wave's run-up (metres of height up the beach: a sea wave 1 to 3 m along a gentle beach, a lake's a few cm to 30 cm),
-    // its own size, and the last wave's.
-    float a0 = mix(0.03, 0.2, e);
-    float amp = a0 * scale * (0.4 + 0.9 * valueNoise2(p / 60.0 + vec2(k * 7.31, k * 3.17))) * (0.55 + 0.9 * set);
-    float ampPrev = a0 * scale * (0.4 + 0.9 * valueNoise2(p / 60.0 + vec2((k - 1.0) * 7.31, (k - 1.0) * 3.17))) * (0.55 + 0.9 * set);
-    float front = tau < rise ? -reach + (amp + reach) * sin(tau / rise * 1.5708) : amp * cos((tau - rise) / (1.0 - rise) * 1.5708);
-    float fade = smoothstep(0.0, 0.1, tau) * (1.0 - smoothstep(0.88, 1.0, tau));
-    // The foam: a thin bright line at the front, lacy foam behind it that thins as the water runs back.
-    float wm = mix(0.1, 0.4, e) + px * 1.5;  // metres across
-    float wv = wm * clamp(grad, 0.03, 1.0);
-    float d = front - u;
-    float trail = tau < rise ? 1.0 : 1.0 - clamp((tau - rise) / 0.55, 0.0, 1.0);
-    float lace = 0.55 + 0.45 * valueNoise2(p * 2.6 + vec2(k * 3.7, -uTime * 0.3));
-    float edge = smoothstep(0.0, wv * 0.25, d) * (1.0 - smoothstep(wv * 0.25, wv * 1.1, d));
-    float behind = smoothstep(0.0, wv * 0.5, d) * (1.0 - smoothstep(wv * 0.5, wv * (2.0 + 6.0 * e), d)) * lace * trail * 0.6;
-    float foam = (edge + behind) * fade * mix(0.55, 1.0, e);
-    // The water lying on the beach behind the front, and the sand it leaves dark, drying over some seconds.
-    float over = u > 0.0 ? smoothstep(0.0, wv * 0.4, d) * fade : 0.0;
-    float wet = over;
-    if (u > 0.0) {
-        float dry = mix(3.0, 8.0, e);
-        float y = u < amp ? acos(clamp(u / max(amp, 1e-4), 0.0, 1.0)) * 0.63662 : 2.0;
-        float pass = rise + (1.0 - rise) * y;
-        if (tau > rise && tau > pass && y <= 1.0) wet = max(wet, exp(-(tau - pass) * mix(12.0, 7.0, e) / dry * 1.0) );
-        float yp = u < ampPrev ? acos(clamp(u / max(ampPrev, 1e-4), 0.0, 1.0)) * 0.63662 : 2.0;
-        if (yp <= 1.0) wet = max(wet, exp(-(tau + 1.0 - (rise + (1.0 - rise) * yp)) * mix(12.0, 7.0, e) / dry));
-    }
-    return vec3(foam, wet, over);
+// The waves' clock at p, in waves: its whole part is which wave, its fraction how far the wave has come. It wanders along the shore
+// so that no reach of it pulses in step, but slowly, so a wave comes in along the shore and not across it.
+float waveClock(vec2 p, float energy) {
+    if (energy < 0.05) return 0.0;  // (a river has none)
+    return uTime / mix(5.0, 7.5, energy) + valueNoise2(p / 80.0 + 11.0) * 3.0 + valueNoise2(p / 17.0) * 0.5;
 }
-// The waves lapping a shore, from the ground height `u` over the water: the water's own, the land's, the close-up land's and the far
-// land's one function. Waves are staggered along the shore by position (they do not pulse in step), their sets swell and ebb over
-// minutes, and a sea shore sometimes has a second wave on the heels of the first. Returns (foam, wet sand, water over the beach).
-vec3 shoreSwash(vec2 p, float u, float grad, float energy, float px) {
-    if (energy < 0.01) return vec3(0.0);
-    float period = mix(14.0, 7.5, energy) * (0.85 + 0.3 * valueNoise2(p / 90.0 + 3.1));
-    float phase = valueNoise2(p / 45.0 + 11.0) * 9.0 + valueNoise2(p / 11.0) * 1.5;
-    float set = 0.5 + 0.5 * sin(uTime * 0.05 + valueNoise2(p / 140.0 + 5.0) * 9.0);
-    float tt = uTime / period + phase;
-    vec3 w = swashWave(p, u, grad, energy, px, tt, 1.0, set);
-    if (energy > 0.55 && hash12(vec2(floor(tt), floor(p.x / 70.0 + p.y / 90.0))) > 0.45) {
-        vec3 w2 = swashWave(p, u, grad, energy, px, tt - 0.3, 0.6, set);
-        w = max(w, w2);
+// The lapping: how far the water's edge stands above (or below) its still level now, in metres of height (a sea wave runs a few
+// metres up a gentle beach, a lake's a hand's breadth): up quickly, back slowly, every wave with its own size along the shore.
+float swash(vec2 p, float energy, float clock) {
+    if (energy < 0.05) return 0.0;
+    float k = floor(clock), f = clock - k;
+    float run = f < 0.3 ? sin(f / 0.3 * 1.5708) : cos((f - 0.3) / 0.7 * 1.5708);
+    float amp = mix(0.010, 0.13, energy) * (0.45 + 1.0 * valueNoise2(p / 24.0 + vec2(k * 7.31, k * 3.17)));
+    float ragged = 0.7 + 0.6 * valueNoise2(p * 0.55 + k * 3.7);
+    return amp * (run * ragged - 0.35);
+}
+// Foam: a torn net of bubbles, not a painted band. `cover` 0..1 is how much of the water it lies on, `px` metres a pixel: from afar
+// the net is finer than a pixel and only its mean is drawn.
+float foamLace(vec2 p, float cover, float px, float t) {
+    if (cover <= 0.01) return 0.0;
+    float far = smoothstep(0.12, 0.6, px);
+    float lace = 0.5;
+    if (far < 1.0) {
+        vec2 q = p + (vec2(valueNoise2(p * 1.1 + t * 0.13), valueNoise2(p * 1.1 + 7.0 - t * 0.11)) - 0.5) * 0.9;
+        float a = 1.0 - abs(valueNoise2(q * 1.9 + 3.0) * 2.0 - 1.0), b = 1.0 - abs(valueNoise2(q * 4.7 + 9.0) * 2.0 - 1.0);
+        lace = max(a * a, b * b * 0.9) * 0.72 + valueNoise2(q * 11.0) * 0.28;
     }
-    return w;
+    return mix(smoothstep(1.02 - cover, 1.30 - cover, lace) * min(1.0, cover * 1.6), cover * 0.62, far);
+}
+// The breakers on a sea shore: crests that stand up over the shoals, come in along the lines of equal depth, break in stretches and
+// run out as the swash (the same clock). `depth` metres of still water. Returns (the foam's cover, how steep the crest's face is).
+vec2 breakers(vec2 p, float depth, float energy, float clock) {
+    if (energy < 0.5 || depth > 2.6) return vec2(0.0);
+    float ph = clock + depth / 1.15;
+    float k = floor(ph), g = ph - k;
+    float stretch = valueNoise2(p / 15.0 + vec2(k * 5.3, k * 2.9)) * 0.75 + valueNoise2(p / 4.0 + k * 3.1) * 0.25;
+    float broke = smoothstep(0.40, 0.66, stretch + 0.22 * (1.0 - smoothstep(0.2, 1.3, depth)));
+    float there = (1.0 - smoothstep(1.1, 2.6, depth)) * (energy - 0.5) * 2.0;
+    float front = smoothstep(0.0, 0.035, g);
+    return vec2(front * (exp(-g * 12.0) * 0.88 + exp(-g * 2.6) * 0.42 * (1.0 - smoothstep(0.6, 1.0, g))) * broke * there,
+                (exp(-g * g * 160.0) + exp(-(1.0 - g) * (1.0 - g) * 90.0)) * there * (0.4 + 0.6 * stretch));
 }
 // Drifting cloud shadows over the land: 1 in sun, a third less or so under a cloud.
 float cloudShade(vec2 xy) {
@@ -394,12 +392,9 @@ vec3 snowedOn(vec3 c, float depth, float up, vec2 p) {
     float snow = snowCover(depth, up, p);
     return snow > 0.0 ? mix(c, snowColour(p), snow) : c;
 }
-// The sea seen from afar, one function for every sea the player can see: the far land's, the sea beyond the map and the
-// battlefield's own water where it is open sea (kWaterFs gives way to this as the camera rises), so that no edge of the
-// map or of the battlefield shows as a change of colour or of waves. `depthM`: metres of water over the bed. Returns
-// the lit colour: shallows teal to deep blue, a swell, chop and glints, and the foam of a shore, which is kept to the
-// shallows (the foam band widens with the pixel so that it reads from high up, and must not run out over the shelf, where the
-// sea bed is only 5 to 13 m down all the way to the edge of the map).
+// The sea from afar (farSea) is one function for the far land's sea and the sea beyond the map, made of the same parts as the
+// battlefield's own water (kWaterFs: seaWaves, waterBody, waterOptics, breakers), so that no edge of the map or of the battlefield
+// shows as a change of colour or of waves. `depthM`: metres of water over the bed.
 // Value noise and its slope (a quintic, so no grid creases); the caller turns the lattice.
 vec3 noised2(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -409,14 +404,14 @@ vec3 noised2(vec2 p) {
 }
 // The slope of the sea's chop, the one ripple function of every water the player can see (the battlefield's sea, the close-up
 // land's, the far land's, the sea beyond the map): position and time only, so the water is the same wave wherever and at
-// whatever height it is looked at, in four wavelengths from 7 m down to a metre, each fading out as it falls under a few pixels
+// whatever height it is looked at, in six wavelengths from 7 m down to a hand's breadth, each fading out as it falls under a few pixels
 // (`px`, metres a pixel) instead of aliasing into grit; each octave's lattice is turned, so no grid of tiles shows.
 vec2 seaChop(vec2 p, float px, float t) {
     const mat2 R = mat2(0.8, -0.6, 0.6, 0.8);
     mat2 Ro = mat2(1.0, 0.0, 0.0, 1.0);
     vec2 g = vec2(0.0);
     float lam = 7.0;
-    for (int k = 0; k < 4; ++k) {
+    for (int k = 0; k < 6; ++k) {
         float fade = 1.0 - smoothstep(0.35 * lam, 1.3 * lam, px);
         if (fade > 0.0) {
             vec3 nz = noised2(Ro * p / lam + vec2(t * 0.30, -t * 0.24) * (1.0 + 0.6 * float(k)) + float(k) * 7.3);
@@ -427,49 +422,83 @@ vec2 seaChop(vec2 p, float px, float t) {
     }
     return g;
 }
+// The sky as the water throws it back (kSkyFs without its stars), its cloud banks drifting in the surface as in a dark mirror. Inland
+// water has land round it: what it sees low down is the dark of its far bank, not the bright horizon.
+vec3 waterSky(vec3 r, float inland) {
+    float up = clamp(r.z, 0.0, 1.0);
+    vec3 sky = mix(kSky, kZenith, pow(up, 0.6));
+    float sun = max(dot(r, kSun), 0.0);
+    sky = mix(sky, kGlow, pow(sun, 5.0) * 0.4);
+    if (feature(kFeatAtmosphere)) {
+        vec2 q = r.xy / max(up, 0.12) * 1.3 + vec2(uTime * 0.004, uTime * 0.0015);
+        float cn = valueNoise2(q) * 0.6 + valueNoise2(q * 2.3 + 3.1) * 0.4;
+        sky = mix(sky, kCloud * 0.85, smoothstep(0.62 - 0.4 * kCloudCover, 0.94 - 0.4 * kCloudCover, cn) * 0.6);
+    }
+    return mix(sky, vec3(0.10, 0.12, 0.085) * kDay, inland * (1.0 - smoothstep(0.05, 0.38, up)) * 0.55);
+}
+// The surface of a water over its bed, seen from the eye: xyz the light it sends (what it scatters, the sky in it and the sun's
+// glitter, already weighed by how much of the bed each hides), w how much of the bed it hides. `n` its waves, `px` metres a pixel (the
+// waves too fine to draw still roughen it: a wider, fainter glitter), `lit` 1 in the sun. The near and the far water both use it.
+vec4 waterOptics(vec3 world, vec3 n, vec3 body, float cover, float inland, float px, float lit) {
+    vec3 v = normalize(uEye - world);
+    float rough = smoothstep(0.0, 0.6, px);
+    float nv = max(dot(n, v), 0.0);
+    float fres = 0.035 + 0.965 * pow(1.0 - min(nv + 0.04 + 0.05 * rough, 1.0), 4.5);
+    vec3 r = reflect(-v, n);
+    r.z = abs(r.z) + 0.10 * rough;
+    vec3 sky = waterSky(normalize(r), inland);
+    float nh = max(dot(n, normalize(kSun + v)), 0.0);
+    float glint = pow(nh, mix(700.0, 130.0, rough)) * mix(1.3, 0.32, rough) + pow(nh, 60.0) * 0.07;
+    glint *= 1.0 - 0.8 * smoothstep(0.7, 0.95, kCloudCover);  // (no hard glitter under an overcast)
+    vec3 c = body * (0.62 + 0.38 * lit) * kDay * cover * (1.0 - fres) + sky * fres + kSunlight * glint * lit;
+    return vec4(c, 1.0 - (1.0 - cover) * (1.0 - fres));
+}
+// The open sea's waves: a long swell from the west with a cross-swell in it, bent and broken by the wind so that no grid of crests
+// shows from high up, the chop on top; each fades to nothing before it is finer than a pixel.
+vec2 seaWaves(vec2 p, float px, float t) {
+    vec2 w = p + (vec2(valueNoise2(p / 70.0 + t * 0.02), valueNoise2(p / 70.0 + 9.0 - t * 0.02)) - 0.5) * 46.0;
+    float gust = 0.35 + 0.9 * valueNoise2(p / 160.0 + vec2(t * 0.02, 0.0));
+    vec2 g = vec2(0.8, 0.6) * cos(dot(w, vec2(0.8, 0.6)) * 0.21 - t * 1.1) * 0.075 * (1.0 - smoothstep(3.0, 9.0, px));
+    g += vec2(-0.3, 0.95) * cos(dot(w, vec2(-0.3, 0.95)) * 0.37 - t * 1.6) * 0.05 * (1.0 - smoothstep(1.7, 5.0, px));
+    return g * gust + seaChop(p, px, t) * (0.6 + 0.5 * gust);
+}
 vec3 farSea(vec2 p, vec3 world, float depthM) {
     // Open sea reads as deep wherever it is more than a few metres down: the continental shelf is only 5 to 13 m under the sea, the
     // battlefield's bed and the far land's field are at those depths, and the sea beyond the field is a flat 12, so by the bed's
     // own depth the sea showed a pale rectangle at the battlefield and a hard line at the field's edge. Only the shallows keep
-    // their depth (the teal shelf, the foam, which read from 0 to 3 m).
+    // their depth (the shelf, the foam, which read from 0 to 3 m).
     depthM = mix(depthM, max(depthM, 12.0), smoothstep(2.5, 7.0, depthM));
-    float depth = clamp(depthM / 12.0, 0.0, 1.0);
-    float t = uTime;
-    float pxm = uPxScale * distance(uEye, world);
-    vec3 albedo = mix(vec3(0.22, 0.50, 0.50), vec3(0.06, 0.19, 0.34), smoothstep(0.0, 0.6, depth));
-    vec2 g = vec2(0.8, 0.6) * cos(dot(p, vec2(0.8, 0.6)) * 0.09 - t * 1.1) * 0.10;
-    g += vec2(-0.3, 0.95) * cos(dot(p, vec2(-0.3, 0.95)) * 0.16 - t * 1.6) * 0.06;
-    g += seaChop(p, pxm, t);
-    vec3 n = normalize(vec3(-g, 1.0));
-    // The sea: lines of foam roll in over the shallows and break on the sand.
-    float foam = shoreSwash(p, -depth * 12.0, 0.1, 1.0, uPxScale * distance(uEye, world)).x * (1.0 - smoothstep(1.0, 3.0, depthM));
-    albedo = mix(albedo, vec3(0.93, 0.95, 0.96), foam);
-    vec3 light = lightOf(0.18 + 0.14 * n.z, 0.95 * max(dot(n, kSun), 0.0) * cloudShade(p));
-    vec3 h = normalize(kSun + normalize(uEye - world));
-    return albedo * light + kSunlight * 0.75 * pow(max(dot(n, h), 0.0), 90.0) * 0.6 * (1.0 - foam);
+    float px = uPxScale * distance(uEye, world);
+    vec3 n = normalize(vec3(-seaWaves(p, px, uTime), 1.0));
+    vec3 v = normalize(uEye - world);
+    float cover = waterCover(depthM, v.z, 1.0, 0.0);
+    // (Great patches of it are darker and lighter: cloud, wind and weed. A flat sheet of one blue is what a map's sea is.)
+    vec3 body = waterBody(depthM, 1.0, 0.0) * (0.82 + 0.36 * valueNoise2(p / 210.0 + 4.0)) * (0.92 + 0.16 * valueNoise2(p / 47.0));
+    vec4 o = waterOptics(world, n, body, cover, 0.0, px, cloudShade(p));
+    vec3 c = o.rgb + vec3(0.36, 0.32, 0.23) * kDay * (1.0 - o.a);  // the sand under the shoals
+    float clock = waveClock(p, 1.0);
+    vec2 br = breakers(p, depthM, 1.0, clock);
+    return mix(c, vec3(0.78, 0.82, 0.82) * kDay, foamLace(p, br.x, px, uTime) * 0.9);
 }
 // How much of the sea a water surface is, by its level above the sea's: a river's surface falls to nothing over the flare of its
 // mouth (Continent::computeRiverSurfaces), so by level alone the estuary runs from the river's look into the sea's, in the far
 // land, the ribbons and the battlefield's water alike. A lake stands higher and is none of it.
 float seaWeight(float surface) { return 1.0 - smoothstep(0.1, 2.0, surface); }
 // Inland water from afar (rivers' ribbons, lakes, pools): the one colour, from depth in metres: the bed shows through the
-// shallows and the silt-green gives way to deep blue, as on the battlefield (inlandWater), with the lake's lighter, shaded look.
+// shallows and the silt-green gives way to deep blue, as on the battlefield (inlandWater), in the clouds' shade.
 vec3 farInland(vec2 p, float depthM) {
-    vec3 bed = mix(vec3(0.46, 0.40, 0.30), vec3(0.36, 0.34, 0.26), valueNoise2(p * 0.7)) * 0.8;
-    return mix(bed, inlandWater(depthM, p), clamp(0.55 + depthM * 0.3, 0.55, 0.95)) * (0.8 + 0.2 * cloudShade(p)) * kDay;
+    return inlandWater(depthM, p) * (0.8 + 0.2 * cloudShade(p)) * kDay;
 }
 
 // The still water's finish from afar, one function for the far land's lakes and the river ribbons that run into them (so a river
 // and the lake it feeds are one sheet, with no seam where the ribbon gives way): the sky in the surface, more at grazing angles,
 // a broad glitter in the sun, and slow patches of light and dark. `lake`: 1 for still inland water, 0 where the sea's own look rules.
 vec3 farWaterSheen(vec3 w, vec2 p, vec3 world, float lake) {
-    vec3 v = normalize(uEye - world);
-    vec3 wn = normalize(vec3(-seaChop(p, uPxScale * distance(uEye, world), uTime) * 0.45, 1.0));  // (kWaterFs: the same ripple)
-    float fres = 0.03 + 0.5 * pow(1.0 - max(wn.z * v.z + dot(wn.xy, v.xy), 0.0), 4.0);
-    vec3 sky = mix(kSky, kZenith * 1.15, clamp(reflect(-v, wn).z, 0.0, 1.0));
-    w = mix(w, sky * (0.8 + 0.2 * cloudShade(p)), clamp(fres * lake, 0.0, 0.5));
-    vec3 h = normalize(kSun + v);
-    w += kSunlight * 0.75 * (pow(max(dot(wn, h), 0.0), 140.0) * 0.5 + pow(max(dot(wn, h), 0.0), 20.0) * 0.07) * lake * cloudShade(p);
+    if (lake <= 0.0) return w;
+    float px = uPxScale * distance(uEye, world);
+    vec3 wn = normalize(vec3(-seaChop(p, px, uTime) * 0.5, 1.0));  // (kWaterFs: the same ripple)
+    vec4 o = waterOptics(world, wn, vec3(0.0), 0.0, 1.0, px, cloudShade(p));
+    w = mix(w, w * (1.0 - o.a) + o.rgb, lake);
     return w * mix(1.0, 0.86 + 0.28 * valueNoise2(p / 45.0 + 2.0), lake);
 }
 
@@ -767,28 +796,41 @@ vec3 farAlbedo(vec3 base, vec4 kinds, vec3 world, inout vec3 n) {
     return albedo;
 }
 )"
-inline const char* kTerrainVs = R"(
+// The highest water among the nine samples about this one (-1e6 where all are dry): the ground's shader works a shore out only where
+// there is any (vShore), and what grows and lies along it (kCoverVs) keeps out of it.
+#define ILLYRIA_WATER_ABOUT R"(
+uniform sampler2D uWaterTex;
+float waterAbout(vec2 c) {
+    float w = -1.0e6;
+    for (int k = 0; k < 9; ++k) w = max(w, texelFetch(uWaterTex, texCell(c + vec2(k % 3, k / 3) - 1.0, uCells), 0).r);
+    return w;
+}
+)"
+inline const char* kTerrainVs = ILLYRIA_WATER_ABOUT R"(
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 out vec3 vWorld;
 out vec3 vNormal;
 out float vHollow;
+out float vShore;
 void main() {
     vWorld = aPos;
     vNormal = aNormal;
     vHollow = hollowAt(aPos.xy, aPos.z);
+    vShore = step(-1000.0, waterAbout(floor(aPos.xy / uCellSize + 0.5)));
     gl_Position = uViewProj * vec4(aPos, 1.0);
 }
 )";
 // The close-up land off the battlefield: one 16 x 16 cell grid per chunk,
 // instanced, its heights from the (repeating) height texture, with a skirt
 // hanging from its edges to hide any crack with the coarser land.
-inline const char* kPatchVs = R"(
+inline const char* kPatchVs = ILLYRIA_WATER_ABOUT R"(
 layout(location = 0) in vec3 aGrid;   // sample in the chunk (0..16), and 1 on the skirt
 layout(location = 1) in vec2 aChunk;  // per instance: the chunk's corner
 out vec3 vWorld;
 out vec3 vNormal;
 out float vHollow;
+out float vShore;
 void main() {
     vec2 c = floor(aChunk / uCellSize + 0.5) + aGrid.xy;
     float z = heightTexel(c);
@@ -797,13 +839,71 @@ void main() {
     vNormal = normalize(vec3(l - r, d - u, 2.0 * uCellSize));
     vWorld = vec3(c * uCellSize, z - aGrid.z * 10.0);
     vHollow = hollowAt(c * uCellSize, z);
+    vShore = step(-1000.0, waterAbout(c));
     gl_Position = uViewProj * vec4(vWorld, 1.0);
 }
 )";
+// ---------------------------------------------------------------- the shore
+// Where the water's edge is drawn, one rule for the water (kWaterFs) and for the land beside it (the terrain's shaders), which must
+// agree to the centimetre: the water draws what is under its level, the land the wet sand, the foam and the thin sheet run up the
+// beach. The simulation keeps its water in 4 m samples, wet or dry, and its ground in 4 m triangles, so its own edge is a ruler's
+// line or a saw's. Here the edge comes from the ground and the samples through one cubic B-spline (smooth curves), stands back by an
+// uneven few centimetres to a hand's breadth of height (coves and spits, large and small), and laps (swash). Only the picture:
+// where a man wades is the simulation's.
+#define ILLYRIA_SHORE R"(
+struct Shore {
+    float still;  // metres of water over the bed at the water's still level; negative: how far the ground stands over it
+    float depth;  // the same with the wave of the moment (the caller adds swash)
+    float surf;   // the water's surface, metres
+    float near;   // 0 .. 1: whether there is water about at all
+    float grad;   // how fast `still` changes with distance (rise over run)
+};
+vec4 waterRow(vec2 c) {  // the four water samples of a row
+    return vec4(texelFetch(uWaterTex, texCell(c, uCells), 0).r, texelFetch(uWaterTex, texCell(c + vec2(1, 0), uCells), 0).r,
+                texelFetch(uWaterTex, texCell(c + vec2(2, 0), uCells), 0).r, texelFetch(uWaterTex, texCell(c + vec2(3, 0), uCells), 0).r);
+}
+vec4 heightRow(vec2 c) { return vec4(heightTexel(c), heightTexel(c + vec2(1, 0)), heightTexel(c + vec2(2, 0)), heightTexel(c + vec2(3, 0))); }
+Shore shoreAt(vec2 p) {
+    vec2 f = p / uCellSize, i = floor(f), t = f - i, u = 1.0 - t, t2 = t * t, t3 = t2 * t;
+    vec4 wx = vec4(u.x * u.x * u.x, 4.0 - 6.0 * t2.x + 3.0 * t3.x, 1.0 + 3.0 * t.x + 3.0 * t2.x - 3.0 * t3.x, t3.x) / 6.0;
+    vec4 wy = vec4(u.y * u.y * u.y, 4.0 - 6.0 * t2.y + 3.0 * t3.y, 1.0 + 3.0 * t.y + 3.0 * t2.y - 3.0 * t3.y, t3.y) / 6.0;
+    vec4 dx = vec4(-u.x * u.x, 3.0 * t2.x - 4.0 * t.x, 1.0 + 2.0 * t.x - 3.0 * t2.x, t2.x) * 0.5;
+    vec4 dy = vec4(-u.y * u.y, 3.0 * t2.y - 4.0 * t.y, 1.0 + 2.0 * t.y - 3.0 * t2.y, t2.y) * 0.5;
+    // (Row by row with dot products: weights picked out of vectors by a loop's index cost the GPU more.)
+    vec2 c = i - 1.0;
+    vec4 w0 = waterRow(c), w1 = waterRow(c + vec2(0, 1)), w2 = waterRow(c + vec2(0, 2)), w3 = waterRow(c + vec2(0, 3));
+    const vec4 dryAt = vec4(-1000.0);
+    vec4 m0 = vec4(greaterThan(w0, dryAt)), m1 = vec4(greaterThan(w1, dryAt)), m2 = vec4(greaterThan(w2, dryAt)), m3 = vec4(greaterThan(w3, dryAt));
+    vec4 mx = vec4(dot(m0, wx), dot(m1, wx), dot(m2, wx), dot(m3, wx));
+    float b = dot(mx, wy);
+    Shore r = Shore(-1.0, -1.0, -1e6, 0.0, 1.0);
+    if (b < 0.004) return r;
+    vec2 gb = vec2(dot(vec4(dot(m0, dx), dot(m1, dx), dot(m2, dx), dot(m3, dx)), wy), dot(mx, dy));
+    float level = dot(vec4(dot(w0 * m0, wx), dot(w1 * m1, wx), dot(w2 * m2, wx), dot(w3 * m3, wx)), wy);
+    vec4 h0 = heightRow(c), h1 = heightRow(c + vec2(0, 1)), h2 = heightRow(c + vec2(0, 2)), h3 = heightRow(c + vec2(0, 3));
+    vec4 hx = vec4(dot(h0, wx), dot(h1, wx), dot(h2, wx), dot(h3, wx));
+    float z = dot(hx, wy);
+    vec2 gz = vec2(dot(vec4(dot(h0, dx), dot(h1, dx), dot(h2, dx), dot(h3, dx)), wy), dot(hx, dy));
+    r.surf = level / b;
+    r.near = smoothstep(0.004, 0.10, b);
+    float g = length(gz) / uCellSize;
+    // By the ground: metres of water over it. By the samples: how far inside the wet ones, as a shelving bed's depth.
+    float shelf = max(0.17, g), byGround = r.surf - z, byWet = (b - 0.22) * uCellSize * 1.5 * shelf;
+    float inside = smoothstep(0.42, 0.69, b);  // (well inside, the ground alone: a ford a foot deep is water from bank to bank)
+    float still = min(byGround, mix(byWet, max(byWet, byGround), inside));
+    r.grad = max(byGround < byWet ? g : length(gb) * 1.5 * shelf, 0.035);
+    float back = 0.02 + 0.30 * smoothstep(0.15, 0.85, valueNoise2(p / 17.0 + 2.0)) + 0.13 * valueNoise2(p / 4.3 + 8.0) + 0.045 * valueNoise2(p / 1.2);
+    r.still = still - back * clamp(r.grad / 0.17, 1.0, 2.4) * (1.0 - inside) * (1.0 - smoothstep(0.9, 1.9, still)) - 0.05 * (valueNoise2(p / 1.7 + 5.0) - 0.3) * inside;
+    r.depth = r.still;
+    return r;
+}
+)"
+
 #define ILLYRIA_TERRAIN_FS R"(
 in vec3 vWorld;
 in vec3 vNormal;
 in float vHollow;
+in float vShore;  // above 0 only within a cell or two of water
 out vec4 oColor;
 
 float valueNoise(vec2 p) {
@@ -842,6 +942,19 @@ vec3 farGroundColor(int id) {
 uniform sampler2D uCanopy;  // R8: tree crown cover over the battlefield, 2 m texels
 uniform sampler2D uWaterTex;  // R32F water surface per sample; very negative where dry
 uniform sampler2D uFlow;      // RG8: downstream direction per terrain sample (0.5 = still)
+)" ILLYRIA_SHORE R"(
+// Shingle: rounded stones, one to a cell of `size` metres, some cells bare (`many` 0..1). x: how much stone is here, y: its light
+// (a dome lit by the sun, dark at its foot), z: which stone, 0..1.
+vec3 shingle(vec2 p, float size, float many) {
+    vec2 q = p / size, c = floor(q);
+    float h = hash12(c + 3.7);
+    if (h > many) return vec3(0.0);
+    vec2 at = c + 0.5 + (vec2(hash12(c + 11.0), hash12(c + 29.0)) - 0.5) * 0.36;
+    float a = h * 91.0, r = 0.20 + 0.14 * hash12(c + 47.0);
+    vec2 d = q - at, l = vec2(cos(a) * d.x + sin(a) * d.y, (cos(a) * d.y - sin(a) * d.x) * 1.45) / r;
+    float k = dot(l, l);
+    return vec3(1.0 - smoothstep(0.72, 1.1, k), 0.78 + 0.30 * dot(d / r, normalize(kSun.xy)) - 0.30 * smoothstep(0.35, 1.0, k), hash12(c + 71.0));
+}
 
 // Fades a pattern of feature size `size` metres out before it shimmers.
 float detailFade(float size, float px) { return 1.0 - smoothstep(size * 0.35, size * 1.2, px); }
@@ -866,16 +979,36 @@ void main() {
     float px = max(fwidth(p.x), fwidth(p.y));  // metres per pixel here
     float broad = valueNoise(p * 0.02);
     float fine = valueNoise(p * 0.35);
+    // The bed far under the water, seen from above it: the water hides it, and none of the ground's work below is done for it.
+    float low = -1.0e6;  // the lowest water at the cell's corners, if all are wet
+    if (vShore > 0.99) {
+        low = 1.0e6;
+        for (int k = 0; k < 4; ++k) low = min(low, texelFetch(uWaterTex, texCell(floor(p / uCellSize) + vec2(k & 1, k >> 1), uCells), 0).r);
+        if (uUw.x <= 0.0 && vWorld.z < low - mix(1.9, 5.0, seaWeight(low))) {
+            oColor = vec4(throughAir(vec3(0.075, 0.075, 0.055) * kDay, vWorld, 0.6), 1.0);
+            return;
+        }
+    }
     // Blend the ground colours of the four nearest cells, and their kinds.
     vec2 c = p / uCellSize - 0.5;
     ivec2 i0 = ivec2(floor(c));
     vec2 f = fract(c);
     int g00 = groundAt(i0), g10 = groundAt(i0 + ivec2(1, 0)), g01 = groundAt(i0 + ivec2(0, 1)), g11 = groundAt(i0 + ivec2(1, 1));
+    // The bed's own ground (Shallows, DeepWater) runs on in its cells up out of the water: there it is a bank, turf or a beach's sand (and
+    // under the water the shore, below, draws the bed).
+    int stood = seaWeight(vWorld.z) > 0.5 ? 9 : 0;
+    if (vWorld.z > low - 0.35) {
+        if (g00 == 4 || g00 == 5) g00 = stood;
+        if (g10 == 4 || g10 == 5) g10 = stood;
+        if (g01 == 4 || g01 == 5) g01 = stood;
+        if (g11 == 4 || g11 == 5) g11 = stood;
+    }
     vec3 albedo = mix(mix(groundColor(g00, broad, fine), groundColor(g10, broad, fine), f.x),
                       mix(groundColor(g01, broad, fine), groundColor(g11, broad, fine), f.x), f.y);
     vec4 w00 = vec4(g00 == 0, g00 == 2, g00 == 6, g00 == 3), w10 = vec4(g10 == 0, g10 == 2, g10 == 6, g10 == 3);
     vec4 w01 = vec4(g01 == 0, g01 == 2, g01 == 6, g01 == 3), w11 = vec4(g11 == 0, g11 == 2, g11 == 6, g11 == 3);
     vec4 kind = mix(mix(w00, w10, f.x), mix(w01, w11, f.x), f.y);  // plains, forest, rock, swamp
+    float sandShown = mix(mix(float(g00 == 9), float(g10 == 9), f.x), mix(float(g01 == 9), float(g11 == 9), f.x), f.y);
     float canopy = texture(uCanopy, p / (uCells * uCellSize)).r;
     vec4 climate = climateAt(p);
 
@@ -887,6 +1020,7 @@ void main() {
     // The ground wears through where it is steep: earth on the banks of a knoll, stone where it stands like a wall.
     {
         float ragged = (fine - 0.5) * 0.035 + (broad - 0.5) * 0.02;
+        if (vShore > 0.0) ragged += (valueNoise(p * 0.19 + 5.0) - 0.62) * 0.11 * vShore;  // (a river's bank wears through in patches, not in one long stripe)
         float bank = smoothstep(0.045, 0.115, slope + ragged), scar = smoothstep(0.15, 0.27, slope + ragged);
         if (bank > 0.0) {  // (level ground wears nothing through: the noise only where it shows)
             vec3 earth = mix(vec3(0.38, 0.30, 0.20), vec3(0.47, 0.40, 0.27), valueNoise(p * 0.9 + 2.0));
@@ -915,7 +1049,7 @@ void main() {
             albedo *= mix(1.0, 0.78 + 0.44 * blades, grass * detailFade(0.25, px));
         }
         // Close to: the thatch the blades stand in (lying stalks, two ways across each other) and grit in the bare soil.
-        float close = detailFade(0.03, px);
+        float close = vWorld.z < low - 0.12 || sandShown > 0.9 ? 0.0 : detailFade(0.03, px);
         if (close > 0.0) {
             vec2 w = p + (vec2(valueNoise(p * 2.3), valueNoise(p * 2.3 + 7.0)) - 0.5) * 0.5;
             float stalks = max(valueNoise(vec2(dot(w, vec2(0.8, 0.6)) * 9.0, dot(w, vec2(-0.6, 0.8)) * 64.0)), valueNoise(vec2(dot(w, vec2(0.34, -0.94)) * 9.0, dot(w, vec2(0.94, 0.34)) * 64.0) + 31.0));
@@ -975,7 +1109,7 @@ void main() {
             albedo = mix(albedo, vec3(0.55, 0.53, 0.5) * (0.8 + 0.4 * hash12(sc)), (1.0 - smoothstep(0.06, 0.11, d)) * detailFade(0.15, px));
         }
         // Bumps that catch the light: tussocks, clods and roots.
-        float bump = 0.06 * near * detailFade(0.4, px);
+        float bump = vWorld.z < low - 0.12 || sandShown > 0.9 ? 0.0 : 0.06 * near * detailFade(0.4, px);  // (none under the water, nor in sand)
         if (bump > 0.0) {
             float e = 0.15;
             float h0 = valueNoise(p * 1.6) + 0.5 * valueNoise(p * 4.3 + 2.0);
@@ -990,6 +1124,17 @@ void main() {
     float cliff = smoothstep(0.3, 0.45, slope);
     if (cliff > 0.0) albedo = mix(albedo, stoneHue(vec3(0.47, 0.45, 0.42) * (0.8 + 0.4 * fine), p, vWorld.z, 1.0, climate.b), cliff);
     albedo = climateLand(albedo, climate, p);
+    // Sand keeps its own pale colour whatever the climate, with grain, the wind's low ribs and scattered grit.
+    if (sandShown > 0.0) {
+        float ribs = sin(dot(p, vec2(2.6, 1.5)) + valueNoise(p * 0.21) * 7.0 + fine * 2.0) * smoothstep(0.35, 0.7, broad * 0.5 + valueNoise(p * 0.06 + 9.0) * 0.5) * detailFade(1.2, px);
+        vec3 sand = mix(vec3(0.51, 0.46, 0.35), vec3(0.62, 0.56, 0.44), valueNoise(p * 0.09 + 30.0) * 0.6 + fine * 0.4);
+        sand *= 1.0 + 0.07 * ribs + (valueNoise(p * 17.0) - 0.5) * 0.16 * detailFade(0.12, px) + (valueNoise(p * 5.0) - 0.5) * 0.10 * detailFade(0.4, px);
+        sand = mix(sand, sand * vec3(1.05, 0.95, 0.82), climate.b);
+        // (Thin wiry turf creeps over it from the land.)
+        float tuft = smoothstep(0.60, 0.78, valueNoise(p * 0.12 + 77.0) * 0.6 + valueNoise(p * 0.7 + 6.0) * 0.4);
+        albedo = mix(albedo, mix(sand, mix(vec3(0.40, 0.37, 0.22), vec3(0.30, 0.32, 0.17), fine), tuft * 0.55), smoothstep(0.25, 0.75, sandShown + (fine - 0.5) * 0.5));
+        if (feature(kFeatGroundDetail)) n = normalize(mix(n, normalize(vNormal), sandShown * 0.75)), slope = 1.0 - n.z;  // (no turf's tussocks in it)
+    }
     float roadShown = 0.0;
     // Roads: packed dirt and gravel, worn a little darker down the middle (no ruts), with soft, ragged edges where the grass
     // creeps in, and the odd puddle. The field (game/road_field.h): R the metres from the road's middle line (of 16), G its
@@ -1051,46 +1196,78 @@ void main() {
         albedo = mix(albedo, farAlbedo(base, vec4(kind.y, kind.z, kind.w, 0.0), vWorld, nFar), farBlend);
         n = normalize(mix(n, nFar, farBlend));
     }
-    // Banks: the riverbed under the water, gravel and mud at the waterline,
-    // a dark wet band above it (the nearest water surface, not one level).
-    {
-        ivec2 cc = ivec2(floor(p / uCellSize));
-        float surf = -1e9, nearby = 0.0;  // and how much wet sample is about (each fades out with its distance)
-        // The 2x2 samples about p: every wet one within a cell counts, fading to nothing at a cell's distance, so the band
-        // follows the waterline and not the grid's cells. (The ring of twelve beyond them is a whole cell or more from p,
-        // where the weight is already nothing: it was fetched for no pixel's sake.)
-        for (int k = 0; k < 4; ++k) {
-            ivec2 o = ivec2(k & 1, k >> 1);
-            float w = texelFetch(uWaterTex, texCell(vec2(cc + o), uCells), 0).r;
-            if (w > -1000.0) {
-                float here = 1.0 - smoothstep(0.25 * uCellSize, uCellSize, distance(p, vec2(cc + o) * uCellSize));
-                nearby += here;
-                if (here > 0.0) surf = max(surf, w);
+    // The shore (shoreAt): sand, or a river's mud and shingle, from the bed up over the water's edge; dark and shining where it is
+    // wet, with what the water leaves at its highest line, the foam and the thin sheet of each wave as it runs up.
+    float shine = 0.0, sheet = 0.0, froth = 0.0;
+    if (vShore > 0.0) {  // the steep of the bank behind it: silt and dead turf, not one raw stripe of earth
+        float raw = smoothstep(0.03, 0.10, 1.0 - normalize(vNormal).z) * vShore * (1.0 - roadShown) * (1.0 - snow) * (1.0 - sandShown) * (1.0 - kind.z);
+        if (raw > 0.0) albedo = mix(albedo, mix(vec3(0.42, 0.37, 0.27), mix(vec3(0.33, 0.34, 0.18), vec3(0.45, 0.38, 0.19), climate.b), smoothstep(0.35, 0.6, valueNoise(p * 0.45 + 12.0) * 0.6 + valueNoise(p * 2.1) * 0.4)) * (0.85 + 0.3 * fine), raw * 0.8);
+    }
+    if (vShore > 0.0) {
+        vec2 fl = texture(uFlow, p / (uCells * uCellSize)).rg * 2.0 - 1.0;
+        float flowSpeed = length(fl);
+        float under = low - vWorld.z;  // (well under the water, all of it wet: no edge is near, and the bed's own depth will do)
+        Shore s = Shore(under, under, low, 1.0, 1.0);
+        if (under <= 0.55) s = shoreAt(p);
+        if (s.near > 0.0) {
+            float energy = shoreEnergy(s.surf, flowSpeed > 0.12 ? flowSpeed : 0.0);
+            float clock = waveClock(p, energy);
+            s.depth += swash(p, energy, clock);
+            float over = -s.still;  // metres above the still water
+            float sea = seaWeight(s.surf), bare = 1.0 - 0.75 * roadShown;
+            float grain = valueNoise(p * 1.7 + 3.0), patchy = valueNoise(p * 0.23 + 21.0);
+            // What the shore is made of: sand by the sea, silt and mud by a river, with shingle in banks on both.
+            vec3 sand = mix(vec3(0.47, 0.42, 0.32), vec3(0.57, 0.51, 0.40), fine * 0.6 + grain * 0.4);
+            vec3 mud = mix(vec3(0.33, 0.29, 0.21), vec3(0.45, 0.40, 0.30), patchy * 0.6 + grain * 0.4);
+            float sandy = max(sea, sandShown);
+            vec3 bank = mix(mud, sand, max(sandy, smoothstep(0.55, 0.75, patchy) * 0.7));
+            float stony = smoothstep(0.42, 0.72, patchy + 0.25 * grain) * mix(0.75, 0.42, sandy);
+            float shownAt = detailFade(0.10, px);
+            if (stony > 0.0 && shownAt > 0.0 && over > -1.2 && over < 0.9) {
+                vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+                vec3 a = shingle(p, 0.21, stony * 1.1), b = shingle(q + 5.0, 0.43, stony * 0.55);
+                vec3 st = b.x > 0.0 ? b : a;
+                vec3 stone = mix(mix(vec3(0.33, 0.33, 0.33), vec3(0.50, 0.46, 0.39), st.z), vec3(0.62, 0.60, 0.55), step(0.93, st.z)) * st.y;
+                bank = mix(bank, stone, st.x * shownAt);
             }
-        }
-        if (surf > -1000.0) {
-            float above = vWorld.z - surf;
-            float reach = clamp(nearby, 0.0, 1.0);
-            float wet = (1.0 - smoothstep(0.05, 0.8 + fine * 0.5, above)) * smoothstep(-0.25, -0.02, above) * reach;
-            albedo = mix(albedo, albedo * vec3(0.6, 0.56, 0.5) + vec3(0.03, 0.02, 0.0), wet);
-            float line = (1.0 - smoothstep(0.0, 0.22 + fine * 0.1, abs(above - 0.04))) * reach;
-            vec3 gravel = mix(vec3(0.50, 0.46, 0.39), vec3(0.36, 0.30, 0.22), valueNoise(p * 3.3));
-            albedo = mix(albedo, gravel, line * 0.75);
-            // Under the water: the bed, fading in over the last few centimetres.
-            float under = 1.0 - smoothstep(-0.12, 0.0, above);
-            albedo = mix(albedo, mix(vec3(0.40, 0.36, 0.27), vec3(0.30, 0.30, 0.22), valueNoise(p * 0.8)), 0.75 * under * reach);
-            albedo = uwBed(albedo, p, under * reach);  // (under water: silt, algae, ripples)
-            // Waves running up the beach (shoreSwash): a bright foam edge, the water's sheet, the sand it leaves dark.
-            if (above > -0.3 && above < 3.5 && reach > 0.5) {
-                float flowSpeed = length(texelFetch(uFlow, texCell(vec2(ivec2(floor(p / uCellSize + 0.5))), uCells), 0).rg * 2.0 - 1.0);
-                float energy = shoreEnergy(surf, flowSpeed);
-                if (energy > 0.01) {
-                    float grad = sqrt(max(1.0 - n.z * n.z, 0.0)) / max(n.z, 0.2);
-                    vec3 sw = shoreSwash(p, above, grad, energy, px);
-                    albedo = mix(albedo, albedo * vec3(0.56, 0.52, 0.48), sw.y * 0.75);
-                    albedo = mix(albedo, albedo * 0.8 + vec3(0.02, 0.05, 0.06), sw.z * 0.5);
-                    albedo = mix(albedo, vec3(0.94, 0.96, 0.96), sw.x * 0.95);
+            bank = mix(bank, bank * vec3(0.86, 0.84, 0.80), stony * (1.0 - shownAt));
+            // Up the bank the turf takes over along a ragged line; the sea's sand runs on into the beach.
+            float lie = min(over, over / max(s.grad, 0.05) * 0.14);  // (on a steep bank by the distance, so that it is no thin even stripe)
+            float reach = 0.04 + 0.42 * patchy * patchy + 0.14 * grain + 0.10 * sea;
+            float shown = (1.0 - smoothstep(reach, reach + 0.12, lie)) * s.near * bare;
+            // Where the water stood highest it left weed, bark and bleached sticks.
+            float tide = mix(0.055, 0.19, energy) + 0.05 * (valueNoise(p / 7.0 + 40.0) - 0.5);
+            float along = (over - tide) / max(s.grad, 0.05);  // metres from that line
+            float still = 1.0 - smoothstep(0.1, 0.35, flowSpeed) * 0.6;
+            albedo = mix(albedo, bank, shown * (1.0 - snow * smoothstep(-0.02, 0.05, over)));
+            if (over > 0.0 && abs(along) < 1.1 && px < 0.25) {
+                float strand = 1.0 - smoothstep(0.10, 0.62, abs(along + (valueNoise(p * 0.9 + 60.0) - 0.5) * 0.9));
+                float torn = smoothstep(0.50, 0.74, valueNoise(p * vec2(5.5, 6.7) + valueNoise(p * 2.0) * 3.0) * 0.6 + valueNoise(p * 14.0) * 0.4 + 0.10 * strand);
+                albedo = mix(albedo, mix(vec3(0.085, 0.075, 0.040), vec3(0.15, 0.10, 0.055), grain), strand * torn * still * 0.85 * s.near * bare * (1.0 - snow));
+            }
+            // Wet: black-brown at the water, drying upward over a hand's breadth of height, darkest where a wave has just been.
+            float damp = mix(0.045, 0.13, energy);
+            float wetness = (over < 0.0 ? 1.0 : exp(-over * over / (damp * damp))) * s.near;
+            albedo = mix(albedo, albedo * vec3(0.50, 0.47, 0.44), wetness * (s.still > 0.0 ? 0.62 : 0.92));
+            shine = smoothstep(0.35, 1.0, wetness) * (1.0 - smoothstep(0.0, 0.10, s.depth));
+            // The wave of the moment, where the ground stands over the water's plane: a thin sheet, and its torn white edge.
+            sheet = smoothstep(0.0, 0.03, s.depth) * step(s.surf, vWorld.z) * s.near;
+            float edge = s.depth / s.grad;  // metres behind the wave's edge
+            float f = fract(clock), fresh = energy * (1.0 - smoothstep(0.35, 0.95, f)) * smoothstep(0.02, 0.12, f);
+            float line = smoothstep(-0.02 - px, 0.06, edge) * (1.0 - smoothstep(0.12 + px, 0.55 + px * 2.0, edge));
+            float wash = smoothstep(0.0, 0.4, edge) * (1.0 - smoothstep(0.6, 3.5, edge)) * 0.55;
+            if (vWorld.z > s.surf - 0.02) froth = foamLace(p, (line * 0.95 + wash) * smoothstep(0.2, 0.8, energy) * (0.25 + 0.75 * fresh), px, uTime) * s.near;
+            // Under the water: the bed, ribbed sand and weed, and the light that the ripples gather on it.
+            if (s.still > 0.0) {
+                float bed = smoothstep(0.0, 0.10, s.still) * s.near;
+                float ribs = detailFade(0.35, px) * sandy;
+                if (ribs > 0.02) albedo *= 1.0 + 0.30 * bed * ribs * sin(dot(p, vec2(5.0, 7.5)) + valueNoise(p * 0.8) * 9.0);
+                if (s.still > 0.15) {
+                    float weed = smoothstep(0.60, 0.80, valueNoise(p * 0.31 + 50.0) * 0.7 + grain * 0.3) * smoothstep(0.15, 0.6, s.still);
+                    albedo = mix(albedo, vec3(0.07, 0.085, 0.045), weed * 0.65 * bed);
                 }
+                if (sea > 0.05 && s.still < 1.8 && px < 0.2 && uUw.x <= 0.0) albedo *= 1.0 + 0.65 * sea * uwCaustic(p * 1.9, uTime) * bed * (1.0 - smoothstep(0.7, 1.8, s.still)) * (1.0 - smoothstep(0.06, 0.2, px)) * (1.0 - kNight * 0.7);
+                albedo = uwBed(albedo, p, bed);  // (under water: silt, algae, ripples)
             }
         }
     }
@@ -1115,6 +1292,17 @@ void main() {
         float fresnel = 0.3 + 0.6 * pow(1.0 - max(view.z, 0.0), 3.0);
         color = mix(color, kSky * 0.85, puddle * fresnel);
         color += kSunlight * 0.7 * pow(max(dot(vec3(0.0, 0.0, 1.0), normalize(kSun + view)), 0.0), 160.0) * puddle * 0.6 * sun;
+    }
+
+    // Wet sand and the sheet of a spent wave hold the sky, and the sun when it is low; foam lies white on both.
+    if (shine + sheet + froth > 0.01) {
+        vec3 view = normalize(uEye - vWorld);
+        vec3 wn = normalize(sheet > 0.0 ? vec3(-seaChop(p, px, uTime) * 0.18 * sheet, 1.0) : vec3(0.0, 0.0, 1.0) + vec3(n.xy, 0.0) * 0.5);
+        float fresnel = 0.03 + 0.85 * pow(1.0 - max(dot(wn, view), 0.0), 4.0);
+        float glaze = max(shine * 0.75, sheet);
+        color = mix(color, waterSky(reflect(-view, wn), 0.0), fresnel * glaze);
+        color += kSunlight * pow(max(dot(wn, normalize(kSun + view)), 0.0), 140.0) * 0.45 * glaze * sun;
+        color = mix(color, vec3(0.78, 0.82, 0.82) * kDay * (0.75 + 0.25 * min(sun * 1.5, 1.0)), froth * 0.92);
     }
 
     // The grids, as on all the land; haze as on the coarse land.
@@ -2330,15 +2518,22 @@ out vec4 oColor;
 uniform sampler2D uAlbedo;
 void main() {
     vec3 n = normalize(vNormal);
-    vec3 albedo = texture(uAlbedo, vUv).rgb * vTint;
+    // (The picture's own word, in its alpha: a half, it shines (a well of life); three quarters, it goes with whoever takes it.
+    // The tint's red 3: a place of the wild, painted with its own moss and damp; 4: what was there is gone, or it is dry.)
+    vec4 pic = texture(uAlbedo, vUv);
+    bool wild = vTint.r > 2.5, spent = vTint.r > 3.5;
+    if (spent && abs(pic.a - 0.75) < 0.12) discard;
+    vec3 albedo = pic.rgb * vec3(wild ? 1.0 : vTint.r, vTint.gb);
+    float shining = spent ? 0.0 : 1.0 - smoothstep(0.08, 0.16, abs(pic.a - 0.5));
     // The castles' weather on it: damp and moss where it meets the ground (footDamp, as kMeshFs), and lichen in broad
     // patches (laid by where the stone is, not by which way it faces: the model's faces are rounded).
-    if (n.z < 0.7) albedo = footDamp(albedo, vWorld, vWorld.z - vFoot);
-    albedo = mix(albedo, albedo * vec3(0.78, 0.86, 0.62), smoothstep(0.62, 0.8, valueNoise2(vWorld.xy * 0.35 + vWorld.z * 0.21 + 7.0)) * 0.45);
+    if (n.z < 0.7 && !wild) albedo = footDamp(albedo, vWorld, vWorld.z - vFoot);
+    if (!wild) albedo = mix(albedo, albedo * vec3(0.78, 0.86, 0.62), smoothstep(0.62, 0.8, valueNoise2(vWorld.xy * 0.35 + vWorld.z * 0.21 + 7.0)) * 0.45);
     albedo = snowedOn(albedo, snowLying(climateAt(vWorld.xy).r), n.z, vWorld.xy);
     float sun = max(dot(n, kSun), 0.0) * shadowAt(vWorld, n) * cloudShade(vWorld.xy);
     vec3 light = lightOf(0.24 + 0.12 * n.z + 0.10 * max(-dot(n, kSun), 0.0), 0.8 * sun) * (1.0 - 0.18 * kWet);
     vec3 c = albedo * (light + fireGlow(vWorld, n));
+    c += shining * mix(vec3(0.30, 0.62, 0.42), vec3(0.75, 0.95, 0.62), valueNoise2(vWorld.xy * 2.7 + vec2(uTime * 0.35, -uTime * 0.22))) * (0.75 + 0.15 * sin(uTime * 1.3));
     // Under the battlefield's river (the rest of the continent has no water level).
     vec2 cell = vWorld.xy / uCellSize;
     bool onField = all(greaterThanEqual(cell, vec2(0.0))) && all(lessThanEqual(cell, vec2(uCells)));
@@ -2352,7 +2547,7 @@ void main() {
 // camera (snapped to the ground so nothing swims). No per-frame CPU work:
 // gl_InstanceID picks the grid cell, hashes pick place, size and spin.
 // uCover: spacing (m), grid size, seed, kind (0 grass 1 flowers 2 pebbles 3 twigs 4 ferns).
-inline const char* kCoverVs = R"(
+inline const char* kCoverVs = ILLYRIA_WATER_ABOUT R"(
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
@@ -2401,6 +2596,7 @@ void main() {
     // Same patches the ground shader paints, so tufts avoid the bare soil.
     float soil = smoothstep(0.7, 0.84, valueNoise2(xy * 0.085 + 41.0) * 0.6 + valueNoise2(xy * 0.5 + 5.0) * 0.4);
     float lush = valueNoise2(xy * 0.045 + 3.1) * 0.65 + valueNoise2(xy * 0.13 + 8.7) * 0.35;
+    bool sand = g == 9;
     bool plains = g == 0, forest = g == 2, swamp = g == 3, rock = g == 6, wet = g == 4 || g == 5;
     float density = 0.0;
     if (kind < 0.5) density = plains ? 0.95 * (1.0 - soil) * (1.0 - canopy * 0.75) : forest ? 0.2 : swamp ? 0.9 * smoothstep(0.32, 0.6, lush) * (1.0 - smoothstep(0.55, 0.68, valueNoise2(xy * 0.5 + 20.0))) : rock ? 0.12 : 0.0;  // (sedge: in beds, clear of the puddles)
@@ -2408,6 +2604,15 @@ void main() {
     else if (kind < 2.5) density = wet ? 0.0 : plains ? 0.25 + soil * 0.6 : rock ? 0.9 : 0.3;
     else if (kind < 3.5) density = forest ? 0.8 : plains ? canopy * 0.9 + 0.05 : 0.0;
     else density = forest ? 0.65 * (0.4 + canopy) : plains ? canopy * 0.5 : swamp ? 0.3 : 0.0;
+    // What a beach has on it: shingle and driftwood, the most of both where the tide leaves them; a wisp of marram further up.
+    float level = sand && kind > 1.5 && kind < 3.5 || wet ? waterAbout(floor(xy / uCellSize + 0.5)) : -1.0e6;
+    if (wet) {  // (a cell of the bed's own ground that stands out of the water: a bank, and turf grows on it)
+        if (groundZ(xy) < level + 0.35) { gl_Position = kCulled; return; }
+        wet = false, sand = seaWeight(level) > 0.5, plains = !sand;
+        if (kind < 0.5) density = 0.7;
+    }
+    float strand = step(-1000.0, level);
+    if (sand) density = kind < 0.5 ? 0.5 * smoothstep(0.60, 0.78, valueNoise2(xy * 0.12 + 77.0) * 0.6 + valueNoise2(xy * 0.7 + 6.0) * 0.4) : kind < 1.5 ? 0.0 : kind < 2.5 ? 0.12 + 0.6 * strand * smoothstep(0.4, 0.7, valueNoise2(xy * 0.23 + 21.0)) : kind < 3.5 ? 0.03 + 0.30 * strand : 0.0;
     density *= 1.0 - onRoad * (kind < 2.5 && kind > 1.5 ? 0.0 : 0.95);
     // The meadow's drifts of flowers (moorland's), thick with them; none in the snow, few in the drought.
     vec4 climate = climateAt(xy);
@@ -2416,6 +2621,10 @@ void main() {
     if (kind < 0.5 || kind > 1.5) density *= 1.0 - 0.72 * smoothstep(0.25, 0.8, winter);
     density *= min(fade * 1.8, 1.0);  // thinning toward the edge of the grid, not ending there
     if (wet || h3 >= density) { gl_Position = kCulled; return; }
+    if (kind < 1.5 && (plains || sand) && strand < 0.5) {  // (asked only of what is drawn: the corners of its cell)
+        for (int k = 0; k < 4; ++k) level = max(level, texelFetch(uWaterTex, texCell(floor(xy / uCellSize) + vec2(k & 1, k >> 1), uCells), 0).r);
+        strand = step(-1000.0, level);
+    }
     // Where a fire has passed the plants are gone: the flowers all, the grass and the ferns but for a black stub here
     // and there; twigs lie charred and the pebbles are sooty. At its fringe they are singed dry.
     vec4 fire = uWrap > 0.5 || uBurnOn < 0.5 ? vec4(0.0) : textureLod(uBurn, burnWarp(xy) / size, 0.0);
@@ -2424,9 +2633,14 @@ void main() {
     if (charred && (kind < 1.5 || kind > 3.5) && (kind > 0.5 && kind < 1.5 || h2 > 0.3)) { gl_Position = kCulled; return; }
     float scale = (0.55 + 0.9 * h4 * h2 + 0.25 * h4) * (0.35 + 0.65 * fade);
     if (charred && (kind < 0.5 || kind > 3.5)) scale *= 0.4;
+    if (sand && kind > 2.5) scale *= 1.0 + 1.3 * h1 * h1 * h1;  // (a branch among the twigs)
     if (kind < 0.5 && swamp) scale *= 1.8;  // sedge
+    else if (kind < 0.5 && strand > 0.5 && valueNoise2(xy * 0.11 + 83.0) > 0.52) scale *= 2.1;  // rushes in beds along a bank
     // Grass is not mown: it stands long in clumps and reaches, and longer still where it has dried on the stalk.
     else if (kind < 0.5) scale *= 1.05 + (1.1 + 0.5 * climate.b) * smoothstep(0.52, 0.82, valueNoise2(xy * 0.23 + 61.0) * 0.6 + valueNoise2(xy * 0.05 + 29.0) * 0.4);
+    if (kind < 1.5 && strand > 0.5) {  // (none in the wash)
+        if (groundZ(xy) < level + 0.35) { gl_Position = kCulled; return; }
+    }
     float a = h4 * 6.2831853 + h1 * 3.0;
     vec2 cs = vec2(cos(a), sin(a));
     vec3 local = aPos * scale;
@@ -2440,6 +2654,7 @@ void main() {
     vec3 world = vec3(xy, z0 - 0.01 + dot(grade, local.xy)) + local;
     // Colour: the meadow's own green, drier or lusher; petals per plant.
     vec3 tint = kind < 0.5 ? mix(vec3(0.60, 0.55, 0.25), vec3(0.23, 0.44, 0.13), lush) : vec3(1.0);
+    if (kind < 0.5 && (sand || strand > 0.5)) tint = mix(tint, vec3(0.40, 0.44, 0.22), 0.55);
     if (kind < 0.5 && forest) tint = vec3(0.28, 0.38, 0.17);
     if (kind < 0.5 && swamp) tint = mix(vec3(0.42, 0.40, 0.21), vec3(0.27, 0.35, 0.15), lush);
     vec3 col = aColor * tint;
@@ -2454,6 +2669,7 @@ void main() {
         col = mix(col, vec3(1.62, 1.20, 0.58) * (lum + 0.05), climate.b * (kind < 0.5 ? 0.9 : 0.45));
         col = mix(col, vec3(0.86, 0.89, 0.94), winter * 0.55 * smoothstep(0.0, 0.3, aPos.z));  // rimed
     } else if (kind > 1.5 && aNormal.z > 0.3) col = mix(col, vec3(0.86, 0.89, 0.94), winter * 0.7);
+    if (sand && kind > 1.5) col = kind < 2.5 ? col * mix(vec3(0.42, 0.42, 0.44), vec3(0.95, 0.88, 0.78), h2 * h2) : mix(col, vec3(0.50, 0.47, 0.41), 0.75);  // (dark shingle and pale, wood bleached grey)
     vColor = col * (0.9 + 0.2 * h2);
     if (kind > 1.5 && kind < 2.5) vColor *= 1.0 - 0.6 * smoothstep(0.2, 0.5, burnt);
     else vColor = mix(mix(vColor, vec3(0.34, 0.25, 0.09), smoothstep(0.08, 0.4, burnt) * 0.85), vec3(0.035, 0.03, 0.028), smoothstep(0.38, 0.46, burnt));
@@ -2784,6 +3000,21 @@ void main() {
     vec3 ember = vec3(0.0);
     vec3 n = normalize(vNormal);
     vec4 t = texture(uAlbedo, vUv);
+    // A ghost: she is seen as mist is, most at her edges and her face, and through her what is behind; her skirts end in nothing.
+    if (uGrime.x < -0.5) {
+        vec3 look = normalize(uEye - vWorld);
+        float rim = 1.0 - abs(dot(n, look));
+        float drift = valueNoise2(vec2(vRest.x * 3.0 + vRest.y * 2.0 + vDice * 17.0, vRest.z * 2.2 - uTime * 0.7));
+        float there = (0.40 + 0.60 * smoothstep(0.25, 0.9, rim) + 0.30 * smoothstep(1.35, 1.6, vRest.z)) * smoothstep(0.12, 0.85, vRest.z + 0.35 * (drift - 0.5)) * (0.72 + 0.45 * drift);
+        if (hash12(floor(gl_FragCoord.xy) + floor(uTime * 12.0) * 7.0) > there) discard;
+        float pale = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+        // Her own light, the colder the darker the hour; by day she is a pale thing hardly there.
+        vec3 mist = mix(vec3(0.30, 0.48, 0.50), vec3(0.78, 0.95, 0.92), clamp(pale * 1.25 + 0.35 * rim, 0.0, 1.0)) * smoothstep(0.03, 0.35, pale);
+        vec3 seen = mist * (0.42 + 0.45 * kDay);
+        if (vSelected > 0.5 && vSelected < 1.5) seen = seen * 1.15 + uTeam * 0.12;
+        oColor = vec4(mix(seen, uwSky(), vFog), 1.0);
+        return;
+    }
     // What is made of strands: skins of it one above another, in each only the strands that grow so high. They run down him, in
     // locks that wander; thinner towards their tips; seen from too far to be told apart, all one.
     bool fur = vFur.z > 1.5 && abs(vFur.z - 4.0) > 0.5;
@@ -3355,8 +3586,7 @@ inline const char* kWaterFs = R"(
 in vec3 vWorld;
 uniform sampler2D uFlow;  // RG8: downstream direction per terrain sample (0.5 = still)
 uniform sampler2D uWaterTex;  // R32F water surface per sample; very negative where dry
-float waterTexel(vec2 c) { return texelFetch(uWaterTex, texCell(c, uCells), 0).r; }
-// What a fight does to the water (game/src/battle_water.cpp, renderer_water.cpp): the rings spreading from whatever
+)" ILLYRIA_SHORE R"(// What a fight does to the water (game/src/battle_water.cpp, renderer_water.cpp): the rings spreading from whatever
 // wades or falls in, and the blood in it. Short lists, nearest the view; uWaterFx.xy says how many of each, and
 // uRingBox / uDyeBox the ground they can touch (min xy, max xy): water outside them does none of the work.
 #define MAX_RIPPLES 48
@@ -3412,108 +3642,110 @@ float bloodIn(vec2 p, vec2 dir, float speed, float t) {
     float f1 = valueNoise2(q * 1.7 + vec2(t * 0.3, t * 0.13)), f2 = valueNoise2(q * 4.6 - vec2(t * 0.37, t * 0.21) + 3.3);
     return k * (0.2 + 1.2 * f1 * f1 + 0.55 * (1.0 - abs(2.0 * f2 - 1.0)));
 }
-// Ripples drawn along the current: stretched noise drifting downstream.
-float current(vec2 along, float t) {
-    return valueNoise2(along * vec2(0.35, 1.6) - vec2(t, 0.0)) * 0.55 + valueNoise2(along * vec2(0.9, 3.1) - vec2(t * 1.7, 0.0) + 7.3) * 0.3 +
-           valueNoise2(along * vec2(2.3, 6.5) - vec2(t * 2.6, 0.0) + 3.1) * 0.15;
+// The current at p: xy the slope of the ripples it draws out along itself, z the long streaks it combs foam and light into. Worked in
+// squares of 9 m, each with the one direction and its own drifting, stretched noise, the four about p blended: stretched along a
+// direction that turned from pixel to pixel the noise sheared into combs of parallel lines wherever the river bent.
+vec3 current(vec2 p, float px, float t) {
+    vec2 g = p / 9.0 - 0.5, i = floor(g), f = smoothstep(0.22, 0.78, g - i);  // (blended over the middle half: most of the water is in one square or two)
+    vec3 acc = vec3(0.0);
+    float sum = 1e-4;
+    for (int k = 0; k < 4; ++k) {
+        vec2 o = vec2(k & 1, k >> 1);
+        float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
+        if (w < 0.05) continue;
+        vec2 c = i + o, at = (c + 0.5) * 9.0;
+        vec2 d = texture(uFlow, at / (uCells * uCellSize)).rg * 2.0 - 1.0;
+        float l = length(d);
+        if (l < 0.1) continue;
+        d /= l;
+        vec2 r = p - at, e = vec2(-d.y, d.x), q = vec2(dot(r, d), dot(r, e)) + vec2(hash12(c + 3.0), hash12(c + 9.0)) * 60.0;
+        const vec2 A = vec2(0.42, 1.0), B = vec2(1.15, 2.3), C = vec2(3.2, 5.6);
+        vec2 sl = noised2((q - vec2(t * 1.25, 0.0)) * A).yz * A * 0.17;
+        if (px < 0.5) sl += noised2((q - vec2(t * 1.6, 0.0)) * B + 7.0).yz * B * 0.075;
+        if (px < 0.06) sl += noised2((q - vec2(t * 1.9, 0.0)) * C + 3.0).yz * C * 0.024 * (1.0 - smoothstep(0.02, 0.06, px));
+        acc += vec3(d * sl.x + e * sl.y, valueNoise2((q - vec2(t * 1.35, 0.0)) * vec2(0.17, 1.5)) * 0.65 + valueNoise2((q - vec2(t * 1.35, 0.0)) * vec2(0.40, 3.7) + 5.0) * 0.35) * w;
+        sum += w * w;
+    }
+    return vec3(acc.xy, acc.z) / sqrt(sum) * vec3(1.0, 1.0, sqrt(sum));  // (the slopes keep their strength where squares are averaged)
 }
 void main() {
     vec2 p = vWorld.xy;
+    if (vWorld.z < -5000.0) discard;
     if (uWrap > 0.5 && detailWeight(p) <= hash12(floor(gl_FragCoord.xy)) * 0.92) discard;  // the close-up land's, cross-fading
-    float depth = vWorld.z - groundZ(p);
-    if (depth < 1.0 && depth > -1.0) depth = vWorld.z - groundZSmooth(p);  // (the waterline's own smooth contour, see groundZSmooth)
-    if (depth <= -0.02) discard;
-    // Where the bank is low and gentle the ground stays under the surface for cells beyond the last wet sample, and the water
-    // ended on the grid in cell-sized stairs (the mesh only has a ring of dry samples). The wet samples' own shore, as a smooth line:
-    // the wet-or-dry of the samples through a cubic B-spline, cut a little on the dry side of its middle, so the edge is a curve
-    // where the ground would have let the water on, and the ground's own contour (steep banks) still rules where it comes first.
-    float shore = 1.0;
-    {
-        vec2 f = p / uCellSize, i = floor(f), t = f - i;
-        float c00 = waterTexel(i) > -1000.0 ? 1.0 : 0.0, c10 = waterTexel(i + vec2(1, 0)) > -1000.0 ? 1.0 : 0.0;
-        float c01 = waterTexel(i + vec2(0, 1)) > -1000.0 ? 1.0 : 0.0, c11 = waterTexel(i + vec2(1, 1)) > -1000.0 ? 1.0 : 0.0;
-        if (c00 + c10 + c01 + c11 < 3.5) {  // (any dry corner: the shore is near)
-            vec2 t2 = t * t, t3 = t2 * t;
-            vec4 wx = vec4((1.0 - t.x) * (1.0 - t.x) * (1.0 - t.x), 4.0 - 6.0 * t2.x + 3.0 * t3.x, 1.0 + 3.0 * t.x + 3.0 * t2.x - 3.0 * t3.x, t3.x) / 6.0;
-            vec4 wy = vec4((1.0 - t.y) * (1.0 - t.y) * (1.0 - t.y), 4.0 - 6.0 * t2.y + 3.0 * t3.y, 1.0 + 3.0 * t.y + 3.0 * t2.y - 3.0 * t3.y, t3.y) / 6.0;
-            float b = 0.0;
-            for (int k = 0; k < 16; ++k) {
-                vec2 o = vec2(k & 3, k >> 2) - 1.0;
-                b += (waterTexel(i + o) > -1000.0 ? 1.0 : 0.0) * wx[k & 3] * wy[k >> 2];
-            }
-            shore = clamp((b - 0.25) / max(fwidth(b), 1e-3) + 0.5, 0.0, 1.0);
-            if (shore <= 0.0) discard;
-        }
-    }
-    float dist = distance(uEye, vWorld);
+    float dist = distance(uEye, vWorld), px = uPxScale * dist;
     vec2 flow = texture(uFlow, p / (uCells * uCellSize)).rg * 2.0 - 1.0;
     float speed = length(flow);
     vec2 dir = speed > 0.05 ? flow / speed : vec2(1.0, 0.0);
-    vec2 along = vec2(dot(p, dir), dot(p, vec2(-dir.y, dir.x)));
-    // Faster in the middle and the shallows' riffles, slack at the edges.
-    float t = uTime * (0.8 + 1.6 * smoothstep(0.1, 1.2, depth)) * step(0.05, speed) + uTime * 0.15;
-    float e = 0.06;
-    float h0 = current(along, t), hx = current(along + vec2(e, 0.0), t), hy = current(along + vec2(0.0, e), t);
-    vec2 g = vec2(hx - h0, hy - h0) / e;
-    vec2 gw = dir * g.x + vec2(-dir.y, dir.x) * g.y;  // back to world axes
-    float pxw = uPxScale * dist;
-    // Still water (a lake, a pool, the sea) has no current to stretch ripples along: it wears the one chop every water has
-    // (seaChop), the far land's lakes' too, so a lake is the same water near and far and shows no seam where they meet.
-    if (speed <= 0.05) gw = seaChop(p, pxw, uTime) * 0.45 / 0.06;
-    float calm = 1.0 - smoothstep(30.0, 300.0, dist) * 0.7;
+    float sea = seaWeight(vWorld.z), river = smoothstep(0.08, 0.4, speed) * (1.0 - sea);
+    float energy = shoreEnergy(vWorld.z, speed > 0.12 ? speed : 0.0), clock = waveClock(p, energy);
+    // How deep it is, and where it ends (shoreAt: the land beside it draws by the same rule). Well out from the shore the bed alone.
+    float depth = vWorld.z - groundZ(p), still = depth, grad = 1e-3;  // (no edge near)
+    bool shoal = depth < 0.9;
+    if (!shoal) {
+        vec2 c = floor(p / uCellSize);
+        for (int k = 0; k < 4; ++k) shoal = shoal || texelFetch(uWaterTex, texCell(c + vec2(k & 1, k >> 1), uCells), 0).r < -1000.0;
+    }
+    if (shoal) {
+        Shore s = shoreAt(p);
+        s.depth += swash(p, energy, clock);
+        still = mix(s.still, max(depth, s.still), smoothstep(0.4, 0.9, s.still)), depth = still + s.depth - s.still, grad = s.grad;
+        if (depth <= 0.0) discard;
+    }
+    // Its waves: a river's drawn out along the current, a lake's and the sea's their own (seaChop, the far water's too).
+    vec3 run = river > 0.0 ? current(p, px, uTime) : vec3(0.0);
+    vec2 slope = run.xy * river * (0.75 + 0.6 * (1.0 - smoothstep(0.2, 0.9, still)));  // (livelier over the riffles)
+    if (river < 1.0) slope += (sea > 0.0 ? mix(seaChop(p, px, uTime) * 0.5, seaWaves(p, px, uTime), sea) : seaChop(p, px, uTime) * 0.5) * (1.0 - river);
+    slope *= smoothstep(-0.1, 0.5, depth);  // (a film over the sand has none)
+    if (kRain > 0.0 && px < 0.12) slope += (vec2(valueNoise2(p * 9.0 + uTime * 5.0), valueNoise2(p * 9.0 + 31.0 - uTime * 5.0)) - 0.5) * 0.35 * kRain;
+    vec2 br = breakers(p, still, energy, clock);
     vec3 rings = uWaterFx.x > 0.5 && inBox(p, uRingBox) ? ripples(p) : vec3(0.0);
-    vec3 n = normalize(vec3(-gw * 0.06 * (speed <= 0.05 ? 1.0 : calm) - rings.xy * 0.6, 1.0));
-    // Colour: the bed shows through the shallows; silt-green to deep blue.
-    vec3 c = inlandWater(depth, p) * kDay;
-    // Blood in it: red where it is thin, dark where it is thick, and thick enough it hides the bed.
-    float blood = uWaterFx.y > 0.5 && inBox(p, uDyeBox) ? 1.0 - exp(-1.25 * bloodIn(p, dir, speed, uTime)) : 0.0;
-    c = mix(c, mix(vec3(0.36, 0.05, 0.045), vec3(0.17, 0.010, 0.012), blood) * kDay, blood * 0.86);
-    // Sky in the surface, more at grazing angles.
+    vec3 n = normalize(vec3(-slope - rings.xy * 0.6, 1.0));
     vec3 v = normalize(uEye - vWorld);
-    vec3 refl = reflect(-v, n);
-    // (The sky of kSkyFs, its cloud banks drifting in the surface as in a dark mirror.)
-    vec3 sky = mix(kSky, kZenith, clamp(refl.z, 0.0, 1.0));
-    if (feature(kFeatAtmosphere)) {
-        vec2 q = refl.xy / max(refl.z, 0.08) * 1.3 + vec2(uTime * 0.004, uTime * 0.0015);
-        float cn = valueNoise2(q) * 0.55 + valueNoise2(q * 2.3 + 3.1) * 0.3 + valueNoise2(q * 5.7 + 9.2) * 0.15;
-        sky = mix(sky, kCloud * 0.8, smoothstep(0.62 - 0.4 * kCloudCover, 0.94 - 0.4 * kCloudCover, cn) * 0.55);
-    }
-    float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-    c = mix(c * 0.86, sky, clamp(fresnel * 1.5 + 0.06, 0.0, 0.9));
+    // What it is made of; and the blood in it: red where it is thin, dark where it is thick, and thick enough it hides the bed.
+    vec3 body = waterBody(still, sea, river);
+    if (sea > 0.0) body *= mix(1.0, (0.82 + 0.36 * valueNoise2(p / 210.0 + 4.0)) * (0.92 + 0.16 * valueNoise2(p / 47.0)), sea);  // (farSea's patches)
+    body *= 1.0 + 0.5 * river * (run.z - 0.5) + 0.8 * br.y;  // (threads of silt in the stream; light through a crest)
+    float cover = waterCover(sea > 0.0 ? mix(still, max(still, 12.0), smoothstep(2.5, 7.0, still) * sea) : still, v.z, sea, river);
+    float blood = uWaterFx.y > 0.5 && inBox(p, uDyeBox) ? 1.0 - exp(-1.25 * bloodIn(p, dir, speed, uTime)) : 0.0;
+    body = mix(body, mix(vec3(0.30, 0.030, 0.026), vec3(0.115, 0.006, 0.008), blood), min(blood * 1.25, 0.96));
+    cover = max(cover, blood * 0.92);
     float lit = shadowAt(vWorld, vec3(0.0, 0.0, 1.0)) * cloudShade(p);
-    c *= 0.72 + 0.28 * lit;
-    c += kSunlight * pow(max(dot(reflect(-kSun, n), v), 0.0), 320.0) * 1.2 * lit;
-    // Foam: a thin wet line at the edge, and white water over the riffles.
-    float riffle = smoothstep(0.72, 0.9, h0) * (1.0 - smoothstep(0.1, 0.45, depth)) * step(0.05, speed);
-    float edge = 1.0 - smoothstep(0.0, 0.08, depth);
-    c = mix(c, vec3(0.88, 0.91, 0.92) * kDay, clamp(riffle * 0.7 + edge * 0.35, 0.0, 0.8));
-    // The rings: light on the crests, dark in the troughs, white water where a big one breaks.
-    c = c * (1.0 - 0.3 * clamp(-rings.z, 0.0, 1.0)) + vec3(0.5, 0.56, 0.6) * kDay * (0.38 * clamp(rings.z, 0.0, 1.0));
-    c = mix(c, vec3(0.9, 0.93, 0.94) * kDay, smoothstep(0.55, 1.1, rings.z) * 0.6);
-    // Soft edges: no hard cut where the water meets the bank.
-    float alpha = mix(0.0, 1.0, smoothstep(-0.02, 0.12, depth)) * clamp(0.55 + depth * 0.3, 0.55, 0.95);
-    alpha = max(alpha, smoothstep(-0.02, 0.12, depth) * max(blood * 0.85, clamp(abs(rings.z), 0.0, 1.0) * 0.8));
-    // Open sea seen from higher up is the far sea's own (farSea), not a flat deep blue in a square: the battlefield's edge
-    // must not show against the sea around it.
-    float seaHere = seaWeight(vWorld.z);
-    if (seaHere > 0.0) {  // (a river or a lake is none of it: the sea's whole shader, chop and foam, only where there is sea)
-        c = mix(c, farSea(p, vWorld, depth), seaHere);
-        alpha = mix(alpha, smoothstep(-0.02, 0.12, depth), seaHere);
+    vec4 o = waterOptics(vWorld, n, body, cover, 1.0 - sea, px, lit);
+    // Fire on the bank or the water: its glow on the ripples, and a broken path of it toward the eye.
+    if (uFireLightCount > 0) {
+        o.rgb += fireGlow(vWorld, n) * 0.10;
+        for (int i = 0; i < 8; ++i) {
+            if (i >= uFireLightCount) break;
+            vec3 d = uFireLights[i].xyz + vec3(0.0, 0.0, 0.8) - vWorld;
+            float far = length(d), k = max(1.0 - far / (uFireLights[i].w * 2.2), 0.0);
+            if (k > 0.0) o.rgb += vec3(1.15, 0.50, 0.13) * pow(max(dot(n, normalize(d / far + v)), 0.0), 90.0) * k * k * (0.25 + 0.75 * kNight);
+        }
     }
-    // The waves of the shore over the shallows (shoreSwash, as on the land beside them).
-    float energy = shoreEnergy(vWorld.z, speed);
-    if (energy > 0.01 && depth < 1.4) {
-        float gx = groundZ(p + vec2(1.0, 0.0)) - groundZ(p - vec2(1.0, 0.0)), gy = groundZ(p + vec2(0.0, 1.0)) - groundZ(p - vec2(0.0, 1.0));
-        float px = max(fwidth(p.x), fwidth(p.y));
-        float foam = shoreSwash(p, -depth, length(vec2(gx, gy)) * 0.5, energy, px).x;
-        c = mix(c, vec3(0.94, 0.96, 0.96) * kDay, foam * 0.9);
-        alpha = max(alpha, foam * 0.85);
-    }
+    // The rings: light on the crests, dark in the troughs.
+    o.rgb = o.rgb * (1.0 - 0.3 * clamp(-rings.z, 0.0, 1.0)) + vec3(0.42, 0.48, 0.50) * kDay * (0.30 * clamp(rings.z, 0.0, 1.0));
+    o.a = max(o.a, clamp(abs(rings.z), 0.0, 1.0) * 0.45);
+    // White water: where the edge meets the land, in the breakers, along a river's streaks and over its shoals, where a ring breaks.
+    float edge = depth / grad;  // metres from the edge
+    float brink = (1.0 - smoothstep(0.05 + px, 0.45 + px * 2.0, edge)) * mix(0.50, 0.95, smoothstep(0.2, 0.9, energy)) * smoothstep(0.25, 0.75, valueNoise2(p * 0.45 + vec2(uTime * 0.05, 0.0)) + 0.35 * sea);
+    float f = fract(clock), wash = smoothstep(0.5, 0.9, energy) * (1.0 - smoothstep(0.3, 1.0, still)) * (1.0 - smoothstep(0.5, 5.0, edge)) * 0.5 * (1.0 - smoothstep(0.4, 1.0, f));
+    float white = river * (smoothstep(0.66, 0.92, run.z) * (0.30 + 0.45 * (1.0 - smoothstep(0.15, 0.7, still))));
+    float much = max(max(brink, wash), max(br.x, white)), foam = 0.0;
+    if (much > 0.01 && river > 0.0 && px < 0.6) {  // (carried on the stream: two nets, each borne a few metres and let go in turn)
+        float a = fract(uTime / 5.0), b = fract(a + 0.5);
+        vec2 far = dir * 1.35 * 5.0;
+        foam = mix(foamLace(p - far * a, much, px, uTime), foamLace(p - far * b + 13.0, much, px, uTime), abs(1.0 - 2.0 * a));
+    } else foam = foamLace(p, much, px, uTime);
+    foam = max(foam, smoothstep(0.55, 1.1, rings.z) * 0.6);
+    vec3 spume = mix(vec3(0.74, 0.78, 0.77), vec3(0.62, 0.30, 0.28), min(blood * 1.4, 1.0)) * kDay * (0.70 + 0.30 * lit) * (px < 0.1 ? 0.72 + 0.34 * valueNoise2(p * 13.0 + 3.0) : 0.89) + fireGlow(vWorld, vec3(0.0, 0.0, 1.0)) * 0.7;
+    o = mix(o, vec4(spume, 1.0), foam * 0.88);
+    // It ends in a film over the wet sand, not at a cut.
+    o *= smoothstep(0.0, 0.04, depth);
+    vec3 c = o.rgb / max(o.a, 1e-3);
+    float alpha = o.a;
     if (uUw.x > 0.0 && uEye.z < vWorld.z) {  // seen from below: the surface's underside (uwUnderside), opaque
         c = mix(c, uwUnderside(vWorld), uwUnder());
-        alpha = mix(alpha, 1.0, uwUnder());
+        alpha = mix(alpha, smoothstep(0.0, 0.04, depth), uwUnder());
     }
-    alpha *= shore;
     // (The haze of the land and the far water, 0.6 of the full: the battlefield's water must not be paler than the sea around it.)
     oColor = vec4(underwaterApply(throughAir(c, vWorld, 0.6), vWorld), alpha);
 }
@@ -3587,7 +3819,7 @@ void main() {
         else if (vKinds.w >= 1.0) albedo = mix(vec3(0.30, 0.50, 0.55), vec3(0.10, 0.26, 0.42), clamp(vKinds.w - 1.0, 0.0, 1.0));
         if (fielded && D > -2.4 && seaWeight(vWorld.z + D) > 0.5) {  // a sea shore's beach: sand to a couple of metres over the water, a ragged edge
             float beach = (1.0 - smoothstep(0.4 + 0.5 * valueNoise2(p / 9.0), 2.4, -D)) * (1.0 - 0.7 * smoothstep(0.3, 0.7, kinds.y));
-            albedo = mix(albedo, mix(vec3(0.80, 0.72, 0.54), vec3(0.68, 0.60, 0.44), valueNoise2(p / 3.0)), beach * 0.9);
+            albedo = mix(albedo, mix(vec3(0.62, 0.56, 0.44), vec3(0.51, 0.46, 0.35), valueNoise2(p / 9.0) * 0.6 + valueNoise2(p / 3.0) * 0.4), beach * 0.9);
         }
         // Sky light falls less into steep ground, so ridges and ravines model even out of the sun.
         // (Myth-style relief, as the near land: reliefNormal exaggerates the tilt; a face turned full to the sun is lit no more than level
@@ -3613,19 +3845,16 @@ void main() {
         vec3 sea = lake < 0.999 ? farSea(p, vWorld, dm) : vec3(0.0);
         vec3 w = sea;
         if (lake > 0.001) {
-            // A lake's gentle lap (a river's mouth is the ribbon's, and rivers have no waves: shoreEnergy's current is not known here, so
-            // only the still water at a shore: the lakes' own, which the coarse land marks by their depth rising from nothing).
             vec3 lakeColour = farInland(p, dm);
-            lakeColour = mix(lakeColour, vec3(0.9, 0.93, 0.94) * kDay, shoreSwash(p, -dm, 0.1, 0.13 * smoothstep(0.0, 0.08, D / 12.0 + 0.04), uPxScale * dist).x * 0.7);
             w = mix(sea, lakeColour, lake);
         }
         if (fielded) {
             w = farWaterSheen(w, p, vWorld, lake);  // the sky in the water, the sun's glitter, slow patches of light and dark
             // The shore: a lighter shelf in the shallows, and the foam line at the waterline (a sea's strong, a lake's a pale lap).
             float shelf = 1.0 - smoothstep(0.0, 14.0, sd);
-            w = mix(w, vec3(0.22, 0.46, 0.44) * kDay, shelf * 0.35 * lake);
-            float line = (1.0 - smoothstep(0.5, 2.6, sd)) * (0.35 + 0.55 * (1.0 - lake));
-            w = mix(w, vec3(0.92, 0.95, 0.95) * kDay, line * (0.6 + 0.4 * valueNoise2(p / 5.0)));
+            w = mix(w, vec3(0.17, 0.18, 0.13) * kDay, shelf * 0.45 * lake);
+            float line = (1.0 - smoothstep(0.4, 2.4, sd)) * (0.10 + 0.60 * (1.0 - lake));
+            w = mix(w, vec3(0.78, 0.82, 0.82) * kDay, line * smoothstep(0.25, 0.8, valueNoise2(p / 9.0) * 0.6 + valueNoise2(p / 27.0 + uTime * 0.05) * 0.4 + 0.1));
         } else {
             float glint = 0.25 * lake;
             vec3 h = normalize(kSun + normalize(uEye - vWorld));
@@ -3742,6 +3971,7 @@ layout(location = 0) in vec3 iA;
 layout(location = 1) in vec3 iB;
 layout(location = 2) in vec4 iInfo;
 out vec2 vUv;
+out vec2 vWorld;
 flat out float vKind;
 out float vFog;
 void main() {
@@ -3770,12 +4000,14 @@ void main() {
         vUv = vec2(s * 0.5 + 0.5, t);
     }
     vKind = iInfo.y;
+    vWorld = world.xy;
     vFog = uwFogFactor(fogFactor(dist), dist);
     gl_Position = uViewProj * vec4(world, 1.0);
 }
 )";
 inline const char* kFallsFs = R"(
 in vec2 vUv;
+in vec2 vWorld;
 flat in float vKind;
 in float vFog;
 out vec4 oColor;
@@ -3784,16 +4016,18 @@ void main() {
     float a;
     vec3 c;
     if (vKind > 1.5) {
-        // The foam about a rock that breaks the water: a dark wet ring against the stone, white foam out of it, slowly breathing.
+        // About a rock that breaks the water: the stone's dark foot, and a torn collar of foam that swells and falls back, thicker on
+        // one side and trailing off in threads, never a ring.
         vec2 q = vUv * 2.0 - 1.0;
-        float r = length(q);
-        float breathe = 0.5 + 0.5 * sin(uTime * 1.3 + vUv.x * 40.0 + vUv.y * 17.0);
-        float churn = valueNoise2(q * 7.0 + uTime * 0.35) * 0.6 + valueNoise2(q * 15.0 - uTime * 0.5) * 0.4;
-        float ring = smoothstep(0.38, 0.5, r) * (1.0 - smoothstep(0.62 + 0.12 * breathe, 1.0, r));
-        float foam = ring * smoothstep(0.25, 0.65, churn + 0.25 * breathe);
-        float dark = (1.0 - smoothstep(0.3, 0.62, r)) * 0.35;
-        c = mix(vec3(0.03, 0.09, 0.11), vec3(0.94, 0.96, 0.96), foam / max(foam + dark, 1e-3));
-        a = max(foam * 0.85, dark);
+        vec2 bent = q + (vec2(valueNoise2(vWorld * 1.3), valueNoise2(vWorld * 1.3 + 9.0)) - 0.5) * 0.55;
+        float r = length(bent);
+        float breathe = 0.5 + 0.5 * sin(uTime * 1.3 + vWorld.x * 0.7);
+        float side = valueNoise2(normalize(q + 1e-4) * 1.3 + floor(vWorld * 0.05) + uTime * 0.05);
+        float collar = smoothstep(0.24, 0.42, r) * (1.0 - smoothstep(0.42 + 0.10 * breathe, 0.62 + 0.32 * side, r)) * smoothstep(0.25, 0.75, side);
+        float foam = foamLace(vWorld, collar * 1.1, 0.02, uTime) * (1.0 - smoothstep(0.75, 1.0, length(q)));
+        float dark = (1.0 - smoothstep(0.25, 0.60, r)) * 0.40;
+        c = mix(vec3(0.03, 0.07, 0.07), vec3(0.80, 0.84, 0.84), foam / max(foam + dark, 1e-3));
+        a = max(foam * 0.8, dark);
     } else if (vKind < 0.5) {
         // Streaks pour down the sheet; it thins to spray at the edges.
         float streak = valueNoise2(vec2(vUv.x * 9.0, vUv.y * 0.6 - uTime * 2.6)) * 0.6 + valueNoise2(vec2(vUv.x * 23.0, vUv.y * 1.7 - uTime * 4.1)) * 0.4;

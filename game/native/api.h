@@ -57,6 +57,7 @@ const char* illyria_camera_state();
 const char* illyria_underwater_state();
 void illyria_north_up();
 void illyria_set_camera(float x, float y, float distance, float yaw);
+void illyria_set_camera_world(float x, float y, float distance, float yaw);
 void illyria_portrait(float x, float y, float distance, float round, float up, float pitch);
 void illyria_set_camera_world(float x, float y, float distance, float yaw);
 const char* illyria_mood(int mood);  // the sky (Renderer::setMood; -1: by place): says which it is
@@ -104,7 +105,6 @@ int illyria_rally();
 void illyria_rally_aim(int on);
 int illyria_next_idle();
 int illyria_answer_call();
-const char* illyria_ground_at(float x, float y);
 const char* illyria_hover_words(float x, float y);
 void illyria_gate(int release);
 void illyria_special();

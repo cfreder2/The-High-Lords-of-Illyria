@@ -114,12 +114,22 @@ UnitType Conquest::templeGuard(uint8_t bit, int32_t& count) {
     return g.type;
 }
 
+std::vector<UnitType> Conquest::rareStart(uint8_t faction) {
+    const RealmRare& r = realmRare(faction);
+    return {std::begin(r.start), std::end(r.start)};
+}
+
 void Conquest::initRare() {
     const uint64_t sl = noise::nextSeed(continent_.seed() ^ 0x1E7F);
     for (size_t i = 0; i < cities_.size(); ++i) {
         CityState& st = cities_[i];
         const Continent::City& c = continent_.cities()[i];
         if (c.capital) {
+            if (setup_.landless && inGame(c.owner)) {  // (his rare troops ride with him: initWarbands. Its levy is whoever's takes it)
+                const RealmRare& r = realmRare(c.owner);
+                st.options.push_back(levy(r.levy, r.levies));
+                continue;
+            }
             if (st.owner == kNeutral) continue;
             const RealmRare& r = realmRare(factionOf(st.owner));
             for (Stack& s : stacks_) {

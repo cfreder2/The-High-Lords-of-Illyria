@@ -428,6 +428,7 @@ public:
     // What the viewer may see of the others (Conquest::canSee, through the conquest this field presents): a man of
     // `owner` at battle-local x, y that it refuses is not drawn, picked or looked at. A skirmish's field sees all.
     bool sees(uint8_t owner, float x, float y) const;
+    bool concerns(uint8_t owner, float x, float y) const;  // a Conquest: a fight of ours, or within 400 m of a stack of ours (the island has others that are no news to us)
     // The man nearest the finger on the screen within `tapPx` pixels, at any height and any distance (a dot is as
     // much a man as his model): a unit of the world (his id).
     struct ManPick {
@@ -599,17 +600,13 @@ public:
     bool satchelShown(const sim::Projectile& p) const;
     // What a squad's card says beyond its men: idle (no order, nothing to fight), holding, and broken: the seconds until it
     // rallies on its own (0: not broken; -1: a foe is too near for it to rally).
-    // ... calling for help (a few seconds after its call), answering a call (on its way to the squad that called), and the
-    // ground it stands on, in a word or two ("high ground", "in the ford", "in woods"; "" on plain ground).
+    // ... calling for help (a few seconds after its call), answering a call (on its way to the squad that called).
     struct SquadState {
         bool idle = false, hold = false;
         bool posted = false;  // every man of it keeps a post (where an order's march ended), none told to hold
         int rally = 0;
         bool calling = false, answering = false;
-        const char* ground = "";
     };
-    // The ground at a place as it would tell for the selection sent there ("ford", "woods", "higher ground"; "" plain).
-    const char* groundAt(const V3& at) const;
     // A call for help the local side has heard, for the map and the mark over the squad: where, when, and who goes.
     struct Call {
         uint32_t tick = 0;
@@ -626,8 +623,7 @@ public:
     int answerSquad(sim::PlayerId owner, int callerSquad, const V3& at, sim::EntityId callerMan, sim::HelpCall::Why why, bool computer) const;
     // The squad a man's world squad number names (World::setSquad), or -1.
     int squadOfNumber(uint32_t number) const;
-    SquadState squadState(const Squad& s, bool ground = false) const;
-    const char* groundTag(const Squad& s) const;
+    SquadState squadState(const Squad& s) const;
     // Selects the next of the player's squads standing idle (its index; -1 and a notice when none is).
     int selectNextIdle();
     // The lord's Rally: every broken man of his within 40 m turns back at once; then he waits half a minute. False (and a notice)
@@ -649,17 +645,6 @@ public:
         int heard = 0;  // broken men inside it now
     };
     RallyRing rallyRing() const;
-    // A word floated over the men it happened to ("Flanked", "In the ford", "Braced"): where, and whether it is good news
-    // for the viewer. Only what he can see (sees()).
-    struct Float {
-        uint32_t tick = 0;
-        sim::EntityId unit = sim::kNoEntity;
-        V3 pos;
-        std::string text;
-        bool good = false;
-    };
-    static constexpr uint32_t kFloatShown = 3 * sim::kTicksPerSecond;
-    const std::vector<Float>& floats() const { return floats_; }
     // Planning (client side only; the sim and the other peers know nothing of it until the release). While on, the orders a
     // gesture gives (a right click, a facing drag, an attack, a formation, scatter, raid) are not sent but held, per man, and
     // drawn as pending paths for every man that has any. Releasing sends them all in the one tick in the order given, exactly as if
@@ -1490,17 +1475,7 @@ private:
     bool fightTold_ = false;
     void announce(const std::string& text);
     void collectTactics();
-    // A satchel blast's dead counted into one word, and water's ("Doused", "Steam"): battle_satchels.cpp.
-    void collectBlasts();
-    struct BlastTally {
-        uint32_t last = 0;
-        int foes = 0, own = 0;
-        V3 at;
-    };
-    BlastTally blast_;
     sim::EntityId lordOf(sim::PlayerId owner, bool controllableOnly) const;
-    std::vector<Float> floats_;
-    std::map<uint64_t, uint32_t> floatSaid_;  // by word, side and place: when it was last floated
     int idleCursor_ = -1;                     // the squad the idle key last chose
     std::vector<uint32_t> aiAnswering_;       // by squad: the tick until which the computer leaves it to its answer
     // Of these, the one nearest p.
