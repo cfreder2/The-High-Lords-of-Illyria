@@ -43,7 +43,10 @@ constexpr const char* kMagic8 = "ILC8.";
 // conquest_wild.cpp), last before the checksum. An older save is of a war with neither, and plays on by those rules.
 // 14: the holes blasts have dug and which of the scenery a blast threw down (world_blast.cpp), after the wild. An older
 // save has neither: whole land, and what is down was burnt.
+// 15: the ruins among the places of the wild, and how many of their bands have come out (Conquest::ruinStep). An older
+// save's ruins are searched with dice, as they were when it was made.
 constexpr uint32_t kFormat = Conquest::kSaveLayout;
+constexpr uint32_t kFormatRuins = 15;
 constexpr uint32_t kFormatBlast = 14;
 constexpr uint32_t kFormatWild = 13;
 constexpr uint32_t kFormatBeforeWild = 12;
@@ -616,8 +619,9 @@ std::string Conquest::save(uint32_t layout) {
     }
     if (layout >= kFormatWild) {
         for (const Side& s : sides_) w.i(s.seat), w.u(s.peace);
-        w.u(places_.size());
+        w.u(static_cast<uint64_t>(std::count_if(places_.begin(), places_.end(), [&](const Place& p) { return layout >= kFormatRuins || p.kind != Place::Kind::Ruin; })));
         for (const Place& p : places_) {
+            if (layout < kFormatRuins && p.kind == Place::Kind::Ruin) continue;
             w.u(static_cast<uint64_t>(p.kind));
             w.i(p.x);
             w.i(p.y);
@@ -628,6 +632,7 @@ std::string Conquest::save(uint32_t layout) {
             w.u(p.holder);
             w.i(p.hold);
             w.u(p.dry);
+            if (p.kind == Place::Kind::Ruin) w.i(p.site), w.u(p.wave);
         }
         size_t n = 0;
         for (const Stack& s : stacks_) n += s.wild != Stack::Wild::None;
@@ -670,7 +675,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     if (seal != sealOf(bytes)) return fail("damaged");
     Reader r(std::move(bytes));
     const uint64_t format = r.u();
-    if (format != kFormat && format != kFormatWild && format != kFormatBeforeWild && format != kFormatBeforeDead && format != kFormatBeforeFall && format != kFormatBeforeOption && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
+    if (format != kFormat && format != kFormatBlast && format != kFormatWild && format != kFormatBeforeWild && format != kFormatBeforeDead && format != kFormatBeforeFall && format != kFormatBeforeOption && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
     if (before && format != kFormatBeforeStores) return fail("saved by another version of the game");
     r.stores = format >= kFormatBeforeFire;
     const uint64_t seed = r.u();
@@ -995,6 +1000,11 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             p.holder = r.u8();
             p.hold = r.i32();
             p.dry = r.u32();
+            if (p.kind == Place::Kind::Ruin) {
+                p.site = r.i32();
+                p.wave = r.u8();
+                if (p.site < 0 || p.site >= static_cast<int32_t>(c->sites_.size())) return fail("damaged (the wild)");
+            }
         }
         for (size_t n = r.count(); n > 0 && r.ok(); --n) {
             const uint64_t i = r.u(), wild = r.u();

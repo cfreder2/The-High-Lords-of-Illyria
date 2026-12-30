@@ -22,7 +22,7 @@ The battle was made from the first day to be played between people. Every order 
 
 ## Planned for the Conquest {#planned-conquest}
 
-- **Ruins fought in the ruin:** the hero (and perhaps a companion) against the guardian, in the ruin's own interior, instead of one roll of the dice: the last dice left in the Conquest.
+- **The inside of a ruin:** its bands come out and are fought on the land before it; one day the hero may go down after them, into the ruin's own halls.
 - **The rest of One World:** fog of war (today every lord sees everything), the lords planning in real time instead of at dawn, the speed dropping to what a big fight allows, saved games that keep a fight in progress, multiplayer, and boats that fight at sea (today they only carry).
 - **Temple quests**, with an artifact for reward.
 - **Razing** a city.

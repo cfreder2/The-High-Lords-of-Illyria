@@ -31,7 +31,7 @@ On either difficulty a lord:
 - sends each free stack at the best prize for the risk within **four and a half days' march**, never at worse odds than it will take, and never with fewer than a third as many men as the defenders;
 - races for the neutral places for the first thirty days, and after that weighs the enemy's towns, and his capital most of all, more heavily;
 - stays in a town while its banner rises there;
-- sends its heroes, when no enemy is near, to search ruins whose guardian is weaker than the hero, to temples and to sages within about a kilometre; a hero in a town slips out alone and leaves the others on guard;
+- sends its heroes, when no enemy is near, to temples and to sages within about a kilometre, a hero in a town slipping out alone and leaving the others on guard; and to ruins with his whole stack (from a town, all but its weakest army), where it outweighs what is in them by half;
 - hires a hero when it can pay him and keep 100 gold over;
 - keeps its armies' pay within 95% of its income (and a twelfth of its chest: gold from a sack, a ruin or a fallen lord goes into the field), trains nothing it could not keep, and sends its weakest armies home before the chest runs dry;
 - of the armies standing in its **seat**, leaves a guard that grows with its realm when the rest march: one army, and one more for every four places it holds, five at the most (its seat is its realm: [](#seat)). It does not send armies there to make the number up, and an Easy lord's seat is sometimes found empty;

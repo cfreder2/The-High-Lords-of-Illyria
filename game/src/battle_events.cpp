@@ -3,6 +3,7 @@
 // sixth of a second, after the world's step, so a skirmish and a Conquest share it (docs/ARCHITECTURE_RULES.md, 1).
 // Presentation only: nothing here touches the world, and nothing is read back into it.
 #include <algorithm>
+#include <cmath>
 
 #include "illyria/game/battle.h"
 
@@ -55,6 +56,14 @@ void Battle::observeFight() {
             }
         }
     }
+    // The lull between the bands of a ruin is no end of the fight for it (Conquest::ruinStep): the sheet waits for the last.
+    if (!fighting && !fight_.armies.empty())
+        for (const sim::Conquest::Place& p : conquest_->places()) {
+            if (p.kind != sim::Conquest::Place::Kind::Ruin || p.taken || p.wave == 0) continue;
+            if (!p.stack && p.wave >= sim::Conquest::ruinWaves(conquest_->sites()[static_cast<size_t>(p.site)].guardian)) continue;
+            for (const sim::Conquest::Stack& st : conquest_->stacks())
+                fighting = fighting || (st.owner == me && st.path.empty() && !st.armies.empty() && std::hypot(static_cast<double>(st.px) - p.x, static_cast<double>(st.py) - p.y) < 60000);
+        }
     if (fighting) {
         fight_.last = eventClock_;
         return;
@@ -77,6 +86,8 @@ void Battle::observeFight() {
         if (row.kills > best) best = row.kills, r.best = e.name;
         r.rows.push_back(std::move(row));
     }
+    // (Men lost and nobody struck down for it, bows from a wall they marched under, say: no victory.)
+    if (r.killed == 0 && r.lost > 0 && !fight_.foeQuit) fight_.weQuit = left > 0;
     r.outcome = fight_.weQuit || left == 0 ? 2 : 1;
     r.how = fight_.weQuit || fight_.foeQuit ? Result::How::Rout : Result::How::Wiped;
     fight_ = {};

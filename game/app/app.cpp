@@ -578,6 +578,7 @@ void placeWild() {
         const V3 o = app->battle->origin(), eye = app->camera.target();
         const float reach = std::max(700.0f, app->camera.distance() * 2.0f);
         for (const C::Place& p : c.places()) {
+            if (p.kind == C::Place::Kind::Ruin) continue;  // (drawn as the land's own)
             Renderer::StillPlace s;
             s.kind = static_cast<int>(p.kind);
             s.at = {static_cast<float>(p.x) / 1000.0f - o.x, static_cast<float>(p.y) / 1000.0f - o.y, 0};
@@ -2780,7 +2781,16 @@ ILLYRIA_API const char* illyria_labels() {
             const auto& site = c.sites()[k];
             // In the conquest, a ruin whose guardian is slain lies empty.
             const bool explored = app->camp.on && site.kind == illyria::sim::Continent::Site::Kind::Ruin && app->camp.c->sites()[k].searched;
-            add(2 + static_cast<int>(site.kind), explored ? V3{0.6f, 0.6f, 0.6f} : V3{1, 1, 1}, site.pos, explored ? site.name + " (explored)" : site.name, -1,
+            // A ruin that is fought for, once his men have seen it: what keeps it, or that only its treasure is left.
+            std::string name = explored ? site.name + " (explored)" : site.name;
+            V3 colour = explored ? V3{0.6f, 0.6f, 0.6f} : V3{1, 1, 1};
+            if (const illyria::sim::Conquest::Place* p = app->camp.on && !explored ? app->camp.c->ruinAt(static_cast<int32_t>(k)) : nullptr; p && (p->found >> app->camp.c->localSide() & 1)) {
+                const int32_t guard = app->camp.c->sites()[k].guardian;
+                const bool held = p->stack || p->wave < illyria::sim::Conquest::ruinWaves(guard);
+                name += held ? std::string(": ") + illyria::sim::Conquest::ruinGuard(guard) : ": cleared, unclaimed";
+                colour = held ? V3{1.0f, 0.62f, 0.5f} : V3{1.0f, 0.86f, 0.5f};
+            }
+            add(2 + static_cast<int>(site.kind), colour, site.pos, name, -1,
                 site.kind == illyria::sim::Continent::Site::Kind::Ruin ? 20.0f : 35.0f);
         }
     }
@@ -2799,6 +2809,7 @@ ILLYRIA_API const char* illyria_labels() {
         const illyria::sim::Conquest& cc = *app->camp.c;
         using P = illyria::sim::Conquest::Place;
         for (const P& p : cc.places()) {
+            if (p.kind == P::Kind::Ruin) continue;  // (a site of the land, named above)
             if (!(p.found >> cc.localSide() & 1) || p.taken) continue;
             std::string n = illyria::sim::Conquest::placeName(p.kind);
             n[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(n[0])));
@@ -3264,6 +3275,11 @@ ILLYRIA_API const char* illyria_conquest_state() {
                           c.continent().sites()[static_cast<size_t>(site)].name.c_str(), kKinds[static_cast<int>(st.kind)],
                           c.canSearch(sel->id) ? "true" : "false", st.searched ? "true" : "false", hero ? "true" : "false");
             s += buf;
+            // A ruin that is fought for: whether a band of it is out, more are to come, or it lies open to a hero.
+            if (const C::Place* p = c.ruinAt(site); p && !p->taken) {
+                s.pop_back();
+                s += std::string(",\"ruin\":\"") + (p->stack ? "fight" : p->wave < C::ruinWaves(st.guardian) ? "more" : "open") + "\"}";
+            }
         }
     }
     // An old battlefield the selected stack stands by: how many lie there, and how far their burying has got.

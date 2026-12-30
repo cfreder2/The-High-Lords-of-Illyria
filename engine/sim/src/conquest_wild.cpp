@@ -70,13 +70,167 @@ const char* Conquest::placeName(Place::Kind k) {
         case Place::Kind::Hoard: return "buried hoard";
         case Place::Kind::Cache: return "soldier's cache";
         case Place::Kind::Well: return "well of life";
+        case Place::Kind::Ruin: return "ruin";
     }
     return "";
 }
 
+// ---------------------------------------------------------------- the ruins
+
 namespace {
 // The eight ways, in thousandths.
 constexpr int32_t kWay[8][2] = {{1000, 0}, {707, 707}, {0, 1000}, {-707, 707}, {-1000, 0}, {-707, -707}, {0, -1000}, {707, -707}};
+// What is in a ruin, by its guardian (SiteState::guardian, the weakest first): the bands in the order they come out, the
+// last of them its master.
+struct RuinBand {
+    std::pair<UnitType, int32_t> men[2];  // (a second kind of none: one kind only)
+};
+struct RuinGuard {
+    const char* name;
+    int32_t waves;
+    RuinBand bands[3];
+};
+constexpr std::pair<UnitType, int32_t> kNoMen{T::Undead, 0};
+constexpr RuinGuard kRuinGuards[] = {
+    {"the bones of its old garrison", 1, {{{{T::Undead, 12}, kNoMen}}}},
+    {"a band of brigands", 1, {{{{T::LightInfantry, 10}, {T::Berserker, 3}}}}},  // (no bows: one bowman up among the stones held a whole band off)
+    {"two giants", 2, {{{{T::Undead, 14}, kNoMen}}, {{{T::Giants, 2}, kNoMen}}}},
+    {"the restless dead", 2, {{{{T::Undead, 14}, kNoMen}}, {{{T::Wight, 8}, {T::Ghost, 8}}}}},
+    {"great spiders", 2, {{{{T::Spiders, 5}, kNoMen}}, {{{T::Spiders, 8}, kNoMen}}}},
+    {"minotaurs", 3, {{{{T::Undead, 16}, kNoMen}}, {{{T::Wight, 6}, {T::Ghost, 8}}}, {{{T::Minotaurs, 5}, kNoMen}}}},
+    {"demons", 3, {{{{T::Undead, 18}, kNoMen}}, {{{T::Wight, 10}, kNoMen}}, {{{T::Demons, 2}, {T::Ghost, 8}}}}},
+    {"the devils of the deep vault", 3, {{{{T::Wight, 8}, {T::Undead, 14}}}, {{{T::Minotaurs, 4}, {T::Ghost, 8}}}, {{{T::Devils, 4}, {T::Demons, 1}}}}},
+};
+constexpr int32_t kRuinGuardCount = static_cast<int32_t>(std::size(kRuinGuards));
+const RuinGuard& guardOf(int32_t g) { return kRuinGuards[std::clamp(g, 0, kRuinGuardCount - 1)]; }
+constexpr int64_t kRuinStirMm = 45000;   // an army halted this near a ruin has what is in it come out
+constexpr int32_t kCourt = 15;          // they gather so far before its middle, clear of its stair (metres)
+constexpr int64_t kRuinClaimMm = 30000;  // a hero this near, and nobody left to stop him, has it
+}  // namespace
+
+int32_t Conquest::ruinWaves(int32_t guardian) { return guardOf(guardian).waves; }
+const char* Conquest::ruinGuard(int32_t guardian) { return guardOf(guardian).name; }
+
+const Conquest::Place* Conquest::ruinAt(int32_t site) const {
+    for (const Place& p : places_)
+        if (p.kind == Place::Kind::Ruin && p.site == site) return &p;
+    return nullptr;
+}
+
+bool Conquest::ruinWorth(const std::vector<Army>& armies, const Place& p) const {
+    int32_t own = 0, foe = 0;
+    for (const Army& a : armies) own += a.soldiers * weightOf(a.type);
+    if (const Stack* s = p.stack ? findStack(p.stack) : nullptr)
+        for (const Army& a : s->armies) foe += a.soldiers * weightOf(a.type);
+    const RuinGuard& g = guardOf(sites_[static_cast<size_t>(p.site)].guardian);
+    for (int32_t w = p.wave; w < g.waves; ++w)
+        for (const auto& [type, n] : g.bands[w].men) foe += n * weightOf(type);
+    return own * 2 >= foe * 3;
+}
+
+void Conquest::ruinStep(Place& p) {
+    SiteState& site = sites_[static_cast<size_t>(p.site)];
+    const Continent::Site& at = continent_.sites()[static_cast<size_t>(p.site)];
+    const RuinGuard& guard = guardOf(site.guardian);
+    const int64_t sx = mmOf(at.pos.x), sy = mmOf(at.pos.y);
+    bool hero[8] = {};
+    const Stack* halted = nullptr;  // the first army that has halted here with most of its men come up
+    int32_t in[8] = {};
+    uint8_t by = 0;  // the sides with an army about it, for the news
+    for (const Stack& s : stacks_) {
+        if (s.owner >= kNeutral || s.boat || s.armies.empty()) continue;
+        if (sq(int64_t{s.px} - sx, int64_t{s.py} - sy) > kKnownMm * kKnownMm) continue;
+        by |= static_cast<uint8_t>(1u << s.owner);
+        const bool resting = s.path.empty() && cityAt(s.cx, s.cy) < 0;  // (whoever only marches by is let go by)
+        int32_t men = 0, up = 0;
+        for (const Army& a : s.armies)
+            for (const Man& m : a.men) {
+                if (!m.alive() || !m.unit) continue;
+                const int64_t d = sq(int64_t{m.ax} - sx, int64_t{m.ay} - sy);
+                ++men, up += d < kRuinStirMm * kRuinStirMm;
+                if (d < kRuinClaimMm * kRuinClaimMm) ++in[s.owner], hero[s.owner] = hero[s.owner] || a.hero();
+            }
+        if (!halted && resting && up > 0 && up * 3 >= men * 2) halted = &s;
+    }
+    const auto tell = [&](uint8_t sides, const std::string& text) {
+        for (uint8_t s = 0; s < 8; ++s)
+            if (sides >> s & 1) deed(s, text);
+    };
+    if (const uint8_t fresh = static_cast<uint8_t>(by & ~p.found)) {
+        p.found |= fresh;
+        tell(fresh, "Our men are in sight of " + at.name + (p.stack || p.wave < guard.waves ? ". Something is in there" : ". It lies open"));
+    }
+    // Those of them who have broken and run clear of the place do not come back to it: they are gone from the war.
+    if (Stack* out = p.stack ? stackById(p.stack) : nullptr) {
+        bool stand = false;
+        for (const Army& a : out->armies)
+            for (const Man& m : a.men)
+                if (const Unit* u = m.alive() && m.unit ? world_->findUnit(m.unit) : nullptr)
+                    stand = stand || !u->routed || sq(int64_t{m.ax} - p.x, int64_t{m.ay} - p.y) < kRuinStirMm * kRuinStirMm;
+                else stand = stand || (m.alive() && !m.unit);
+        if (!stand) {
+            for (Army& a : out->armies) release(a);
+            out->armies.clear();
+            p.stack = 0;
+            p.dry = tick_ + static_cast<uint32_t>(kLullTicks);
+            tell(by, p.wave < guard.waves ? "They have run, but " + at.name + " is not empty yet: stand ready" : at.name + " is cleared. A hero who stands there has what it holds");
+        }
+    }
+    if (p.stack && !findStack(p.stack)) {
+        p.stack = 0;
+        p.dry = tick_ + static_cast<uint32_t>(kLullTicks);
+        tell(by, p.wave < guard.waves ? "They are down, but " + at.name + " is not empty yet: stand ready" : at.name + " is cleared. A hero who stands there has what it holds");
+    }
+    if (!p.stack && p.wave < guard.waves) {
+        p.hold = 0;
+        if (!halted || tick_ < p.dry) return;
+        // They come out on the side the army is on, so that all of it has them before it and not the stones: the nearest
+        // way to it of the eight that has room.
+        int64_t nearest = INT64_MAX;
+        const Vec3 origin = region_->origin();
+        for (const auto& way : kWay) {
+            const int32_t x = static_cast<int32_t>(sx) + way[0] * kCourt, y = static_cast<int32_t>(sy) + way[1] * kCourt;
+            int32_t room = 0;
+            for (int32_t dy = -4; dy <= 4; dy += 4)
+                for (int32_t dx = -4; dx <= 4; dx += 4) room += world_->standable({fixedMm(x + dx * 1000) - origin.x, fixedMm(y + dy * 1000) - origin.y, Fixed::zero()});
+            if (const int64_t d = sq(int64_t{halted->px} - x, int64_t{halted->py} - y); room >= 6 && d < nearest) nearest = d, p.x = x, p.y = y;
+        }
+        std::vector<std::pair<UnitType, int32_t>> band;
+        for (const auto& m : guard.bands[p.wave].men)
+            if (m.second > 0) band.push_back(m);
+        ++p.wave;
+        const bool last = p.wave == guard.waves;
+        p.stack = spawnWild(Stack::Wild::Keeper, p.x, p.y, band, last ? "The master of " + at.name : "The guard of " + at.name);
+        tell(by, last ? "Out of " + at.name + ": " + guard.name + "!" : "The guard of " + at.name + " is coming out at our men");
+        return;
+    }
+    int32_t holder = -1, sides = 0;
+    for (int32_t s = 0; s < 8; ++s)
+        if (in[s] > 0) holder = s, ++sides;
+    if (sides != 1 || p.stack || !hero[holder]) {
+        p.hold = 0;
+        return;
+    }
+    if (p.holder != holder) p.hold = 0;
+    p.holder = static_cast<uint8_t>(holder);
+    p.hold += kThinkTicks;
+    if (p.hold < kHoldTicks) return;
+    // The strongest hero of his standing there goes in and takes what there is.
+    Stack* best = nullptr;
+    int32_t most = -1;
+    for (Stack& s : stacks_) {
+        if (s.owner != holder || s.boat) continue;
+        for (const Army& a : s.armies)
+            if (a.hero() && a.soldiers > 0 && strength(a) > most)
+                for (const Man& m : a.men)
+                    if (m.alive() && m.unit && sq(int64_t{m.ax} - sx, int64_t{m.ay} - sy) < kRuinClaimMm * kRuinClaimMm) best = &s, most = strength(a);
+    }
+    if (!best) return;
+    p.taken = site.searched = true;
+    ruinTreasure(*best, p);
+}
+
+namespace {
 // What of a place a man cannot walk through (tools/models/props), as rounds of stone and timber: where in the model, how wide, how
 // high, in centimetres. The gold is always to be come at.
 struct Round {
@@ -98,6 +252,7 @@ std::pair<const Round*, size_t> roundsOf(Conquest::Place::Kind k) {
         case K::Well: return {kWell, std::size(kWell)};
         case K::Cache: return {kCache, std::size(kCache)};
         case K::Hoard: break;
+        case K::Ruin: break;  // (the site's own stones: Region::fromContinent)
     }
     return {nullptr, 0};
 }
@@ -109,6 +264,7 @@ int32_t roomOf(Conquest::Place::Kind k) {
 }  // namespace
 
 int32_t Conquest::placeTurn(const Place& p) const {
+    if (p.kind == Place::Kind::Ruin) return 0;
     if (p.kind == Place::Kind::Hoard || p.kind == Place::Kind::Cache || p.kind == Place::Kind::Well) return static_cast<int32_t>((static_cast<uint32_t>(p.x / 1000 * 31 + p.y / 1000 * 17)) % 8);
     // The model's south (-y) goes to the river, the foot of the slope, the water.
     int32_t best = 0;
@@ -250,6 +406,7 @@ void Conquest::initWild() {
                     case Place::Kind::Cache: ok = road && here != Lay::Road && here != Lay::Marsh; break;
                     case Place::Kind::Well: ok = !road && (here == Lay::Plain || here == Lay::Forest); break;
                     case Place::Kind::Hoard: ok = !road && here != Lay::Road && here != Lay::Marsh; break;
+                    case Place::Kind::Ruin: break;
                 }
                 if (!ok) continue;
                 for (const CityState& c : cities_) ok = ok && apart(c.cx, c.cy, cx, cy) >= 3;
@@ -323,12 +480,39 @@ void Conquest::initWild() {
                     p.gold = 30 + roll2(0, 4) * 10;
                     if (roll2(1, 2)) keep = {{T::Undead, 4 + roll2(2, 4)}};
                     break;
-                case Place::Kind::Well: break;
+                case Place::Kind::Well:
+                case Place::Kind::Ruin: break;
             }
-keepers.push_back(std::move(keep));
+            keepers.push_back(std::move(keep));
             places_.push_back(p);
             --left;
         }
+    }
+    // The ruins, the land's own: what is in them the worse, the further they lie from every capital. Nobody is about them
+    // until an army halts there (ruinStep); then they come out at it (and until then the place is the court before its stair).
+    std::vector<std::pair<int64_t, int32_t>> far;
+    for (size_t i = 0; i < sites_.size(); ++i) {
+        if (sites_[i].kind != Continent::Site::Kind::Ruin) continue;
+        const Vec3 at = continent_.sites()[i].pos;
+        int64_t near = INT64_MAX;
+        for (const Continent::City& c : continent_.cities())
+            if (c.capital) near = std::min(near, sq(mmOf(c.pos.x - at.x), mmOf(c.pos.y - at.y)));
+        far.push_back({near, static_cast<int32_t>(i)});
+    }
+    std::sort(far.begin(), far.end());
+    for (size_t r = 0; r < far.size(); ++r) {
+        const int32_t i = far[r].second;
+        const int32_t stray = static_cast<int32_t>((noise::lattice(sn, i, 400) * 3).floorToInt()) - 1;
+        sites_[static_cast<size_t>(i)].guardian = std::clamp(static_cast<int32_t>(r * static_cast<size_t>(kRuinGuardCount) / far.size()) + stray, 0, kRuinGuardCount - 1);
+        const Vec3 at = continent_.sites()[static_cast<size_t>(i)].pos;
+        const int32_t* way = kWay[(Continent::Site::turns(static_cast<size_t>(i)) * 2 + 6) % 8];  // (the stair faces -y, turned)
+        Place p;
+        p.kind = Place::Kind::Ruin;
+        p.site = i;
+        p.x = static_cast<int32_t>(mmOf(at.x)) + way[0] * kCourt;
+        p.y = static_cast<int32_t>(mmOf(at.y)) + way[1] * kCourt;
+        keepers.push_back({});
+        places_.push_back(p);
     }
     // The ground again, with what now stands on it, and their keepers about them.
     world_.reset();
@@ -383,6 +567,10 @@ void Conquest::wildStep() {
     // The places: who has come near, whether their keepers still stand, and who stands on them.
     for (Place& p : places_) {
         if (p.taken) continue;
+        if (p.kind == Place::Kind::Ruin) {
+            ruinStep(p);
+            continue;
+        }
         if (p.stack && !findStack(p.stack)) p.stack = 0;
         const std::string where = std::string(placeName(p.kind)) + " near ";
         int32_t in[8] = {};
@@ -502,7 +690,8 @@ void Conquest::take(Place& p, uint8_t side) {
             deed(side, "The book in the mill near " + town + " was read aloud: " + std::to_string(n) + (n == 1 ? " squad gains a rank" : " squads gain a rank"));
             break;
         }
-        case Place::Kind::Well: break;
+        case Place::Kind::Well:
+        case Place::Kind::Ruin: break;  // (ruinStep)
     }
 }
 
@@ -647,6 +836,7 @@ void Conquest::hashWild(StateHasher& h) const {
         h.addU64(p.found | (p.taken ? 0x100u : 0u) | (static_cast<uint32_t>(p.holder) << 12));
         h.addI64(p.hold);
         h.addU64(p.dry);
+        if (p.kind == Place::Kind::Ruin) h.addI64(p.site), h.addU64(p.wave);
     }
     for (const Stack& s : stacks_)
         if (s.wild != Stack::Wild::None) h.addU64(s.id), h.addU64(static_cast<uint64_t>(s.wild)), h.addI64(s.wx), h.addI64(s.wy), h.addU64(s.until);

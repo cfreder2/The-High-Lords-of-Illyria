@@ -23,32 +23,33 @@ A hero who dies in the Conquest is gone for good (in Horde he comes back between
 
 ## Searching {#searching}
 
-Select a stack of yours standing still on a ruin, a temple or a sage, and a button at the bottom of the screen offers **Search** (a ruin), **Visit** (a temple) or **Consult** (a sage), with the place's name. Ruins and sages need a hero in the stack (*Only a hero can search here*); the strongest hero in it goes in. A temple will bless any stack.
+Select a stack of yours standing still on a temple or a sage, and a button at the bottom of the screen offers **Visit** (a temple) or **Consult** (a sage), with the place's name. A sage needs a hero in the stack (*Only a hero can search here*). A temple will bless any stack. A **ruin** has no button to press: halt your army there, and be ready.
 
 ## Ruins {#ruins}
 
-There are 34 ruins in Illyria: 33 in the forests and the foothills, with names like the *Sunken Halls*, the *Weeping Shrine* and the *Howling Keep*, and the **Drowned Abbey**, on its isle in the Heartmere, reached on foot along the Spit. Each holds a **guardian**, and the hero goes in **alone** to fight it. This is the one fight of the war that is thrown with dice, the *Warlords* way: each round a ten-sided die each; a roll no higher than the *other's* strength is low; when one rolls low and the other high the low roller takes a hit; two hits and it is over. Nobody else in the stack takes part, and it is done in a moment.
+There are 34 ruins in Illyria: 33 in the forests and the foothills, with names like the *Sunken Halls*, the *Weeping Shrine* and the *Howling Keep*, and the **Drowned Abbey**, on its isle in the Heartmere, reached on foot along the Spit. None of them is empty. When most of an army has come up and halted at a ruin, what lives in it **comes out and fights**, on the side your men are on. An army that only marches past is left alone.
 
-| Guardian | Strength |
+They come in **bands**, one to three of them, with about ten seconds to close your ranks between one and the next; the news tells you when more are coming. The last band is the ruin's master. The further a ruin lies from the eight old capitals, the worse what is in it:
+
+| In the ruin | Bands |
 |---|---|
-| a pack of wolves | 2 |
-| a band of brigands | 3 |
-| a troll | 4 |
-| the restless dead | 5 |
-| a giant spider | 5 |
-| a minotaur | 6 |
-| a demon | 7 |
-| an ancient wyrm | 8 |
+| the bones of its old garrison | 12 skeletons |
+| a band of brigands | 10 light infantry and 3 berserkers |
+| two giants | 14 skeletons; then the giants |
+| the restless dead | 14 skeletons; then 8 wights and 8 ghosts |
+| great spiders | 5; then 8 |
+| minotaurs | 16 skeletons; 6 wights and 8 ghosts; then 5 minotaurs |
+| demons | 18 skeletons; 10 wights; then 2 demons and 8 ghosts |
+| the devils of the deep vault | 8 wights and 14 skeletons; 4 minotaurs and 8 ghosts; then 4 devils and a demon |
 
-Guardians are fiercer the further the ruin lies from the nearest capital of a lord in the war: a young hero finds an easy ruin near home and a hard one in the wilds. Within about 900 m of a capital a ruin holds one of the first four of the table; beyond about 1.8 km, anything from the restless dead to a demon. (The ancient wyrm is in the rules, but no ruin of this map lies far enough out to hold one.) A hero of strength 4 against a troll (4) is a coin toss; against brigands (3) he wins two times in three; against wolves (2), about four times in five.
+A lord's first band of thirty can beat the first three with few losses. The restless dead and the spiders will cost it a third or a half of its men, and the last three will most likely destroy it: bring fifty or more, with pikes and heavy foot, and still expect to lose a dozen or two. You may draw off and come back: what you have put down stays down, and the next band waits for you. Once your men have been within 120 m, the map says what keeps the ruin.
 
-**A hero who falls** in a ruin is gone, and what he carried lies in the ruin for the next hero; the guardian waits on. **A hero who wins** gains the guardian's strength in kills (and maybe a level), and finds one of these:
+**When all of it is down, a hero must stand there** for a few seconds, with no other lord's men about, to claim what it holds. Keep yours alive: men alone can clear a ruin but not empty it, and another lord's hero may walk in behind them. The strongest hero there has it:
 
-- **Gold** (four times in ten): 50 + 25 for each point of the guardian's strength + up to 50 more; wolves leave 100 to 150, a demon 225 to 275.
-- **An artifact** (a little over a third of the time): one that has not yet been found. Weak guardians (strength 3 or less) guard only moderate treasures (+1, the Sandals and the Purse among them), middling ones (4 or 5) up to considerable ones (+2), the fiercest anything up to the supreme (+3); when none of the fitting kind is left, any that is. When all fifteen have been found, there is gold instead.
-- **Allies** (a quarter of the time; gold instead if the stack already has eight armies): undead behind the weakest guardians (strength 3 or less); undead or wizards behind those of 4 or 5; devils behind the minotaur; demons behind the demon (archons and dragons were found there too, while there were fliers: they are out of the game for now). Allies join the hero's stack and want no pay. Two bands come at once of the undead behind a guardian of strength 5, and half the time of the devils, if there is room for both.
+- **Gold**, always: 60, and 30 for each point of the guardian's strength (2 for the skeletons up to 8 for the devils), and up to 50 more.
+- **An artifact or allies** besides: always behind the giants and worse, half the time behind the skeletons and the brigands. Six times in ten it is an artifact not yet found, of a worth to match its guard: +1 behind the first two, +2 behind the next three, +3 behind the last three while there are any. Otherwise a band joins the hero for no pay: undead, a wizard, devils or demons, the stronger behind the worse guards. (With eight armies in the stack already there is no room for allies.)
 
-Each ruin is searched once; after that it lies empty for good (the button says so).
+Each ruin gives once; after that it lies empty for good. In a war begun before the ruins were fought for, a hero still searches alone, with the *Warlords* dice.
 
 ## Artifacts {#artifacts}
 

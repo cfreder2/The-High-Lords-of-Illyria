@@ -127,6 +127,7 @@ bool Conquest::canSearch(uint32_t stackId) const {
             if (!(a.temples & st.bit)) return true;
         return !st.gifted && bestHero(*s) >= 0 && s->armies.size() < static_cast<size_t>(kMaxStack);  // its guard waits for a hero
     }
+    if (ruinAt(site)) return false;  // (fought for, not searched: conquest_wild.cpp ruinStep)
     return !st.searched && bestHero(*s) >= 0;
 }
 
@@ -235,6 +236,45 @@ bool Conquest::search(uint32_t stackId) {
     return true;
 }
 
+// What a ruin fought for holds: always gold, more behind the worse guards, and with it, behind any but the weakest, an
+// artifact or allies (behind the weakest, half the time).
+void Conquest::ruinTreasure(Stack& s, const Place& p) {
+    const size_t site = static_cast<size_t>(p.site);
+    const std::string& where = continent_.sites()[site].name;
+    const int32_t g = sites_[site].guardian, gs = guardianStrength(g);
+    const size_t h = static_cast<size_t>(bestHero(s));
+    const std::string who = s.armies[h].name.empty() ? std::string("A hero") : s.armies[h].name;
+    const int32_t gold = 60 + gs * 30 + static_cast<int32_t>(rng_.nextBelow(6)) * 10;
+    sides_[s.owner].gold += gold;
+    std::string found = std::to_string(gold) + " gold";
+    const uint32_t roll = rng_.nextBelow(100);
+    if (gs >= 4 || roll % 2 == 0) {
+        const int32_t want = gs <= 3 ? 1 : gs <= 5 ? 2 : 3;
+        std::vector<uint8_t> left, fitting;
+        for (size_t k = 0; k < artifacts().size(); ++k) {
+            if (artifactFound_[k]) continue;
+            left.push_back(static_cast<uint8_t>(k));
+            if (power(artifacts()[k]) == want) fitting.push_back(static_cast<uint8_t>(k));
+        }
+        const std::vector<uint8_t>& from = fitting.empty() ? left : fitting;
+        const bool room = s.armies.size() < static_cast<size_t>(kMaxStack);
+        if (!from.empty() && (roll < 60 || !room)) {
+            const uint8_t k = from[rng_.nextBelow(static_cast<uint32_t>(from.size()))];
+            artifactFound_[k] = 1;
+            s.armies[h].artifacts.push_back(k);
+            found = std::string("the ") + artifacts()[k].name + " and " + found;
+        } else if (room) {
+            const UnitType type = fielded(gs <= 3 ? T::Undead : gs <= 5 ? T::Wizards : gs <= 6 ? T::Devils : T::Demons);
+            Army ally = makeArmy(type, std::string(unitTypeName(type)) + " of " + where);
+            ally.ally = true;
+            s.armies.push_back(std::move(ally));
+            found += std::string(", and ") + plural(1, unitTypeName(type)) + " who serve whoever frees them";
+        }
+    }
+    deed(s.owner, who + " found in " + where + ": " + found);
+    pickUp(s);
+}
+
 void Conquest::bury(Stack& s, int32_t cx, int32_t cy) {
     for (const Army& a : s.armies)
         if (a.soldiers <= 0)
@@ -318,10 +358,12 @@ void Conquest::questAi(uint8_t side) {
     // has not yet blessed them, or an unvisited sage, with no enemy near it.
     // A hero in a city slips out alone and leaves the rest on guard, but
     // never while an enemy marches on it or stands at its gates.
+    // A ruin that is fought for (ruinAt) wants the hero's whole stack, or from a city its best armies, the weakest left on
+    // guard, and enough of them for all that is in it (ruinWorth).
     struct Plan {
         size_t stack;
         std::vector<std::pair<int32_t, int32_t>> path;
-        bool alone;
+        std::vector<uint32_t> go;  // the armies that leave the rest behind (none: all go)
     };
     std::vector<Plan> plans;
     for (size_t i = 0; i < stacks_.size(); ++i) {
@@ -339,13 +381,24 @@ void Conquest::questAi(uint8_t side) {
                                     ((!o.path.empty() && o.path.back() == std::make_pair(s.cx, s.cy)) ||
                                      std::max(std::abs(o.cx - s.cx), std::abs(o.cy - s.cy)) <= 3));
         if (besieged) continue;
+        // Who would go to a ruin: the hero and the best of the rest, one army staying in a city.
+        std::vector<Army> party = s.armies;
+        std::stable_sort(party.begin(), party.end(), [&](const Army& a, const Army& b) { return std::make_pair(a.hero(), strength(a) * a.soldiers) > std::make_pair(b.hero(), strength(b) * b.soldiers); });
+        if (inCity) party.pop_back();
         int32_t best = INT32_MAX, target = -1;
+        bool staying = false;  // at a ruin, and not done with it
+        for (size_t k = 0; k < sites_.size(); ++k) {
+            const Place* fought = ruinAt(static_cast<int32_t>(k));
+            if (fought && !fought->taken && sites_[k].cx == s.cx && sites_[k].cy == s.cy && ruinWorth(s.armies, *fought)) staying = true;
+        }
+        if (staying) continue;
         for (size_t k = 0; k < sites_.size(); ++k) {
             const SiteState& st = sites_[k];
             const int32_t d = std::max(std::abs(st.cx - s.cx), std::abs(st.cy - s.cy));
             if (d == 0 || d > 24 || d >= best) continue;
             bool want = false;
-            if (st.kind == Continent::Site::Kind::Ruin) want = !st.searched && guardianStrength(st.guardian) < hs;
+            if (const Place* fought = ruinAt(static_cast<int32_t>(k))) want = !fought->taken && !party.empty() && party.front().hero() && ruinWorth(party, *fought);
+            else if (st.kind == Continent::Site::Kind::Ruin) want = !st.searched && guardianStrength(st.guardian) < hs;
             else if (st.kind == Continent::Site::Kind::Sage) want = !st.searched;
             else if (!st.gifted) want = true;  // its guard follows the first hero to come
             else if (!inCity)
@@ -360,31 +413,37 @@ void Conquest::questAi(uint8_t side) {
         }
         if (target < 0) continue;
         const bool alone = inCity && s.armies.size() > 1;
+        const bool band = alone && ruinAt(target);
         Stack probe;
         probe.owner = s.owner;
         probe.cx = s.cx;
         probe.cy = s.cy;
-        if (alone) probe.armies.push_back(s.armies[static_cast<size_t>(h)]);
+        if (band) probe.armies = party;
+        else if (alone) probe.armies.push_back(s.armies[static_cast<size_t>(h)]);
         else probe.armies = s.armies;
-        Plan p{i, {}, alone};
+        Plan p{i, {}, {}};
+        if (alone)
+            for (const Army& a : probe.armies) p.go.push_back(a.id);
         if (!findPath(probe, sites_[static_cast<size_t>(target)].cx, sites_[static_cast<size_t>(target)].cy, p.path)) continue;
         plans.push_back(std::move(p));
     }
     for (Plan& p : plans) {
         Stack& s = stacks_[p.stack];
-        if (!p.alone) {
+        if (p.go.empty()) {
             s.path = std::move(p.path);
             s.progress = 0;
             continue;
         }
-        const size_t h = static_cast<size_t>(bestHero(s));
         Stack lone;
         lone.id = nextId_++;
         lone.owner = s.owner;
         lone.cx = s.cx;
         lone.cy = s.cy;
-        lone.armies.push_back(s.armies[h]);
-        s.armies.erase(s.armies.begin() + static_cast<long>(h));
+        for (const uint32_t go : p.go) {
+            const auto a = std::find_if(s.armies.begin(), s.armies.end(), [&](const Army& o) { return o.id == go; });
+            lone.armies.push_back(*a);
+            s.armies.erase(a);
+        }
         lone.path = std::move(p.path);
         stacks_.push_back(std::move(lone));  // invalidates s; nothing below uses it
     }

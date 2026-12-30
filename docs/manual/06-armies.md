@@ -45,7 +45,7 @@ Armies move about the map in **stacks**. A stack is shown as its soldiers, in a 
 
 Tap a soldier of yours to select him (again, for all of his kind in view; or box them: shift and drag, or hold and drag); the squads that march are his army's, whole. Stacks that meet on land stand side by side and do not merge of themselves: box their men together to order them as one. A stack put ashore from a boat where another of yours is standing idle joins it, up to a group of eight armies. New armies trained in a city join a stack of yours standing idle there, if it has fewer than eight, or make a new one.
 
-To **split** a stack, select only the armies that are to go and give them their order: they march off as a stack of their own, and the rest stay where they were. (A company aboard a boat sails as one.) A stack boarding a boat leaves its weakest army on the quay when it has eight (chapter [](#boats)); a hero going to search a ruin takes the stack with him.
+To **split** a stack, select only the armies that are to go and give them their order: they march off as a stack of their own, and the rest stay where they were. (A company aboard a boat sails as one.) A stack boarding a boat leaves its weakest army on the quay when it has eight (chapter [](#boats)); a hero going to a ruin wants the stack with him (chapter [](#ruins)).
 
 ## Heroes {#heroes-armies}
 

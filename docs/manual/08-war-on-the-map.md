@@ -50,7 +50,7 @@ Chance has the part it has in any battle and no more: a shield turns a blow or d
 You are shown no odds, because there are none to show. The only odds in the war are the ones the computer lords work out for themselves before they march, and those decide whether they come, never what happens when they arrive.
 
 ::: note "The one roll of the dice"
-A hero who goes into a ruin fights its guardian alone, and that fight is still thrown with dice (chapter [](#ruins)). It is the last thing in the Conquest that is.
+The ruins are fought for in the same way: halt an army at one and what lives there comes out at it (chapter [](#ruins)). Nothing in a new Conquest is thrown with dice any more.
 :::
 
 ## How the computer lords reckon a fight {#dice}

@@ -46,6 +46,9 @@ void Hud::drawWar(Overlay& o, const Json& camp, float w, float h, float floor) {
         const std::string kind = site->str("kind"), name = site->str("name");
         const std::string label = kind == "temple" ? (site->flag("can") ? "Visit " + name : "Blessed here already")
                                   : site->flag("searched") ? name + (kind == "ruin" ? " lies empty" : " has spoken")
+                                  : site->str("ruin") == "fight" ? "The guard of " + name + " is out: fight"
+                                  : site->str("ruin") == "more" ? name + " is not empty: stand ready"
+                                  : site->str("ruin") == "open" ? (site->flag("hero") ? "Claiming what " + name + " holds" : "Bring a hero to claim what " + name + " holds")
                                   : !site->flag("hero") ? "Only a hero can search here"
                                   : (kind == "ruin" ? "Search " : "Consult ") + name;
         acts.push_back({label, kWarSearch, site->flag("can")});

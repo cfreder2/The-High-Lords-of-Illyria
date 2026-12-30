@@ -2299,3 +2299,25 @@ Measured on open grass, 150 worlds to a row, one minute each, the released rules
 - What is flung is wounds, not a second blast: over twelve blasts between two dead men, 43 of the 288 men standing seven metres off were hurt, 4.9 hit points each, and none died.
 - A line of charges close together takes slightly fewer heavy foot than it did (16.8 against 18.2 of 24). The cause was not isolated.
 - Not measured: a whole Conquest's pace, and blasts in woodland, where falling trees add to the toll.
+
+## The ruins are fought for (2026-12-29)
+
+Rules: docs/WILD_ILLYRIA.md §3. Each ruin's bands against an army stood before it and given no order at all (men left to
+themselves), two to four ruins of each kind, up to ten minutes. Losses are the mean of the men brought; "won" is all bands down, "claimed" the hero alive to take it.
+
+| In the ruin | A first band, 29 men: won, claimed, lost | with 12 heavy foot, 41 | and 12 pikes, 12 bows, 65 |
+|---|---|---|---|
+| old garrison | 3 of 3, 3, 0.7 | 3 of 3, 3, 0.7 | 3 of 3, 3, 0.7 |
+| brigands | 4 of 4, 3, 7.8 | 4 of 4, 3, 8.5 | 3 of 4, 3, 15.5 |
+| giants | 2 of 2, 2, 3.5 | 2 of 2, 2, 4.0 | 2 of 2, 2, 3.0 |
+| restless dead | 4 of 4, 3, 13.5 | 4 of 4, 4, 8.5 | 4 of 4, 3, 8.8 |
+| spiders | 4 of 4, 3, 9.8 | 4 of 4, 3, 7.2 | 4 of 4, 4, 9.5 |
+| minotaurs | 4 of 4, 1, 18.2 | 4 of 4, 4, 10.2 | 4 of 4, 4, 8.5 |
+| demons | 2 of 3, 2, 18.3 | 2 of 3, 2, 20.3 | 3 of 3, 2, 15.7 |
+| devils | 0 of 4, 0, 21.2 | 3 of 4, 3, 22.2 | 3 of 4, 3, 27.5 |
+
+- One brigands' ruin (the Weeping Tomb) lies by Sunreach: there the army stood under the town's walls in the test and its bowmen did much of the killing.
+- The first figures, with bowmen among the brigands, had one archer up in the stones holding a band off for ten minutes: they have none now.
+- **Computer lords alone**, seeds 1 to 4, day 10, the released rules and then these: ruins emptied 2, 1, 1, 1 and then 4, 2, 2, 4; heroes alive of
+  eight 2, 3, 1, 0 and then 2, 1, 1, 3 (at day 5: 6, 3, 3, 2 and then 7, 5, 7, 6); towns held by the lords 24, 26, 20, 22 and then 17, 18, 16, 23. The
+  ruins do not cost them their heroes, who fall early either way; but the towns go more slowly for the men and days spent.

@@ -232,7 +232,7 @@ public:
     // Places in the wild (docs/WILD_ILLYRIA.md §3): laid down when the war begins, known to a side once its men have come
     // near, and taken, their keepers gone, by standing on them a while.
     struct Place {
-        enum class Kind : uint8_t { BearCave, Wreck, Mill, Hoard, Cache, Well };
+        enum class Kind : uint8_t { BearCave, Wreck, Mill, Hoard, Cache, Well, Ruin };
         Kind kind = Kind::Hoard;
         int32_t x = 0, y = 0;    // mm on the continent
         int32_t gold = 0;
@@ -241,9 +241,20 @@ public:
         bool taken = false;
         uint8_t holder = 0;      // whose men are standing on it ...
         int32_t hold = 0;        // ... and for how many ticks
-        uint32_t dry = 0;        // a well: no water in it before this tick
+        uint32_t dry = 0;        // a well: no water in it before this tick; a ruin: nothing more comes out of it before then
+        // A ruin (Continent::sites()): which, and how many bands have come out of it so far (ruinWaves of them in all).
+        // Its stack is the band that is out now.
+        int32_t site = -1;
+        uint8_t wave = 0;
     };
-    static constexpr int32_t kPlaceKinds = 6;
+    static constexpr int32_t kPlaceKinds = 7;
+    // The ruins of a wild war are fought for (conquest_wild.cpp): what is in them comes out, band after band, at an army
+    // that halts there, and when all of it is down a hero who stands there takes the treasure. The place of a site, or null
+    // (a temple, a sage, a war of the old rules, whose ruins are searched with dice).
+    const Place* ruinAt(int32_t site) const;
+    static int32_t ruinWaves(int32_t guardian);
+    static const char* ruinGuard(int32_t guardian);  // what its last band is, for the news and the map
+    static constexpr int32_t kLullTicks = 10 * kTicksPerSecond;  // between one band and the next
     static constexpr int32_t kHoldTicks = 4 * kTicksPerSecond;
     static constexpr int32_t kWellDays = 12;
     const std::vector<Place>& places() const { return places_; }
@@ -661,7 +672,7 @@ public:
     // fire option, 10 before a fallen tree's pose), written byte for byte as the build of that layout wrote it, of what
     // that layout kept ("" for any other). For the tests of loading old saves: they are made from today's game, so a
     // new layout does not leave them reading a stale picture of the old one.
-    static constexpr uint32_t kSaveLayout = 14;
+    static constexpr uint32_t kSaveLayout = 15;
     std::string save(uint32_t layout = 0);
     static std::unique_ptr<Conquest> load(const Continent& continent, const std::string& text, std::string* error = nullptr);
     uint64_t seed() const { return seed_; }
@@ -897,6 +908,9 @@ private:
     void wildStep();
     void encounter();
     void take(Place& p, uint8_t side);
+    void ruinStep(Place& p);                          // its bands coming out, and who claims it
+    void ruinTreasure(Stack& s, const Place& p);      // conquest_quests.cpp: what the stack's best hero finds
+    bool ruinWorth(const std::vector<Army>& armies, const Place& p) const;  // a computer lord's judgement: strong enough for all that is left in it
     void prowl(const Stack& s, std::vector<Command>& commands);
     void hashWild(StateHasher& h) const;
     bool isWaterAt(int64_t xMm, int64_t yMm) const;

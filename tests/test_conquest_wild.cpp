@@ -51,9 +51,9 @@ struct AtPlace {
     std::unique_ptr<C> c = std::make_unique<C>(continent(), 7, wildSetup(0x02));
     size_t at = 0;
     uint32_t band = 0;
-    explicit AtPlace(K kind) {
+    explicit AtPlace(K kind, int32_t guard = -1) {
         for (uint8_t s = 0; s < c->sides().size(); ++s) c->setHuman(s, true);
-        while (at < c->places().size() && c->places()[at].kind != kind) ++at;
+        while (at < c->places().size() && (c->places()[at].kind != kind || (guard >= 0 && c->sites()[static_cast<size_t>(c->places()[at].site)].guardian != guard))) ++at;
         const C::Place& p = place();
         band = bandOf(*c, 0)->id;
         C::Stack& s = ConquestOrders::stack(*c, band);
@@ -128,7 +128,7 @@ TEST(the_wild_is_laid_out_fairly_and_a_man_can_come_at_what_is_in_it) {
         const Vec3 origin = c.presentedWorld()->region()->origin();
         for (const C::Place& p : c.places()) {
             ++n[p.kind];
-            CHECK(!p.taken && p.found == 0 && (p.gold > 0) == (p.kind != K::Mill && p.kind != K::Well));
+            CHECK(!p.taken && p.found == 0 && (p.gold > 0) == (p.kind != K::Mill && p.kind != K::Well && p.kind != K::Ruin));
             for (const Continent::City& t : continent().cities()) {
                 const double dx = p.x / 1000.0 - t.pos.x.toDouble(), dy = p.y / 1000.0 - t.pos.y.toDouble();
                 CHECK(dx * dx + dy * dy > t.radius.toDouble() * t.radius.toDouble());
@@ -139,10 +139,12 @@ TEST(the_wild_is_laid_out_fairly_and_a_man_can_come_at_what_is_in_it) {
                 for (int32_t dy = -9; dy <= 9; dy += 3)
                     room += c.presentedWorld()->standable({Fixed::fromRatio(p.x, 1000) - origin.x + Fixed::fromInt(dx), Fixed::fromRatio(p.y, 1000) - origin.y + Fixed::fromInt(dy), Fixed::zero()});
             CHECK(room >= 12);
+            if (p.kind == K::Ruin) CHECK(p.stack == 0 && p.wave == 0 && p.site >= 0 && c.ruinAt(p.site) == &p);
             if (p.kind == K::BearCave || p.kind == K::Wreck || p.kind == K::Mill) CHECK(p.stack != 0 && menOf(c, p.stack) > 0);
             if (p.kind == K::Well) CHECK(p.stack == 0);
         }
-        std::printf("  seed %d: %zu places, %d caves %d boats %d mills %d hoards %d caches %d wells\n", static_cast<int>(seed), c.places().size(), n[K::BearCave], n[K::Wreck], n[K::Mill], n[K::Hoard], n[K::Cache], n[K::Well]);
+        std::printf("  seed %d: %zu places, %d caves %d boats %d mills %d hoards %d caches %d wells %d ruins\n", static_cast<int>(seed), c.places().size(), n[K::BearCave], n[K::Wreck], n[K::Mill], n[K::Hoard], n[K::Cache], n[K::Well], n[K::Ruin]);
+        CHECK(n[K::Ruin] == 34);
         CHECK(n.size() == static_cast<size_t>(C::kPlaceKinds) && c.places().size() >= 30);
     }
 }
@@ -262,8 +264,85 @@ TEST(a_wild_war_is_deterministic_and_saved_whole) {
     CHECK(b->setup() == a.setup() && b->places().size() == a.places().size());
     for (size_t i = 0; i < a.places().size(); ++i) {
         const C::Place &p = a.places()[i], &q = b->places()[i];
-        CHECK(p.kind == q.kind && p.x == q.x && p.y == q.y && p.gold == q.gold && p.stack == q.stack && p.found == q.found && p.taken == q.taken && p.dry == q.dry);
+        CHECK(p.kind == q.kind && p.x == q.x && p.y == q.y && p.gold == q.gold && p.stack == q.stack && p.found == q.found && p.taken == q.taken && p.dry == q.dry && p.site == q.site && p.wave == q.wave);
     }
     for (int32_t t = 0; t < 900; ++t) a.step(), b->step();
     CHECK(a.save() == b->save());
+}
+
+namespace {
+// The ruin whose guardian is `guard`: AtPlace stands the first lord's band before the first of them.
+struct AtRuin : AtPlace {
+    explicit AtRuin(int32_t guard) : AtPlace(K::Ruin, guard) {}
+    const C::SiteState& site() const { return c->sites()[static_cast<size_t>(place().site)]; }
+    int32_t waves() const { return C::ruinWaves(site().guardian); }
+};
+}  // namespace
+
+TEST(a_ruin_is_fought_for_band_after_band_and_a_hero_claims_it) {
+    AtRuin s(3);  // (the restless dead: two bands)
+    CHECK(s.waves() == 2 && !s.c->canSearch(s.band));  // (no dice here)
+    CHECK(!ConquestOrders::search(*s.c, s.band));
+    const int32_t gold = s.c->sides()[0].gold;
+    int32_t came = 0;
+    for (int32_t w = 1; w <= 2; ++w) {
+        for (int32_t t = 0; t < C::kLullTicks + 60 && !s.place().stack; ++t) s.steps(1);
+        CHECK(s.place().stack != 0 && s.place().wave == w);
+        const C::Stack* out = s.c->findStack(s.place().stack);
+        CHECK(out && out->owner == C::kNeutral && out->wild == C::Stack::Wild::Keeper);
+        came += menOf(*s.c, s.place().stack);
+        CHECK(!s.place().taken && s.c->sides()[0].gold == gold);
+        // (Beaten.) The next does not come at once.
+        s.keepersGone();
+        s.steps(2 * C::kThinkTicks);
+        if (w == 1) CHECK(s.place().stack == 0 && s.place().dry > s.c->tick());
+    }
+    CHECK(came == 30);
+    s.steps(C::kHoldTicks + 3 * C::kThinkTicks);
+    CHECK(s.place().taken && s.site().searched && s.c->sides()[0].gold >= gold + 200);
+    const C::Stack* band = s.c->findStack(s.band);
+    bool prize = false;
+    for (const Army& a : band->armies) prize = prize || !a.artifacts.empty() || a.ally;
+    CHECK(prize && told(*s.c, 0, " found in "));
+    // Once.
+    const int32_t after = s.c->sides()[0].gold;
+    s.steps(C::kLullTicks + C::kHoldTicks);
+    CHECK(s.c->sides()[0].gold == after && s.place().stack == 0);
+}
+
+TEST(a_ruin_gives_nothing_to_men_without_a_hero_and_lets_a_marching_army_by) {
+    AtRuin s(0);
+    C::Stack& band = ConquestOrders::stack(*s.c, s.band);
+    // On its way elsewhere: nothing stirs.
+    band.path = {{band.cx, band.cy}, {band.cx + 1, band.cy}};
+    band.progress = 0;
+    s.steps(C::kThinkTicks);
+    CHECK(s.place().wave == 0 && s.place().stack == 0);
+    ConquestOrders::stack(*s.c, s.band).path.clear();
+    // Halted there, and the guard beaten; but the hero is dead.
+    for (int32_t t = 0; t < 90 && !s.place().stack; ++t) s.steps(1);
+    CHECK(s.place().wave == 1);
+    s.keepersGone();
+    const C::Stack& left = *s.c->findStack(s.band);
+    for (size_t a = 0; a < left.armies.size(); ++a)
+        if (left.armies[a].hero()) ConquestOrders::man(*s.c, s.band, a, 0).hp = 0;
+    s.steps(3 * C::kHoldTicks);
+    CHECK(!s.place().taken && !s.site().searched);
+}
+
+TEST(a_fight_at_a_ruin_is_saved_in_its_midst_and_an_older_save_keeps_its_dice) {
+    AtRuin s(5);
+    s.steps(150);
+    CHECK(s.place().wave == 1);
+    std::string why;
+    std::unique_ptr<C> b = C::load(continent(), s.c->save(), &why);
+    CHECK(b != nullptr);
+    if (!b) return;
+    CHECK(b->places()[s.at].wave == 1 && b->places()[s.at].stack == s.place().stack && b->places()[s.at].site == s.place().site);
+    s.steps(300);
+    for (int32_t t = 0; t < 300; ++t) b->step();
+    CHECK(s.c->save() == b->save());
+    const std::unique_ptr<C> old = C::load(continent(), s.c->save(14), &why);
+    CHECK(old != nullptr);
+    if (old) CHECK(old->ruinAt(s.place().site) == nullptr && old->places().size() + 34 == s.c->places().size());
 }
