@@ -46,16 +46,20 @@ void Hud::drawWar(Overlay& o, const Json& camp, float w, float h, float floor) {
         const std::string kind = site->str("kind"), name = site->str("name");
         const std::string label = kind == "temple" ? (site->flag("can") ? "Visit " + name : "Blessed here already")
                                   : site->flag("searched") ? name + (kind == "ruin" ? " lies empty" : " has spoken")
-                                  : site->str("ruin") == "fight" ? "The guard of " + name + " is out: fight"
-                                  : site->str("ruin") == "more" ? name + " is not empty: stand ready"
+                                  : site->str("ruin") == "guard" ? "The guard of " + name + " stands against us"
+                                  : site->str("ruin") == "fight" ? "What was in the tomb is out: fight"
+                                  : site->str("ruin") == "door" ? "The tomb is opening: stand back"
+                                  : site->str("ruin") == "opening" ? "A man is on his way to open the tomb"
+                                  : site->str("ruin") == "tomb" ? "The tomb of " + name + " is shut"
                                   : site->str("ruin") == "open" ? (site->flag("hero") ? "Claiming what " + name + " holds" : "Bring a hero to claim what " + name + " holds")
                                   : !site->flag("hero") ? "Only a hero can search here"
                                   : (kind == "ruin" ? "Search " : "Consult ") + name;
-        acts.push_back({label, kWarSearch, site->flag("can")});
+        if (!camp.find("tomb") || site->str("ruin") != "tomb") acts.push_back({label, kWarSearch, site->flag("can")});
     }
+    if (camp.find("tomb")) acts.push_back({"Open the tomb of " + camp.str("tomb"), kWarTomb, true});
     if (const Json* dead = camp.find("dead")) {
-        const int picked = static_cast<int>(dead->num("picked")), able = static_cast<int>(dead->num("able")), here = static_cast<int>(dead->num("here")), left = static_cast<int>(dead->num("left"));
-        const auto them = [](int n) { return n == 1 ? std::string("this body") : "these " + std::to_string(n) + " dead"; };
+        const int picked = static_cast<int>(dead->num("picked")), able = static_cast<int>(dead->num("able")), here = static_cast<int>(dead->num("here")), left = static_cast<int>(dead->num("left")), heads = static_cast<int>(dead->num("heads"));
+        const auto them = [&](int n) { return n == 1 ? std::string(heads == 1 && picked == 1 ? "this man's head" : "this body") : heads == picked ? "these " + std::to_string(n) + " heads" : "these " + std::to_string(n) + " dead"; };
         if (left) acts.push_back({"Digging graves: " + std::to_string(left) + " left", 0, false});
         if (picked && !dead->flag("stack")) acts.push_back({"Select soldiers to bury " + them(picked), 0, false});
         else if (picked && !able) acts.push_back({"Too far off to bury " + them(picked), 0, false});
@@ -116,6 +120,8 @@ void Hud::warClick(int what) {
         for (const Json& n : camp.list("news")) newsShown_ += n.string + "|";
     } else if (what == kWarSearch) {
         illyria_conquest_search();
+    } else if (what == kWarTomb) {
+        if (illyria_conquest_open_tomb()) say("Open it, and stand back from the door");
     } else if (what == kWarBury) {
         illyria_conquest_bury();
     } else if (what == kWarBoat) {

@@ -81,7 +81,7 @@ Post postOf(const Unit& u) {
 // gate's disposal: he is no keeper, and is never pulled to a post. Once the order is done he is a garrison man again. (The computer
 // lords' and neutral towns' men have no orders but their stations by construction.)
 bool ordered(const Unit& u) {
-    if (!u.queue.empty()) return true;
+    if (!u.queue.empty() || u.shelter > 0) return true;
     if (u.stationed) return false;
     return u.hasMoveTarget || u.hasAttackTarget || (u.targetUnit != kNoEntity && !u.targetChosen);
 }

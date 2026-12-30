@@ -52,23 +52,38 @@ Conquest::Light Conquest::light() const {
     return t < kDuskAt ? Light::Day : t < kNightAt ? Light::Dusk : t < kDawnAt ? Light::Night : Light::Dawn;
 }
 
+int32_t Conquest::torment(const Field& f) {
+    int32_t n = 0;
+    for (const Fallen& d : f.lie) n += d.blown || d.lost ? kTormented : 1;
+    return n;
+}
+
+UnitType Conquest::risesAs(const Fallen& d) {
+    return d.lost ? UnitType::Wight : d.blown ? UnitType::Ghost : UnitType::Undead;
+}
+
 uint32_t Conquest::wakesAt(const Field& f) const {
     // The more of them, the sooner.
-    const int32_t days = std::clamp(kWakeDaysMost - static_cast<int32_t>(f.lie.size()) / 3, kWakeDaysLeast, kWakeDaysMost);
+    const int32_t days = std::clamp(kWakeDaysMost - torment(f) / 3, kWakeDaysLeast, kWakeDaysMost);
     return f.last + static_cast<uint32_t>(days * kTicksPerDay);
 }
 
 Conquest::Unrest Conquest::unrest(const Field& f) const {
     if (f.stack) return Unrest::Risen;
     if (f.woke) return Unrest::Uneasy;
-    if (static_cast<int32_t>(f.lie.size()) < kWakeLeast) return Unrest::Quiet;
+    if (torment(f) < kWakeLeast) return Unrest::Quiet;
     return tick_ + kOmenTicks >= wakesAt(f) ? Unrest::Uneasy : Unrest::Quiet;
 }
 
 void Conquest::fell(const Stack& s, const Army& a, const Man& m) {
     if (s.field) {  // one of the risen, put down for good
         for (Field& f : fields_)
-            if (f.id == s.field) std::erase_if(f.lie, [&](const Fallen& d) { return d.man == m.id; });
+            if (f.id == s.field)
+                std::erase_if(f.lie, [&](const Fallen& d) {
+                    if (d.man != m.id) return false;
+                    world_->gather(d.parts);  // (what was left of him goes with him)
+                    return true;
+                });
         return;
     }
     if (!rises(a.type)) return;
@@ -122,26 +137,36 @@ void Conquest::rise(Field& f) {
     s.px = f.x;
     s.py = f.y;
     f.stack = s.id;
-    const int32_t each = squadSize(UnitType::Undead);
     const std::string name = f.lord.empty() ? "The Risen of " + fieldPlace(f) : "The Risen of " + f.lord;
-    for (size_t k = 0; k < f.lie.size(); k += static_cast<size_t>(each)) {
-        Army a = makeArmy(UnitType::Undead, name);
-        const size_t n = std::min(f.lie.size() - k, static_cast<size_t>(each));
-        a.men.resize(n);
-        a.soldiers = a.fullStrength = static_cast<int32_t>(n);
-        for (size_t j = 0; j < n; ++j) {
-            // Himself: his own number, so his own name, and what he had learnt.
-            const Fallen& d = f.lie[k + j];
-            Man& m = a.men[j];
-            m.id = d.man;
-            m.rank = d.rank;
-            m.placed = true;
-            m.ax = m.bx = d.x;
-            m.ay = m.by = d.y;
+    for (const UnitType as : {UnitType::Undead, UnitType::Wight, UnitType::Ghost}) {
+        std::vector<const Fallen*> up;
+        for (const Fallen& d : f.lie)
+            if (risesAs(d) == as) up.push_back(&d);
+        const size_t each = static_cast<size_t>(squadSize(as));
+        for (size_t k = 0; k < up.size(); k += each) {
+            Army a = makeArmy(as, name);
+            const size_t n = std::min(up.size() - k, each);
+            a.men.resize(n);
+            a.soldiers = a.fullStrength = static_cast<int32_t>(n);
+            for (size_t j = 0; j < n; ++j) {
+                // Himself: his own number, so his own name, and what he had learnt.
+                const Fallen& d = *up[k + j];
+                Man& m = a.men[j];
+                m.id = d.man;
+                m.rank = d.rank;
+                m.placed = true;
+                m.ax = m.bx = d.x;
+                m.ay = m.by = d.y;
+            }
+            s.armies.push_back(std::move(a));
         }
-        s.armies.push_back(std::move(a));
     }
-    if (!f.woke) tellOf(f, "The dead have risen near " + fieldPlace(f));
+    if (!f.woke) {
+        const auto any = [&](UnitType t) { return std::any_of(f.lie.begin(), f.lie.end(), [&](const Fallen& d) { return risesAs(d) == t; }); };
+        tellOf(f, "The dead have risen near " + fieldPlace(f));
+        if (any(UnitType::Ghost)) tellOf(f, "Those whose heads were never buried walk as ghosts near " + fieldPlace(f));
+        if (any(UnitType::Wight)) tellOf(f, "The men the water kept have come up as wights near " + fieldPlace(f));
+    }
     f.woke = true;
 }
 
@@ -153,7 +178,7 @@ void Conquest::lieDown(Field& f) {
             for (const Man& m : a.men)
                 if (m.alive())
                     for (Fallen& d : f.lie)
-                        if (d.man == m.id && sq(int64_t{m.ax} - f.x, int64_t{m.ay} - f.y) < kFieldMm * kFieldMm) d.x = m.ax, d.y = m.ay;
+                        if (d.man == m.id && risesAs(d) == UnitType::Undead && sq(int64_t{m.ax} - f.x, int64_t{m.ay} - f.y) < kFieldMm * kFieldMm) d.x = m.ax, d.y = m.ay;
         }
         s.armies.clear();
     }
@@ -161,7 +186,52 @@ void Conquest::lieDown(Field& f) {
     f.stack = 0;
 }
 
+// Where the dead have got to: a head kicked or thrown along, a body a river carries; and which of them the deep water has.
+// What is out of the world (long dead, or in some creature's hand) is where it was last seen.
+void Conquest::followDead() {
+    if (!world_) return;
+    const Vec3 origin = region_->origin();
+    std::vector<std::pair<uint32_t, Fallen*>> heads;
+    const auto lies = [&](Fallen& d, const Vec3& at) {
+        const int32_t x = static_cast<int32_t>(mmOf(at.x + origin.x)), y = static_cast<int32_t>(mmOf(at.y + origin.y));
+        if (d.dug == 0 && sq(int64_t{x} - d.x, int64_t{y} - d.y) > int64_t{1500} * 1500) d.gx = d.gy = 0;  // (his grave where he is now)
+        d.x = x;
+        d.y = y;
+    };
+    for (Field& f : fields_) {
+        if (f.stack) continue;
+        for (Fallen& d : f.lie) {
+            if (const Unit* u = d.unit ? world_->findUnit(d.unit) : nullptr; u && u->present() && !u->alive()) {
+                d.blown = u->gibbed;
+                d.parts = u->whose;
+                if (!d.blown && !u->inAir()) {
+                    d.lost = world_->lostToWater(u->pos);
+                    if (d.lost || u->afloat) lies(d, u->pos);
+                }
+            }
+            if (d.parts) heads.push_back({d.parts, &d});
+        }
+    }
+    if (!heads.empty()) {
+        std::sort(heads.begin(), heads.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (const Remain& r : world_->remains()) {
+            if (r.kind != RemainKind::Head || !r.whose) continue;
+            const auto at = std::lower_bound(heads.begin(), heads.end(), r.whose, [](const auto& h, uint32_t whose) { return h.first < whose; });
+            if (at == heads.end() || at->first != r.whose) continue;
+            Fallen& d = *at->second;
+            const bool gone = world_->lostToWater(r.pos);
+            // (Beheaded, he lies where his body does; but neither may be lost.)
+            if (d.blown) d.lost = gone, lies(d, r.pos);
+            else d.lost = d.lost || gone;
+        }
+    }
+    for (Field& f : fields_)
+        for (Fallen& d : f.lie)
+            if (d.lost && d.by) d.by = 0, d.dug = 0;
+}
+
 void Conquest::deadStep() {
+    followDead();
     const bool night = light() == Light::Night;
     for (Field& f : fields_) {
         if (f.stack) {
@@ -179,7 +249,7 @@ void Conquest::deadStep() {
                     for (uint8_t side = 0; side < sides_.size(); ++side)
                         if (f.sides >> side & 1) deed(side, "The dead near " + fieldPlace(f) + " lie quiet at last");
             }
-        } else if (night && !f.lie.empty() && (f.woke || (static_cast<int32_t>(f.lie.size()) >= kWakeLeast && tick_ >= wakesAt(f)))) {
+        } else if (night && !f.lie.empty() && (f.woke || (torment(f) >= kWakeLeast && tick_ >= wakesAt(f)))) {
             f.sides = 0;
             for (const Fallen& d : f.lie)
                 if (d.owner < 8) f.sides |= static_cast<uint8_t>(1u << d.owner);
@@ -191,7 +261,7 @@ void Conquest::deadStep() {
     }
     // (A scuffle's few dead, too few to wake, are forgotten in the time a field takes to stir.)
     std::erase_if(fields_, [this](const Field& f) {
-        return !f.stack && (f.lie.empty() || (!f.woke && static_cast<int32_t>(f.lie.size()) < kWakeLeast && tick_ - f.last > static_cast<uint32_t>(kOmenTicks)));
+        return !f.stack && (f.lie.empty() || (!f.woke && torment(f) < kWakeLeast && tick_ - f.last > static_cast<uint32_t>(kOmenTicks)));
     });
 }
 
@@ -200,7 +270,7 @@ const Conquest::Field* Conquest::fieldBy(const Stack& s) const {
     const Field* best = nullptr;
     int64_t near = kGraveMm * kGraveMm;
     for (const Field& f : fields_) {
-        if (f.stack || (!f.woke && static_cast<int32_t>(f.lie.size()) < kWakeLeast)) continue;
+        if (f.stack || (!f.woke && torment(f) < kWakeLeast)) continue;
         if (const int64_t d = sq(int64_t{s.px} - f.x, int64_t{s.py} - f.y); d < near) near = d, best = &f;
     }
     return best;
@@ -237,7 +307,7 @@ bool Conquest::canBury(uint32_t stackId, uint32_t man) const {
     for (const Field& f : fields_)
         if (!f.stack)
             for (const Fallen& d : f.lie)
-                if (d.man == man) return sq(int64_t{s->px} - d.x, int64_t{s->py} - d.y) < kReach * kReach;
+                if (d.man == man) return !d.lost && sq(int64_t{s->px} - d.x, int64_t{s->py} - d.y) < kReach * kReach;
     return false;
 }
 
@@ -252,8 +322,9 @@ void Conquest::buried(Field& f, size_t k) {
                 for (Man& m : a.men)
                     if (m.unit == d.unit) m.unit = 0;
     }
+    if (world_) world_->gather(d.parts);
     if (mounds_.size() >= kMoundsMost) mounds_.erase(mounds_.begin());
-    mounds_.push_back({d.man, d.gx, d.gy});
+    mounds_.push_back({d.man, d.gx, d.gy, tick_});
     f.lie.erase(f.lie.begin() + static_cast<long>(k));
 }
 
@@ -279,7 +350,7 @@ void Conquest::digGraves(std::vector<Command>& commands) {
             for (Field& f : fields_)
                 if (f.id == by->id)
                     for (Fallen& d : f.lie)
-                        if (!d.by) d.by = s.id, d.wait = 0, s.burying = f.id;
+                        if (!d.by && !d.lost) d.by = s.id, d.wait = 0, s.burying = f.id;
             if (!s.burying) continue;
         }
         struct Hand {
@@ -367,7 +438,7 @@ void Conquest::digGraves(std::vector<Command>& commands) {
         if (foes && sides_[s.owner].human) deed(s.owner, "Foes are too near for our men to bury all the dead");
         if (!left) {
             s.burying = 0;
-            if (s.interred) deed(s.owner, "The dead are buried, and will not rise");
+            if (s.interred) deed(s.owner, "The dead are buried, and their souls are free");
             s.interred = false;
         }
     }
@@ -385,12 +456,14 @@ void Conquest::haunt(const Stack& s, std::vector<Command>& commands) {
     const auto north = [&](const Vec3& p) { return mmOf(p.y + origin.y); };
     std::vector<const Continent::City*> towns;
     for (const Continent::City& c : continent_.cities())
-        if (const int64_t r = kHuntMm + mmOf(c.radius); c.walled && sq(mmOf(c.pos.x) - f->x, mmOf(c.pos.y) - f->y) < r * r) towns.push_back(&c);
+        if (const int64_t r = kHuntMm + mmOf(c.radius); c.walled && (sq(mmOf(c.pos.x) - f->x, mmOf(c.pos.y) - f->y) < r * r ||
+                                                                   std::any_of(f->lie.begin(), f->lie.end(), [&](const Fallen& d) { return risesAs(d) != UnitType::Undead && sq(mmOf(c.pos.x) - d.x, mmOf(c.pos.y) - d.y) < r * r; }))) towns.push_back(&c);
     std::vector<const Unit*> living;
     for (const Unit& u : world_->units()) {
         if (!u.alive() || u.owner == s.owner || u.inAir()) continue;
         const int64_t x = east(u.pos), y = north(u.pos);
-        if (sq(x - f->x, y - f->y) > kHuntMm * kHuntMm) continue;
+        if (sq(x - f->x, y - f->y) > kHuntMm * kHuntMm &&
+            std::none_of(f->lie.begin(), f->lie.end(), [&](const Fallen& d) { return risesAs(d) != UnitType::Undead && sq(x - d.x, y - d.y) < kHuntMm * kHuntMm; })) continue;
         if (std::any_of(towns.begin(), towns.end(), [&](const Continent::City* c) { return sq(x - mmOf(c->pos.x), y - mmOf(c->pos.y)) < mmOf(c->radius) * mmOf(c->radius); })) continue;
         living.push_back(&u);
     }
@@ -437,10 +510,11 @@ void Conquest::hashDead(StateHasher& h) const {
             h.addI64(d.rank);
             h.addI64(d.x);
             h.addI64(d.y);
+            if (d.blown || d.lost) h.addU64((d.blown ? 1u : 0u) | (d.lost ? 2u : 0u));
             if (d.by || d.dug) h.addU64(d.by), h.addI64(d.dug), h.addI64(d.wait), h.addI64(d.gx), h.addI64(d.gy);
         }
     }
-    for (const Mound& m : mounds_) h.addU64(m.man), h.addI64(m.x), h.addI64(m.y);
+    for (const Mound& m : mounds_) h.addU64(m.man), h.addI64(m.x), h.addI64(m.y), h.addU64(m.at);
     for (const Stack& s : stacks_)
         if (s.field || s.burying) h.addU64(s.id), h.addU64(s.field), h.addU64(s.burying);
 }

@@ -48,6 +48,10 @@ struct Man {
     // His fire arrows left (Unit::fireArrows; -1: his full load), for an archer of a squad with the fire option: spent
     // ones are made up only when his lord pays for them in a town of his own (Conquest::refit).
     int32_t arrows = -1;
+    // In a ruin (conquest_ruins.cpp): the post he stands at there, one more than its number; kRushing: on his way out of its
+    // tomb; kDescending: coming down in the light over it. 0: a man like any other.
+    static constexpr uint8_t kRushing = 255, kDescending = 254;
+    uint8_t post = 0;
     uint32_t struckTick = 0, hurtTick = 0, fightTick = 0;  // when he last struck, was hurt, or fought at all (presentation)
     // The orders waiting behind his own (Unit::queue), kept while he is out of the world (aboard a boat, or in a save). An order
     // against a particular soldier is not kept: the world's ids are made anew when the men are put back.
@@ -220,6 +224,12 @@ public:
         // Its men were given orders in the world (an Order::Command): they stand to those, as a skirmish's do, and the
         // stack's own steering and habits (steer, fightAi) leave them alone until it is marched again.
         bool commanded = false;
+        // Standing in a town and shot at from farther off than it would go to meet anybody (conquest_garrison.cpp): out at the
+        // bowmen, out of their sight, or on the way back from either; where they last shot from (mm), and when.
+        enum class Answer : uint8_t { None, Sally, Cover, Home };
+        Answer answer = Answer::None;
+        int32_t shotX = 0, shotY = 0;
+        uint32_t shotTick = 0, answerTick = 0;
         uint32_t field = 0;    // the risen dead of this field (Field), or 0: of no side, up from nightfall to dawn
         uint32_t burying = 0;  // not 0: its men are burying the dead (Fallen::by says whom)
         bool interred = false;  // ... and have buried one, for the news when they are done
@@ -243,16 +253,30 @@ public:
         uint8_t holder = 0;      // whose men are standing on it ...
         int32_t hold = 0;        // ... and for how many ticks
         uint32_t dry = 0;        // a well: no water in it before this tick; a ruin: nothing more comes out of it before then
-        // A ruin (Continent::sites()): which, and how many bands have come out of it so far (ruinWaves of them in all).
-        // Its stack is the band that is out now.
+        // A ruin (Continent::sites()): which, and how many of its bands have been seen so far (ruinWaves of them in all: all
+        // but the last stand guard about it, the last is behind the door of its tomb). Its stack is those who are out now.
         int32_t site = -1;
         uint8_t wave = 0;
+        uint32_t open = 0;       // the tick its tomb began to open (0: shut) ...
+        uint32_t glow = 0;       // ... that its master fell, and the light came down on it ...
+        uint32_t light = 0;      // ... and that a hero claimed it, and those the light brings came down in it
+        uint8_t opener = 0xFF;   // the side whose man is on his way to open it
     };
     static constexpr int32_t kPlaceKinds = 7;
     // The ruins of a wild war are fought for (conquest_wild.cpp): what is in them comes out, band after band, at an army
     // that halts there, and when all of it is down a hero who stands there takes the treasure. The place of a site, or null
     // (a temple, a sage, a war of the old rules, whose ruins are searched with dice).
     const Place* ruinAt(int32_t site) const;
+    static constexpr int32_t kRuinGuards = 8;
+    static constexpr int32_t kCourt = 15;                          // the court before its stair: so far from its middle (metres)
+    static constexpr int32_t kDoorTicks = 3 * kTicksPerSecond;     // the door grinding open, before what is behind it bursts out
+    static constexpr int32_t kComeDownTicks = 9 * kTicksPerSecond; // those the light brings, all down
+    static constexpr int32_t kComeDownFrom = 24;                   // from so high (metres)
+    // Whether the stack may open the tomb of the ruin it is at: its guard is down, and the door is shut.
+    const Place* tombFor(uint32_t stack) const;
+    // A place in the ruin's own measure (centimetres from its middle, its stair to the south), turned as it stands: mm on the continent.
+    void ruinSpot(const Place& p, int32_t x, int32_t y, int32_t& mx, int32_t& my) const;
+    static bool postIs(uint8_t post);  // whether there is such a post (Man::post), for a save
     static int32_t ruinWaves(int32_t guardian);
     static const char* ruinGuard(int32_t guardian);  // what its last band is, for the news and the map
     static constexpr int32_t kLullTicks = 10 * kTicksPerSecond;  // between one band and the next
@@ -277,11 +301,17 @@ public:
         int32_t dug = 0, wait = 0;
         int32_t gx = 0, gy = 0;  // where his grave is, once men are sent to dig it (mm on the continent)
         uint32_t unit = 0;
+        // Blown apart: what there is of him to bury is his head, and x, y is where it lies. Lost: his body, or his head,
+        // went into water too deep to wade, and nobody can bury him unless a river casts it up again. And the number the
+        // parts of him are known by in the world (Unit::whose; not kept in a save, as they are not).
+        bool blown = false, lost = false;
+        uint32_t parts = 0;
     };
     // A grave filled in.
     struct Mound {
         uint32_t man = 0;  // Man::id of who lies in it
         int32_t x = 0, y = 0;
+        uint32_t at = 0;  // the tick it was filled in: his soul goes up from it then, and heather grows over it after
     };
     struct Field {
         uint32_t id = 0;
@@ -296,6 +326,9 @@ public:
     };
     enum class Unrest : uint8_t { Quiet, Uneasy, Risen };  // Uneasy: crows and mist; they rise within kOmenTicks, or at the next nightfall
     static constexpr int32_t kWakeLeast = 10;                       // fewer dead than this never wake
+    static constexpr int32_t kTormented = 3;                        // one blown apart or lost to the water counts as so many
+    static int32_t torment(const Field& f);                         // the field's dead, so counted
+    static UnitType risesAs(const Fallen& d);                       // the lost as wights, the blown apart as ghosts, the rest as bones
     static constexpr int32_t kLieMost = 36;                         // and no more than this rise
     static constexpr int32_t kWakeDaysMost = 16, kWakeDaysLeast = 6;  // days unburied before they do: fewer, the more of them
     static constexpr int32_t kOmenTicks = 3 * kTicksPerDay;
@@ -397,7 +430,7 @@ public:
     // tick, in the order they were submitted, so the same Orders over the same saved game give the same game on
     // every machine (the test in tests/test_conquest_save.cpp). The calls below are what an Order does.
     struct Order {
-        enum class Kind : uint8_t { Move, Produce, VectorProduction, Disband, Embark, Land, Search, Hire, BuildBoat, Command, Fire, Refit, Bury };
+        enum class Kind : uint8_t { Move, Produce, VectorProduction, Disband, Embark, Land, Search, Hire, BuildBoat, Command, Fire, Refit, Bury, OpenTomb };
         Kind kind = Kind::Move;
         uint8_t side = 0;
         uint32_t tick = 0;     // the tick it takes effect at; 0: the next
@@ -455,6 +488,11 @@ public:
     World* presentedWorld() { return world_.get(); }
     // The stack whose man is this unit of the fight's world (0: none).
     uint32_t stackOfUnit(uint32_t unit) const;
+    // The field one of the risen came up from (Field::id), or 0: he is not one.
+    uint32_t fieldOf(uint32_t unit) const {
+        const Stack* s = findStack(stackOfUnit(unit));
+        return s ? s->field : 0;
+    }
 
     // The one seam of sight (fog of war, step 4 of docs/ONE_WORLD.md): may this side see a man of `owner` standing
     // at x, y (continent metres)? Everything a side is shown that is not its own goes through it: the men drawn,
@@ -702,7 +740,7 @@ public:
     // fire option, 10 before a fallen tree's pose), written byte for byte as the build of that layout wrote it, of what
     // that layout kept ("" for any other). For the tests of loading old saves: they are made from today's game, so a
     // new layout does not leave them reading a stale picture of the old one.
-    static constexpr uint32_t kSaveLayout = 16;
+    static constexpr uint32_t kSaveLayout = 19;
     std::string save(uint32_t layout = 0);
     static std::unique_ptr<Conquest> load(const Continent& continent, const std::string& text, std::string* error = nullptr);
     uint64_t seed() const { return seed_; }
@@ -929,6 +967,7 @@ private:
     void rise(Field& f);
     void lieDown(Field& f);
     void deadStep();
+    void followDead();
     void digGraves(std::vector<Command>& commands);
     void buried(Field& f, size_t k);
     void placeGrave(Fallen& d) const;  // by where he lies, clear of the other graves and of the dead about him
@@ -945,8 +984,16 @@ private:
     void wildStep();
     void encounter();
     void take(Place& p, uint8_t side);
-    void ruinStep(Place& p);                          // its bands coming out, and who claims it
-    void ruinTreasure(Stack& s, const Place& p);      // conquest_quests.cpp: what the stack's best hero finds
+    bool underFire(Stack& s, std::vector<Command>& commands);  // conquest_garrison.cpp
+    // conquest_ruins.cpp
+    static int32_t weightOf(UnitType t);              // what a man of a kind weighs in a skirmish, in tenths of a plain footman
+    void ruinStep(Place& p);                          // its guards, its tomb, its light, and who claims it
+    void postGuards(Place& p);
+    void stirGuards(Place& p, Stack& s, int64_t halted, int64_t passing);
+    void tombSteps(std::vector<Command>& commands);   // whoever is sent to open one goes to its door
+    void loose(Place& p);                             // the door gives, and what is behind it comes
+    void atPost(const Stack& s, Man& m);              // a man just put in the world, where Man::post says he is
+    void ruinTreasure(Stack& s, Place& p);      // conquest_quests.cpp: what the stack's best hero finds
     bool ruinWorth(const std::vector<Army>& armies, const Place& p) const;  // a computer lord's judgement: strong enough for all that is left in it
     void prowl(const Stack& s, std::vector<Command>& commands);
     void hashWild(StateHasher& h) const;

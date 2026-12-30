@@ -44,7 +44,7 @@ constexpr int kCqLord = 1100, kCqFoe = 1110, kCqAll = 1118, kCqNone = 1119, kCqH
 constexpr int kSetRow = 1200;                        // the Preferences: + the row
 constexpr int kHordeRow = 1300, kHordeLess = 1320, kHordeMore = 1340;
 constexpr int kReinforce = 11000, kReinforceReady = 11200, kReinforceRecall = 11201, kModeAgain = 11210, kModeMenu = 11211;  // over a Horde being fought; a match's end
-constexpr int kWarSearch = 11300, kWarDisband = 11301, kWarBoat = 11302, kWarHire = 11303, kWarDecline = 11304, kWarNews = 11305, kWarBury = 11306;  // over the Conquest's island
+constexpr int kWarSearch = 11300, kWarDisband = 11301, kWarBoat = 11302, kWarHire = 11303, kWarDecline = 11304, kWarNews = 11305, kWarBury = 11306, kWarTomb = 11307;  // over the Conquest's island
 constexpr int kTownSwallow = 7105;                   // a sheet: it takes the press and does nothing
 
 // Inks, by the names the sheets use (widgets.h).

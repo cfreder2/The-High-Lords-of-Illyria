@@ -212,6 +212,7 @@ struct Scavenger {
     RemainKind held = RemainKind::None;
     uint8_t heldSource = kNoSource;
     PlayerId heldOwner = 0;
+    uint32_t heldWhose = 0;  // as Remain::whose
     bool satchel = false;
     int32_t fuse = 0;  // the satchel's fuse left, burning down in his hands
     Explosive blast;   // and its charge
@@ -554,6 +555,7 @@ struct Unit {
     Fixed marchSpeed;       // pace of the current move order (0 = own speed)
     Vec3 arriveFacing;      // the way to turn on arrival (zero: as he walked)
     bool gibbed = false;    // blown apart: no corpse, only its parts
+    uint32_t whose = 0;     // once a part of him has come off: the number his parts are known by, his alone (Remain::whose)
     // Taken out of the world (World::removeUnit): nobody, hit points none, drawn and counted by no one. His place in the
     // list stays, so that a unit's id less one is always his place in it (what everything presenting the world relies on).
     bool removed = false;
@@ -696,6 +698,23 @@ struct Unit {
     std::vector<Command> queue;
     uint32_t orderTick = 0;  // when his current order began (hashed only while a queue waits)
 
+    // What he is about where no order goes and no ground bears him (world_errand.cpp): standing on high stone (Post), leaping
+    // down from it (Leap), charging out along a way of his own through whatever stands in it (Rush), or coming down out of the
+    // sky (Descend: `way` holds the ground under him, and he is `height` over it). `wait`: ticks before he starts.
+    struct Errand {
+        enum class Kind : uint8_t { None, Post, Leap, Rush, Descend };
+        Kind kind = Kind::None;
+        int32_t wait = 0;
+        Fixed speed;
+        uint32_t at = 0;
+        std::vector<Vec3> way;
+        bool on() const { return kind != Kind::None; }
+        // Not on the ground among other men: nobody jostles him, and no stone puts him out.
+        bool aloft() const { return kind == Kind::Post || kind == Kind::Rush || kind == Kind::Descend; }
+    };
+    Errand errand;
+    int32_t shelter = 0;  // ticks yet that he keeps out of the arrows' way (World::shelter): no gate calls him to a station
+
     bool alive() const { return hp > 0; }
     // In the world at all: a man taken out of it (removed) has no hit points either, but is no corpse; every loop over the
     // men that treats the fallen (corpses, gibs, deaths, remains) asks this first. A loop that only takes the living
@@ -725,6 +744,7 @@ struct Projectile {
     // A body part: the type of the soldier it came from, so it is drawn as a
     // piece of him (not hashed: it only chooses the picture).
     uint8_t source = kNoSource;
+    uint32_t whose = 0;  // as Remain::whose
     // Hurled by a scavenger's hand (shooter is he): a head breaks the man it
     // strikes, a blade cuts him, a satchel bursts where it strikes.
     bool thrown = false;
@@ -822,6 +842,7 @@ struct Remain {
     uint32_t tick = 0;   // when it came to rest
     uint8_t source = kNoSource;  // as Projectile::source
     bool afloat = false;  // a part the water bears, carried by a river (world_drift.cpp)
+    uint32_t whose = 0;   // which dead man's it was (Unit::whose), or 0 (not hashed: the Conquest hashes where the heads of its dead lie)
 };
 
 
@@ -1204,6 +1225,10 @@ public:
     bool pierAt(Fixed x, Fixed y) const;
     // Ring of remains; slots whose kind is None are empty.
     const std::vector<Remain>& remains() const { return remains_; }
+    // The parts of one body taken up off the ground, to be buried.
+    void gather(uint32_t whose);
+    // In water too deep for a man to wade to it (not on a bridge over it).
+    bool lostToWater(const Vec3& at) const;
     // Remain slots that changed during the last step.
     const std::vector<uint32_t>& changedRemains() const { return changedRemains_; }
     const Unit* findUnit(EntityId id) const;
@@ -1466,6 +1491,18 @@ public:
     void callMeteor(const Vec3& at);
     void callLightning(const Vec3& at);
     void shove(const Vec3& at, Fixed radius, Fixed speed);
+    // A man's errands (Unit::Errand, world_errand.cpp): stood on high stone at `at`; down from where he is to `to`, on his feet;
+    // out along `way` (its heights are his feet's) at `speed`, throwing aside whoever is in it that is not his own side's; and
+    // down out of the sky onto where he stands, from `height` over it.
+    // Whether something stands between `at` and a bowman at `from` that no arrow of his clears; and a man told to keep where he
+    // is out of their way a while (Conquest::underFire).
+    bool sheltered(const Vec3& at, const Vec3& from) const;
+    void shelter(EntityId id, int32_t ticks);
+    void post(EntityId id, const Vec3& at, const Vec3& facing);
+    void standDown(EntityId id);  // off his post, where he stands: a man like any other
+    void leap(EntityId id, const Vec3& to);
+    void rush(EntityId id, std::vector<Vec3> way, Fixed speed, int32_t wait);
+    void descend(EntityId id, Fixed height, int32_t wait);
     void callWhirl(const Vec3& at, const Vec3& vel);
     const std::vector<Whirl>& whirls() const { return whirls_; }
     // A boulder let go at `pos` with `vel` (in tests): as a catapult's in the air. Its id. And one thrown as `engine`
@@ -2277,6 +2314,7 @@ private:
     void hashMounts(StateHasher& h) const;
     bool shieldBlocks(const Unit& target, const Vec3& incomingDir, Fixed chanceScale);
     void knock(Unit& target, const Vec3& dir, Fixed impulse);
+    void errandTick(Unit& u);  // world_errand.cpp
     void knockOutOfFight(Unit& target, const Vec3& dir, Fixed impulse);  // by a blow hand to hand: he will be back (Unit::tossed)
     void updateProjectiles();
     // Integrates a bouncing body; returns true once it has come to rest.
@@ -2456,10 +2494,12 @@ private:
     // A part skidding on a slope too steep to grip rolls and slides on down it (world_death.cpp).
     // Returns true while it is rolling.
     bool rollDownhill(Projectile& p);
-    void spawnDebris(RemainKind kind, PlayerId owner, const Vec3& pos, const Vec3& vel, uint8_t source = kNoSource);
+    void spawnDebris(RemainKind kind, PlayerId owner, const Vec3& pos, const Vec3& vel, uint8_t source = kNoSource, uint32_t whose = 0);
+    uint32_t partsOf(Unit& u) { return u.whose ? u.whose : u.whose = ++partsGiven_; }
+    uint32_t partsGiven_ = 0;  // numbers given out (Unit::whose)
     // The first living man (not `ignore`) a flying thing passes through between two points.
     Unit* debrisHit(const Vec3& a, const Vec3& b, EntityId ignore = kNoEntity);
-    void placeRemain(RemainKind kind, PlayerId owner, const Vec3& pos, const Vec3& dir, uint8_t source = kNoSource);
+    void placeRemain(RemainKind kind, PlayerId owner, const Vec3& pos, const Vec3& dir, uint8_t source = kNoSource, uint32_t whose = 0);
     void clearRemain(uint32_t slot);
     // The dead in the water (world_drift.cpp). A body come to rest (killed, or landed after a blast) is borne up if
     // the water is deep enough for it; a part laid in a slot likewise (false: it lies on the bed); what never floats

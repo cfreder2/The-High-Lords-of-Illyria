@@ -47,7 +47,13 @@ constexpr const char* kMagic8 = "ILC8.";
 // save's ruins are searched with dice, as they were when it was made.
 // 16: what the players' men have seen of the land (conquest_fog.cpp), after the holes: the runs of dark and of known squares by
 // turns; who is burying whom, and the graves (conquest_dead.cpp). An older save's player knows what his men see as it is loaded.
+// 17: a ruin's tomb and its light, and who stands at which post there (conquest_ruins.cpp), last before the checksum. An older
+// save's ruins that had been roused have their tombs shut yet, with the last of their bands behind the door.
+// 18: when each grave was filled in, with it. An older save's graves are old ones, grown over.
 constexpr uint32_t kFormat = Conquest::kSaveLayout;
+constexpr uint32_t kFormatSouls = 18;
+constexpr uint32_t kFormatHeads = 19;  // the dead blown apart, and those the water has
+constexpr uint32_t kFormatTombs = 17;
 constexpr uint32_t kFormatFog = 16;
 constexpr uint32_t kFormatRuins = 15;
 constexpr uint32_t kFormatBlast = 14;
@@ -613,6 +619,7 @@ std::string Conquest::save(uint32_t layout) {
                 w.i(d.x);
                 w.i(d.y);
                 if (layout >= kFormatFog) w.u(d.by), w.i(d.dug), w.i(d.wait), w.i(d.gx), w.i(d.gy);
+                if (layout >= kFormatHeads) w.b(d.blown), w.b(d.lost);
             }
         }
         size_t n = 0;
@@ -625,7 +632,10 @@ std::string Conquest::save(uint32_t layout) {
             }
         if (layout >= kFormatFog) {
             w.u(mounds_.size());
-            for (const Mound& m : mounds_) w.u(m.man), w.i(m.x), w.i(m.y);
+            for (const Mound& m : mounds_) {
+                w.u(m.man), w.i(m.x), w.i(m.y);
+                if (layout >= kFormatSouls) w.u(m.at);
+            }
         }
     }
     if (layout >= kFormatWild) {
@@ -672,6 +682,24 @@ std::string Conquest::save(uint32_t layout) {
             w.u(runs.size());
             for (const uint64_t run : runs) w.u(run);
         }
+    if (layout >= kFormatTombs) {
+        for (const Place& p : places_)
+            if (p.kind == Place::Kind::Ruin) w.u(p.open), w.u(p.glow), w.u(p.light), w.u(p.opener);
+        size_t n = 0;
+        const auto each = [&](const auto& f) {
+            for (const Stack& s : stacks_)
+                for (const Army& a : s.armies)
+                    for (const Man& m : a.men)
+                        if (m.post) f(m);
+        };
+        each([&](const Man&) { ++n; });
+        w.u(n);
+        each([&](const Man& m) { w.u(m.id), w.u(m.post); });
+        w.u(static_cast<uint64_t>(std::count_if(stacks_.begin(), stacks_.end(), [](const Stack& s) { return s.answer != Stack::Answer::None; })));
+        for (size_t i = 0; i < stacks_.size(); ++i)
+            if (const Stack& s = stacks_[i]; s.answer != Stack::Answer::None)
+                w.u(i), w.u(static_cast<uint64_t>(s.answer)), w.i(s.shotX), w.i(s.shotY), w.u(s.shotTick), w.u(s.answerTick);
+    }
     w.u(checksum());
     // And the bytes' own hash, for damage to what the checksum does not cover (names, the news).
     std::vector<uint8_t> bytes = w.bytes();
@@ -996,6 +1024,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
                 d.x = r.i32();
                 d.y = r.i32();
                 if (format >= kFormatFog) d.by = r.u32(), d.dug = r.i32(), d.wait = r.i32(), d.gx = r.i32(), d.gy = r.i32();
+                if (format >= kFormatHeads) d.blown = r.b(), d.lost = r.b();
             }
         }
         for (size_t n = r.count(); n > 0 && r.ok(); --n) {
@@ -1008,7 +1037,10 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
         }
         if (format >= kFormatFog) {
             c->mounds_.resize(r.count());
-            for (Mound& m : c->mounds_) m.man = r.u32(), m.x = r.i32(), m.y = r.i32();
+            for (Mound& m : c->mounds_) {
+                m.man = r.u32(), m.x = r.i32(), m.y = r.i32();
+                if (format >= kFormatSouls) m.at = r.u32();
+            }
         }
     }
     if (format >= kFormatWild) {
@@ -1077,6 +1109,38 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             }
             if (runs && c->seen_[side].size() != kAll) return fail("damaged (the fog)");
         }
+    if (format >= kFormatTombs) {
+        for (Place& p : c->places_)
+            if (p.kind == Place::Kind::Ruin) p.open = r.u32(), p.glow = r.u32(), p.light = r.u32(), p.opener = r.u8();
+        std::map<uint32_t, uint8_t> posts;
+        for (size_t n = r.count(); n > 0 && r.ok(); --n) {
+            const uint32_t id = r.u32();
+            posts[id] = r.u8();
+        }
+        for (Stack& s : c->stacks_)
+            for (Army& a : s.armies)
+                for (Man& m : a.men)
+                    if (const auto at = posts.find(m.id); at != posts.end()) {
+                        if (!postIs(at->second)) return fail("damaged (the ruins)");
+                        m.post = at->second;
+                    }
+        for (size_t n = r.count(); n > 0 && r.ok(); --n) {
+            const uint64_t i = r.u(), answer = r.u();
+            if (i >= c->stacks_.size() || answer > 3) return fail("damaged (the garrisons)");
+            Stack& s = c->stacks_[static_cast<size_t>(i)];
+            s.answer = static_cast<Stack::Answer>(answer);
+            s.shotX = r.i32(), s.shotY = r.i32();
+            s.shotTick = r.u32(), s.answerTick = r.u32();
+        }
+    } else {
+        for (Place& p : c->places_) {
+            if (p.kind != Place::Kind::Ruin || p.wave == 0) continue;
+            const int32_t g = c->sites_[static_cast<size_t>(p.site)].guardian, waves = ruinWaves(g), had = g < 2 ? 1 : waves;
+            const bool last = p.wave >= had;
+            p.wave = static_cast<uint8_t>(last ? waves : waves - 1);
+            if (last) p.open = 1, p.glow = p.stack ? 0 : std::max(1u, c->tick_);
+        }
+    }
     r.u();  // (the saving build's checksum of the Conquest: see below)
     if (!r.ok() || !r.done()) return fail("damaged (cut short)");
     if (redrawn) c->settleOnRedrawnLand();

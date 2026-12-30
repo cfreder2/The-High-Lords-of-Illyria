@@ -649,6 +649,15 @@ void Conquest::applyPending() {
                     if (s->burying) s->commanded = true, s->path.clear(), s->orderCell = -1;
                 }
                 break;
+            case Order::Kind::OpenTomb:
+                if (ownStack())
+                    if (const Place* p = tombFor(o.stack)) {
+                        Stack* s = stackById(o.stack);
+                        s->commanded = true, s->burying = 0, s->path.clear(), s->orderCell = -1;
+                        for (Place& q : places_)
+                            if (&q == p) q.opener = o.side, q.hold = 0;
+                    }
+                break;
             case Order::Kind::Hire: hire(o.side, o.a != 0); break;
             case Order::Kind::BuildBoat:
                 if (ownCity(o.a)) buildBoat(o.a);

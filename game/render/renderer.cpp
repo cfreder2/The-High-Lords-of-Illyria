@@ -2,6 +2,7 @@
 #include "illyria/game/road_field.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -264,6 +265,7 @@ bool Renderer::buildPrograms() {
                  {arrowNear_, shaders::kArrowNearVs, shaders::kArrowNearFs},
                  {orb_, shaders::kOrbVs, shaders::kOrbFs},
                  {particle_, shaders::kParticleVs, shaders::kParticleFs},
+                 {beam_, shaders::kShaftVs, shaders::kShaftFs},
                  {motes_, shaders::kMoteVs, shaders::kMoteFs},
                  {weather_, shaders::kWeatherVs, shaders::kWeatherFs},
                  {mesh_, shaders::kMeshVs, shaders::kMeshFs},
@@ -313,6 +315,8 @@ bool Renderer::buildPrograms() {
         s.p.waterTex = glGetUniformLocation(s.p.id, "uWaterTex");
         s.p.hole = glGetUniformLocation(s.p.id, "uHole");
         s.p.ruin = glGetUniformLocation(s.p.id, "uRuin");
+        s.p.graves = glGetUniformLocation(s.p.id, "uGraves");
+        s.p.gravesAll = glGetUniformLocation(s.p.id, "uGravesAll");
         s.p.features = glGetUniformLocation(s.p.id, "uFeatures");
         s.p.shadowMap = glGetUniformLocation(s.p.id, "uShadowMap");
         s.p.lightViewProj = glGetUniformLocation(s.p.id, "uLightViewProj");
@@ -473,7 +477,7 @@ void Renderer::uploadMeshInstances(MeshBatch& b, const std::vector<float>& data)
 }
 
 std::vector<Renderer::MeshBatch*> Renderer::scenery(bool includeSmall) {
-    std::vector<MeshBatch*> out{&houses_, &pillars_, &capsules_, &spheres_, &boulders_, &satchels_, &fallenTrunks_, &tornRoots_, &kegs_, &trunks_, &columns_};
+    std::vector<MeshBatch*> out{&houses_, &pillars_, &capsules_, &spheres_, &boulders_, &satchels_, &fallenTrunks_, &tornRoots_, &kegs_, &trunks_, &columns_, &heather_[0], &heather_[1]};
     if (includeSmall) {
         for (auto* list : {&rocks_, &detailRocks_}) for (MeshBatch& b : *list) out.push_back(&b);
         for (MeshBatch* b : {&logs_, &stumps_, &detailLogs_, &detailStumps_}) out.push_back(b);
@@ -1691,6 +1695,7 @@ bool Renderer::init(Battle& battle) {
     makeMeshBatch(boulders_, meshes::boulder(), 0);
     makeMeshBatch(satchels_, meshes::satchel(), 0);
     makeMeshBatch(kegs_, meshes::keg(), 0);
+    for (int k = 0; k < 2; ++k) makeMeshBatch(heather_[k], meshes::heather(k == 1), 0.06f), heather_[k].part = Part::Cover;
     makeMeshBatch(trunks_, meshes::trunk(), 0);
     makeMeshBatch(columns_, meshes::pillar(), 0);
     makeMeshBatch(walls_, meshes::curtain(), 0);
@@ -1964,6 +1969,22 @@ void Renderer::drawCover(const Camera& camera, double timeSeconds, float gameSec
             }
             glUniform4f(cover_.ruin, near[0], near[1], near[2], near[3]);
         }
+        {   // The graves nearest, dug or filled: no grass on them.
+            std::vector<std::pair<float, std::array<float, 4>>> lie;
+            for (const Grave& g : graves_) {
+                if (!g.mound && g.dug < 0.12f) continue;
+                const V3& at = g.mound ? g.at : g.pit;
+                const float turn = static_cast<float>(g.seed % 628u) * 0.01f, away = std::hypot(at.x - t.x, at.y - t.y);
+                if (away < 90.0f) lie.push_back({away, {at.x, at.y, std::cos(turn), std::sin(turn)}});
+            }
+            const size_t n = std::min<size_t>(24, lie.size());
+            std::partial_sort(lie.begin(), lie.begin() + static_cast<long>(n), lie.end());
+            float all[4] = {0, 0, 0, static_cast<float>(n)}, ways[96];
+            for (size_t k = 0; k < n; ++k) std::copy(lie[k].second.begin(), lie[k].second.end(), ways + k * 4), all[0] += ways[k * 4] / all[3], all[1] += ways[k * 4 + 1] / all[3];
+            for (size_t k = 0; k < n; ++k) all[2] = std::max(all[2], std::hypot(ways[k * 4] - all[0], ways[k * 4 + 1] - all[1]) + 1.6f);
+            if (n) glUniform4fv(cover_.graves, static_cast<GLsizei>(n), ways);
+            glUniform4fv(cover_.gravesAll, 1, all);
+        }
         for (int i = 0; i < 6; ++i) {
             const CoverLayer& l = cover_layers_[i];
             if (grid[i] == 0) continue;
@@ -2033,6 +2054,7 @@ void Renderer::renderShadowMap(const Camera& camera, double timeSeconds, float g
     drawModel(modelDepth_, ruinModel_, camera, timeSeconds, gameSeconds);
     if (rubbleShown(camera))
         for (Model& m : rubble_) drawModel(modelDepth_, m, camera, timeSeconds, gameSeconds);
+    for (int k = 0; k < kTombDark; ++k) drawModel(modelDepth_, tomb_[k], camera, timeSeconds, gameSeconds);
     for (Model& m : stills_) drawModel(modelDepth_, m, camera, timeSeconds, gameSeconds);
     drawSoldiers(camera, timeSeconds, gameSeconds, true);
     features_ = features;
@@ -2325,6 +2347,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         v.hurt = ago(battle.hitTick(i));
         v.died = ago(battle.deathTick(i));
         if (u.present() && !u.alive() && u.gibbed && ago(u.death.tick) < 0.6f && torn_.insert({u.id, u.death.tick}).second) tearApart(u, v.pos, gameSeconds);  // renderer_gore.cpp
+        if (u.errand.kind == sim::Unit::Errand::Kind::Descend && u.errand.wait > 0) continue;  // (not come down yet)
         if (!u.present() || (!u.alive() && u.gibbed)) continue;  // taken out of the world, or blown apart: only the parts remain
         if (!u.alive()) v.pos = bodyInWater(battle, i, u, v.pos, sinceLastDraw, gameSeconds, v.turn);  // the water bears him, or has him on its bed
         drawMan(v, pass);
@@ -2443,24 +2466,36 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         mark(drag.anchor + drag.facing * len, yaw, 1.1f, kDecalArrow);
     }
 
-    // The unburied dead of the Conquest's old battlefields.
+    // The unburied dead of the Conquest's old battlefields, and the graves.
+    std::vector<float> heather[2];
     for (const Grave& g : graves_) {
         const V3 off = g.at - camera.target();
         if (off.x * off.x + off.y * off.y > 260.0f * 260.0f || camera.distance() > 420.0f) continue;
         const float turn = static_cast<float>(g.seed % 628u) * 0.01f, side = static_cast<float>(g.seed / 7u % 628u) * 0.01f;
         const V3 kSoil{0.17f, 0.115f, 0.075f};
         if (g.mound) {
-            // The earth heaped over him, and a stick lashed across another at his head.
-            float q[4], up[4];
+            // The earth heaped over him, which settles and greens; and heather, tuft by tuft, each flowering in its time.
+            float q[4];
             const V3 along{std::cos(turn), std::sin(turn), 0};
             yawQuat(turn, q);
-            pushInstance(spheres, g.at + V3{0, 0, 0.02f}, q, {1.9f, 0.85f, 0.46f}, kSoil);
-            pushInstance(spheres, g.at + along * 0.3f + V3{0, 0, 0.04f}, q, {1.0f, 0.6f, 0.5f}, kSoil * 1.12f);
-            const V3 head = g.at + along * 1.02f, wood{0.23f, 0.17f, 0.11f};
-            yprQuat(turn, 1.5708f, 0.06f, up);
-            pushInstance(capsules, head + V3{0, 0, 0.36f}, up, {0.86f, 0.07f, 0.07f}, wood);
-            yawQuat(turn + 1.5708f, q);
-            pushInstance(capsules, head + V3{0, 0, 0.56f}, q, {0.46f, 0.06f, 0.06f}, wood * 1.15f);
+            const float old = std::clamp(g.days / 5.0f, 0.0f, 1.0f), sunk = 1 - 0.18f * old;
+            const V3 earth = kSoil * (1 - old) + V3{0.17f, 0.19f, 0.08f} * old, across{-along.y, along.x, 0};
+            pushInstance(spheres, g.at + V3{0, 0, 0.02f}, q, {2.15f, 1.05f, 0.64f * sunk}, earth);
+            pushInstance(spheres, g.at + along * 0.3f + V3{0, 0, 0.04f}, q, {1.2f, 0.76f, 0.70f * sunk}, earth * 1.12f);
+            pushInstance(spheres, g.at - along * 0.42f + across * 0.06f + V3{0, 0, 0.02f}, q, {1.0f, 0.84f, 0.60f * sunk}, earth * 0.93f);
+            uint32_t dice = g.seed * 2654435761u + 5u;
+            const auto roll = [&dice] { return dice = dice * 1664525u + 1013904223u, static_cast<float>(dice >> 16 & 0xFFFF) / 65535.0f; };
+            for (int k = 0; k < 44 && g.days > 0.6f; ++k) {
+                const float a = 2.4f * static_cast<float>(k) + 0.5f * roll(), r = std::sqrt((static_cast<float>(k) + roll()) / 44), first = 0.6f + 3.6f * roll(), size = 0.30f + 0.22f * roll(), spin = roll() * 6.2832f, blooms = first + 1.6f + 1.4f * roll(), shade = 0.85f + 0.3f * roll();
+                const float grown = std::clamp((g.days - first) / 2.2f, 0.0f, 1.0f);
+                if (grown <= 0) continue;
+                const float u = r * std::cos(a), v = r * std::sin(a);
+                V3 p = g.at + along * (u * 1.12f) + across * (v * 0.66f);
+                p.z = std::max(battle.heightAt(p.x, p.y), g.at.z + 0.30f * sunk * std::sqrt(std::max(0.0f, 1 - r * r * 1.35f))) - 0.02f;
+                const float high = size * (0.25f + 0.75f * grown);
+                yawQuat(spin, q);
+                pushInstance(heather[g.days > blooms], p, q, {high * 1.05f, high * 1.05f, high}, V3{shade, shade, shade});
+            }
             continue;
         }
         if (g.marked) {
@@ -2479,6 +2514,14 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
                 by.z = battle.heightAt(by.x, by.y);
                 pushInstance(spheres, by, q, {1.5f * heap, 0.8f * heap, 0.62f * heap}, kSoil * 1.1f);
             }
+        }
+        if (g.skull) {
+            float q[4];
+            yawQuat(turn, q);
+            const V3 face{std::cos(turn), std::sin(turn), 0};
+            pushInstance(spheres, g.at + V3{0, 0, 0.09f}, q, {0.23f, 0.18f, 0.19f}, kBoneColor);
+            pushInstance(spheres, g.at + face * 0.09f + V3{0, 0, 0.05f}, q, {0.12f, 0.12f, 0.09f}, kBoneColor * 0.9f);
+            for (const float eye : {-0.042f, 0.042f}) pushInstance(spheres, g.at + face * 0.092f + V3{-face.y * eye, face.x * eye, 0.105f}, q, {0.05f, 0.05f, 0.05f}, V3{0.05f, 0.04f, 0.035f});
         }
         if (g.bones) {
             float q[4];
@@ -2609,6 +2652,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     uploadDynamic(bars_, bars);
     uploadMeshInstances(capsules_, capsules);
     uploadMeshInstances(spheres_, spheres);
+    for (int k = 0; k < 2; ++k) uploadMeshInstances(heather_[k], heather[k]);
     uploadMeshInstances(boulders_, boulders);
     uploadMeshInstances(satchels_, satchels);
 
@@ -2721,6 +2765,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     drawModel(model_, ruinModel_, camera, timeSeconds, gameSeconds);
     if (rubbleShown(camera))
         for (Model& m : rubble_) drawModel(model_, m, camera, timeSeconds, gameSeconds);
+    for (Model& m : tomb_) drawModel(model_, m, camera, timeSeconds, gameSeconds);
     for (Model& m : stills_) drawModel(model_, m, camera, timeSeconds, gameSeconds);
     if (!showUnits_) drawMeshes({&ships_, &sails_, &piers_}, camera, timeSeconds, gameSeconds);
     drawMeshes(scenery(camera.distance() <= 450.0f), camera, timeSeconds, gameSeconds);
@@ -2795,6 +2840,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         glDisable(GL_BLEND);
     }
 
+    drawBeams(camera, timeSeconds, gameSeconds);  // renderer_tomb.cpp
     // Particles last: premultiplied alpha, depth-tested but not written.
     if (particles_.count > 0) {
         glEnable(GL_BLEND);

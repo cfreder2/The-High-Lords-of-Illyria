@@ -1725,6 +1725,12 @@ void World::updateUnit(Unit& u) {
         updateAirborne(u);
         return;
     }
+    if (u.shelter > 0) --u.shelter;
+    if (u.errand.on() && !u.alive()) {  // (struck down off the stone he stood on: he falls from it)
+        u.errand = {};
+        u.airborne = true;
+        return;
+    }
     if (!u.alive()) {
         // Cut down in a melee this very tick, before his turn came: the blow he was about to strike (world_combat.cpp).
         if (std::find(felled_.begin(), felled_.end(), u.id) != felled_.end()) partingBlow(u);
@@ -1758,6 +1764,10 @@ void World::updateUnit(Unit& u) {
         if (u.down == 0 && u.hasMoveTarget && nav_) planPath(u, u.moveTarget);
         // With nothing else to do, back to the fight he was thrown out of.
         if (u.down == 0) u.tossed = u.rallyBack = u.tossed && !u.routed && !u.posted && !u.stationed && !u.occupying && u.guard == kNoEntity && !hasOrder(u);
+        return;
+    }
+    if (u.errand.on()) {
+        errandTick(u);
         return;
     }
     // On a watchtower, at a work, on a sortie (world_works.cpp, world_sortie.cpp).
@@ -2095,7 +2105,7 @@ void World::separateBodies() {
     unitGrid_.clear();
     for (uint32_t i = 0; i < units_.size(); ++i) {
         const Unit& u = units_[i];
-        if (u.alive() && !u.inAir() && u.flight == Unit::Flight::Grounded) unitGrid_.insert(i, u.pos.x, u.pos.y);
+        if (u.alive() && !u.inAir() && !u.errand.aloft() && u.flight == Unit::Flight::Grounded) unitGrid_.insert(i, u.pos.x, u.pos.y);
     }
     unitGrid_.build();
     // The pairs: where each stands and how wide, in the grid's order and in step with the soldiers (a push moves both),
@@ -2115,7 +2125,7 @@ void World::separateBodies() {
     }
     for (uint32_t i = 0; i < units_.size(); ++i) {
         Unit& a = units_[i];
-        if (!a.alive() || a.inAir() || a.perch >= 0) continue;  // (a man on a watchtower stands on its platform: world_works.cpp)
+        if (!a.alive() || a.inAir() || a.perch >= 0 || a.errand.aloft()) continue;  // (a man on a watchtower stands on its platform: world_works.cpp)
         const Fixed radius = a.stats.radius;
         const bool aFiles = filing(a);
         unitGrid_.queryRuns(a.pos.x, a.pos.y, radius + maxRadius, [&](uint32_t first, uint32_t last) {
@@ -2155,7 +2165,7 @@ void World::separateBodies() {
     const auto& obstacles = config_.region->obstacles();
     std::vector<uint32_t> nearWalls, nearFloors;
     for (Unit& u : units_) {
-        if (!u.present() || u.inAir() || u.flight != Unit::Flight::Grounded) continue;
+        if (!u.present() || u.inAir() || u.errand.aloft() || u.flight != Unit::Flight::Grounded) continue;
         // From standing stone he keeps his drawn breadth, from the rest his radius.
         const Fixed standoff = stoneStandoff(u.stats.radius);
         bool offStone = false;  // pushed off standing stone (or a ruin's base)
@@ -2232,7 +2242,7 @@ void World::separateBodies() {
         if (u.present()) keepOnWalk(u);  // the thrown too
     }
     for (Unit& u : units_) {
-        if (u.present() && !u.inAir() && u.flight == Unit::Flight::Grounded && u.perch < 0) u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
+        if (u.present() && !u.inAir() && u.flight == Unit::Flight::Grounded && u.perch < 0 && !u.errand.aloft()) u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
     }
 }
 
@@ -2256,7 +2266,7 @@ void World::kickRemains(Unit& u, const Vec3& moveDir) {
         const Fixed side = rng_.nextSigned() / 2;
         const Fixed lift = Fixed::fromRatio(3, 10) + rng_.nextUnit() * 3 / 10;
         const Vec3 vel = moveDir * push + Vec3{-moveDir.y * side, moveDir.x * side, lift};
-        spawnDebris(r.kind, r.owner, r.pos + up(Fixed::fromRatio(1, 10)), vel, r.source);
+        spawnDebris(r.kind, r.owner, r.pos + up(Fixed::fromRatio(1, 10)), vel, r.source, r.whose);
         clearRemain(slot);
     }
 }
@@ -2325,6 +2335,12 @@ void World::clearRemain(uint32_t slot) {
     changedRemains_.push_back(slot);
 }
 
+void World::gather(uint32_t whose) {
+    if (!whose) return;
+    for (uint32_t slot = 0; slot < remains_.size(); ++slot)
+        if (remains_[slot].whose == whose) clearRemain(slot);
+}
+
 void World::SpatialHash::remove(uint32_t index, Fixed x, Fixed y) {
     Slot* found = find(key(cellOf(x), cellOf(y)));
     if (found == nullptr) return;
@@ -2345,6 +2361,15 @@ void World::updateAirborne(Unit& u) {
     const Fixed ground = standingHeight(u.pos.x, u.pos.y, u.pos.z);
     if (u.pos.z > ground) return;
     u.pos.z = ground;
+    // Down from where he leapt, and on his feet (world_errand.cpp).
+    if (u.errand.kind == Unit::Errand::Kind::Leap) {
+        u.errand = {};
+        if (u.alive()) {
+            u.vel = {};
+            u.airborne = u.tumbling = false;
+            return;
+        }
+    }
     // A fall from a height hurts (off a watchtower going over, off a wall-walk): by how hard he lands, above a jump's.
     if (u.alive() && u.vel.z < -kFallHurtSpeed) {
         const int32_t hurt = static_cast<int32_t>(((-u.vel.z - kFallHurtSpeed) * kFallHurtPerMps).floorToInt());
@@ -3061,7 +3086,7 @@ void World::updateProjectiles() {
                 Vec3 lie = normalized(travel);
                 if (lie.lengthSq() == Fixed::zero()) lie = {Fixed::one(), Fixed::zero(), Fixed::zero()};
                 // (Splinters past the field's budget of timber are trodden in.)
-                if (p.remain != RemainKind::Splinter || timberLying_ < kTimberBudget) placeRemain(p.remain, p.owner, p.pos, lie, p.source);
+                if (p.remain != RemainKind::Splinter || timberLying_ < kTimberBudget) placeRemain(p.remain, p.owner, p.pos, lie, p.source, p.whose);
                 if (isTimber(p.remain)) ++timberLying_;
                 removed[i] = 1;
             }
@@ -3302,7 +3327,7 @@ void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, Proj
         const Fixed jz = rng_.nextUnit() * 2;
         const Vec3 jitter{jx, jy, jz};
         const Vec3 away = awayFrom(r.pos);
-        spawnDebris(r.kind, r.owner, r.pos + up(Fixed::fromRatio(1, 10)), away * v + up(v) + jitter, r.source);
+        spawnDebris(r.kind, r.owner, r.pos + up(Fixed::fromRatio(1, 10)), away * v + up(v) + jitter, r.source, r.whose);
         spawned_.back().flung = kind != ProjectileKind::Stone;
         spawned_.back().shooter = by;
         clearRemain(i);
@@ -3347,6 +3372,7 @@ void World::spawnGibs(Unit& victim, const Vec3& from, Fixed strength, bool blast
     strength = strength * sqrt(Fixed::fromInt(2) / (Fixed::one() + min(victim.stats.mass, Fixed::fromInt(15))));
     const Vec3 origin = victim.pos + up(victim.stats.height * 3 / 5);
     const Vec3 away = flatDirection(from, victim.pos, victim.facing);
+    const uint32_t whose = partsOf(victim);
     for (size_t i = 0; i < parts.size(); ++i) {
         const RemainKind part = parts[i];
         const RemainKind kind = victim.stats.bleeds || i >= flesh ? part : RemainKind::Bone;
@@ -3359,7 +3385,7 @@ void World::spawnGibs(Unit& victim, const Vec3& from, Fixed strength, bool blast
         const Fixed sideY = rng_.nextSigned() * 3;
         const Fixed heft = part == RemainKind::Torso ? Fixed::fromRatio(3, 5) : Fixed::one();  // the trunk flies less far
         const Vec3 vel = away * (strength * outward * heft) + up(strength * lift * heft) + Vec3{sideX, sideY, Fixed::zero()};
-        spawnDebris(kind, victim.owner, origin, vel, i < flesh ? static_cast<uint8_t>(victim.stats.type) : kNoSource);
+        spawnDebris(kind, victim.owner, origin, vel, i < flesh ? static_cast<uint8_t>(victim.stats.type) : kNoSource, i < flesh ? whose : 0);
         spawned_.back().bleeding = victim.stats.bleeds && i < flesh;
         spawned_.back().flung = blast;
         if (blast) spawned_.back().shooter = by;
@@ -3390,11 +3416,12 @@ Unit* World::debrisHit(const Vec3& a, const Vec3& b, EntityId ignore) {
     return hit;
 }
 
-void World::spawnDebris(RemainKind kind, PlayerId owner, const Vec3& pos, const Vec3& vel, uint8_t source) {
+void World::spawnDebris(RemainKind kind, PlayerId owner, const Vec3& pos, const Vec3& vel, uint8_t source, uint32_t whose) {
     Projectile p;
     p.id = nextId_++;
     p.owner = owner;
     p.source = source;
+    p.whose = whose;
     p.kind = ProjectileKind::Debris;
     p.remain = kind;
     p.pos = pos;
@@ -3416,13 +3443,13 @@ EntityId World::placeSatchel(PlayerId owner, const Vec3& pos, const Explosive& e
     return p.id;
 }
 
-void World::placeRemain(RemainKind kind, PlayerId owner, const Vec3& pos, const Vec3& dir, uint8_t source) {
+void World::placeRemain(RemainKind kind, PlayerId owner, const Vec3& pos, const Vec3& dir, uint8_t source, uint32_t whose) {
     // In the water an arrow, a blade or a bone sinks out of sight; a part of a body stays, and floats if there is
     // water enough under it (world_drift.cpp).
     const bool wet = isWater(pos.x, pos.y) && (pos.z <= groundHeight(pos.x, pos.y) + Fixed::fromRatio(1, 2) || pos.z <= config_.region->waterSurfaceAt(pos.x, pos.y));
     if (wet && sinksInWater(kind)) return;
     const uint32_t slot = static_cast<uint32_t>(remainsAdded_ % config_.maxRemains);
-    const Remain r{kind, owner, pos, dir, tick_, source};
+    const Remain r{kind, owner, pos, dir, tick_, source, false, whose};
     if (remains_.size() < config_.maxRemains) {
         remains_.push_back(r);
     } else {
@@ -3575,6 +3602,14 @@ uint64_t World::checksum() const {
         }
         // The works and sorties (world_works.cpp, world_sortie.cpp): only once a man has them, so battles without hash as before.
         if (u.stats.fireArrows > 0) h.addI64(u.fireArrows);
+        if (u.shelter > 0) h.addI64(u.shelter + 0x5E0000);
+        if (u.errand.on()) {
+            h.addU64(static_cast<uint64_t>(u.errand.kind) | 0xE00);
+            h.addI64(u.errand.wait);
+            h.addI64(u.errand.speed.raw);
+            h.addU64(u.errand.at);
+            for (const Vec3& p : u.errand.way) hashVec(h, p);
+        }
         if (u.perch != -1 || u.climb != 0 || u.attackWork != -1) {
             h.addI64(u.perch);
             h.addI64(u.perchSlot);

@@ -23,31 +23,34 @@ A hero who dies in the Conquest is gone for good (in Horde he comes back between
 
 ## Searching {#searching}
 
-Select a stack of yours standing still on a temple or a sage, and a button at the bottom of the screen offers **Visit** (a temple) or **Consult** (a sage), with the place's name. A sage needs a hero in the stack (*Only a hero can search here*). A temple will bless any stack. A **ruin** has no button to press: halt your army there, and be ready.
+Select a stack of yours standing still on a temple or a sage, and a button at the bottom of the screen offers **Visit** (a temple) or **Consult** (a sage), with the place's name. A sage needs a hero in the stack (*Only a hero can search here*). A temple will bless any stack. A **ruin** must be fought for first (below).
 
 ## Ruins {#ruins}
 
-There are 34 ruins in Illyria: 33 in the forests and the foothills, with names like the *Sunken Halls*, the *Weeping Shrine* and the *Howling Keep*, and the **Drowned Abbey**, on its isle in the Heartmere, reached on foot along the Spit. None of them is empty. When most of an army has come up and halted at a ruin, what lives in it **comes out and fights**. You are warned first: *something stirs* there, and six seconds later its guards come out into the open, some twenty metres from your nearest man, so there is time to form a line. An army that only marches past is left alone.
+There are 34 ruins in Illyria: 33 in the forests and the foothills, with names like the *Sunken Halls*, the *Weeping Shrine* and the *Howling Keep*, and the **Drowned Abbey**, on its isle in the Heartmere, reached on foot along the Spit. None of them is empty, and you see what keeps one before you fight it: **its guards are at their posts** when you come in sight, on the broken walls and the stumps of the columns, about the stones and within them.
 
-They come in **bands**, one to three of them, with about ten seconds to close your ranks between one and the next; the news tells you when more are coming. The last band is the ruin's master. The further a ruin lies from the eight old capitals, the worse what is in it:
+Halt within about forty metres, or walk by closer than that, and they are roused: those on the walls leap down and all of them come at you. An army that passes farther off is left alone. In the midst of every ruin stands its **tomb**, with the ruin's master shut inside. The further a ruin lies from the eight old capitals, the worse what is in it:
 
-| In the ruin | Bands |
-|---|---|
-| the bones of its old garrison | 12 skeletons |
-| a band of brigands | 10 light infantry and 3 berserkers |
-| two giants | 14 skeletons; then the giants |
-| the restless dead | 14 skeletons; then 8 wights and 8 ghosts |
-| great spiders | 5; then 8 |
-| minotaurs | 16 skeletons; 6 wights and 8 ghosts; then 5 minotaurs |
-| demons | 18 skeletons; 10 wights; then 2 demons and 8 ghosts |
-| the devils of the deep vault | 8 wights and 14 skeletons; 4 minotaurs and 8 ghosts; then 4 devils and a demon |
+| In the ruin | About it, on its walls and within | In its tomb |
+|---|---|---|
+| the bones of its old garrison | 8 skeletons | 4 skeletons |
+| a band of brigands | 10 light infantry | 3 berserkers |
+| two giants | 14 skeletons | 2 giants |
+| the restless dead | 14 skeletons | 8 wights and 8 ghosts |
+| great spiders | 5 spiders | 8 spiders |
+| minotaurs | 16 skeletons; 6 wights and 8 ghosts | 5 minotaurs |
+| demons | 18 skeletons; 10 wights | 2 demons and 8 ghosts |
+| the devils of the deep vault | 8 wights and 14 skeletons; 4 minotaurs and 8 ghosts | 4 devils and a demon |
 
-A lord's first band of thirty can beat the first three with few losses. The restless dead and the spiders will cost it a third or a half of its men, and the last three will most likely destroy it: bring fifty or more, with pikes and heavy foot, and still expect to lose a dozen or two. You may draw off and come back: what you have put down stays down, and the next band waits for you. Once your men have been within 120 m, the map says what keeps the ruin.
+**The tomb stays shut until you open it.** With the guard down, a button offers **Open the tomb of** the place; or right-click on the tomb itself. Take all the time you like first: bring up the rest, let the healers work, form a line well back from the steps. One man goes up to the door. It grinds open for three seconds, and what was behind it bursts out, down the stair at a run. The great ones, giants, minotaurs, demons and devils, **throw aside** whoever stands in their way; then they turn and fight, to the death.
 
-**When all of it is down, a hero must stand there** for a few seconds, with no other lord's men about, to claim what it holds; what was found, and who has joined you and why, is told in large letters at the top of the screen (demons and devils who join you were captives there, and fight for whoever frees them). Keep yours alive: men alone can clear a ruin but not empty it, and another lord's hero may walk in behind them. The strongest hero there has it:
+A lord's first band of thirty can beat the first three with few losses. The restless dead and the spiders will cost it a third or a half of its men, and the last three will most likely destroy it: bring fifty or more, with pikes and heavy foot, and still expect to lose a dozen or two. You may draw off and come back: what you have put down stays down, and the tomb stays shut. Once your men have been within 120 m, the map says what keeps the ruin.
+
+**When its master is dead, light breaks over the ruin**, in great shafts. A hero must stand there for a few seconds, with no other lord's men about, to claim what it holds; what was found, and who has joined you, is told in large letters at the top of the screen. Keep yours alive: men alone can clear a ruin but not empty it, and another lord's hero may walk in behind them. The strongest hero there has it:
 
 - **Gold**, always: 60, and 30 for each point of the guardian's strength (2 for the skeletons up to 8 for the devils), and up to 50 more.
-- **An artifact or allies** besides: always behind the giants and worse, half the time behind the skeletons and the brigands. Six times in ten it is an artifact not yet found, of a worth to match its guard: +1 behind the first two, +2 behind the next three, +3 behind the last three while there are any. Otherwise a band joins the hero for no pay: undead, a wizard, devils or demons, the stronger behind the worse guards. (With eight armies in the stack already there is no room for allies.)
+- **Allies**, who come down in the light and fight for you without pay: heavy infantry of the Light from the lesser ruins, wizards from the worse, unicorns from the worst. (A stack of eight armies has no room for them, and has an artifact in their place.)
+- **An artifact**, besides, four times in ten, while there are any not yet found, of a worth to match its guard: +1, +2 or +3.
 
 Each ruin gives once; after that it lies empty for good. In a war begun before the ruins were fought for, a hero still searches alone, with the *Warlords* dice.
 
@@ -108,5 +111,5 @@ The offer appears as a prompt: **Hire for 270 gold** or **Decline**. It stands u
 
 
 ::: note "Not yet built"
-The guardian of a ruin is still fought with the dice, the last in the Conquest. A real-time fight in the ruin's own interior, the hero and perhaps a companion against the guardian in 3D, is planned; so are temple quests with artifacts for reward.
+Temple quests with artifacts for reward are planned.
 :::

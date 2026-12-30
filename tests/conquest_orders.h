@@ -23,6 +23,8 @@ struct ConquestOrders {
     static void council(Conquest& c) { c.council(); }  // (as at a tenth dawn)
     // A side's chest, and a man of a stack's army, to set a scene (tests/test_fire_option.cpp).
     static int32_t& gold(Conquest& c, uint8_t side) { return c.sides_[side].gold; }
+    static Vec3 origin(const Conquest& c) { return c.region_->origin(); }
+    static World& world(Conquest& c) { return *c.world_; }
     static uint32_t& tick(Conquest& c) { return c.tick_; }  // (the clock put on by whole days, for a rule that waits for a day of the war)
     // The wild (tests/test_conquest_wild.cpp): a place to change, its taking, a roll of what is met on the march, a stack gone.
     static Conquest::Place& place(Conquest& c, size_t i) { return c.places_[i]; }
@@ -33,6 +35,24 @@ struct ConquestOrders {
     static void begone(Conquest& c, uint32_t stack) {
         if (Conquest::Stack* s = c.stackById(stack))
             while (c.findStack(stack) && !s->armies.empty() && c.disband(stack, s->armies.front().id)) {}
+    }
+    // A stack's men taken up and stood about a place (mm on the continent), on ground that will take them, at rest.
+    static void standAt(Conquest& c, uint32_t stack, int32_t px, int32_t py) {
+        Conquest::Stack& s = *c.stackById(stack);
+        const Vec3 origin = c.region_->origin();
+        for (Army& a : s.armies) c.release(a);
+        s.px = px, s.py = py, s.cx = px / 1000 / Conquest::kCell, s.cy = py / 1000 / Conquest::kCell;
+        s.path.clear(), s.orderCell = -1, s.commanded = false;
+        int32_t k = 0;
+        for (Army& a : s.armies)
+            for (Man& m : a.men)
+                for (;; ++k) {
+                    const int32_t x = px + (k % 9 - 4) * 1700, y = py + (k / 9 % 9 - 4) * 1700;
+                    if (k < 81 && !c.world_->standable({Fixed::fromRatio(x, 1000) - origin.x, Fixed::fromRatio(y, 1000) - origin.y, Fixed::zero()})) continue;
+                    m.placed = true, m.ax = m.bx = x, m.ay = m.by = y;
+                    ++k;
+                    break;
+                }
     }
     static Man& man(Conquest& c, uint32_t stack, size_t army, size_t man) { return c.stackById(stack)->armies[army].men[man]; }
 };

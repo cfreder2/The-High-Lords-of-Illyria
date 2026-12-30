@@ -430,6 +430,10 @@ public:
     void selectStack(uint32_t stack);
     // The stack the selection is of (all its men in one), or 0: the stack panel's, the voyage's, the search's.
     uint32_t selectedStack() const { return selStack_; }
+    // A ruin's tomb and its light (app.cpp placeTombs): stone dust sifting off a door that grinds open, and its rumble; the
+    // door thrown wide; the light come down on the place; one come down in it set on his feet.
+    enum class Ruin : uint8_t { Grind, Burst, Light, Alight };
+    void ruinShown(Ruin what, const V3& at, const V3& out);
     void spadeful(const V3& at);  // earth thrown up by a man digging
     // The army (squad) the selection is exactly (every man of it and no other), or 0.
     uint32_t selectedArmy() const;

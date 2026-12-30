@@ -350,7 +350,7 @@ Battle::Glance Battle::glance() const {
             const uint32_t man = manOfUnit_[inspectedUnit_ - 1];
             for (const sim::Conquest::Field& f : conquest_->fields())
                 for (const sim::Conquest::Fallen& d : f.lie)
-                    if (f.stack && d.man == man && u->stats.type == static_cast<uint8_t>(sim::UnitType::Undead))
+                    if (f.stack && d.man == man && conquest_->fieldOf(u->id) == f.id)
                         g.who = manName(inspectedUnit_) + ", once " + (d.owner == local_ ? "one of your " : "of the ") + sim::unitTypeName(d.type);
         }
         g.type = sim::unitTypeName(static_cast<sim::UnitType>(u->stats.type));
@@ -383,7 +383,7 @@ std::string Battle::selectionEdges() const {
 std::string Battle::manName(sim::EntityId id) const {
     // (In a Conquest every man of the player's has his name for the whole war, and keeps it if he rises: Conquest::Fallen.)
     const sim::Unit* u = few_ || conquest_ ? world_->findUnit(id) : nullptr;
-    const bool risen = u && conquest_ && u->owner == sim::Conquest::kNeutral && u->stats.type == static_cast<uint8_t>(sim::UnitType::Undead);
+    const bool risen = u && conquest_ && u->owner == sim::Conquest::kNeutral && conquest_->fieldOf(u->id) != 0;
     if (!u || (u->owner != local_ && !risen) || u->stats.type == static_cast<uint8_t>(sim::UnitType::Hero)) return "";
     // (The two lists have no common length, so the men of one battle have no name twice.)
     static constexpr const char* kFirst[] = {"Wat", "Hob", "Osric", "Piers", "Gib", "Alard", "Tam", "Edric", "Jory", "Hamo", "Colm", "Rafe",

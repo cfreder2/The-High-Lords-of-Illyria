@@ -236,9 +236,9 @@ bool Conquest::search(uint32_t stackId) {
     return true;
 }
 
-// What a ruin fought for holds: always gold, more behind the worse guards, and with it, behind any but the weakest, an
-// artifact or allies (behind the weakest, half the time).
-void Conquest::ruinTreasure(Stack& s, const Place& p) {
+// What a ruin fought for holds: always gold, more behind the worse guards; allies, who come down in the light over it, while
+// there is room for them in the stack; and four times in ten, or where there is no room, an artifact.
+void Conquest::ruinTreasure(Stack& s, Place& p) {
     const size_t site = static_cast<size_t>(p.site);
     const std::string& where = continent_.sites()[site].name;
     const int32_t g = sites_[site].guardian, gs = guardianStrength(g);
@@ -248,7 +248,7 @@ void Conquest::ruinTreasure(Stack& s, const Place& p) {
     sides_[s.owner].gold += gold;
     std::string found = std::to_string(gold) + " gold", freed;
     const uint32_t roll = rng_.nextBelow(100);
-    if (gs >= 4 || roll % 2 == 0) {
+    {
         const int32_t want = gs <= 3 ? 1 : gs <= 5 ? 2 : 3;
         std::vector<uint8_t> left, fitting;
         for (size_t k = 0; k < artifacts().size(); ++k) {
@@ -258,17 +258,30 @@ void Conquest::ruinTreasure(Stack& s, const Place& p) {
         }
         const std::vector<uint8_t>& from = fitting.empty() ? left : fitting;
         const bool room = s.armies.size() < static_cast<size_t>(kMaxStack);
-        if (!from.empty() && (roll < 60 || !room)) {
+        if (!from.empty() && (roll < 40 || !room)) {
             const uint8_t k = from[rng_.nextBelow(static_cast<uint32_t>(from.size()))];
             artifactFound_[k] = 1;
             s.armies[h].artifacts.push_back(k);
             found = std::string("the ") + artifacts()[k].name + " and " + found;
-        } else if (room) {
-            const UnitType type = fielded(gs <= 3 ? T::Undead : gs <= 5 ? T::Wizards : gs <= 6 ? T::Devils : T::Demons);
-            Army ally = makeArmy(type, std::string(unitTypeName(type)) + " of " + where);
+        }
+        if (room) {
+            const UnitType type = fielded(gs <= 3 ? T::HeavyInfantry : gs <= 5 ? T::Wizards : gs <= 6 ? T::Unicorns : fielded(T::Archons, T::Unicorns));
+            Army ally = makeArmy(type, std::string(unitTypeName(type)) + " of the Light");
             ally.ally = true;
+            // Each over a spot of his own in the court, or on the ground past it.
+            const Vec3 origin = region_->origin();
+            int32_t k = 0;
+            for (Man& m : ally.men) {
+                for (int32_t tries = 0; tries < 60 && !m.placed; ++tries, ++k) {
+                    int32_t x, y;
+                    ruinSpot(p, (k % 5 % 2 ? 1 : -1) * ((k % 5 + 1) / 2) * 260 + 60, -1080 - k / 5 * 260, x, y);
+                    if (!world_->standable({Fixed::fromRatio(x, 1000) - origin.x, Fixed::fromRatio(y, 1000) - origin.y, Fixed::zero()})) continue;
+                    m.placed = true, m.ax = m.bx = x, m.ay = m.by = y;
+                    m.post = Man::kDescending;
+                }
+            }
             s.armies.push_back(std::move(ally));
-            freed = std::string(unitTypeName(type)) + " held captive in there are free, and fight for you now without pay";
+            freed = std::string(unitTypeName(type)) + " have come down in the light, and fight for you without pay";
         }
     }
     deed(s.owner, who + " has taken " + where + " and found " + found + (freed.empty() ? "" : ". " + freed));

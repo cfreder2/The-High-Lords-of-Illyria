@@ -104,6 +104,7 @@ if(EMSCRIPTEN OR ILLYRIA_BUILD_APP)
         render/renderer_water.cpp
         render/renderer_sky.cpp
         render/renderer_models.cpp
+        render/renderer_tomb.cpp
         render/renderer_soldiers.cpp
         render/renderer_gore.cpp
         render/renderer_arrows.cpp

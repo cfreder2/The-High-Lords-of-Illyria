@@ -1414,6 +1414,8 @@ Region Region::fromContinent(const Continent& c, const Vec3& centre, int32_t cel
             o.halfX = hx;
             o.halfY = hy;
             o.height = r(s.top, 1000) * size;
+            // (The tomb stands over the pit, on the kerb about it: game/render/renderer_tomb.cpp.)
+            if (st.kind == Continent::Site::Kind::Ruin && s.x > -140 && s.x < 155 && s.y > 15 && s.y < 295) o.height = max(o.height, m(9));
             rg.obstacles_.push_back(o);
         }
         if (st.kind != Continent::Site::Kind::Ruin) continue;

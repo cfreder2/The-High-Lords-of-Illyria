@@ -211,6 +211,7 @@ void emptyHands(Scavenger& s) {
     s.held = RemainKind::None;
     s.heldSource = kNoSource;
     s.heldOwner = 0;
+    s.heldWhose = 0;
     s.satchel = false;
     s.fuse = 0;
     s.blast = {};
@@ -447,6 +448,7 @@ void World::takePrize(Unit& u) {
             s.held = r.kind;
             s.heldSource = r.source;
             s.heldOwner = r.owner;
+            s.heldWhose = r.whose;
             clearRemain(s.prizeRef);
             break;
         }
@@ -616,6 +618,7 @@ void World::hurl(Unit& u, const Vec3& at) {
         p.owner = s.heldOwner;
         p.remain = s.held;
         p.source = s.heldSource;
+        p.whose = s.heldWhose;
         p.bleeding = fleshy(s.held) && (s.heldSource == kNoSource || unitStats(static_cast<UnitType>(s.heldSource)).bleeds);
     }
     projectiles_.push_back(p);
@@ -988,7 +991,7 @@ void World::dropHeld(Unit& u) {
         p.cause = DamageType::Explosive;
         spawned_.push_back(p);
     } else if (s.held != RemainKind::None) {
-        spawnDebris(s.held, s.heldOwner, hand, u.vel + up(Fixed::one()), s.heldSource);
+        spawnDebris(s.held, s.heldOwner, hand, u.vel + up(Fixed::one()), s.heldSource, s.heldWhose);
     }
     emptyHands(s);
     s.mind = Scavenger::Mind::Scout;

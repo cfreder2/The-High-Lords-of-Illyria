@@ -214,6 +214,10 @@ bool World::floatRemain(uint32_t slot) {
     return true;
 }
 
+bool World::lostToWater(const Vec3& at) const {
+    return config_.region && groundAt(at.x, at.y) == Ground::DeepWater && at.z <= config_.region->waterSurfaceAt(at.x, at.y) + Fixed::fromRatio(1, 10);
+}
+
 bool World::sinksInWater(RemainKind kind) { return !floats(kind); }
 
 bool World::plunge(const Projectile& p, const Vec3& before) {

@@ -456,6 +456,7 @@ void Conquest::seat(Stack& s) {
             m.lastCool = m.lastReload = 0;
             // (Kept on the man as well: it is what a save writes, and release brings it up to date from the unit.)
             if (!m.queue.empty()) world_->restoreQueue(m.unit, m.queue);
+            if (m.post) atPost(s, m);  // conquest_ruins.cpp
         }
         a.seated = true;
     }
@@ -551,7 +552,7 @@ void Conquest::freshWorld() {
     ensureWorld();
     corpses_.clear();
     for (Field& f : fields_)
-        for (Fallen& d : f.lie) d.unit = 0;
+        for (Fallen& d : f.lie) d.unit = d.parts = 0;
     endFight(seed_ ^ tick_);  // the air cleared, and the world as it is at the start of any (the same on every machine)
     seatNew();
 }
@@ -954,6 +955,7 @@ void Conquest::stepWorld() {
     boarding_.clear();
     if (think) quitFields();
     if (think) digGraves(commands_);  // conquest_dead.cpp
+    if (think && setup_.wild) tombSteps(commands_);  // conquest_ruins.cpp
     for (Stack& s : stacks_) {
         if (s.boat || s.armies.empty()) continue;
         steer(s, commands_, think);
@@ -967,7 +969,7 @@ void Conquest::stepWorld() {
         }
         // Marching, men fight with the battle's initiative (whoever strikes them or crosses their path); standing, the
         // computer lords' men and the player's alike meet whoever comes near their post (fightAi).
-        if (think && s.path.empty() && !s.commanded && !((thinkerSides_ >> s.owner & 1) && !holdsTown(s))) fightAi(s, commands_);
+        if (think && s.path.empty() && !s.commanded && !((thinkerSides_ >> s.owner & 1) && !holdsTown(s)) && !underFire(s, commands_)) fightAi(s, commands_);
     }
     if (think && thinker_) thinker_(commands_);
     // The player's orders to men of the world go in after the stacks' own, whose men they are given to (commandMen).

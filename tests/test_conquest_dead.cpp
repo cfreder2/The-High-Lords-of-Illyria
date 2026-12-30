@@ -190,6 +190,13 @@ TEST(men_told_to_bury_the_dead_walk_to_them_dig_and_lay_them_in) {
         const Unit* body = d.unit ? c.world()->findUnit(d.unit) : nullptr;
         CHECK(!body || !body->present());
     }
+    // Each is dated as it is filled in, one after another: his soul goes up then, and heather is as old as the grave.
+    uint32_t last = 0;
+    for (const C::Mound& m : c.mounds()) {
+        CHECK(m.at >= last && m.at > 0 && m.at <= c.tick());
+        last = m.at;
+    }
+    CHECK(c.mounds().front().at < c.mounds().back().at);
     std::printf("  the nearest two graves %.1f m apart\n", near / 1000);
     CHECK(near > 1500);
     s.until(C::kNightAt, c.tick() + 20 * C::kTicksPerDay);
@@ -213,12 +220,15 @@ TEST(only_the_bodies_picked_are_buried_and_an_order_elsewhere_stops_it) {
     std::string why;
     std::unique_ptr<C> b = C::load(continent(), c.save(), &why);
     CHECK(b != nullptr && b->checksum() == c.checksum() && b->mounds().size() == c.mounds().size());
-    // Every layout since the dead were kept is still read, the last released (15) among them: the bodies lie there, nobody at them.
+    for (size_t k = 0; b && k < b->mounds().size(); ++k) CHECK(b->mounds()[k].at == c.mounds()[k].at);
+    // Every layout since the dead were kept is still read, the released ones (15, 16) among them: the bodies lie there, and only from 16 on is anybody still at them.
     for (uint32_t layout = 12; layout < C::kSaveLayout; ++layout) {
         const std::unique_ptr<C> old = C::load(continent(), c.save(layout), &why);
         CHECK(old != nullptr && old->fields().size() == c.fields().size() && old->fields()[0].lie.size() == s.field()->lie.size());
         if (!old) std::printf("  layout %u: %s\n", layout, why.c_str());
-        else CHECK(old->findStack(s.mine)->burying == 0);
+        else CHECK((old->findStack(s.mine)->burying != 0) == (layout >= 16));
+        // (Graves of a save from before they were dated, 18, are old ones.)
+        if (old && layout >= 16) CHECK(old->mounds().size() == c.mounds().size() && old->mounds()[0].at == (layout >= 18 ? c.mounds()[0].at : 0));
     }
     // Marched off: the graves are left as they are.
     ConquestOrders::move(c, s.mine, s.x + 3, s.y);
@@ -230,4 +240,154 @@ TEST(only_the_bodies_picked_are_buried_and_an_order_elsewhere_stops_it) {
     s.steps(20 * 30);
     CHECK(c.findStack(s.mine)->burying == 0 && c.mounds().size() == had);
     for (const C::Fallen& d : s.field()->lie) CHECK(d.by == 0);
+}
+
+namespace {
+
+// Where the head of this dead man lies, mm on the continent; null: nowhere on the ground.
+const Remain* headOf(const C& c, const C::Fallen& d) {
+    for (const Remain& r : c.world()->remains())
+        if (d.parts && r.whose == d.parts && r.kind == RemainKind::Head) return &r;
+    return nullptr;
+}
+int32_t piecesOf(const C& c, uint32_t parts) {
+    int32_t n = 0;
+    for (const Remain& r : c.world()->remains()) n += parts && r.whose == parts && r.kind != RemainKind::None;
+    return n;
+}
+Vec3 here(const C& c, int32_t x, int32_t y) {
+    const Vec3 o = ConquestOrders::origin(c);
+    Vec3 at{Fixed::fromRatio(x, 1000) - o.x, Fixed::fromRatio(y, 1000) - o.y, Fixed::zero()};
+    at.z = c.world()->groundHeight(at.x, at.y);
+    return at;
+}
+// Deep water nearest to a place (mm on the continent), a way in from its edge.
+bool deepBy(const C& c, int32_t& x, int32_t& y) {
+    const int32_t ox = x, oy = y;
+    for (int32_t r = 10; r < 3000; r += 10)
+        for (int32_t k = 0; k < 48; ++k) {
+            const double a = k * 6.28318 / 48;
+            const int32_t px = ox + static_cast<int32_t>(r * 1000 * std::cos(a)), py = oy + static_cast<int32_t>(r * 1000 * std::sin(a));
+            if (px < 40000 || py < 40000 || px > (c.width() - 1) * C::kCell * 1000 || py > (c.height() - 1) * C::kCell * 1000) continue;
+            bool deep = true;
+            for (int32_t dx = -6; dx <= 6 && deep; dx += 6)
+                for (int32_t dy = -6; dy <= 6 && deep; dy += 6) deep = c.world()->lostToWater(here(c, px + dx * 1000, py + dy * 1000));
+            if (deep) return x = px, y = py, true;
+        }
+    return false;
+}
+
+// Every body of the field blown to pieces, with the victors out of the way.
+void blowApart(Scene& s) {
+    C& c = *s.c;
+    ConquestOrders::standAt(c, s.mine, s.field()->x + 70000, s.field()->y);
+    s.steps(C::kThinkTicks);
+    for (const C::Fallen& d : s.field()->lie) ConquestOrders::world(c).placeSatchel(0, here(c, d.x, d.y), unitStats(UnitType::DwarfGrenadier).satchels.charge, 1);
+    s.steps(12 * C::kTicksPerSecond);
+}
+
+}  // namespace
+
+TEST(a_man_blown_apart_is_buried_by_his_head_and_walks_as_a_ghost_without) {
+    Scene s;
+    C& c = *s.c;
+    CHECK(s.field() != nullptr && c.findStack(s.mine) != nullptr);
+    if (!s.field() || !c.findStack(s.mine)) return;
+    blowApart(s);
+    const std::vector<C::Fallen> lie = s.field()->lie;
+    size_t blown = 0;
+    for (const C::Fallen& d : lie) {
+        blown += d.blown;
+        if (!d.blown || d.lost) continue;
+        const Remain* head = headOf(c, d);
+        CHECK(head != nullptr);
+        const Vec3 at = here(c, d.x, d.y);
+        if (head) CHECK((head->pos - at).flat().length() < Fixed::one());
+    }
+    std::printf("  %zu of %zu blown apart; they weigh %d\n", blown, lie.size(), C::torment(*s.field()));
+    CHECK(blown >= 6);
+    if (blown < 6) return;
+    // Half of them have their heads buried: no piece of those is left, and nothing of theirs walks.
+    std::vector<C::Fallen> first;
+    for (const C::Fallen& d : lie)
+        if (d.blown && !d.lost && first.size() < 3) first.push_back(d);
+    C::Order o;
+    o.kind = C::Order::Kind::Bury;
+    o.side = 0, o.stack = s.mine;
+    for (const C::Fallen& d : first) {
+        o.dead.push_back(d.man);
+        CHECK(piecesOf(c, d.parts) > 3);
+    }
+    c.submit(o);
+    for (int32_t t = 0; t < 240 * 30 && c.mounds().size() < first.size(); ++t) c.step();
+    CHECK(c.mounds().size() == first.size());
+    for (const C::Fallen& d : first) CHECK(piecesOf(c, d.parts) == 0);
+    // Saved, they are still who is whole and who is not; and a save of the last layout, which did not know, is read.
+    std::string why;
+    std::unique_ptr<C> b = C::load(continent(), c.save(), &why);
+    CHECK(b != nullptr && b->checksum() == c.checksum());
+    for (size_t k = 0; b && k < s.field()->lie.size(); ++k) CHECK(b->fields()[0].lie[k].blown == s.field()->lie[k].blown);
+    // The rest are left, and rise: the whole as bones, those in pieces as ghosts, each where his head lies.
+    while (c.findStack(s.mine)) ConquestOrders::disband(c, s.mine, c.findStack(s.mine)->armies.front().id);
+    s.until(C::kNightAt, c.wakesAt(*s.field()));
+    s.steps(C::kThinkTicks * 2);
+    const C::Stack* up = s.field() ? c.findStack(s.field()->stack) : nullptr;
+    CHECK(up != nullptr && told(c, "walk as ghosts"));
+    if (!up) return;
+    size_t ghosts = 0;
+    for (const Army& a : up->armies)
+        for (const Man& m : a.men) {
+            const auto d = std::find_if(lie.begin(), lie.end(), [&](const C::Fallen& f) { return f.man == m.id; });
+            CHECK(d != lie.end() && a.type == (d->blown ? UnitType::Ghost : UnitType::Undead));
+            CHECK(std::none_of(first.begin(), first.end(), [&](const C::Fallen& f) { return f.man == m.id; }));
+            ghosts += a.type == UnitType::Ghost;
+        }
+    CHECK(ghosts == blown - first.size());
+}
+
+TEST(a_man_whose_head_the_deep_water_has_cannot_be_buried_and_comes_up_a_wight) {
+    Scene s;
+    C& c = *s.c;
+    CHECK(s.field() != nullptr && c.findStack(s.mine) != nullptr);
+    if (!s.field() || !c.findStack(s.mine)) return;
+    blowApart(s);
+    int32_t wx = s.field()->x, wy = s.field()->y;
+    CHECK(deepBy(c, wx, wy));
+    const auto one = std::find_if(s.field()->lie.begin(), s.field()->lie.end(), [&](const C::Fallen& d) { return d.blown && !d.lost && headOf(c, d); });
+    CHECK(one != s.field()->lie.end());
+    if (one == s.field()->lie.end()) return;
+    const C::Fallen him = *one;
+    const auto now = [&]() -> const C::Fallen& { return *std::find_if(s.field()->lie.begin(), s.field()->lie.end(), [&](const C::Fallen& d) { return d.man == him.man; }); };
+    CHECK(c.canBury(s.mine, him.man));
+    Remain* head = const_cast<Remain*>(headOf(c, him));  // (as if thrown there)
+    const Vec3 ashore = head->pos;
+    head->pos = here(c, wx, wy);
+    s.steps(C::kThinkTicks);
+    CHECK(now().lost && std::hypot(now().x - wx, now().y - wy) < 1500 && !c.canBury(s.mine, him.man));
+    // Cast up again, he can be; and lost for good, he comes up out of the water.
+    head->pos = ashore;
+    s.steps(C::kThinkTicks);
+    CHECK(!now().lost && c.canBury(s.mine, him.man));
+    head->pos = here(c, wx, wy);
+    s.steps(C::kThinkTicks);
+    while (c.findStack(s.mine)) ConquestOrders::disband(c, s.mine, c.findStack(s.mine)->armies.front().id);
+    s.until(C::kNightAt, c.wakesAt(*s.field()));
+    s.steps(C::kThinkTicks * 2);
+    const C::Stack* up = s.field() ? c.findStack(s.field()->stack) : nullptr;
+    CHECK(up != nullptr && told(c, "come up as wights"));
+    size_t wights = 0;
+    if (up)
+        for (const Army& a : up->armies)
+            for (const Man& m : a.men)
+                if (m.id == him.man) {
+                    ++wights;
+                    CHECK(a.type == UnitType::Wight && m.alive() && m.unit != 0);
+                    std::printf("  he comes up %.1f m from where the water had him\n", std::hypot(m.ax - wx, m.ay - wy) / 1000);
+                    CHECK(std::hypot(m.ax - wx, m.ay - wy) < 12000);
+                }
+    CHECK(wights == 1);
+    // At dawn he goes back to it.
+    s.until(C::kDawnAt, c.tick());
+    s.steps(C::kThinkTicks * 2);
+    CHECK(s.field() && now().lost && std::hypot(now().x - wx, now().y - wy) < 1500);
 }

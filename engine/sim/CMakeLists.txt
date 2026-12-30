@@ -13,6 +13,7 @@ add_library(illyria_sim
     src/world_guard.cpp
     src/world_blast.cpp
     src/world_fire.cpp
+  src/world_errand.cpp
     src/world_keep.cpp
     src/world_walls.cpp
     src/castle_walls.cpp
@@ -55,6 +56,8 @@ add_library(illyria_sim
     src/conquest_save.cpp
     src/conquest_dead.cpp
     src/conquest_wild.cpp
+  src/conquest_ruins.cpp
+  src/conquest_garrison.cpp
     src/conquest_fog.cpp
     src/edges.cpp
     src/world_edges.cpp

@@ -27,6 +27,7 @@ There is no prompt, and no waking: every man on the land is a soldier of the bat
 - **Marching,** its men go on along their route with the battle's initiative: they fight whoever strikes them or crosses their path.
 - **Standing,** yours and the computer lords' alike, each man goes for the nearest enemy who comes within about **45 m** of where his stack stands. Foot close with him; missile troops close to a good bowshot (four fifths of their range) and shoot; healers tend their own.
 - **A garrison holds its post.** A neutral town's garrison never marches anywhere, and the men who keep a gate stay at their gate; they do not chase you across the fields.
+- **But it does not stand and be shot.** Shoot at a town's men from out of their reach and they answer. If they are clearly stronger than your bowmen and whoever guards them, their foot comes out at you, though not far, nor for long. If they have as many bows as you, those come up and shoot back. The rest get behind a wall or a house, or out of bowshot, until the arrows stop. So guard your bowmen. The computer lords' garrisons do the same; your own men in a town wait for your word.
 - **Under your orders,** a stack's men stand to those orders as men do in a skirmish, and the stack's own habits leave them alone until you march them again.
 
 **Fight!** appears while there is a fight anywhere, and brings the camera to the fiercest one on the island; the minimap glows where men are fighting.
@@ -50,7 +51,7 @@ Chance has the part it has in any battle and no more: a shield turns a blow or d
 You are shown no odds, because there are none to show. The only odds in the war are the ones the computer lords work out for themselves before they march, and those decide whether they come, never what happens when they arrive.
 
 ::: note "The one roll of the dice"
-The ruins are fought for in the same way: halt an army at one and what lives there comes out at it (chapter [](#ruins)). Nothing in a new Conquest is thrown with dice any more.
+The ruins are fought for in the same way: their guards stand at their posts till you come near, and their masters wait behind a door that you open (chapter [](#ruins)). Nothing in a new Conquest is thrown with dice any more.
 :::
 
 ## How the computer lords reckon a fight {#dice}
@@ -202,7 +203,9 @@ The sun goes round once in four of the calendar's days: at normal speed about fi
 Men who fall in open country lie where they fell. Leave ten or more unburied and, a week or two later, on some night, **they get up**: your men and the enemy's together, each under his own name, and nobody's soldiers now. They hunt anyone living within a bowshot or so, though never inside a town's walls, and a river does not stop them. At dawn they lie down again; the next night they rise again, until they are put down. They guard nothing. They are only dead.
 
 - **The signs.** Crows gather three days before, and you are told if men of yours lie there. The field's name on the map turns amber, and pale lights stand over the bones after dark.
-- **Bury them.** Click a body, or drag a box over several: each is ringed in white, and your soldiers stay selected. Then press **Bury these dead**, or right-click one of the ringed bodies. (**Pick out the dead here** rings all that lie about the men you have selected.) Up to three men walk to each body, dig a grave beside it, lay the body in and fill it, and a mound with a cross marks the place. A squad of twelve buries twenty in a minute and a half or so. They stop to fight, will not dig with a foe within bowshot, and leave off if you send them elsewhere. Do it by daylight.
+- **Bury them.** Click a body, or drag a box over several: each is ringed in white, and your soldiers stay selected. Then press **Bury these dead**, or right-click one of the ringed bodies. (**Pick out the dead here** rings all that lie about the men you have selected.) Up to three men walk to each body, dig a grave beside it, lay the body in and fill it. As the last earth goes on, the sun breaks through over the grave, by day or by night, and his soul goes up in it: he will never rise. What is left is a mound of bare earth. In a day or two heather takes on it, and in a week or so it is all in flower, so that an old battlefield you tended is purple, and one you did not is bones. A squad of twelve buries twenty in a minute and a half or so. They stop to fight, will not dig with a foe within bowshot, and leave off if you send them elsewhere. Do it by daylight.
+- **Find the heads.** A man blown to pieces is buried by his head: click it (at night a pale light hangs over it) and give the same order. The diggers go to where it lies, and the rest of him goes into the grave with it. Left unburied, he walks as a **ghost**.
+- **Keep them out of the water.** A body, or a blown-off head, that ends up in deep water cannot be buried, though a river may yet cast it up on a bank. If not, he comes up out of the water as a **wight**. Each man blown apart or lost to the water counts as three of the ten it takes to wake a field.
 
 ## What lives between the towns {#wild}
 

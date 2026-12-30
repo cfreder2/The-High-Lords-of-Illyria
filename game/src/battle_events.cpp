@@ -56,11 +56,13 @@ void Battle::observeFight() {
             }
         }
     }
-    // The lull between the bands of a ruin is no end of the fight for it (Conquest::ruinStep): the sheet waits for the last.
+    // A tomb opening is no end of the fight for a ruin (Conquest::ruinStep): the sheet waits for what comes out of it.
     if (!fighting && !fight_.armies.empty())
         for (const sim::Conquest::Place& p : conquest_->places()) {
-            if (p.kind != sim::Conquest::Place::Kind::Ruin || p.taken || p.wave == 0) continue;
-            if (!p.stack && p.wave >= sim::Conquest::ruinWaves(conquest_->sites()[static_cast<size_t>(p.site)].guardian)) continue;
+            if (p.kind != sim::Conquest::Place::Kind::Ruin) continue;
+            // ... and for the light, and those who come down in it.
+            const bool light = p.glow && (p.taken ? p.light && conquest_->tick() < p.light + sim::Conquest::kComeDownTicks : conquest_->tick() < p.glow + 12 * sim::kTicksPerSecond);
+            if (p.opener != me && !(p.open && p.stack) && !light) continue;
             for (const sim::Conquest::Stack& st : conquest_->stacks())
                 fighting = fighting || (st.owner == me && st.path.empty() && !st.armies.empty() && std::hypot(static_cast<double>(st.px) - p.x, static_cast<double>(st.py) - p.y) < 60000);
         }

@@ -1414,6 +1414,38 @@ Mesh pebbles() {
     return m;
 }
 
+Mesh heather(bool flower) {
+    Mesh m;
+    int dice = flower ? 41 : 7;
+    const auto die = [&dice](float a, float b) {
+        const float r = std::sin(static_cast<float>(++dice) * 91.7f) * 4375.5f;
+        return a + (b - a) * (r - std::floor(r));
+    };
+    const V3 wood{0.20f, 0.17f, 0.11f}, green{0.17f, 0.25f, 0.11f}, tip{0.30f, 0.38f, 0.17f};
+    const V3 bells[4] = {{0.36f, 0.17f, 0.34f}, {0.45f, 0.25f, 0.43f}, {0.54f, 0.36f, 0.52f}, {0.31f, 0.15f, 0.27f}};
+    for (int k = 0; k < 16; ++k) {
+        // Each stem leans out from the root and turns up; needles all along it, and on its upper part the bells, close set.
+        const float a = 2.4f * static_cast<float>(k) + die(0, 0.8f), out = die(0.08f, 0.50f), h = die(0.62f, 1.0f) * (1.0f - out * 0.45f);
+        const V3 dir{std::cos(a), std::sin(a), 0}, side{-dir.y, dir.x, 0};
+        const auto at = [&](float t) { return dir * (out * (0.25f + 0.75f * std::sqrt(t)) * t + 0.05f) + V3{0, 0, h * t}; };
+        for (int s = 0; s < 3; ++s) {
+            const V3 p = at(static_cast<float>(s) / 3), q = at(static_cast<float>(s + 1) / 3);
+            for (const V3& w : {side * 0.014f, dir * 0.014f}) flatTri(m, p - w, p + w, q, wood, wood, green);
+        }
+        for (int n = 0; n < 17; ++n) {
+            const float t = 0.14f + 0.84f * (static_cast<float>(n) + die(0, 0.6f)) / 17, b = die(0, 6.2832f);
+            const V3 p = at(t), o{std::cos(b), std::sin(b), 0};
+            const bool bell = flower && t > 0.34f;
+            const float r = bell ? die(0.055f, 0.082f) * (1.25f - 0.6f * t) : die(0.05f, 0.09f);
+            const V3 w{-o.y * r * 0.55f, o.x * r * 0.55f, 0}, c = bell ? bells[(n + k) % 4] * die(0.85f, 1.2f) : (t > 0.6f ? tip : green) * die(0.8f, 1.15f);
+            // (Two leaves set across each other, so that it has a body from every side.)
+            flatTri(m, p - w, p + w, p + o * r + V3{0, 0, r * 0.9f}, c * 0.72f, c * 0.72f, c);
+            flatTri(m, p - V3{0, 0, r * 0.6f}, p + V3{0, 0, r * 0.7f}, p + o * r * 1.1f, c * 0.8f, c, c * 1.1f);
+        }
+    }
+    return m;
+}
+
 Mesh twigs() {
     Mesh m;
     const V3 wood{0.42f, 0.32f, 0.2f}, leaf{0.6f, 0.38f, 0.16f};

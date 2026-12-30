@@ -88,6 +88,36 @@ bool trunkPose(const sim::SceneryFire& s, const sim::Obstacle& o, float ticks, T
     return true;
 }
 
+void Battle::ruinShown(Ruin what, const V3& at, const V3& out) {
+    const auto rnd = [&] { return unitOf(fxSeed_ = hashMix(fxSeed_, world_->tick() + 173u)); };
+    const auto srnd = [&] { return rnd() * 2.0f - 1.0f; };
+    const V3 side{-out.y, out.x, 0};
+    switch (what) {
+        case Ruin::Grind:
+            sfx_.hook(Sound::BoulderRumble, at);
+            for (int i = 0; i < 2; ++i) emit(Particle::Kind::Dirt, at + side * (srnd() * 1.7f) + out * 0.3f + V3{0, 0, 0.2f + rnd() * 4.6f}, V3{srnd() * 0.3f, srnd() * 0.3f, -0.3f}, 0.7f + 0.4f * rnd(), 0.12f + 0.12f * rnd());
+            break;
+        case Ruin::Burst:
+            sfx_.hook(Sound::GateBreak, at);
+            sfx_.hook(Sound::BoulderImpact, at);
+            for (int i = 0; i < 9; ++i)
+                emit(Particle::Kind::Dirt, at + side * (srnd() * 1.6f) + V3{0, 0, rnd() * 3.8f}, out * (3.0f + 5.0f * rnd()) + side * (srnd() * 2.2f) + V3{0, 0, 0.4f + rnd()}, 0.7f + 0.5f * rnd(), 0.22f + 0.22f * rnd());
+            for (int i = 0; i < 16; ++i)
+                emit(Particle::Kind::Earth, at + side * (srnd() * 1.6f) + V3{0, 0, 0.5f + rnd() * 3.5f}, out * (4.0f + 7.0f * rnd()) + side * (srnd() * 3.0f) + V3{0, 0, 1.0f + 3.0f * rnd()}, 0.9f + 0.6f * rnd(), 0.10f + 0.16f * rnd());
+            for (int i = 0; i < 22; ++i)
+                emit(Particle::Kind::Ember, at + side * (srnd() * 1.4f) + V3{0, 0, rnd() * 3.0f}, out * (2.0f + 6.0f * rnd()) + side * srnd() + V3{0, 0, 1.0f + 2.0f * rnd()}, 1.0f + rnd(), 0.05f + 0.05f * rnd());
+            break;
+        case Ruin::Light: sfx_.hook(Sound::Heal, at); break;
+        case Ruin::Alight:
+            sfx_.hook(Sound::Heal, at);
+            for (int i = 0; i < 10; ++i) {
+                const float a = 6.2832f * rnd();
+                emit(Particle::Kind::Spark, at + V3{0, 0, 0.15f}, V3{std::cos(a) * 2.0f, std::sin(a) * 2.0f, 0.8f + rnd()}, 0.5f + 0.4f * rnd(), 0.05f);
+            }
+            break;
+    }
+}
+
 void Battle::spadeful(const V3& at) {
     const auto rnd = [&] { return unitOf(fxSeed_ = hashMix(fxSeed_, world_->tick() + 131u)); };
     const auto srnd = [&] { return rnd() * 2.0f - 1.0f; };

@@ -2643,6 +2643,14 @@ void oldStone(inout vec3 albedo, inout vec3 n, float own) {
     albedo = mix(albedo, mix(vec3(0.115, 0.145, 0.055), vec3(0.21, 0.225, 0.085), stoneNoise(p * 9.0)) * (0.8 + 0.4 * stoneNoise(p * 27.0)), moss * 0.88);
 }
 void main() {
+    // The dark in a tomb's doorway (the tint's red 5; its green, how the glow of what is in there stands).
+    if (vTint.r > 4.5) {
+        float high = vWorld.z - vFoot - 2.6;
+        float lick = valueNoise2(vec2(vWorld.x + vWorld.y, high * 0.8 - uTime * 1.7) * 1.6);
+        float glow = vTint.g * exp(-max(high, 0.0) * 0.42) * (0.55 + 0.75 * lick);
+        oColor = vec4(throughAir(vec3(0.012, 0.010, 0.012) * kDay + vec3(1.35, 0.30, 0.05) * glow, vWorld, 1.0), 1.0);
+        return;
+    }
     vec3 n = normalize(vNormal);
     // (The picture's own word, in its alpha: a half, it shines (a well of life); three quarters, it goes with whoever takes it.
     // The tint's red 3: a place of the wild, painted with its own moss and damp; 4: what was there is gone, or it is dry.)
@@ -2691,6 +2699,8 @@ out vec2 vUv;
 out float vFoot;  // how high up the plant (m)
 uniform vec4 uHole;  // the battlefield: the close-up land's cover stops at its edge
 uniform vec4 uRuin;  // the ruin nearest the camera: its platform's middle and half extents (m; no width: none)
+uniform vec4 uGraves[24];   // the graves nearest: middle, and the way each lies (nothing but its own heather grows on one)
+uniform vec4 uGravesAll;    // a circle about them all, and how many there are
 int coverGround(vec2 xy) {
     return int(texelFetch(uGround, texCell(floor(xy / uCellSize), uCells - 1.0), 0).r * 16.0 + 0.5);
 }
@@ -2743,6 +2753,12 @@ void main() {
         float d = length(max(q, 0.0));
         if (d < 8.0) density *= 1.0 - 0.9 * ruinBare(xy, d, 5.5);
     }
+    if (uGravesAll.w > 0.0 && distance(xy, uGravesAll.xy) < uGravesAll.z)
+        for (int i = 0; i < int(uGravesAll.w); ++i) {
+            vec2 off = xy - uGraves[i].xy;
+            vec2 q = vec2(dot(off, uGraves[i].zw), dot(off, vec2(-uGraves[i].w, uGraves[i].z))) / vec2(1.45, 0.95);
+            if (dot(q, q) < 1.0) { gl_Position = kCulled; return; }
+        }
     float strand = step(-1000.0, level);
     if (sand) density = kind < 0.5 ? 0.5 * smoothstep(0.60, 0.78, valueNoise2(xy * 0.12 + 77.0) * 0.6 + valueNoise2(xy * 0.7 + 6.0) * 0.4) : kind < 1.5 ? 0.0 : kind < 2.5 ? 0.12 + 0.6 * strand * smoothstep(0.4, 0.7, valueNoise2(xy * 0.23 + 21.0)) : kind < 3.5 ? 0.03 + 0.30 * strand : 0.0;
     density *= 1.0 - onRoad * (kind < 2.5 && kind > 1.5 ? 0.0 : 0.95);
@@ -2982,7 +2998,10 @@ void main() {
         // Black where nobody has been; what was seen and is out of sight a dim grey memory of itself.
         float sight = sightHere();
         vec3 memory = vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(0.27, 0.29, 0.33);
-        c = mix(memory, c, smoothstep(0.55, 0.95, sight)) * smoothstep(0.06, 0.42, sight);
+        vec3 seen = mix(memory, c, smoothstep(0.55, 0.95, sight)) * smoothstep(0.06, 0.42, sight);
+        // (Light standing against the sky is seen from anywhere: what kShaftFs has taken from the picture's alpha.)
+        float lit = texture(uFogDepth, vUv).r > 0.99999 ? 1.0 - texture(uScene, vUv).a : 0.0;
+        c = seen + vec3(1.0, 0.86, 0.58) * lit * (1.0 - smoothstep(0.06, 0.42, sight)) * 0.75;
     }
     oColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }
@@ -4460,6 +4479,86 @@ void main() {
 // The specks floating in the water: instances hashed from their index, held in a box about the eye (world-anchored, wrapping
 // as it moves, so they hang still as the camera passes through them), drifting slowly. Drawn only while the eye is under
 // the surface (renderer.cpp, uUw.x > 0): no cost above.
+// A shaft of light standing on the ground (Renderer::drawShafts): a sheet along its length, turned to the eye.
+inline const char* kShaftVs = R"(
+layout(location = 0) in vec4 iAt;    // its foot; how wide, metres
+layout(location = 1) in vec4 iLean;  // what it leans a metre of height, x and y; its strength; how tall
+out vec2 vAcross;  // -1 to 1 across it; metres up it
+out float vTall;
+out float vStrength;
+flat out float vSeed;
+void main() {
+    if (iLean.z <= 0.002) { gl_Position = kCulled; return; }
+    if (iLean.w < 0.0) {  // a soul: upright, turned to the eye, before the light it is in
+        vec2 on = vec2(float(gl_VertexID & 1) * 2.0 - 1.0, float((gl_VertexID >> 1) & 1));
+        vec3 look = normalize(uEye - iAt.xyz);
+        vec3 stand = normalize(mix(vec3(0.0, 0.0, 1.0), normalize(cross(look, uCamRight)), smoothstep(0.55, 0.95, look.z)));
+        vec3 at = iAt.xyz + uCamRight * on.x * iAt.w - stand * iLean.w * on.y + look * 0.6;
+        vAcross = on;
+        vTall = -1.0;
+        vStrength = iLean.z;
+        vSeed = fract(dot(iAt.xy, vec2(0.137, 0.271)));
+        gl_Position = uViewProj * vec4(at, 1.0);
+        return;
+    }
+    float s = float(gl_VertexID & 1) * 2.0 - 1.0, t = float((gl_VertexID >> 1) & 1);
+    vec3 axis = normalize(vec3(iLean.xy, 1.0));
+    vec3 foot = iAt.xyz - axis * 0.4;
+    vec3 on = foot + axis * iLean.w * t;
+    // (Looked at along its length it has no side to show: it thins, and is not turned edge on.)
+    vec3 eye = uEye - (foot + axis * clamp(dot(uEye - foot, axis), 0.0, iLean.w));
+    vec3 side = normalize(cross(axis, eye) + vec3(1e-5, 0.0, 0.0));
+    vec3 world = on + side * s * iAt.w * mix(1.0, 0.62, t);
+    vAcross = vec2(s, t * iLean.w);
+    vTall = iLean.w;
+    vStrength = iLean.z * smoothstep(1.0, 9.0, distance(uEye, on));
+    vSeed = fract(dot(iAt.xy, vec2(0.137, 0.271)));
+    gl_Position = uViewProj * vec4(world, 1.0);
+}
+)";
+inline const char* kShaftFs = R"(
+in vec2 vAcross;
+in float vTall;
+in float vStrength;
+flat in float vSeed;
+out vec4 oColor;
+float limb(vec2 p, vec2 a, vec2 b, float ra, float rb) {
+    float t = clamp(dot(p - a, b - a) / dot(b - a, b - a), 0.0, 1.0);
+    return length(p - mix(a, b, t)) - mix(ra, rb, t);
+}
+void main() {
+    if (vTall < 0.0) {
+        // A man made of light: his arms at his sides, and below the waist only a mist drawn after him.
+        float y = vAcross.y, x = vAcross.x * 0.5;
+        float below = 1.0 - smoothstep(0.0, 0.52, y);
+        x += (valueNoise2(vec2(y * 5.0 + uTime * 0.7, vSeed * 40.0)) - 0.5) * 0.34 * below;
+        vec2 p = vec2(x, y);
+        float d = limb(p, vec2(0.0, 0.905), vec2(0.0, 0.925), 0.040, 0.044);
+        d = min(d, min(limb(p, vec2(-0.075, 0.795), vec2(0.075, 0.795), 0.034, 0.034), limb(p, vec2(0.0, 0.77), vec2(0.0, 0.56), 0.078, 0.056)));
+        d = min(d, limb(p, vec2(0.0, 0.55), vec2(0.0, 0.06), 0.068, 0.030));
+        for (float s = -1.0; s < 1.5; s += 2.0) {
+            vec2 elbow = vec2(s * 0.142, 0.655);
+            d = min(d, min(limb(p, vec2(s * 0.100, 0.795), elbow, 0.030, 0.023), limb(p, elbow, vec2(s * 0.150, 0.525), 0.022, 0.015)));
+        }
+        float wisp = 0.72 + 0.5 * valueNoise2(vec2(x * 16.0 + vSeed * 9.0, y * 9.0 + uTime * 1.1));
+        float core = 1.0 - smoothstep(-0.022, 0.010, d), halo = exp(-max(d, 0.0) * 22.0) * 0.14;
+        float a = (core * wisp * mix(1.0, 0.45, below) + halo) * vStrength * smoothstep(0.0, 0.22, y) * (1.0 - smoothstep(0.75, 1.0, abs(vAcross.x))) * (1.0 - smoothstep(0.96, 1.0, y));
+        vec3 light = min(vec3(0.90, 0.95, 1.0) * a * 0.74, vec3(0.80));
+        oColor = vec4(light, clamp(light.r, 0.0, 1.0));
+        return;
+    }
+    float edge = 1.0 - abs(vAcross.x);
+    float body = edge * edge * (3.0 - 2.0 * edge) * edge;  // (no edge to be seen: it thins away)
+    // Streaks along it that slide past one another, and dust turning in it.
+    float streak = 0.62 + 0.55 * valueNoise2(vec2(vAcross.x * 3.4 + vSeed * 40.0 + uTime * 0.13, vAcross.y * 0.035 - uTime * 0.05));
+    float dust = smoothstep(0.80, 0.97, valueNoise2(vec2(vAcross.x * 11.0 + vSeed * 70.0 + sin(uTime * 0.4 + vAcross.y), vAcross.y * 3.2 + uTime * 0.55)));
+    float up = vAcross.y / vTall;
+    float a = body * streak * vStrength * (1.0 - smoothstep(0.35, 1.0, up)) * (0.75 + 0.6 * exp(-vAcross.y * 0.22));
+    vec3 warm = mix(vec3(1.0, 0.72, 0.34), vec3(1.0, 0.90, 0.64), edge * edge);
+    vec3 light = min(warm * a * (0.66 + dust * 0.5), warm * 0.9);
+    oColor = vec4(light, clamp(light.r, 0.0, 1.0));  // (adds light; the alpha, for the fog of war: Renderer::drawBeams)
+}
+)";
 inline const char* kMoteVs = R"(
 out vec2 vUv;
 out float vA;

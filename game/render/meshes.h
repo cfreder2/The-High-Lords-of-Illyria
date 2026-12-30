@@ -33,6 +33,8 @@ Mesh keg();
 // A satchel charge standing on its foot, about 0.8 wide and 0.75 high: a fat leather bag, its flap buckled down over the powder,
 // a strap round it and a cord fuse standing out of its top, whose end is at (0.10, 0.02, 0.98).
 Mesh satchel();
+// A tuft of heather, its root at the origin, about 1 high and 1 across: wiry stems, green only or in flower.
+Mesh heather(bool flower);
 // A felled trunk about its own middle: along x from -1 to 1, radius 1 (scaled to its length and girth), sawn ends.
 Mesh trunk();
 Mesh house();

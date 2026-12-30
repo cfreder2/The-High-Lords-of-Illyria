@@ -277,97 +277,248 @@ struct AtRuin : AtPlace {
     explicit AtRuin(int32_t guard) : AtPlace(K::Ruin, guard) {}
     const C::SiteState& site() const { return c->sites()[static_cast<size_t>(place().site)]; }
     int32_t waves() const { return C::ruinWaves(site().guardian); }
+    // The band stood so many metres from it, before its stair.
+    void standOff(int32_t metres) {
+        int32_t x, y;
+        c->ruinSpot(place(), 0, -metres * 100, x, y);
+        ConquestOrders::standAt(*c, band, x, y);
+    }
+    void openTomb() {
+        C::Order o;
+        o.kind = C::Order::Kind::OpenTomb, o.side = 0, o.stack = band;
+        c->submit(o);
+        steps(1);
+    }
 };
 }  // namespace
 
-TEST(a_ruin_is_fought_for_band_after_band_and_a_hero_claims_it) {
-    AtRuin s(3);  // (the restless dead: two bands)
-    CHECK(s.waves() == 2 && !s.c->canSearch(s.band));  // (no dice here)
-    CHECK(!ConquestOrders::search(*s.c, s.band));
+TEST(a_ruins_guard_is_at_its_posts_before_anybody_is_near_and_some_stand_on_its_walls) {
+    AtRuin s(3);  // (the restless dead: 14 about it, 16 in the tomb)
+    CHECK(s.waves() == 2 && !s.c->canSearch(s.band) && !ConquestOrders::search(*s.c, s.band));  // (no dice here)
+    // Come up from a long way off, as an army does.
+    s.standOff(300);
+    s.steps(2 * C::kThinkTicks);
+    CHECK(s.place().stack != 0 && s.place().wave == 1 && s.place().open == 0);
+    const C::Stack* guard = s.c->findStack(s.place().stack);
+    CHECK(guard && guard->owner == C::kNeutral && guard->wild == C::Stack::Wild::Keeper && menOf(*s.c, s.place().stack) == 14);
+    if (!guard) return;
+    const World& w = *s.c->presentedWorld();
+    int32_t high = 0;
+    std::map<uint32_t, Vec3> was;
+    for (const Army& a : guard->armies)
+        for (const Man& m : a.men) {
+            const Unit* u = m.unit ? w.findUnit(m.unit) : nullptr;
+            CHECK(u && m.post);
+            if (!u) continue;
+            was[m.id] = u->pos;
+            high += (u->pos.z - w.region()->terrain().heightAt(u->pos.x, u->pos.y)).toDouble() > 3;
+        }
+    CHECK(high >= 10);
+    // There they stay, up on the stone, while nobody comes near.
+    s.steps(200);
+    guard = s.c->findStack(s.place().stack);
+    CHECK(guard != nullptr);
+    for (const Army& a : guard->armies)
+        for (const Man& m : a.men) CHECK(w.findUnit(m.unit)->pos == was[m.id]);
+    // The army comes: they are down off the walls on their own feet, unhurt, and at it.
+    s.standOff(28);
+    s.steps(240);
+    guard = s.c->findStack(s.place().stack);
+    CHECK(guard != nullptr && told(*s.c, 0, "has seen us"));
+    if (guard)
+        for (const Army& a : guard->armies)
+            for (const Man& m : a.men) CHECK(!m.post || !m.alive());
+}
+
+TEST(what_is_in_a_ruins_tomb_waits_for_its_door_and_the_light_brings_the_allies) {
+    AtRuin s(3);
     const int32_t gold = s.c->sides()[0].gold;
-    int32_t came = 0;
-    for (int32_t w = 1; w <= 2; ++w) {
-        for (int32_t t = 0; t < C::kLullTicks + 260 && !s.place().stack; ++t) s.steps(1);
-        CHECK(s.place().stack != 0 && s.place().wave == w);
-        const C::Stack* out = s.c->findStack(s.place().stack);
-        CHECK(out && out->owner == C::kNeutral && out->wild == C::Stack::Wild::Keeper);
-        came += menOf(*s.c, s.place().stack);
-        CHECK(!s.place().taken && s.c->sides()[0].gold == gold);
-        // (Beaten.) The next does not come at once.
-        s.keepersGone();
-        s.steps(2 * C::kThinkTicks);
-        if (w == 1) CHECK(s.place().stack == 0 && s.place().dry > s.c->tick());
-    }
-    CHECK(came == 30);
-    s.steps(C::kHoldTicks + 3 * C::kThinkTicks);
-    CHECK(s.place().taken && s.site().searched && s.c->sides()[0].gold >= gold + 200);
+    s.standOff(28);
+    s.steps(2 * C::kThinkTicks);
+    CHECK(s.place().stack != 0);
+    s.keepersGone();
+    s.steps(C::kLullTicks + 200);
+    // The guard down, the tomb is shut, and stays so till the player says.
+    CHECK(s.place().stack == 0 && s.place().open == 0 && !s.place().taken && told(*s.c, 0, "Its tomb is shut"));
+    CHECK(s.c->tombFor(s.band) == &s.place());
+    s.openTomb();
+    CHECK(s.place().opener == 0);
+    for (int32_t t = 0; t < 1500 && !s.place().open; ++t) s.steps(1);
+    CHECK(s.place().open != 0 && s.place().stack != 0 && s.place().wave == 2 && !s.c->tombFor(s.band));
+    CHECK(menOf(*s.c, s.place().stack) == 16 && told(*s.c, 0, "The tomb is opening"));
+    // All of them behind the door while it grinds; then out, one after another, and nobody left on the way.
+    const World& w = *s.c->presentedWorld();
+    const auto rushing = [&] {
+        int32_t n = 0;
+        if (const C::Stack* out = s.c->findStack(s.place().stack))
+            for (const Army& a : out->armies)
+                for (const Man& m : a.men) n += m.unit && w.findUnit(m.unit) && w.findUnit(m.unit)->errand.kind == Unit::Errand::Kind::Rush;
+        return n;
+    };
+    CHECK(rushing() == 16);
+    s.steps(C::kDoorTicks - C::kThinkTicks);
+    CHECK(rushing() == 16);
+    s.steps(400);
+    CHECK(rushing() == 0);
+    s.keepersGone();
+    s.steps(2 * C::kThinkTicks);
+    CHECK(s.place().glow != 0 && !s.place().taken && s.c->sides()[0].gold == gold);
+    s.standOff(18);
+    for (int32_t t = 0; t < 900 && !s.place().taken; ++t) s.steps(1);
+    CHECK(s.place().taken && s.place().light != 0 && s.site().searched && s.c->sides()[0].gold >= gold + 200);
+    // Those the light brings: over the court, then on their feet in it, the player's own.
+    s.steps(2);
     const C::Stack* band = s.c->findStack(s.band);
-    bool prize = false;
-    for (const Army& a : band->armies) prize = prize || !a.artifacts.empty() || a.ally;
-    CHECK(prize && told(*s.c, 0, " and found ") && told(*s.c, 0, "stirs in "));
+    const Army* ally = nullptr;
+    for (const Army& a : band->armies) if (a.ally) ally = &a;
+    CHECK(ally != nullptr);
+    if (!ally) return;
+    for (const Man& m : ally->men) {
+        const Unit* u = m.unit ? w.findUnit(m.unit) : nullptr;
+        CHECK(u && u->errand.kind == Unit::Errand::Kind::Descend);
+    }
+    s.steps(C::kComeDownTicks + 60);
+    for (const Army& a : s.c->findStack(s.band)->armies)
+        if (a.ally)
+            for (const Man& m : a.men) {
+                const Unit* u = m.unit ? w.findUnit(m.unit) : nullptr;
+                CHECK(u && u->alive() && u->owner == 0 && !u->errand.on() && !m.post);
+                if (u) CHECK(std::abs((u->pos.z - w.region()->terrain().heightAt(u->pos.x, u->pos.y)).toDouble()) < 3.2);
+            }
     // Once.
     const int32_t after = s.c->sides()[0].gold;
     s.steps(C::kLullTicks + C::kHoldTicks);
     CHECK(s.c->sides()[0].gold == after && s.place().stack == 0);
 }
 
-TEST(a_ruins_guards_come_out_clear_of_the_men_who_woke_them_and_with_a_warning) {
-    for (int32_t guard : {0, 3, 5}) {
+TEST(what_bursts_out_of_a_tomb_throws_aside_whoever_stands_before_the_door) {
+    for (const int32_t guard : {2, 5, 6, 7}) {
         AtRuin s(guard);
-        int32_t warned = -1, out = -1;
-        for (int32_t t = 0; t < 400 && out < 0; ++t) {
+        s.standOff(28);
+        s.steps(2 * C::kThinkTicks);
+        s.keepersGone();
+        s.steps(C::kLullTicks);
+        s.openTomb();
+        for (int32_t t = 0; t < 1500 && !s.place().open; ++t) s.steps(1);
+        CHECK(s.place().open != 0);
+        const World& w = *s.c->presentedWorld();
+        int32_t thrown = 0;
+        for (int32_t t = 0; t < C::kDoorTicks + 240; ++t) {
             s.steps(1);
-            if (warned < 0 && told(*s.c, 0, "stirs in ")) warned = t;
-            if (s.place().stack) out = t;
+            for (const Army& a : s.c->findStack(s.band)->armies)
+                for (const Man& m : a.men)
+                    if (const Unit* u = m.unit ? w.findUnit(m.unit) : nullptr) thrown += u->alive() && u->offHisFeet();
         }
-        CHECK(warned >= 0 && out - warned >= 5 * C::kTicksPerSecond);
-        const C::Stack* them = s.c->findStack(s.place().stack);
-        const C::Stack* us = s.c->findStack(s.band);
-        CHECK(them && us);
-        if (!them || !us) continue;
-        double near = 1e9;
-        for (const Army& a : them->armies)
-            for (const Man& m : a.men)
-                for (const Army& b : us->armies)
-                    for (const Man& n : b.men)
-                        if (n.alive()) near = std::min(near, std::hypot(m.ax - n.ax, m.ay - n.ay) / 1000.0);
-        std::printf("  guard %d: warned %.1f s before, nearest %.1f m off\n", guard, (out - warned) / 30.0, near);
-        CHECK(near > 10);
+        CHECK(thrown > 0);  // (whoever opened it stood at the door)
+        if (const C::Stack* out = s.c->findStack(s.place().stack))
+            for (const Army& a : out->armies)
+                for (const Man& m : a.men) {
+                    CHECK(!m.post);
+                    if (const Unit* u = m.unit ? w.findUnit(m.unit) : nullptr; u && u->alive()) CHECK(w.standable(u->pos));  // (none left in the stone)
+                }
     }
 }
 
 TEST(a_ruin_gives_nothing_to_men_without_a_hero_and_lets_a_marching_army_by) {
     AtRuin s(0);
+    s.standOff(60);
     C::Stack& band = ConquestOrders::stack(*s.c, s.band);
-    // On its way elsewhere: nothing stirs.
+    // On its way elsewhere, well clear of the stones: nothing stirs.
     band.path = {{band.cx, band.cy}, {band.cx + 1, band.cy}};
     band.progress = 0;
-    s.steps(C::kThinkTicks);
-    CHECK(s.place().wave == 0 && s.place().stack == 0);
+    s.steps(2 * C::kThinkTicks);
+    CHECK(s.place().stack != 0 && s.place().wave == 1);
+    for (const Army& a : s.c->findStack(s.place().stack)->armies)
+        for (const Man& m : a.men) CHECK(m.post != 0);
     ConquestOrders::stack(*s.c, s.band).path.clear();
-    // Halted there, and the guard beaten; but the hero is dead.
-    for (int32_t t = 0; t < 300 && !s.place().stack; ++t) s.steps(1);
-    CHECK(s.place().wave == 1);
+    // Everything beaten; but the hero is dead.
+    s.keepersGone();
+    s.standOff(25);
+    s.steps(C::kLullTicks);
+    s.openTomb();
+    for (int32_t t = 0; t < 1500 && !s.place().open; ++t) s.steps(1);
+    s.steps(2);
     s.keepersGone();
     const C::Stack& left = *s.c->findStack(s.band);
     for (size_t a = 0; a < left.armies.size(); ++a)
         if (left.armies[a].hero()) ConquestOrders::man(*s.c, s.band, a, 0).hp = 0;
     s.steps(3 * C::kHoldTicks);
-    CHECK(!s.place().taken && !s.site().searched);
+    CHECK(s.place().open != 0 && !s.place().taken && !s.site().searched);
 }
 
-TEST(a_fight_at_a_ruin_is_saved_in_its_midst_and_an_older_save_keeps_its_dice) {
+TEST(those_within_a_ruin_stand_on_its_floor_and_come_out_to_fight) {
+    AtRuin s(6);  // (18 about it, 10 wights within)
+    s.standOff(300);
+    s.steps(2 * C::kThinkTicks);
+    const World& w = *s.c->presentedWorld();
+    const double ground = continent().sites()[static_cast<size_t>(s.place().site)].pos.z.toDouble();
+    int32_t within = 0;
+    for (const Army& a : s.c->findStack(s.place().stack)->armies)
+        for (const Man& m : a.men)
+            if (a.type == UnitType::Wight) within += std::abs(w.findUnit(m.unit)->pos.z.toDouble() - ground - 2.64) < 0.1;
+    CHECK(within == 10);
+    s.standOff(28);
+    int32_t down = 0;
+    std::set<uint32_t> left;
+    for (int32_t t = 0; t < 1500; ++t) {
+        s.steps(1);
+        if (const C::Stack* g = s.c->findStack(s.place().stack))
+            for (const Army& a : g->armies)
+                for (const Man& m : a.men)
+                    if (const Unit* u = m.unit ? w.findUnit(m.unit) : nullptr; u && a.type == UnitType::Wight && u->pos.z.toDouble() < ground + 1.2) left.insert(m.id);
+    }
+    down = static_cast<int32_t>(left.size());
+    std::printf("  %d of 10 came down into the court\n", down);
+    CHECK(down >= 7 || s.c->findStack(s.band) == nullptr);
+}
+
+TEST(a_ruins_guard_nobody_troubled_is_gone_when_the_army_is) {
+    AtRuin s(3);
+    s.standOff(300);
+    s.steps(2 * C::kThinkTicks);
+    CHECK(s.place().stack != 0);
+    s.standOff(600);
+    s.steps(2 * C::kThinkTicks);
+    CHECK(s.place().stack == 0 && s.place().wave == 0);
+}
+
+TEST(a_fight_at_a_ruin_is_saved_at_every_turn_of_it_and_an_older_save_keeps_its_dice) {
     AtRuin s(5);
-    s.steps(240);
-    CHECK(s.place().wave == 1);
     std::string why;
-    std::unique_ptr<C> b = C::load(continent(), s.c->save(), &why);
-    CHECK(b != nullptr);
-    if (!b) return;
-    CHECK(b->places()[s.at].wave == 1 && b->places()[s.at].stack == s.place().stack && b->places()[s.at].site == s.place().site);
-    s.steps(300);
-    for (int32_t t = 0; t < 300; ++t) b->step();
-    CHECK(s.c->save() == b->save());
+    const auto alike = [&](const char* when) {
+        std::unique_ptr<C> b = C::load(continent(), s.c->save(), &why);
+        CHECK(b != nullptr);
+        if (!b) return;
+        const C::Place &p = s.place(), &q = b->places()[s.at];
+        CHECK(q.wave == p.wave && q.stack == p.stack && q.site == p.site && q.open == p.open && q.glow == p.glow && q.light == p.light && q.opener == p.opener);
+        s.steps(90);
+        for (int32_t t = 0; t < 90; ++t) b->step();
+        const bool same = s.c->save() == b->save();
+        if (!same) std::printf("  not alike %s\n", when);
+        CHECK(same);
+    };
+    s.standOff(300);
+    s.steps(30);
+    alike("at their posts");
+    s.standOff(28);
+    s.steps(24);
+    alike("coming down off the walls");
+    s.keepersGone();
+    s.steps(C::kLullTicks);
+    s.openTomb();
+    alike("on the way to the door");
+    for (int32_t t = 0; t < 1500 && !s.place().open; ++t) s.steps(1);
+    s.steps(20);
+    alike("the door opening");
+    alike("coming out");
+    s.keepersGone();
+    s.steps(30);
+    alike("in the light");
+    s.standOff(18);
+    for (int32_t t = 0; t < 900 && !s.place().taken; ++t) s.steps(1);
+    CHECK(s.place().taken);
+    s.steps(45);
+    alike("allies coming down");
     const std::unique_ptr<C> old = C::load(continent(), s.c->save(14), &why);
     CHECK(old != nullptr);
     if (old) CHECK(old->ruinAt(s.place().site) == nullptr && old->places().size() + 34 == s.c->places().size());

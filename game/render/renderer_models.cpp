@@ -113,6 +113,7 @@ bool Renderer::loadModel(ModelKind kind, const uint8_t* mesh, size_t meshBytes, 
 
     if (!still) {
         makeRubble();
+        makeTomb();
         uploadRuins(ruinInstances_);  // the sites already laid out now get the model
     }
     return true;
@@ -125,6 +126,7 @@ void Renderer::uploadRuins(const std::vector<float>& instances) {
     uploadMeshInstances(ruins_, model ? std::vector<float>{} : instances);
     m.instances = model ? instances : std::vector<float>{};
     layRubble();
+    layTombs({});
 }
 
 namespace {

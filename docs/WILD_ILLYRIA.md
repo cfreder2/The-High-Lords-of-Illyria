@@ -58,27 +58,30 @@ and marked on a lord's map once his men come near it (120 m). Each gives once, e
 The 34 ruins of the land are the big risk for the big reward, and are fought for like the rest (built 2026-12-29; before, a hero's
 search was a throw of dice in a line of news).
 
-- **Halt an army there** (two thirds of its men within 45 m) and what is in it comes out, on the side the army is on. An
-  army that only marches by is let go by.
-- **Band after band**, one to three, ten seconds between them. The last is the ruin's master. The next waits until an army is there:
-  a lord may draw off, mend and come back, and those put down stay down.
+- **Nobody appears out of nothing** (2026-12-30; before, the bands came up beside the army one after another). The guards are at their
+  posts from 330 m off, well before a man can see them: twelve posts on wall tops and columns, twelve about the stones, sixteen on the
+  floor within (`kOuter`, `kInner`, `engine/sim/src/conquest_ruins.cpp`). They leave again, untroubled, when every army is 420 m off.
+- **They stir** when men halt within 40 m or anybody passes within 26 m; those within wait for 21 m. Those on the walls leap down.
+- **The tomb** (`Order::Kind::OpenTomb`): with the guard down, one man walks to the door; it opens in three seconds, and the ruin's
+  master and those with him rush out at 9 m/s, the great ones throwing aside whoever is in the way (`World::rush`).
 - **What is in it** is worse the further the ruin lies from every old capital:
 
-| In the ruin | Bands |
-|---|---|
-| the bones of its old garrison | 12 skeletons |
-| a band of brigands | 10 light infantry and 3 berserkers |
-| two giants | 14 skeletons; then the giants |
-| the restless dead | 14 skeletons; then 8 wights and 8 ghosts |
-| great spiders | 5; then 8 |
-| minotaurs | 16 skeletons; 6 wights and 8 ghosts; then 5 minotaurs |
-| demons | 18 skeletons; 10 wights; then 2 demons and 8 ghosts |
-| the devils of the deep vault | 8 wights and 14 skeletons; 4 minotaurs and 8 ghosts; then 4 devils and a demon |
+| In the ruin | About it, on its walls and within | In its tomb |
+|---|---|---|
+| the bones of its old garrison | 8 skeletons | 4 skeletons |
+| a band of brigands | 10 light infantry | 3 berserkers |
+| two giants | 14 skeletons | 2 giants |
+| the restless dead | 14 skeletons | 8 wights and 8 ghosts |
+| great spiders | 5 spiders | 8 spiders |
+| minotaurs | 16 skeletons; 6 wights and 8 ghosts | 5 minotaurs |
+| demons | 18 skeletons; 10 wights | 2 demons and 8 ghosts |
+| the devils of the deep vault | 8 wights and 14 skeletons; 4 minotaurs and 8 ghosts | 4 devils and a demon |
 
 - **A hero claims it**: with all of it down, a hero within 30 m, and nobody else's men there, has the treasure in four seconds. Men without
   a hero can clear a ruin, and another lord's hero can walk in after them.
-- **The treasure**: gold always (120 to 350, more behind the worse guards), and with it an artifact or allies: always behind the giants
-  and worse, half the time behind the first two.
+- **The light and the allies**: with the master dead, shafts of light come down on the ruin (`Renderer::drawBeams`). The hero has gold
+  (120 to 350) and, if the stack has room, a band "of the Light" that comes down in beams of its own (`World::descend`): heavy infantry,
+  wizards or unicorns, by the guard. An artifact besides four times in ten, and always where there was no room for allies.
 - **The map** names what keeps a ruin once a lord's men have come within 120 m, and says when one lies cleared and unclaimed.
 - **How they look** (2026-12-30): one model, but no two of one stone: each has its own colour and its own share of moss. The
   weathering is drawn on it (`oldStone`, `game/render/shaders.h`): deep joints, grain, cracks, rain's dark runs, lichen. About it the
@@ -86,7 +89,7 @@ search was a throw of dice in a line of news).
   walk over the fallen stones, so these stay low; what blocks a man is the ruin itself, as before.
 - **Computer lords** go with the hero's whole stack, or from a town with all but its weakest army, and only where they weigh one and a half
   times all that is left in it.
-- A save from before (layout 14 and older) keeps the dice.
+- A save from before (layout 14 and older) keeps the dice; one of layouts 15 and 16 has its ruins turned to these.
 
 ## 4. Chance encounters
 
@@ -106,6 +109,6 @@ An army in open country (150 m or more from any town) may be met on its way.
 - `Conquest::Setup::landless`, `::wild`: both on for every new war from the menu, off for the older tests and saves.
 - `engine/sim/src/conquest_wild.cpp`: the places (`Place`), their keepers, the encounters, the hunting.
 - `Stack::wild`: the stack is one of these (never a garrison, never quits a field, never raises a banner).
-- Deterministic like the rest: the seeded generator and integers only, saved (layout 13, the ruins 15) and in the checksum.
+- Deterministic like the rest: the seeded generator and integers only, saved (layout 13, the ruins 15, their posts and tombs 17) and in the checksum.
 - Drawn by the page: the props at each place its side has found, the creatures as soldiers are.
 - Models: `tools/models/creatures/`, `tools/models/soldiers/{bear3d,ghost3d}.py`, `tools/models/props/`. Tests: `tests/test_conquest_wild.cpp`.

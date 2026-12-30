@@ -60,11 +60,13 @@ public:
         V3 at;
         uint32_t seed = 0;
         bool bones = true, light = false;
+        bool skull = false;    // (without `bones`) all there is of him
         bool marked = false;   // picked out to be buried
         float dug = 0;         // his burial, 0 not begun .. 1 done: the hole dug at `pit`, he laid in it, the earth put back
         V3 pit;
         uint32_t unit = 0;     // his body in the world (sim::Unit::id), or 0
-        bool mound = false;    // a grave filled in, at `at`: nothing else is to see
+        bool mound = false;    // a grave filled in, at `at`: a heap of earth, and nothing else
+        float days = 0;        // since it was: grass and heather grow over it, and the heather flowers
     };
     void setGraves(std::vector<Grave> graves);
     // Who is digging, and at which grave: each bends to it with a spade.
@@ -175,7 +177,7 @@ private:
         GLuint id = 0;
         GLint viewProj = -1, eye = -1, heights = -1, cells = -1, cellSize = -1;
         GLint time = -1, gameSeconds = -1, camDist = -1, pxScale = -1, camRight = -1;
-        GLint water = -1, sway = -1, ground = -1, road = -1, waterTex = -1, hole = -1, ruin = -1;
+        GLint water = -1, sway = -1, ground = -1, road = -1, waterTex = -1, hole = -1, ruin = -1, graves = -1, gravesAll = -1;
         GLint features = -1, shadowMap = -1, lightViewProj = -1, shadowInfo = -1, shadowMore = -1, focus = -1, canopy = -1, cover = -1;
         GLint ring = -1, sink = -1, patch = -1, patchSink = -1, siteHole = -1, masonry = -1, grounded = -1, house = -1, owned = -1, rock = -1, camFwd = -1, camUp = -1, proj = -1, flow = -1;
         GLint cellTable = -1, cloth = -1, grime = -1, hair = -1, hairMid = -1, gear = -1, team = -1;
@@ -402,6 +404,19 @@ public:
         bool spent = false;
     };
     void setPlaces(const std::vector<StillPlace>& places);
+    // The tomb in a ruin whose door is not shut (renderer_tomb.cpp): how far its leaves stand open (0 shut, 1 thrown back), and
+    // the glow of what is behind them. `at`: the ruin's middle. Every other ruin's tomb is shut.
+    struct Tomb {
+        V3 at;
+        float swing = 0, ember = 0;
+    };
+    // Light coming down out of the sky: a shaft standing on `at`, leaning, so wide and so strong (0 to 1). With `tall` below
+    // zero it is a soul in such a light: a man's shape of brightness, -tall high, its foot at `at`.
+    struct Beam {
+        V3 at;
+        float leanX = 0, leanY = 0, wide = 1, strength = 0, tall = 60;
+    };
+    void setTombs(const std::vector<Tomb>& tombs, const std::vector<Beam>& beams);
     // For before/after comparisons: off, the sites are drawn as before the models.
     void enableModels(bool on) {
         modelsOn_ = on;
@@ -525,6 +540,15 @@ private:
     // (makeRubble) and dressed from the ruin's own picture.
     static constexpr int kRubbleKinds = 5;
     Model rubble_[kRubbleKinds];
+    // The tomb over each ruin's pit: its house, its door's two leaves, and the dark within (renderer_tomb.cpp).
+    enum : int { kTombHouse = 0, kTombLeft, kTombRight, kTombDark, kTombParts };
+    Model tomb_[kTombParts];
+    void makeTomb();
+    void layTombs(const std::vector<Tomb>& tombs);
+    void drawBeams(const Camera& camera, double timeSeconds, float gameSeconds);
+    std::vector<float> beams_;
+    GLuint beamVao_ = 0, beamVbo_ = 0;
+    Program beam_;
     void makeRubble();
     void layRubble();  // for ruinInstances_
     bool rubbleShown(const Camera& camera) const { return camera.distance() < 420.0f; }
@@ -750,6 +774,7 @@ private:
     Batch ruinGround_;  // the bare earth about each ruin (kDecalFs type 17)
     Batch footShade_;  // the shade on the ground at the foot of every town structure (uploadSettlements; kDecalFs type 12)
     MeshBatch houses_, pillars_, capsules_, spheres_, boulders_, satchels_;
+    MeshBatch heather_[2];  // on the graves: green, and in flower
     MeshBatch kegs_, trunks_, columns_;  // the set pieces' (renderer_traps.cpp)
     void uploadTraps(const Battle& battle, float gameSeconds, std::vector<float>& boulders, std::vector<float>& decals);
     std::vector<float> kegData_, trunkData_, columnData_;
