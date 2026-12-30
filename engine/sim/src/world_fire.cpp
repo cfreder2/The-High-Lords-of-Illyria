@@ -499,15 +499,19 @@ bool World::lightCell(FirePool& pool, int32_t x, int32_t y, bool oil) {
     return true;
 }
 
+const World::ObstacleGrid& World::fuelGrid() {
+    if (!fuelBuilt_) {
+        fuelGrid_.build(config_.region->obstacles(), fuel);
+        fuelBuilt_ = true;
+    }
+    return fuelGrid_;
+}
+
 void World::catchScenery(const Vec3& at, Fixed reach, EntityId by) {
     if (!config_.region) return;
     const auto& obstacles = config_.region->obstacles();
-    if (!fuelBuilt_) {
-        fuelGrid_.build(obstacles, fuel);
-        fuelBuilt_ = true;
-    }
     // (A log's `radius` is half its length: 3.5 m at most; a shrub's 1.7.)
-    fuelGrid_.queryNear(at, reach + Fixed::fromInt(4), reach, [&](uint32_t k) {
+    fuelGrid().queryNear(at, reach + Fixed::fromInt(4), reach, [&](uint32_t k) {
         const Obstacle& o = obstacles[k];
         const Fixed d2 = (o.pos - at).flat().lengthSq();
         const Fixed within = isTree(o) ? kTreeCatch : (o.kind == Obstacle::Kind::Log ? o.radius / 2 : o.radius) + kShrubCatch;
@@ -787,7 +791,7 @@ void World::landTree(uint32_t idx) {
     // From a metre up its trunk to its top (its foot is where it stood).
     crushUnder(idx, foot + (landTop - foot) / len, landTop, {});
     // A tree it leans on catches from it, or burns down the sooner.
-    if (leans >= 0 && static_cast<size_t>(leans) < obstacles.size() && isTree(obstacles[static_cast<size_t>(leans)])) {
+    if (!sceneryFires_[idx].blown && leans >= 0 && static_cast<size_t>(leans) < obstacles.size() && isTree(obstacles[static_cast<size_t>(leans)])) {
         const auto held = sceneryIndex_.find(static_cast<uint32_t>(leans));
         if (held == sceneryIndex_.end()) {
             igniteScenery(static_cast<uint32_t>(leans), sceneryFires_[idx].by);
@@ -839,7 +843,7 @@ void World::settleTree(uint32_t idx) {
 }
 
 void World::updateScenery() {
-    if (sceneryAlight_.empty()) return;
+    if (sceneryAlight_.empty() && sceneryRejoin_.empty()) return;
     const int32_t now = static_cast<int32_t>(tick_);
     const auto& obstacles = config_.region->obstacles();
     bool done = false;
@@ -1149,7 +1153,7 @@ uint64_t World::fireSum() const {
     h.addU64(sceneryFires_.size());
     for (const SceneryFire& s : sceneryFires_) {
         h.addU64(s.obstacle);
-        h.addU64(static_cast<uint64_t>(s.state) | (s.rekindled ? 16u : 0u));
+        h.addU64(static_cast<uint64_t>(s.state) | (s.rekindled ? 16u : 0u) | (s.blown ? 32u : 0u));
         h.addI64(s.lit);
         h.addI64(s.falls);
         h.addI64(s.out);

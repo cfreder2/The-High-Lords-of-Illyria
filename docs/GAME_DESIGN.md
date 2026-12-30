@@ -473,6 +473,13 @@ Exact numbers (hit points, speeds, damage, attack rates, ranges, flight) are loc
 
 **Explosions, as in Myth.** A blast throws body parts long and low. Each one strikes the ground, hops on and skids to a stop, leaving a splat of blood at every strike and a dotted smear along the skid. The result is the red trails radiating out from the blast, each ending where the part came to rest. The scorch is a ragged star of blackened spokes. All of it stays (§5.5).
 
+**A blast changes the ground it goes off on** (`engine/sim/src/world_blast.cpp`; tests in `tests/test_blast.cpp`). These are rules, not decoration: every machine and every save has the same holes.
+- **It digs.** A satchel leaves a real hole four metres to its lip's edge and 1.1 m deep; more on the same spot dig less each time, to 1.6 m at most. A fireball scoops a shallow dish. Men stand in the hole, walk down into it and climb out. None is dug in or beside water, on a deck or a wall, or under a wall's, a house's or a rock's foot; a stone digs none. The land keeps the last 512.
+- **It throws down trees.** Powder fells every tree within its radius, away from the blast; the trunk lies there green, in the way, and whoever it lands on is crushed as by a burning one. It sweeps away shrubs and logs a little farther out. A fireball sweeps shrubs within half its radius, and burns the rest.
+- **It tears men apart.** Whoever it kills with a third of its force or more is torn to pieces, and so are the dead who lie that near.
+- **What it flings wounds.** Limbs, bones, the blades of those men (5 to 14) and arrows from their quivers or off the ground (3 to 7) hurt whom they strike, friend or foe. A kill by one is counted to the hand that laid the charge.
+- **It is saved**: a Conquest keeps its holes and its thrown trees (save layout 14; older saves load with the land whole).
+
 ### 4.2.2 Cities & Castles
 
 Following Warlords: **80 cities**, and whoever holds two thirds of them (or all of them) wins.

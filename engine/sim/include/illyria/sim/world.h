@@ -373,6 +373,15 @@ struct FirePool {
     std::array<uint8_t, kSpan * kSpan> reached{};  // the squares it has lit (1), row by row from (x0 - kHalf, y0 - kHalf)
 };
 
+// A hole a blast has dug (world_blast.cpp): a bowl with a lip of thrown earth, added to the land's own height.
+struct Crater {
+    Vec3 at;        // its middle (z unused)
+    Fixed reach;    // to the outer edge of its lip; the bowl is 0.58 of it
+    Fixed depth;    // of its middle below the land
+    int32_t tick = 0;  // when it was dug
+    Fixed heightAt(Fixed x, Fixed y) const;  // what it adds to the land's height there (below zero in the bowl)
+};
+
 // A tree, a shrub or a fallen log that has caught fire, and what has become of it. A tree burns where it stands
 // (Burning) until `falls`, comes down along `dir` (its top lands at its foot + dir * its height) and lies alight (Fallen)
 // until `out`, then lies there charred for good (Out). A shrub burns (Burning) until `falls` and is then gone (Gone).
@@ -385,6 +394,7 @@ struct SceneryFire {
     int32_t falls = 0;      // the tick a tree falls, a shrub is burnt away, a log goes out
     int32_t out = 0;        // the tick a fallen tree's trunk goes out (trees only)
     Vec3 dir;               // a tree: the way it falls (flat, unit), known from the moment it catches
+    bool blown = false;     // thrown down or swept away by a blast (World::blastScenery), not burnt: green wood
     bool rekindled = false; // a fallen tree: it set the ground alight where it came down
     EntityId by = kNoEntity; // whose fire caught it (FirePool::by): the men its fall kills, and its pool's, are his kills
     // A tree's fall, as a long rigid log (World::fellTree): it pivots about its foot from `tipFrom` (radians from upright: 0,
@@ -726,6 +736,9 @@ struct Projectile {
     bool fire = false;
     // ... and one loosed at the ground: a small fire where it comes down (World::torchGround).
     bool kindles = false;
+    // Debris a blast has thrown (shooter: whose blast, or none): it hurts whom it strikes, arrows too, and his death is
+    // that hand's kill.
+    bool flung = false;
     // What it is if no catapult's stone (or grenadier's satchel): a log off a pile, that sweeps a lane as wide as it is
     // long; a boulder as tall as a man; a keg of powder, which rolls, lies where it stops, and goes up as a satchel does.
     // Rock: a boulder off a rockslide, rounder than a catapult's: it keeps going.
@@ -1252,6 +1265,14 @@ public:
     void restoreFire(std::vector<FirePool> pools, std::vector<FireCell> cells, std::vector<BurntCell> burnt, std::vector<SceneryFire> scenery);
     // A hash of all of it (0: there has been no fire), in World::checksum.
     uint64_t fireSum() const;
+    // The holes blasts have dug (world_blast.cpp): in every height below, and a saved Conquest's. `cratersDug` changes
+    // whenever they do. dugAt: how far they raise or lower the land there. craterSum: a hash of them (0: none).
+    static constexpr size_t kCratersMost = 512;
+    const std::vector<Crater>& craters() const { return craters_; }
+    uint32_t cratersDug() const { return cratersDug_; }
+    Fixed dugAt(Fixed x, Fixed y) const;
+    void restoreCraters(std::vector<Crater> craters);
+    uint64_t craterSum() const;
     // No more than this many squares burn at once of fires that fallen trees began: past it a fallen tree lights nothing
     // (a bottle and a fireball always light theirs). And no more than kBurntMost squares are remembered as burnt: past it
     // the oldest are forgotten (the grass is back).
@@ -2423,7 +2444,15 @@ private:
     // row); he earns no rank by them, and nobody is told who struck him (a blast is not a foe to turn on).
     void explode(const Vec3& at, const Explosive& ex, PlayerId owner, ProjectileKind kind = ProjectileKind::Bomb,
                  DamageType cause = DamageType::Explosive, EntityId by = kNoEntity);
-    void spawnGibs(Unit& victim, const Vec3& from, Fixed strength);
+    // `blast`: a blast tore him (his blade and arrows fly too, and the pieces wound: Projectile::flung), and `by` whose it was.
+    void spawnGibs(Unit& victim, const Vec3& from, Fixed strength, bool blast = false, EntityId by = kNoEntity);
+    void dig(const Vec3& at, const Explosive& ex, ProjectileKind kind);
+    void blastScenery(const Vec3& at, const Explosive& ex, ProjectileKind kind, EntityId by);
+    void gridCrater(uint32_t k);
+    void rebaseCraters(int32_t by);
+    std::vector<Crater> craters_;
+    std::unordered_map<int64_t, std::vector<uint32_t>> craterGrid_;  // which reach each 8 m cell (looked up only)
+    uint32_t cratersDug_ = 0;
     // A part skidding on a slope too steep to grip rolls and slides on down it (world_death.cpp).
     // Returns true while it is rolling.
     bool rollDownhill(Projectile& p);
@@ -2525,7 +2554,8 @@ private:
     std::vector<uint32_t> sceneryRejoin_;  // (cold trunks set falling again this tick: back into sceneryAlight_ after it)
     int32_t fireX0_ = 0, fireX1_ = -1, fireY0_ = 0, fireY1_ = -1;  // the box of the squares alight (empty: x1 < x0)
     std::map<int32_t, int32_t> fireNav_;  // nav cells with squares alight in them: how many
-    ObstacleGrid fuelGrid_;  // the trees, shrubs and logs by place, built at the first fire
+    ObstacleGrid fuelGrid_;  // the trees, shrubs and logs by place, built at the first fire or blast (fuelGrid)
+    const ObstacleGrid& fuelGrid();
     bool fuelBuilt_ = false;
     bool fireLeaving_ = false;  // within leaveFire's walk (not state: false between a man's ticks)
     struct TestBlow {

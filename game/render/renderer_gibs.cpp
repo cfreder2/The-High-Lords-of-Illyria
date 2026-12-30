@@ -35,7 +35,7 @@ int sourceOf(const Battle& battle, sim::PlayerId owner, const V3& at, float reac
     for (size_t i = 0; i < units.size(); ++i) {
         const sim::Unit& u = units[i];
         if (!u.present() || u.alive() || u.owner != owner || !(u.gibbed || u.death.kind == sim::DeathKind::Severed)) continue;
-        const uint32_t died = battle.deathTick(i);
+        const uint32_t died = u.death.tick;  // (or when a blast tore up his body: World::explode)
         if (within > 0 && (died == UINT32_MAX || now - died > within)) continue;
         const V3 p = toV3(u.pos);
         const float d = (p.x - at.x) * (p.x - at.x) + (p.y - at.y) * (p.y - at.y);

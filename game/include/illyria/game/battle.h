@@ -273,14 +273,22 @@ struct TrunkPose {
 bool trunkPose(const sim::SceneryFire& s, const sim::Obstacle& o, float ticks, TrunkPose& out);
 
 struct Particle {
-    enum class Kind : uint8_t { Fire, Smoke, Spark, Dirt, Heal, Flash, Spray, Steam, Flame, Ember, Soot, Blast, Earth, Plume, Blood };
+    enum class Kind : uint8_t { Fire, Smoke, Spark, Dirt, Heal, Flash, Spray, Steam, Flame, Ember, Soot, Blast, Earth, Plume, Blood, Shock };
     Kind kind;
     V3 pos;
     V3 vel;
-    float age;
+    float age;   // seconds; below zero it is still to come: it waits where it is, unseen (a fragment's trail is laid at once)
     float life;
     float size;
     float seed;  // 0..1, its own shape (a flash below zero: a fire's, warm)
+};
+
+// The light a blast throws on the men, the ground and the water about it for a moment (Renderer::uploadFire's lamps).
+struct BlastLight {
+    V3 pos;
+    float reach;  // metres, at its brightest
+    float age, life;
+    float reachNow() const { return reach * (1.0f - age / life) * (1.0f - 0.35f * age / life); }
 };
 
 // A grid of continent samples in battle-local coordinates, for drawing beyond
@@ -1170,6 +1178,8 @@ public:
     // the ground, a deck (a wall-walk, a ramp, a bridge), or a wall's stone,
     // which puts the spot on its walk. False when it meets nothing.
     bool pickFloor(const Camera& camera, float x, float y, V3& hit) const;
+    // The land without the holes blasts have dug in it (heightAt has them: sim::World::dugAt).
+    float landAt(float x, float y) const;
     bool inBattlefield(float x, float y) const { return x >= 0 && y >= 0 && x <= kWorldSize && y <= kWorldSize; }
     const FarGrid& farGrid() const { return far_; }
     const FarGrid& nearGrid() const { return near_; }
@@ -1202,6 +1212,7 @@ public:
     // Remain slots changed since the renderer last asked (then cleared).
     std::vector<uint32_t> takeDirtyRemains();
     const std::vector<Particle>& particles() const { return particles_; }
+    const std::vector<BlastLight>& blastLights() const { return blastLights_; }
     // How burnt a soldier or an engine is, 0 fresh .. 1 black (battle_fire.cpp).
     // The arrows that struck a man and stay in him, living or dead (not those in his shield: Unit::shieldArrows): the way each
     // was going, as he faced (x ahead of him, y to his left), and how far up him it went in (0 his feet .. 1).
@@ -1353,6 +1364,8 @@ private:
     void presentSceneryFire(float thin);
     void presentShatter(const V3& pos, float reach);
     void presentBlast(const V3& pos, float reach, uint32_t seed, bool powder);
+    void throwFragments(const V3& pos, float reach, uint32_t seed, int count, bool smoky);  // burning pieces, each with its trail
+    void emitLater(Particle::Kind kind, float wait, V3 pos, V3 vel, float life, float size);
     void flamesOn(const V3& foot, float radius, float height, float fierce, const V3& vel, uint32_t seed);
     // A puff of a blast's fire: `bright` 0 a dull one at its rim .. 1 one of its heart; `fiery`: a fireball's, which
     // burns longer before it is smoke (the particle shader reads both from its seed).
@@ -1652,6 +1665,7 @@ private:
         float spread, puff;  // metres about the place it rises from, and the size of a puff
         uint32_t every;      // ticks between puffs
     };
+    std::vector<BlastLight> blastLights_;
     std::vector<Smoker> smokers_;
     size_t burntSeen_ = 0;
     uint32_t burntEpochSeen_ = 0;

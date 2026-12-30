@@ -188,6 +188,8 @@ void Renderer::uploadFire(const Battle& battle, const Camera& camera, float game
         const V3 at = toV3(p.at);
         lamps.push_back({at + V3{0, 0, 0.8f}, 5.5f + 1.5f * static_cast<float>(p.extent.toDouble()) + 0.4f * std::sqrt(static_cast<float>(p.alight)), (at - focus).length()});
     }
+    // A blast's own, brighter than any for the moment it lasts: before the rest of them.
+    for (const BlastLight& l : battle.blastLights()) lamps.push_back({l.pos, l.reachNow(), (l.pos - focus).length() * 0.25f});
     const auto& obstacles = battle.worldRegion().obstacles();
     for (const sim::SceneryFire& s : world.sceneryFires()) {
         if (s.state != sim::SceneryFire::State::Burning || s.obstacle >= obstacles.size()) continue;
@@ -215,9 +217,14 @@ void Renderer::uploadSceneryFire(const Battle& battle, float gameSeconds) {
     const sim::World& world = battle.world();
     const auto& fires = world.sceneryFires();
     // (The simulation names its scenery by its place in its own region's list: the one the batches were filled from.)
-    if (fires.empty() || &battle.region() != &battle.worldRegion()) {
+    const bool refs = &battle.region() == &battle.worldRegion();  // (in a Conquest only what has fallen is drawn: updateDetailScenery leaves the standing tree out)
+    if (fires.empty()) {
         sceneryDone_.clear();
-        if (fallenShown_) uploadMeshInstances(fallenTrunks_, {}), fallenShown_ = 0;
+        if (fallenShown_) {
+            uploadMeshInstances(fallenTrunks_, {}), uploadMeshInstances(tornRoots_, {});
+            for (MeshBatch& b : thrownTrees_) uploadMeshInstances(b, {});
+            fallenShown_ = 0;
+        }
         return;
     }
     if (sceneryDone_.size() > fires.size()) sceneryDone_.clear();  // another world's
@@ -229,8 +236,9 @@ void Renderer::uploadSceneryFire(const Battle& battle, float gameSeconds) {
     bool moving = false;
     for (size_t i = 0; i < fires.size(); ++i) {
         const sim::SceneryFire& s = fires[i];
-        if (s.obstacle >= obstacles.size() || s.obstacle >= sceneryRefs_.size()) continue;
-        const SceneryRef& ref = sceneryRefs_[s.obstacle];
+        if (s.obstacle >= obstacles.size()) continue;
+        static const SceneryRef kNoRef{};
+        const SceneryRef& ref = refs && s.obstacle < sceneryRefs_.size() ? sceneryRefs_[s.obstacle] : kNoRef;
         using State = sim::SceneryFire::State;
         const sim::Obstacle& o = obstacles[s.obstacle];
         const bool tree = o.kind == sim::Obstacle::Kind::Pine || o.kind == sim::Obstacle::Kind::Oak;
@@ -282,7 +290,8 @@ void Renderer::uploadSceneryFire(const Battle& battle, float gameSeconds) {
     if (down != fallenShown_ || moving || fallenMoving_) {
         fallenShown_ = down;
         fallenMoving_ = moving;
-        std::vector<float> trunks;
+        std::vector<float> charred, roots;
+        std::vector<std::vector<float>> thrown(thrownTrees_.size());
         for (size_t i = 0; i < fires.size(); ++i) {
             const sim::SceneryFire& s = fires[i];
             if (s.obstacle >= obstacles.size()) continue;
@@ -300,9 +309,29 @@ void Renderer::uploadSceneryFire(const Battle& battle, float gameSeconds) {
             mulQuat(q0, roll, q);
             const float own = static_cast<float>((s.obstacle * 2654435761u) >> 16 & 0xFF) / 255.0f, tone = 0.8f + 0.5f * own;
             // (Its mesh is a unit long to the break of its top: scaled to the trunk's length, its foot at the foot.)
-            trunks.insert(trunks.end(), {pose.foot.x, pose.foot.y, pose.foot.z - 0.03f, q[0], q[1], q[2], q[3], len / 0.9f, pose.girth, pose.girth, tone, tone, tone});
+            if (s.blown) {
+                // Thrown down by a blast, not burnt: the tree that stood here, laid along its fall, its roots in the air.
+                std::vector<size_t> were;
+                for (const auto& l : thrown) were.push_back(l.size());
+                pushTree(o, sceneryId(battle, o), thrown);
+                for (size_t k = 0; k < thrown.size(); ++k) {
+                    if (thrown[k].size() == were[k]) continue;
+                    float* t = &thrown[k][were[k]];
+                    const float over[4] = {0, 0.70710678f, 0, 0.70710678f}, own4[4] = {t[3], t[4], t[5], t[6]};  // (its up along the trunk)
+                    float laid[4];
+                    mulQuat(q, over, laid);
+                    mulQuat(laid, own4, t + 3);
+                    t[0] = pose.foot.x, t[1] = pose.foot.y, t[2] = pose.foot.z + pose.girth;
+                }
+                const float size = 0.7f + 2.2f * pose.girth;
+                roots.insert(roots.end(), {pose.foot.x, pose.foot.y, pose.foot.z + pose.girth - 0.25f * size, q[0], q[1], q[2], q[3], size, size, size, tone, tone, tone});
+                continue;
+            }
+            charred.insert(charred.end(), {pose.foot.x, pose.foot.y, pose.foot.z - 0.03f, q[0], q[1], q[2], q[3], len / 0.9f, pose.girth, pose.girth, tone, tone, tone});
         }
-        uploadMeshInstances(fallenTrunks_, trunks);
+        uploadMeshInstances(fallenTrunks_, charred);
+        uploadMeshInstances(tornRoots_, roots);
+        for (size_t k = 0; k < thrown.size(); ++k) uploadMeshInstances(thrownTrees_[k], thrown[k]);
     }
 }
 

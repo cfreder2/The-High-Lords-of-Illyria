@@ -41,7 +41,10 @@ constexpr const char* kMagic8 = "ILC8.";
 // An older save has none: the dead of the war so far lie quiet.
 // 13: the landless war and the wild (Conquest::Setup::landless, ::wild; the seats, the places, the creatures' stacks:
 // conquest_wild.cpp), last before the checksum. An older save is of a war with neither, and plays on by those rules.
+// 14: the holes blasts have dug and which of the scenery a blast threw down (world_blast.cpp), after the wild. An older
+// save has neither: whole land, and what is down was burnt.
 constexpr uint32_t kFormat = Conquest::kSaveLayout;
+constexpr uint32_t kFormatBlast = 14;
 constexpr uint32_t kFormatWild = 13;
 constexpr uint32_t kFormatBeforeWild = 12;
 constexpr uint32_t kFormatBeforeDead = 11;
@@ -632,6 +635,14 @@ std::string Conquest::save(uint32_t layout) {
         for (size_t i = 0; i < stacks_.size(); ++i)
             if (const Stack& s = stacks_[i]; s.wild != Stack::Wild::None) w.u(i), w.u(static_cast<uint64_t>(s.wild)), w.i(s.wx), w.i(s.wy), w.u(s.until);
     }
+    if (layout >= kFormatBlast) {
+        w.u(world_->craters().size());
+        for (const Crater& k : world_->craters()) w.i(k.at.x.raw), w.i(k.at.y.raw), w.i(k.reach.raw), w.i(k.depth.raw), w.i(k.tick);
+        const auto& down = world_->sceneryFires();
+        w.u(static_cast<uint64_t>(std::count_if(down.begin(), down.end(), [](const SceneryFire& s) { return s.blown; })));
+        for (size_t i = 0; i < down.size(); ++i)
+            if (down[i].blown) w.u(i);
+    }
     w.u(checksum());
     // And the bytes' own hash, for damage to what the checksum does not cover (names, the news).
     std::vector<uint8_t> bytes = w.bytes();
@@ -659,7 +670,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     if (seal != sealOf(bytes)) return fail("damaged");
     Reader r(std::move(bytes));
     const uint64_t format = r.u();
-    if (format != kFormat && format != kFormatBeforeWild && format != kFormatBeforeDead && format != kFormatBeforeFall && format != kFormatBeforeOption && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
+    if (format != kFormat && format != kFormatWild && format != kFormatBeforeWild && format != kFormatBeforeDead && format != kFormatBeforeFall && format != kFormatBeforeOption && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
     if (before && format != kFormatBeforeStores) return fail("saved by another version of the game");
     r.stores = format >= kFormatBeforeFire;
     const uint64_t seed = r.u();
@@ -993,6 +1004,24 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             s.wx = r.i32();
             s.wy = r.i32();
             s.until = r.u32();
+        }
+    }
+    if (format >= kFormatBlast) {
+        Conquest::SavedFire& land = c->fireSaved_;
+        land.craters.resize(r.count());
+        for (Crater& k : land.craters) {
+            k.at.x.raw = r.i();
+            k.at.y.raw = r.i();
+            k.reach.raw = r.i();
+            k.depth.raw = r.i();
+            k.tick = r.i32();
+            if (k.reach < Fixed::one() || k.reach > Fixed::fromInt(64)) return fail("damaged (the land)");
+        }
+        if (land.craters.size() > World::kCratersMost) return fail("damaged (the land)");
+        for (size_t n = r.count(); n > 0 && r.ok(); --n) {
+            const uint64_t i = r.u();
+            if (i >= land.scenery.size()) return fail("damaged (the land)");
+            land.scenery[static_cast<size_t>(i)].blown = true;
         }
     }
     r.u();  // (the saving build's checksum of the Conquest: see below)

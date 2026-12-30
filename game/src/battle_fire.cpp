@@ -379,40 +379,91 @@ void Battle::presentShatter(const V3& pos, float reach) {
     for (int i = 0; i < 2; ++i) emit(Particle::Kind::Soot, pos + V3{srnd() * 0.4f, srnd() * 0.4f, 0.6f}, {srnd() * 0.5f, srnd() * 0.5f, 1.4f + rnd()}, 1.6f + rnd(), 0.35f + 0.2f * rnd());
 }
 
-// A blast on the ground, `reach` metres. Powder (a satchel): a hard white flash gone in two frames, the shock's wave of
-// dust run out over the ground, a ball of fire that rises and turns to dark smoke, earth thrown up in a plume and clods
-// and stones that fall back, and smoke standing over the hole for some seconds. Fire (a wizard's fireball, a dragon's
-// breath): no earth and no ring; a warm flash, fire thrown outward along the ground, sparks; what it leaves burning is
-// the simulation's pool (presentFire).
+// Burning pieces thrown out of a blast, each on its own arc and trailing smoke, its trail laid at once: puffs along the way
+// it will go, each waiting for the moment it passes (Particle::age below zero).
+void Battle::throwFragments(const V3& pos, float reach, uint32_t seed, int count, bool smoky) {
+    const uint32_t tick = world_->tick();
+    const auto rnd = [&] { return unitOf(fxSeed_ = hashMix(fxSeed_, tick ^ seed)); };
+    constexpr float kStep = 0.032f, kDown = 11.0f;
+    for (int i = 0; i < count; ++i) {
+        const float a = (static_cast<float>(i) + 0.8f * rnd()) * 6.2832f / static_cast<float>(count), out = reach * (0.8f + 1.1f * rnd()), up = reach * (1.0f + 1.0f * rnd());
+        const V3 v{std::cos(a) * out, std::sin(a) * out, up};
+        const float girth = reach * (0.030f + 0.030f * rnd());
+        const int steps = 16 + static_cast<int>(12.0f * rnd());
+        for (int k = 1; k < steps; ++k) {
+            const float t = static_cast<float>(k) * kStep, far = static_cast<float>(k) / static_cast<float>(steps);
+            const V3 at = pos + v * t + V3{0, 0, 0.3f - 0.5f * kDown * t * t};
+            if (at.z < heightAt(at.x, at.y)) break;
+            const V3 drift = v * 0.05f + V3{0.15f, 0.1f, 0.25f};
+            // (It burns at its head: a lick of fire that is gone as it passes, and the smoke it leaves, thinner the further out.)
+            const size_t before = particles_.size();
+            emitBlast(at, drift, 0.30f + 0.16f * rnd(), girth * (0.95f - 0.4f * far), 0.62f - 0.35f * far, true);
+            if (particles_.size() > before) particles_.back().age = -t;
+            if (smoky) emitLater(Particle::Kind::Soot, t + 0.03f, at, drift, 0.8f + 1.0f * rnd() * (1.0f - 0.5f * far), girth * (1.5f - 0.6f * far));
+        }
+    }
+}
+
+// A blast on the ground, `reach` metres. Powder (a satchel): a hard white flash gone in two frames and its light on all
+// about it, the shock running out through the air and as dust over the ground, a ball of fire that boils up and goes to
+// brown smoke, burning pieces flung out on trails of it, streaks of sparks, earth thrown up in a plume and clods and stones
+// that fall back; then a column of smoke standing over a hole that glows for some seconds. Fire (a wizard's fireball, a
+// dragon's breath): no earth and no shock; a warm flash, fire thrown outward along the ground, sparks; what it leaves
+// burning is the simulation's pool (presentFire).
 void Battle::presentBlast(const V3& pos, float reach, uint32_t seed, bool powder) {
     const uint32_t tick = world_->tick();
     const auto rnd = [&] { return unitOf(fxSeed_ = hashMix(fxSeed_, tick ^ seed)); };
     const auto srnd = [&] { return rnd() * 2.0f - 1.0f; };
     const float r = reach;
-    emit(Particle::Kind::Flash, pos + V3{0, 0, 0.6f}, {}, powder ? 0.075f : 0.1f, r * (powder ? 0.55f : 0.45f));
+    if (blastLights_.size() < 16) blastLights_.push_back({pos + V3{0, 0, r * 0.35f}, r * (powder ? 5.0f : 3.6f), 0.0f, powder ? 0.75f : 0.6f});
+    emit(Particle::Kind::Flash, pos + V3{0, 0, 0.6f}, {}, powder ? 0.09f : 0.1f, r * (powder ? 0.95f : 0.55f));
     if (!powder && !particles_.empty() && particles_.back().kind == Particle::Kind::Flash) particles_.back().seed = -0.5f;  // warm
+    emit(Particle::Kind::Fire, pos + V3{0, 0, r * 0.25f}, {}, powder ? 0.5f : 0.4f, r * (powder ? 1.1f : 0.8f));  // the glow about it
     if (powder) {
         // (In the order they are drawn: the earth under the fire, the fire under what it throws.)
-        // The shock's wave: dust kicked up low all round, running out fast and thinning; it is this that is seen to
-        // run, not a mark on the grass.
-        for (int i = 0; i < 60; ++i) {
-            const float a = (static_cast<float>(i) + rnd()) * 6.2832f / 60.0f, speed = r * (2.4f + 1.4f * rnd());
+        emit(Particle::Kind::Shock, pos + V3{0, 0, 0.5f}, {r * 11.0f, 0, 0}, 0.16f, r * 0.3f);
+        // The shock's wave on the ground: dust kicked up low all round, running out fast and thinning; it is this that is
+        // seen to run, not a mark on the grass.
+        for (int i = 0; i < 64; ++i) {
+            const float a = (static_cast<float>(i) + rnd()) * 6.2832f / 64.0f, far = rnd(), speed = r * (0.9f + 3.3f * far);
             const V3 dir{std::cos(a), std::sin(a), 0};
-            emit(Particle::Kind::Earth, pos + dir * (r * 0.2f) + V3{0, 0, 0.15f}, dir * speed + V3{0, 0, 0.8f + rnd()}, 0.45f + 0.3f * rnd(), 0.3f + 0.25f * rnd());
+            emit(Particle::Kind::Earth, pos + dir * (r * 0.2f) + V3{0, 0, 0.2f}, dir * speed + V3{0, 0, 0.9f + rnd()}, 0.55f + 0.5f * rnd(), 0.42f - 0.24f * far + 0.2f * rnd());
             if (!particles_.empty() && particles_.back().kind == Particle::Kind::Earth) particles_.back().seed = -particles_.back().seed - 1e-4f;  // (pale dust: the shader's)
         }
+        // The smoke that will stand over the hole, behind the fire: it comes as the fire goes, thick at first, and is
+        // carried up and off for some seconds.
+        for (int i = 0; i < 12; ++i)
+            emitLater(Particle::Kind::Plume, 0.30f + 0.09f * static_cast<float>(i), pos + V3{srnd() * r * 0.16f, srnd() * r * 0.16f, 0.8f + rnd() * 1.4f}, {srnd() * 0.7f, srnd() * 0.7f, 3.4f - 0.16f * static_cast<float>(i)}, 3.6f + 2.4f * rnd(), r * (0.13f + 0.08f * rnd()));
         // The earth thrown: a dark fountain straight up out of the hole, and a lower, wider skirt of it.
-        for (int i = 0; i < 16; ++i) emit(Particle::Kind::Earth, pos + V3{srnd() * 0.4f, srnd() * 0.4f, 0.1f}, {srnd() * r * 0.35f, srnd() * r * 0.35f, r * (1.6f + rnd() * 1.5f)}, 1.0f + 0.8f * rnd(), 0.3f + 0.4f * rnd());
-        for (int i = 0; i < 12; ++i) emit(Particle::Kind::Earth, pos + V3{srnd() * 0.6f, srnd() * 0.6f, 0.1f}, {srnd() * r * 0.9f, srnd() * r * 0.9f, r * (0.6f + rnd() * 0.8f)}, 0.8f + 0.6f * rnd(), 0.35f + 0.45f * rnd());
-        // The ball of fire: a bright heart, a duller body round it, rising; smoke within half a second.
-        for (int i = 0; i < 8; ++i)
-            emitBlast(pos + V3{srnd() * r * 0.3f, srnd() * r * 0.3f, 0.3f + rnd() * 0.6f}, {srnd() * r * 0.7f, srnd() * r * 0.7f, (0.5f + rnd()) * r * 0.6f}, 1.2f + rnd() * 1.2f, r * (0.15f + 0.11f * rnd()), 0.3f + 0.5f * rnd(), false);
-        for (int i = 0; i < 5; ++i)
-            emitBlast(pos + V3{srnd() * r * 0.12f, srnd() * r * 0.12f, 0.5f + rnd() * 0.5f}, {srnd() * r * 0.25f, srnd() * r * 0.25f, (0.8f + rnd()) * r * 0.7f}, 1.0f + rnd() * 0.8f, r * (0.13f + 0.08f * rnd()), 0.75f + 0.25f * rnd(), false);
-        // Clods and stones, which fall back.
-        for (int i = 0; i < 56; ++i) emit(Particle::Kind::Dirt, pos, V3{srnd() * 6.5f, srnd() * 6.5f, 4 + rnd() * 12}, 2.0f, 0.045f + rnd() * rnd() * 0.17f);
-        // What stands over the hole after: thick smoke at first, a thinning column for some seconds.
-        for (int i = 0; i < 9; ++i) emit(Particle::Kind::Plume, pos + V3{srnd() * r * 0.2f, srnd() * r * 0.2f, 0.8f + static_cast<float>(i) * 0.55f + rnd() * 0.5f}, {srnd() * 0.5f, srnd() * 0.5f, 1.8f + rnd() * 1.2f}, 4.0f + 2.5f * rnd(), r * (0.18f + 0.1f * rnd()));
+        for (int i = 0; i < 16; ++i) emit(Particle::Kind::Earth, pos + V3{srnd() * 0.4f, srnd() * 0.4f, 0.1f}, {srnd() * r * 0.45f, srnd() * r * 0.45f, r * (1.4f + rnd() * 1.6f)}, 0.9f + 0.8f * rnd(), 0.22f + 0.3f * rnd());
+        for (int i = 0; i < 16; ++i) emit(Particle::Kind::Earth, pos + V3{srnd() * 0.6f, srnd() * 0.6f, 0.1f}, {srnd() * r * 1.1f, srnd() * r * 1.1f, r * (0.6f + rnd() * 0.8f)}, 0.7f + 0.6f * rnd(), 0.25f + 0.35f * rnd());
+        // The ball of fire boils up and outward: a duller body, then the bright heart over it, a moment later each than the last.
+        for (int i = 0; i < 14; ++i) {
+            const float a = rnd() * 6.2832f, lift = rnd();
+            const V3 dir{std::cos(a) * (1.0f - 0.6f * lift), std::sin(a) * (1.0f - 0.6f * lift), 0.35f + lift};
+            const size_t before = particles_.size();
+            emitBlast(pos + dir * (r * 0.14f) + V3{0, 0, 0.3f}, dir * (r * (1.1f + 0.8f * rnd())), 1.3f + rnd() * 1.1f, r * (0.12f + 0.10f * rnd()), 0.25f + 0.5f * rnd(), false);
+            if (particles_.size() > before) particles_.back().age = -0.05f * rnd();
+        }
+        for (int i = 0; i < 9; ++i) {
+            const size_t before = particles_.size();
+            emitBlast(pos + V3{srnd() * r * 0.14f, srnd() * r * 0.14f, 0.5f + rnd() * 0.7f}, {srnd() * r * 0.45f, srnd() * r * 0.45f, (0.7f + rnd()) * r * 0.8f}, 1.0f + rnd() * 0.7f, r * (0.12f + 0.09f * rnd()), 0.75f + 0.25f * rnd(), false);
+            if (particles_.size() > before) particles_.back().age = -0.08f * rnd();
+        }
+        throwFragments(pos, r, seed, 8, true);
+        // Clods and stones, which fall back; sparks, which streak.
+        for (int i = 0; i < 64; ++i) emit(Particle::Kind::Dirt, pos + V3{0, 0, 0.2f}, V3{srnd() * 7.0f, srnd() * 7.0f, 4 + rnd() * 12}, 2.0f, 0.035f + rnd() * rnd() * 0.15f);
+        for (int i = 0; i < 46; ++i) {
+            const float a = rnd() * 6.2832f, up = 0.15f + 0.95f * rnd(), speed = r * (1.6f + 2.4f * rnd());
+            emit(Particle::Kind::Spark, pos + V3{0, 0, 0.5f}, V3{std::cos(a) * std::cos(up), std::sin(a) * std::cos(up), std::sin(up)} * speed, 0.35f + 0.75f * rnd(), 0.022f + 0.022f * rnd());
+        }
+        // The hole: licks of fire about it for a second or two, embers off it.
+        for (int i = 0; i < 9; ++i) {
+            const float a = rnd() * 6.2832f, out = r * (0.08f + 0.26f * rnd());
+            const V3 at{pos.x + std::cos(a) * out, pos.y + std::sin(a) * out, 0};
+            emitLater(Particle::Kind::Flame, 0.25f + 1.3f * rnd(), {at.x, at.y, heightAt(at.x, at.y)}, {}, 0.5f + 0.6f * rnd(), 0.14f + 0.16f * rnd());
+        }
+        for (int i = 0; i < 24; ++i) emitLater(Particle::Kind::Ember, 0.15f + 1.6f * rnd(), pos + V3{srnd() * r * 0.3f, srnd() * r * 0.3f, 0.3f}, {srnd() * 1.6f, srnd() * 1.6f, 1.4f + rnd() * 2.6f}, 1.0f + rnd() * 1.4f, 0.028f + 0.026f * rnd());
         if (smokers_.size() < kMaxSmokers) smokers_.push_back({pos, tick, tick + 7 * sim::kTicksPerSecond, r * 0.2f, 0.6f, 3});
     } else {
         // Fire arriving. The ball bursts: its bright heart where it struck, and fire rolling out low over the ground
@@ -431,6 +482,7 @@ void Battle::presentBlast(const V3& pos, float reach, uint32_t seed, bool powder
             const V3 dir{std::cos(a), std::sin(a), 0};
             emit(Particle::Kind::Flame, pos + dir * (r * 0.1f), dir * (r * (0.5f + 1.5f * far)), 0.35f + 0.5f * rnd(), (0.7f - 0.4f * far) * (0.6f + 0.6f * rnd()));
         }
+        throwFragments(pos, r * 0.8f, seed, 5, false);
         for (int i = 0; i < 26; ++i) emit(Particle::Kind::Ember, pos + V3{srnd() * r * 0.4f, srnd() * r * 0.4f, 0.4f}, {srnd() * 3.5f, srnd() * 3.5f, 1.5f + rnd() * 4.0f}, 0.8f + rnd() * 1.4f, 0.035f + 0.035f * rnd());
     }
 }

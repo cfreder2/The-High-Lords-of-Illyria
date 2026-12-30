@@ -147,15 +147,19 @@ float lieYaw(const sim::Unit& u) {
     return std::atan2(static_cast<float>(u.death.dir.y.toDouble()), static_cast<float>(u.death.dir.x.toDouble()));
 }
 
-// A satchel charge, its strap round it and its fuse fizzing; never smaller than a few pixels (`least`, metres).
-void pushSatchel(std::vector<float>& capsules, std::vector<float>& spheres, const V3& middle, float size, float least, double seconds, uint32_t id) {
-    const float d = std::max(size, least) * 0.72f, turn = static_cast<float>(id) * 2.4f;
+// A satchel charge (meshes::satchel), and the end of its fuse: a red point while it waits, a fierce one that spits once it is
+// lit. In the air it tumbles. Never smaller than a few pixels (`least`, metres).
+void pushSatchel(std::vector<float>& satchels, std::vector<float>& spheres, const V3& foot, float size, float least, double seconds, uint32_t id, bool lit, bool flying) {
+    const float d = std::max(size, least), turn = static_cast<float>(id) * 2.4f, t = static_cast<float>(std::fmod(seconds, 60.0));
     float q[4];
-    yawQuat(turn, q);
-    pushInstance(spheres, middle, q, {d, d * 0.86f, d * 0.8f}, {0.35f, 0.24f, 0.12f});
-    pushInstance(capsules, middle + V3{0, 0, d * 0.05f}, q, {d * 1.04f, d * 0.24f, d * 0.88f}, {0.2f, 0.15f, 0.08f});
-    const float flicker = 0.8f + 0.4f * std::sin(static_cast<float>(std::fmod(seconds, 60.0)) * 40.0f + turn);
-    pushInstance(spheres, middle + V3{0, 0, d * 0.52f}, q, {d * 0.2f * flicker, d * 0.2f * flicker, d * 0.2f * flicker}, {3.0f, 2.3f, 0.9f});
+    yprQuat(turn, flying ? t * 7.0f + turn : 0.0f, flying ? 0.5f * std::sin(t * 5.0f + turn) : 0.0f, q);
+    pushInstance(satchels, foot, q, {d, d, d}, {1, 1, 1});
+    // (The fuse's end in the mesh, turned with it.)
+    const V3 tip{0.10f * d, 0.02f * d, 0.98f * d}, u{q[0], q[1], q[2]};
+    const V3 end = foot + tip + u.cross(u.cross(tip) + tip * q[3]) * 2.0f;
+    const float flicker = 0.75f + 0.5f * std::sin(t * 47.0f + turn) * std::sin(t * 31.0f);
+    const float glow = lit ? d * 0.17f * flicker : d * 0.055f;
+    pushInstance(spheres, end, q, {glow, glow, glow}, lit ? V3{3.4f, 2.6f, 1.2f} : V3{1.7f, 0.35f, 0.08f});
 }
 
 // A soldier's health bar, with a gold shield for each rank he has earned
@@ -272,6 +276,8 @@ bool Renderer::buildPrograms() {
                  {model_, shaders::kModelVs, shaders::kModelFs},
                  {modelDepth_, shaders::kModelVs, shaders::kDepthFs},
                  {terrainDepth_, shaders::kTerrainVs, shaders::kDepthFs},
+                 {landHole_, shaders::kTerrainVs, shaders::kLandDepthFs},
+                 {patchHole_, shaders::kPatchVs, shaders::kLandDepthFs},
                  {sky_, shaders::kSkyVs, shaders::kSkyFs},
                  {soldier_, shaders::kSoldierVs, shaders::kSoldierFs},
                  {soldierDepth_, shaders::kSoldierVs, shaders::kDepthFs},
@@ -352,6 +358,8 @@ bool Renderer::buildPrograms() {
         s.p.dyeBox = glGetUniformLocation(s.p.id, "uDyeBox");
         s.p.territory = glGetUniformLocation(s.p.id, "uTerritory");
         s.p.territoryInfo = glGetUniformLocation(s.p.id, "uTerritoryInfo");
+        s.p.holes = glGetUniformLocation(s.p.id, "uHoles");
+        s.p.holed = glGetUniformLocation(s.p.id, "uHoled");
         s.p.decalGrid = glGetUniformLocation(s.p.id, "uDecalGrid");
         s.p.flag = glGetUniformLocation(s.p.id, "uFlag");
         s.p.albedo = glGetUniformLocation(s.p.id, "uAlbedo");
@@ -464,7 +472,7 @@ void Renderer::uploadMeshInstances(MeshBatch& b, const std::vector<float>& data)
 }
 
 std::vector<Renderer::MeshBatch*> Renderer::scenery(bool includeSmall) {
-    std::vector<MeshBatch*> out{&houses_, &pillars_, &capsules_, &spheres_, &boulders_, &fallenTrunks_, &kegs_, &trunks_, &columns_};
+    std::vector<MeshBatch*> out{&houses_, &pillars_, &capsules_, &spheres_, &boulders_, &satchels_, &fallenTrunks_, &tornRoots_, &kegs_, &trunks_, &columns_};
     if (includeSmall) {
         for (auto* list : {&rocks_, &detailRocks_}) for (MeshBatch& b : *list) out.push_back(&b);
         for (MeshBatch* b : {&logs_, &stumps_, &detailLogs_, &detailStumps_}) out.push_back(b);
@@ -614,7 +622,8 @@ void Renderer::uploadScenery(const Battle& battle) {
     natural.rock.resize(rocks_.size());
     sceneryRefs_.assign(region.obstacles().size(), {});
     sceneryDone_.clear();
-    fallenTrunks_.count = 0;
+    fallenTrunks_.count = tornRoots_.count = 0;
+    for (MeshBatch& b : thrownTrees_) b.count = 0;
     fallenShown_ = 0;
     for (size_t i = 0; i < region.obstacles().size(); ++i) {
         const sim::Obstacle& o = region.obstacles()[i];
@@ -1649,6 +1658,7 @@ bool Renderer::init(Battle& battle) {
     makeCoverLayer(cover_layers_[4], foliage::fern(), 4, 5.57f);
     makeCoverLayer(cover_layers_[5], foliage::grassBlades(), 0, 6.83f);
     makeBatch(marks_, {3, 4, 4}, Battle::kMaxGroundMarks);
+    makeBatch(craterMarks_, {3, 4, 4}, kCraterMarks);
     makeBatch(ribbons_, {3, 3, 2, 2}, 0);
     makeBatch(waterfalls_, {3, 3, 4}, 0);
     makeBatch(rockRings_, {3, 3, 4}, 0);
@@ -1667,6 +1677,7 @@ bool Renderer::init(Battle& battle) {
     makeMeshBatch(capsules_, meshes::capsule(), 0);
     makeMeshBatch(spheres_, meshes::sphere(), 0);
     makeMeshBatch(boulders_, meshes::boulder(), 0);
+    makeMeshBatch(satchels_, meshes::satchel(), 0);
     makeMeshBatch(kegs_, meshes::keg(), 0);
     makeMeshBatch(trunks_, meshes::trunk(), 0);
     makeMeshBatch(columns_, meshes::pillar(), 0);
@@ -1703,6 +1714,8 @@ bool Renderer::init(Battle& battle) {
     makeMeshBatch(fallenTrunks_, meshes::charredTrunk(), 0);
     fallenTrunks_.lod = 1;  // (seen as far as the trees are: a burnt wood is its fallen trunks)
     fallenTrunks_.part = Part::Trees;
+    makeMeshBatch(tornRoots_, meshes::tornRoots(), 0);
+    tornRoots_.lod = 1, tornRoots_.part = Part::Trees;
     fallenShown_ = 0;
     makeMeshBatch(palisades_, meshes::palisade(), 0);
     makeMeshBatch(palisadeStumps_, meshes::palisadeStumps(), 0);
@@ -1728,14 +1741,14 @@ bool Renderer::init(Battle& battle) {
     for (auto* list : {&rocks_, &detailRocks_})
         for (MeshBatch& b : *list) b.lod = 2, b.rock = true, b.part = Part::Clutter;
     for (MeshBatch* b : {&logs_, &stumps_, &detailLogs_, &detailStumps_}) b->lod = 2, b->part = Part::Clutter;
-    for (MeshBatch* b : {&capsules_, &spheres_, &boulders_, &kegs_, &trunks_, &columns_}) b->part = Part::Effects;
+    for (MeshBatch* b : {&capsules_, &spheres_, &boulders_, &satchels_, &kegs_, &trunks_, &columns_}) b->part = Part::Effects;
     makeBatch(dynamicDecals_, {3, 4, 4}, 0);
     makeBatch(bigDecals_, {3, 4, 4}, 0);
     makeBatch(flyingArrows_, {3, 3, 2}, 0);
     makeArrows();
     makeBatch(orbs_, {3, 1}, 0);
     glGenVertexArrays(1, &emptyVao_);  // for what draws from no buffer: the sky, the screen's passes
-    makeBatch(particles_, {3, 4}, 0);
+    makeBatch(particles_, {3, 4, 3}, 0);
     makeBatch(bars_, {3, 4}, 0);
     makeBatch(dots_, {3, 4, 2}, 0);
     makeTrees();
@@ -1745,7 +1758,9 @@ bool Renderer::init(Battle& battle) {
 
 void Renderer::reset(Battle& battle) {
     marksUploaded_ = 0;
-    marks_.count = 0;
+    marks_.count = craterMarks_.count = 0;
+    craterMarksAdded_ = 0;
+    craterWorld_ = nullptr;
     resetFire();  // (before the marks, whose craters bare its ground)
     zeroBatch(remainArrows_, Battle::kMaxRemains);
     remainArrows_.count = 0;
@@ -1850,6 +1865,16 @@ void Renderer::uploadMarks(const Battle& battle) {
         if (m.kind == GroundMark::Kind::Crater) stampBare(m.pos.x, m.pos.y, m.size * 0.4f);  // a blast's hole bears no plants
         const float data[kDecalFloats] = {m.pos.x, m.pos.y, m.pos.z, m.yaw, m.size, m.tick * tickSeconds, type,
                                           0, 0, 0, static_cast<float>(m.seed % 1000) / 1000.0f};
+        // A blast's scar is drawn by itself, finely cut, so that it lies in its hole; its place here is left empty.
+        if (m.kind == GroundMark::Kind::Crater && m.size > 2.0f) {
+            glBindBuffer(GL_ARRAY_BUFFER, craterMarks_.vbo);
+            glBufferSubData(GL_ARRAY_BUFFER, static_cast<GLintptr>((craterMarksAdded_++ % kCraterMarks) * sizeof data), sizeof data, data);
+            craterMarks_.count = static_cast<GLsizei>(std::min<uint64_t>(craterMarksAdded_, kCraterMarks));
+            glBindBuffer(GL_ARRAY_BUFFER, marks_.vbo);
+            const float none[kDecalFloats] = {};
+            glBufferSubData(GL_ARRAY_BUFFER, static_cast<GLintptr>(slot * sizeof none), sizeof none, none);
+            continue;
+        }
         glBufferSubData(GL_ARRAY_BUFFER, static_cast<GLintptr>(slot * sizeof data), sizeof data, data);
     }
     marks_.count = static_cast<GLsizei>(battle.groundMarks().size());
@@ -1960,10 +1985,12 @@ void Renderer::renderShadowMap(const Camera& camera, double timeSeconds, float g
     const int features = features_;
     features_ &= ~kShadows;  // casters do not sample the map they are drawn into
     part_ = Part::Shadows;
-    setCommon(terrainDepth_, camera, timeSeconds, gameSeconds);
+    const bool holes = craterFieldVerts_ + craterDetailVerts_ > 0;  // (the land's own programs never pay for the holes' cut)
+    setCommon(holes ? landHole_ : terrainDepth_, camera, timeSeconds, gameSeconds);
     glBindVertexArray(terrainVao_);
     drawElements(GL_TRIANGLES, terrainIndexCount_, GL_UNSIGNED_INT);
-    drawDetailTerrain(detailDepth_, camera, timeSeconds, gameSeconds);
+    drawDetailTerrain(holes ? patchHole_ : detailDepth_, camera, timeSeconds, gameSeconds);
+    if (holes) drawCraterLand(camera, timeSeconds, gameSeconds, true);
     setCommon(meshDepth_, camera, timeSeconds, gameSeconds);
     std::vector<MeshBatch*> casters = scenery(true);
     for (MeshBatch* b : {&walls_, &parapets_, &towers_, &drums_, &keeps_, &stairs_, &galleries_, &banners_, &cityHouses_, &ruins_, &temples_, &sages_, &bridges_, &gates_, &brokenGates_, &leavesLeft_, &leavesRight_, &poles_, &cloths_}) casters.push_back(b);
@@ -2135,6 +2162,13 @@ void Renderer::setCommon(const Program& p, const Camera& camera, double timeSeco
         glUniform4fv(p.farFieldRect, 1, farFieldRect_);
         glActiveTexture(GL_TEXTURE0);
     }
+    if (p.holes >= 0) {
+        glActiveTexture(GL_TEXTURE18);
+        glBindTexture(GL_TEXTURE_2D, holeTex_);
+        glUniform1i(p.holes, 18);
+        glActiveTexture(GL_TEXTURE0);
+        glUniform1i(p.holed, holeCells_.empty() ? 0 : 1);
+    }
     if (p.mood >= 0) glUniform4fv(p.mood, 11, moodUniform_);
     if (p.climate >= 0) {
         glActiveTexture(GL_TEXTURE17);
@@ -2187,6 +2221,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     territoryInfo_[1] = battle.origin().y;
     updatePatch(battle, camera);
     updateDetail(battle, camera, 2.5);  // ms a frame: a little at a time, so a phone never hitches
+    updateCraters(battle, camera);
     const sim::World& world = battle.world();
     const float gameSeconds = (static_cast<float>(world.tick()) + battle.alpha()) / sim::kTicksPerSecond;
     trackDebris(battle, std::clamp(gameSeconds - gameSeconds_, 0.0f, 0.1f));  // renderer_gibs.cpp
@@ -2202,7 +2237,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     const V3 eye = camera.eye();
     const V3 fwd = (camera.target() - eye).normalized();
     const V3 camRight = fwd.cross({0, 0, 1}).normalized();
-    std::vector<float> decals, orbs, arrows, particles, capsules, spheres, boulders, bars;
+    std::vector<float> decals, orbs, arrows, particles, capsules, spheres, boulders, satchels, bars;
     const auto& units = world.units();
     const float week = 86400.0f * 7.0f;
 
@@ -2262,7 +2297,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         v.struck = ago(battle.attackTick(i));
         v.hurt = ago(battle.hitTick(i));
         v.died = ago(battle.deathTick(i));
-        if (u.present() && !u.alive() && u.gibbed && v.died < 0.6f && torn_.insert({u.id, battle.deathTick(i)}).second) tearApart(u, v.pos, gameSeconds);  // renderer_gore.cpp
+        if (u.present() && !u.alive() && u.gibbed && ago(u.death.tick) < 0.6f && torn_.insert({u.id, u.death.tick}).second) tearApart(u, v.pos, gameSeconds);  // renderer_gore.cpp
         if (!u.present() || (!u.alive() && u.gibbed)) continue;  // taken out of the world, or blown apart: only the parts remain
         if (!u.alive()) v.pos = bodyInWater(battle, i, u, v.pos, sinceLastDraw, gameSeconds, v.turn);  // the water bears him, or has him on its bed
         drawMan(v, pass);
@@ -2284,7 +2319,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
                 if (Battle::isKeg(p) || !battle.satchelShown(p)) break;  // (a keg: uploadTraps)
                 {
                     const float size = p.owner == battle.localSide() || p.fuse != 0 || !p.resting ? 0.5f : 0.22f;
-                    pushSatchel(capsules, spheres, pos + V3{0, 0, p.resting ? size * 0.3f : 0.0f}, size, least, timeSeconds, p.id);
+                    pushSatchel(satchels, spheres, pos, size * 1.1f, least, timeSeconds, p.id, p.fuse != 0, !p.resting);
                 }
                 break;
             case sim::ProjectileKind::Fireball:
@@ -2348,7 +2383,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         const float h = static_cast<float>(u.stats.height.toDouble());
         const V3 hand = battle.unitPosition(i) + V3{fx * 0.3f - fy * 0.25f, fy * 0.3f + fx * 0.25f, h * 0.55f};
         if (u.scav.satchel) {
-            pushSatchel(capsules, spheres, hand, 0.4f, (hand - eye).length() * 4.5f / soldierPx_, timeSeconds, u.id);
+            pushSatchel(satchels, spheres, hand - V3{0, 0, 0.2f}, 0.44f, (hand - eye).length() * 4.5f / soldierPx_, timeSeconds, u.id, u.scav.fuse > 0, false);
             continue;
         }
         GibLook look;
@@ -2453,9 +2488,9 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     for (int pass = 0; pass < 2; ++pass) {
         for (const Particle& p : battle.particles()) {
             using K = Particle::Kind;
-            const bool glows = p.kind == K::Flame || p.kind == K::Ember || p.kind == K::Spark || p.kind == K::Fire || p.kind == K::Flash || p.kind == K::Heal;
-            if (glows != (pass == 1)) continue;
-            particles.insert(particles.end(), {p.pos.x, p.pos.y, p.pos.z, static_cast<float>(p.kind), p.age / p.life, p.size, p.seed});
+            const bool glows = p.kind == K::Flame || p.kind == K::Ember || p.kind == K::Spark || p.kind == K::Fire || p.kind == K::Flash || p.kind == K::Heal || p.kind == K::Shock;
+            if (glows != (pass == 1) || p.age < 0) continue;
+            particles.insert(particles.end(), {p.pos.x, p.pos.y, p.pos.z, static_cast<float>(p.kind), p.age / p.life, p.size, p.seed, p.vel.x, p.vel.y, p.vel.z});
         }
     }
     // The gates: a health bar over each one battered, and over the one tapped
@@ -2506,6 +2541,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     uploadMeshInstances(capsules_, capsules);
     uploadMeshInstances(spheres_, spheres);
     uploadMeshInstances(boulders_, boulders);
+    uploadMeshInstances(satchels_, satchels);
 
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
@@ -2537,11 +2573,12 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         drawArrays(GL_TRIANGLES, 0, 3);
         glDepthMask(GL_TRUE);
     }
-    setCommon(detailOn_ ? terrainCut_ : terrain_, camera, timeSeconds, gameSeconds);
+    setCommon(detailOn_ || craterFieldVerts_ > 0 ? terrainCut_ : terrain_, camera, timeSeconds, gameSeconds);
     glBindVertexArray(terrainVao_);
     part_ = Part::Land;
     drawElements(GL_TRIANGLES, terrainIndexCount_, GL_UNSIGNED_INT);
     drawDetailTerrain(detailTerrain_, camera, timeSeconds, gameSeconds);
+    drawCraterLand(camera, timeSeconds, gameSeconds, false);
     part_ = Part::Cover;
     drawCover(camera, timeSeconds, gameSeconds);
 
@@ -2629,12 +2666,12 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     glPolygonOffset(0.0f, -2.0f);  // constant: a slope term pulls grazing decals through nearby stone
     setCommon(decal_, camera, timeSeconds, gameSeconds);
     const bool realShadows = shadowInfo_[2] > 0;
-    for (Batch* b : {&footShade_, &marks_, &sceneryShadows_, &dynamicDecals_, &bigDecals_}) {
+    for (Batch* b : {&footShade_, &craterMarks_, &marks_, &sceneryShadows_, &dynamicDecals_, &bigDecals_}) {
         // Blob shadows under the battlefield's trees only while they stand (see sceneryNear in kMeshVs).
         if (b->count == 0 || (b == &sceneryShadows_ && (realShadows || camera.distance() > 850.0f))) continue;
         // Per-frame marks (rings, order markers) can be big: more cells to follow the land.
         // The selection's ring is up to 90 m across: finely cut, or its chords would sink into every rise it crosses.
-        const int grid = b == &bigDecals_ ? 24 : b == &dynamicDecals_ ? 4 : b == &marks_ ? 2 : 1;
+        const int grid = b == &bigDecals_ ? 24 : b == &craterMarks_ ? 16 : b == &dynamicDecals_ ? 4 : b == &marks_ ? 2 : 1;
         glUniform1f(decal_.decalGrid, static_cast<float>(grid));
         glBindVertexArray(b->vao);
         drawArrays(GL_TRIANGLES, 0, 6 * grid * grid, b->count);

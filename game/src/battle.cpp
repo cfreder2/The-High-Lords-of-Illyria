@@ -929,6 +929,11 @@ float FarGrid::heightAt(float x, float y) const {
 }
 
 float Battle::heightAt(float x, float y) const {
+    if (!world_ || world_->craters().empty()) return landAt(x, y);
+    return landAt(x, y) + static_cast<float>(world_->dugAt(toFixed(x), toFixed(y)).toDouble());
+}
+
+float Battle::landAt(float x, float y) const {
     if (!inBattlefield(x, y)) {
         // Off the field's own ground, over the borrowed world's, the same ground the world's men stand on.
         if (conquest_ && inWorld(x, y)) return static_cast<float>(worldRegion().terrain().heightAt(toFixed(x), toFixed(y)).toDouble());
@@ -1100,6 +1105,12 @@ void Battle::emit(Particle::Kind kind, V3 pos, V3 vel, float life, float size) {
     particles_.push_back({kind, pos, vel, 0.0f, life, size, static_cast<float>(particleSeed_ >> 8 & 0xFFFF) / 65536.0f});
 }
 
+void Battle::emitLater(Particle::Kind kind, float wait, V3 pos, V3 vel, float life, float size) {
+    const size_t before = particles_.size();
+    emit(kind, pos, vel, life, size);
+    if (particles_.size() > before) particles_.back().age = -wait;
+}
+
 void Battle::stepEffects(float seconds) {
     updateParticles(seconds);
 }
@@ -1137,8 +1148,11 @@ void Battle::collectEvents() {
             if (rnd() < 0.35f) emit(Particle::Kind::Soot, toV3(p.pos), {0, 0, 0.4f}, 0.8f + 0.5f * rnd(), 0.12f + 0.08f * rnd());
         } else if (p.kind == sim::ProjectileKind::Molotov) {
             emit(Particle::Kind::Fire, toV3(p.pos) + V3{0, 0, 0.12f}, V3{srnd(), srnd(), 1.0f + rnd()} * 0.4f, 0.25f, 0.16f);
-        } else if (p.kind == sim::ProjectileKind::Bomb && p.fuse > 0 && (tick & 1)) {
-            emit(Particle::Kind::Spark, toV3(p.pos) + V3{0, 0, 0.25f}, {srnd(), srnd(), 1.5f}, 0.25f, 0.04f);
+        } else if (p.kind == sim::ProjectileKind::Bomb && p.fuse > 0) {
+            // A lit fuse spits: sparks off its end, and a thread of blue-grey smoke left hanging where it has been.
+            const V3 tip = toV3(p.pos) + V3{0, 0, p.resting ? 0.55f : 0.4f};
+            for (int k = 0; k < 2; ++k) emit(Particle::Kind::Spark, tip, {srnd() * 1.6f, srnd() * 1.6f, 0.8f + rnd() * 2.2f}, 0.16f + 0.2f * rnd(), 0.014f + 0.012f * rnd());
+            if (tick % 3 == 0) emit(Particle::Kind::Soot, tip, {0.2f + srnd() * 0.15f, 0.1f + srnd() * 0.15f, 0.7f}, 0.9f + 0.5f * rnd(), 0.06f + 0.05f * rnd());
         } else if (p.kind == sim::ProjectileKind::Stone && p.landed && !p.resting && p.vel.z == sim::Fixed::zero()) {
             // A boulder rolling: its furrow in the grass (a stretch each half metre it has gone), the dust it raises
             // and the clods it throws up behind it.
@@ -1350,8 +1364,11 @@ bool Battle::hotSpot(V3& at) const {
 
 void Battle::updateParticles(float seconds) {
     if (seconds <= 0) return;
+    for (BlastLight& l : blastLights_) l.age += seconds;
+    std::erase_if(blastLights_, [](const BlastLight& l) { return l.age >= l.life; });
     for (Particle& p : particles_) {
         p.age += seconds;
+        if (p.age < 0) continue;  // (still to come)
         switch (p.kind) {
             case Particle::Kind::Dirt:
             case Particle::Kind::Spark: {
@@ -1423,6 +1440,9 @@ void Battle::updateParticles(float seconds) {
             case Particle::Kind::Spray:
                 p.vel.z -= kGravity * seconds;
                 p.pos += p.vel * seconds;
+                break;
+            case Particle::Kind::Shock:
+                p.size += p.vel.x * seconds;  // (it stands where it was struck and runs outward: its speed is its growth)
                 break;
             case Particle::Kind::Heal:
             case Particle::Kind::Flash:

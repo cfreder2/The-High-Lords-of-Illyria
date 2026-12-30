@@ -1055,6 +1055,56 @@ Mesh keg() {
     return b.mesh;
 }
 
+Mesh satchel() {
+    Builder b;
+    const V3 hide{0.36f, 0.215f, 0.11f}, flap{0.27f, 0.15f, 0.075f}, strap{0.15f, 0.095f, 0.055f}, brass{0.78f, 0.58f, 0.22f}, stitch{0.62f, 0.50f, 0.33f}, cord{0.70f, 0.62f, 0.46f};
+    // The bag: rounded oblongs one over another, widest a third of the way up where the powder sits, drawn in at the mouth.
+    const int n = 16;
+    const float z[6] = {0.0f, 0.06f, 0.24f, 0.45f, 0.60f, 0.68f}, wide[6] = {0.30f, 0.37f, 0.40f, 0.37f, 0.30f, 0.16f}, deep[6] = {0.17f, 0.23f, 0.26f, 0.23f, 0.17f, 0.07f};
+    const auto at = [&](int i, int k, float out) {
+        const float a = 2 * kPi * static_cast<float>(i) / static_cast<float>(n), c = std::cos(a), s = std::sin(a);
+        const auto square = [](float v) { return std::copysign(std::pow(std::fabs(v), 0.62f), v); };
+        const float sag = 1.0f + 0.035f * std::sin(a * 3.0f + static_cast<float>(k) * 1.7f);  // (it bulges: no two sides alike)
+        return V3{square(c) * wide[k] * out * sag, square(s) * deep[k] * out * sag, z[k]};
+    };
+    for (int k = 0; k < 5; ++k)
+        for (int i = 0; i < n; ++i) b.quad2(at(i, k, 1), at(i + 1, k, 1), at(i + 1, k + 1, 1), at(i, k + 1, 1), hide * (0.55f + 0.11f * static_cast<float>(k)), hide * (0.68f + 0.11f * static_cast<float>(k)));
+    for (int i = 0; i < n; ++i) b.tri({0, 0, 0.70f}, at(i, 5, 1), at(i + 1, 5, 1), hide * 1.15f);
+    // The flap: over the mouth and down the front (-y), a little proud of the bag, pale stitches along its edge.
+    const V3 line[5] = {{0, 0.13f, 0.655f}, {0, 0.0f, 0.725f}, {0, -0.15f, 0.665f}, {0, -0.265f, 0.47f}, {0, -0.292f, 0.27f}};
+    const float half[5] = {0.24f, 0.29f, 0.32f, 0.33f, 0.25f};
+    for (int k = 0; k < 4; ++k) {
+        const V3 l0{-half[k], line[k].y, line[k].z}, r0{half[k], line[k].y, line[k].z}, l1{-half[k + 1], line[k + 1].y, line[k + 1].z}, r1{half[k + 1], line[k + 1].y, line[k + 1].z};
+        const V3 want{0, k < 1 ? 0.3f : -0.6f, k < 2 ? 1.0f : 0.3f};
+        b.facing(l0, r0, r1, l1, want, flap * (1.25f - 0.09f * static_cast<float>(k)));
+        const V3 lift = want.normalized() * 0.006f;
+        for (float side : {-1.0f, 1.0f}) {
+            const V3 e0 = (side < 0 ? l0 : r0) + V3{-side * 0.030f, 0, 0} + lift, e1 = (side < 0 ? l1 : r1) + V3{-side * 0.030f, 0, 0} + lift;
+            for (int d = 0; d < 4; ++d) {
+                const V3 a = e0 + (e1 - e0) * ((static_cast<float>(d) + 0.2f) / 4.0f), c = e0 + (e1 - e0) * ((static_cast<float>(d) + 0.7f) / 4.0f);
+                b.facing(a - V3{0.007f, 0, 0}, a + V3{0.007f, 0, 0}, c + V3{0.007f, 0, 0}, c - V3{0.007f, 0, 0}, want, stitch);
+            }
+        }
+    }
+    // Two straps down the front, each through a brass buckle; the shoulder strap lying in a loop behind.
+    for (float x : {-0.17f, 0.17f}) {
+        b.block({x, -0.300f, 0.32f}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.032f, 0.012f, 0.19f}, strap);
+        b.block({x, -0.317f, 0.30f}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.052f, 0.008f, 0.042f}, brass);
+        b.block({x, -0.326f, 0.30f}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.026f, 0.004f, 0.020f}, strap * 0.7f);
+    }
+    V3 last{-0.38f, 0.02f, 0.50f};
+    for (int i = 1; i <= 10; ++i) {
+        const float u = static_cast<float>(i) / 10.0f, a = kPi * u;
+        const V3 next{-0.38f * std::cos(a), 0.02f + 0.40f * std::sin(a), 0.50f - 0.46f * std::sin(a)};
+        b.limb(last, next, 0.026f, 0.026f, 5, strap * 1.2f);
+        last = next;
+    }
+    // The fuse: a twist of pale cord out of the mouth, charred at its end.
+    const V3 twist[5] = {{0.02f, 0.0f, 0.70f}, {-0.02f, 0.03f, 0.79f}, {0.03f, 0.04f, 0.87f}, {0.09f, 0.03f, 0.93f}, {0.10f, 0.02f, 0.98f}};
+    for (int i = 0; i < 4; ++i) b.limb(twist[i], twist[i + 1], 0.021f - 0.002f * static_cast<float>(i), 0.019f - 0.002f * static_cast<float>(i), 6, i == 3 ? V3{0.10f, 0.08f, 0.07f} : cord);
+    return b.mesh;
+}
+
 Mesh trunk() {
     Builder b;
     const V3 bark{0.36f, 0.26f, 0.17f}, wood{0.72f, 0.57f, 0.37f}, ring{0.55f, 0.4f, 0.24f};
@@ -1121,6 +1171,24 @@ Mesh charredTrunk() {
         v[0] /= 10.0f, v[1] /= 0.25f, v[2] /= 0.25f;
         v[3] = n.x, v[4] = n.y, v[5] = n.z;
     }
+    return b.mesh;
+}
+
+Mesh tornRoots() {
+    Builder b;
+    const auto roll = [](int i, int salt) {
+        uint32_t v = static_cast<uint32_t>(i) * 0x9E3779B1u ^ static_cast<uint32_t>(salt) * 0x85EBCA77u;
+        v ^= v >> 15, v *= 0x2C1B3C6Du, v ^= v >> 12;
+        return static_cast<float>(v & 0xFFFF) / 65535.0f;
+    };
+    const V3 earth{0.17f, 0.12f, 0.08f};
+    // The earth still in them, and the roots standing out of it every way, the lower ones crushed under.
+    b.limb({0.15f, 0, 0.25f}, {-0.30f, 0, 0.30f}, 0.30f, 0.44f, 9, earth);
+    for (int i = 0; i < 14; ++i) {
+        const float a = static_cast<float>(i) * 0.4488f + 0.3f * roll(i, 1), out = 0.6f + 0.6f * roll(i, 2);
+        b.limb({-0.1f, std::cos(a) * 0.2f, 0.28f + std::sin(a) * 0.2f}, {-0.35f - 0.45f * roll(i, 3), std::cos(a) * out, std::max(0.02f, 0.28f + std::sin(a) * out)}, 0.09f, 0.012f, 4, earth * (1.1f + 0.6f * roll(i, 4)));
+    }
+    for (size_t i = 0; i + 9 <= b.mesh.data.size(); i += 9) b.mesh.data[i + 2] = std::max(b.mesh.data[i + 2], 0.0f);
     return b.mesh;
 }
 

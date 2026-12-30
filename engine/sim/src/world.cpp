@@ -117,6 +117,9 @@ constexpr Fixed kFallHurtSpeed = Fixed::fromInt(9);
 constexpr int32_t kFallHurtPerMps = 12;
 // Timber that strikes a man hurts by its weight and speed: hit points for each m/s of a beam, a plank, a splinter; and
 // splinters stop lying on the field past this many pieces of timber.
+// A man killed by a blast, or lying dead, is torn apart where it has this much of its force left.
+constexpr Fixed kTears = Fixed::fromRatio(1, 3);
+bool isEngine(const Unit& u) { return u.stats.type == static_cast<uint8_t>(UnitType::Catapult); }
 constexpr int32_t kBeamHurt = 5, kPlankHurt = 2, kSplinterHurt = 1;
 constexpr uint32_t kTimberBudget = 600;
 // Healers look this far for wounded friends.
@@ -455,6 +458,7 @@ void World::clearFight(uint64_t seed) {
     changedRemains_.clear();
     afloat_.clear();
     pendingExplosions_.clear();
+    rebaseCraters(static_cast<int32_t>(tick_));
     rebaseFires(static_cast<int32_t>(tick_));  // (what burns goes on burning, and burnt ground stays burnt: world_fire.cpp)
     brokenSides_.clear();
     remainGrid_.clear();
@@ -531,7 +535,7 @@ Unit* World::mutableUnit(EntityId id) {
 }
 
 Fixed World::groundHeight(Fixed x, Fixed y) const {
-    const Fixed ground = config_.terrain ? config_.terrain->heightAt(x, y) : Fixed::zero();
+    const Fixed ground = config_.terrain ? config_.terrain->heightAt(x, y) + dugAt(x, y) : Fixed::zero();
     // On a bridge, the deck is the ground.
     Fixed deck;
     if (config_.region && !config_.region->decks().empty() && config_.region->deckAt(x, y, deck)) return max(ground, deck);
@@ -539,7 +543,7 @@ Fixed World::groundHeight(Fixed x, Fixed y) const {
 }
 
 Fixed World::standingHeight(Fixed x, Fixed y, Fixed z) const {
-    const Fixed ground = config_.terrain ? config_.terrain->heightAt(x, y) : Fixed::zero();
+    const Fixed ground = config_.terrain ? config_.terrain->heightAt(x, y) + dugAt(x, y) : Fixed::zero();
     Fixed deck;
     if (config_.region && !config_.region->decks().empty() && config_.region->deckBelow(x, y, z + kMaxStepUp, deck)) return max(ground, deck);
     return ground;
@@ -1530,7 +1534,9 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
         // Onto or along a deck is never a cliff, whatever lies below its edges.
         if (g == Ground::Bridge || (config_.region && config_.region->deckBelow(x, y, u.pos.z + kMaxStepUp, deck))) return false;
         const Fixed run = (Vec3{x, y, Fixed::zero()} - u.pos).flat().length();
-        return run > Fixed::zero() && abs(dh) > run * kCliffGrade && steeperThan(x, y, kCliffGrade);
+        if (run <= Fixed::zero() || abs(dh) <= run * kCliffGrade || !steeperThan(x, y, kCliffGrade)) return false;
+        // (A blast's hole is no cliff, however it lies on a hillside: a man climbs out of it. The land's own grade is asked.)
+        return craters_.empty() || abs(dh - dugAt(x, y) + dugAt(u.pos.x, u.pos.y)) > run * kCliffGrade;
     };
     // Of his own accord a man does not step into burning ground (world_fire.cpp): he goes round its edge, a half turn
     // or a quarter to one side or the other, or stands; a man running for his life goes through if there is no other way.
@@ -2989,7 +2995,7 @@ void World::updateProjectiles() {
             const bool done = tumble(p) || p.ageTicks >= kMaxProjectileAgeTicks || plunge(p, prev);
             // A body part flying fast (thrown by a blast, or by a hand) hurts
             // the first man it strikes, a little, once; a kick never does.
-            if (!done && p.remain != RemainKind::Arrow && p.damage == 0 && speedSq >= kDebrisHurtSpeed * kDebrisHurtSpeed) {
+            if (!done && (p.remain != RemainKind::Arrow || p.flung) && p.damage == 0 && speedSq >= kDebrisHurtSpeed * kDebrisHurtSpeed) {
                 Unit* hit = debrisHit(prev, p.pos, p.thrown ? p.shooter : kNoEntity);
                 if (hit != nullptr && p.thrown) {
                     // Thrown by a hand: he remembers who threw it (World::shieldTarget),
@@ -3024,10 +3030,21 @@ void World::updateProjectiles() {
                         blow.type = DamageType::Slash;
                         amount = static_cast<int32_t>(std::clamp<int64_t>((speed * 3 / 4).floorToInt(), 5, 14));
                     }
+                    // An arrow a blast has thrown tumbles: it pricks more than it pierces.
+                    if (p.remain == RemainKind::Arrow) {
+                        blow.type = DamageType::Pierce;
+                        amount = static_cast<int32_t>(std::clamp<int64_t>((speed / 2).floorToInt(), 3, 7));
+                    }
                     // Thrown by a hand: the thrower's blow (his kill, if it kills).
                     Unit* thrower = p.thrown ? mutableUnit(p.shooter) : nullptr;
                     if (thrower != nullptr && thrower->owner == hit->owner) thrower = nullptr;
+                    const PlayerId side = hit->owner;
                     const bool killed = damage(*hit, amount, thrower, blow);
+                    if (p.flung) {
+                        // (Whose blast threw it has the kill, as he has the blast's own: explode.)
+                        if (Unit* hand = killed && p.shooter != kNoEntity ? mutableUnit(p.shooter) : nullptr; hand != nullptr && hand->owner != side) ++hand->kills;
+                        impacts_.push_back({ImpactEvent::Kind::Hit, p.pos, p.vel, p.id, hit->id, killed, {}, -1, blow.type});
+                    }
                     if (p.thrown) {
                         // A head hurled into a man's face breaks him (those who never break excepted).
                         if (p.remain == RemainKind::Head && hit->alive() && hit->stats.moraleShockPct > 0) {
@@ -3254,7 +3271,18 @@ void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, Proj
             if (Unit* hand = killed && by != kNoEntity ? mutableUnit(by) : nullptr; hand != nullptr && hand->owner != side) ++hand->kills;
             impacts_.push_back({ImpactEvent::Kind::Hit, centre, dir, kNoEntity, u.id, killed, {}, -1, cause});
             // Blown far past death, he is torn to pieces (world_death.cpp decides).
-            if (killed && u.death.kind == DeathKind::Gibbed) spawnGibs(u, at, ex.impulse * f);
+            // Near enough, whoever powder or a fireball kills it tears apart (a stone breaks him, no more).
+            if (killed && u.death.kind == DeathKind::Fell && f >= kTears && !isEngine(u) && kind != ProjectileKind::Stone) {
+                u.death.kind = DeathKind::Gibbed;
+                if (!deathEvents_.empty() && deathEvents_.back().unit == u.id) deathEvents_.back().kind = DeathKind::Gibbed;
+            }
+            if (killed && u.death.kind == DeathKind::Gibbed) spawnGibs(u, at, ex.impulse * f, true, by);
+        } else if (!u.gibbed && f >= kTears && !isEngine(u) && kind != ProjectileKind::Stone) {
+            // The dead who lie near are torn up as the living are.
+            u.death.kind = DeathKind::Gibbed;
+            u.death.dir = dir;
+            u.death.tick = tick_;
+            spawnGibs(u, at, ex.impulse * f, true, by);
         }
         knock(u, dir, ex.impulse * f);
     }
@@ -3275,6 +3303,8 @@ void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, Proj
         const Vec3 jitter{jx, jy, jz};
         const Vec3 away = awayFrom(r.pos);
         spawnDebris(r.kind, r.owner, r.pos + up(Fixed::fromRatio(1, 10)), away * v + up(v) + jitter, r.source);
+        spawned_.back().flung = kind != ProjectileKind::Stone;
+        spawned_.back().shooter = by;
         clearRemain(i);
     }
 
@@ -3292,11 +3322,13 @@ void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, Proj
         const int32_t fuse = (kind == ProjectileKind::Bomb ? 8 : 4) + static_cast<int32_t>(rng_.nextBelow(8));
         p.fuse = p.fuse > 0 ? std::min(p.fuse, fuse) : fuse;
     }
+    blastScenery(at, ex, kind, by);
+    dig(at, ex, kind);
     // A fireball's flash sets dry grass or woods alight where it bursts: a small pool (world_fire.cpp). On water, steam and no more.
     if (kind == ProjectileKind::Fireball && !steam) flashGround(at, owner, by);
 }
 
-void World::spawnGibs(Unit& victim, const Vec3& from, Fixed strength) {
+void World::spawnGibs(Unit& victim, const Vec3& from, Fixed strength, bool blast, EntityId by) {
     // Torn apart: head, torso, both arms and legs, and gobbets of flesh.
     // Bigger bodies make more gobbets and fly less far.
     victim.gibbed = true;
@@ -3306,11 +3338,18 @@ void World::spawnGibs(Unit& victim, const Vec3& from, Fixed strength) {
     if (victim.death.severed != RemainKind::None) parts.erase(std::find(parts.begin(), parts.end(), victim.death.severed));
     const int64_t chunks = std::clamp<int64_t>(victim.stats.mass.floorToInt() + 1, 2, 6);
     for (int64_t i = 0; i < chunks; ++i) parts.push_back(RemainKind::Chunk);
+    const size_t flesh = parts.size();
+    if (blast) {
+        // His blade goes too, if nobody has had it off him, and what was in his quiver.
+        if (!victim.looted && bearsBlade(static_cast<UnitType>(victim.stats.type))) parts.push_back(RemainKind::Blade);
+        if (victim.stats.ranged.kind == ProjectileKind::Arrow && victim.stats.ranged.muzzleSpeed > Fixed::zero()) parts.insert(parts.end(), 3, RemainKind::Arrow);
+    }
     strength = strength * sqrt(Fixed::fromInt(2) / (Fixed::one() + min(victim.stats.mass, Fixed::fromInt(15))));
     const Vec3 origin = victim.pos + up(victim.stats.height * 3 / 5);
     const Vec3 away = flatDirection(from, victim.pos, victim.facing);
-    for (RemainKind part : parts) {
-        const RemainKind kind = victim.stats.bleeds ? part : RemainKind::Bone;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        const RemainKind part = parts[i];
+        const RemainKind kind = victim.stats.bleeds || i >= flesh ? part : RemainKind::Bone;
         // One RNG draw per statement: the evaluation order of operands within
         // an expression is unspecified and differs between compilers.
         // Flung long and low, so they strike, hop and skid away from the blast.
@@ -3320,8 +3359,10 @@ void World::spawnGibs(Unit& victim, const Vec3& from, Fixed strength) {
         const Fixed sideY = rng_.nextSigned() * 3;
         const Fixed heft = part == RemainKind::Torso ? Fixed::fromRatio(3, 5) : Fixed::one();  // the trunk flies less far
         const Vec3 vel = away * (strength * outward * heft) + up(strength * lift * heft) + Vec3{sideX, sideY, Fixed::zero()};
-        spawnDebris(kind, victim.owner, origin, vel, static_cast<uint8_t>(victim.stats.type));
-        spawned_.back().bleeding = victim.stats.bleeds;
+        spawnDebris(kind, victim.owner, origin, vel, i < flesh ? static_cast<uint8_t>(victim.stats.type) : kNoSource);
+        spawned_.back().bleeding = victim.stats.bleeds && i < flesh;
+        spawned_.back().flung = blast;
+        if (blast) spawned_.back().shooter = by;
     }
 }
 
@@ -3660,6 +3701,7 @@ uint64_t World::checksum() const {
     }
     // (Only where there has been fire: a world with none hashes as it did before there was any.)
     if (const uint64_t fire = fireSum()) h.addU64(fire);
+    if (const uint64_t dug = craterSum()) h.addU64(dug);
     h.addU64(projectiles_.size());
     for (const Projectile& p : projectiles_) {
         h.addU64(p.id);
@@ -3679,6 +3721,7 @@ uint64_t World::checksum() const {
         hashExplosive(h, p.explosive);
         if (p.thrown) h.addU64(p.thrown);
         if (p.kindles) h.addU64(0xF1AE);
+        if (p.flung) h.addU64(0xF1C6);
         // (Only once a boulder is on the ground, so a world with none hashes as before.)
         if (p.landed) {
             h.addU64(p.landed);

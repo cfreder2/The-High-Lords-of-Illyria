@@ -2281,3 +2281,21 @@ Rules: docs/WILD_ILLYRIA.md. A band of 12 light infantry, 12 archers, a lord and
 - **Computer lords alone, 70 days**, four wars (`illyria_conquestsim 70 hard 1`, `hard 2`, `easy 1`, `mixed 3`): lords out of the war 5 (first
   on day 30), 5 (day 30), 2 (day 21), 2 (day 5, a lord lost with his only band before he held anything). None was won by day 70: a landless
   war is slower than one begun from capitals. Not tuned further.
+
+## Blasts dig, fell and fling (2026-12-29)
+
+The owner's direction: explosions should deform the terrain, destroy trees and foliage, tear apart the bodies near them, and send parts, swords and arrows flying to hurt whom they strike. The rules are in docs/GAME_DESIGN.md, "Explosions, as in Myth". Damage at the centre and radius of every blast are as they were.
+
+Measured on open grass, 150 worlds to a row, one minute each, the released rules against these:
+
+| Scene | Down after 5 s, before | after | Down after 60 s, before | after |
+|---|---|---|---|---|
+| 12 light foot in column, one satchel | 9.0 | 9.0 | 9.0 | 9.0 |
+| 12 light foot in column, three satchels | 12.0 | 12.0 | 12.0 | 12.0 |
+| 24 heavy foot in column, three satchels | 18.2 | 16.8 | 18.2 | 16.8 |
+| 12 on 12 heavy foot, one satchel in the melee | 4.7 | 5.0 | 4.8 and 9.3 | 5.2 and 9.5 |
+| 12 on 12 heavy foot, no blast | 4.0 | 4.0 | 8.3 and 5.8 | 8.3 and 5.8 (the same checksum) |
+
+- What is flung is wounds, not a second blast: over twelve blasts between two dead men, 43 of the 288 men standing seven metres off were hurt, 4.9 hit points each, and none died.
+- A line of charges close together takes slightly fewer heavy foot than it did (16.8 against 18.2 of 24). The cause was not isolated.
+- Not measured: a whole Conquest's pace, and blasts in woodland, where falling trees add to the toll.

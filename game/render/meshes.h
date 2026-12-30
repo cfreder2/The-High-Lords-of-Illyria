@@ -30,6 +30,9 @@ Mesh stump();                       // a stump with its fallen top: base at orig
 Mesh boulder();
 // A powder keg standing on end about its own middle, 1 high and about 0.8 across: staves bulging between iron hoops.
 Mesh keg();
+// A satchel charge standing on its foot, about 0.8 wide and 0.75 high: a fat leather bag, its flap buckled down over the powder,
+// a strap round it and a cord fuse standing out of its top, whose end is at (0.10, 0.02, 0.98).
+Mesh satchel();
 // A felled trunk about its own middle: along x from -1 to 1, radius 1 (scaled to its length and girth), sawn ends.
 Mesh trunk();
 Mesh house();
@@ -90,6 +93,9 @@ Mesh log();
 // girth (scale x by the tree's height, y and z by its foot's radius), bent a little, its top broken off, with the
 // stubs of its boughs and the flare of its roots; black, with grey ash on its upper side.
 Mesh charredTrunk();
+// The roots of a tree a blast has thrown down, torn out with the earth on them: its trunk runs to +x from the origin, a quarter
+// of a metre up. (The tree itself is its own standing mesh laid down: renderer_fire.cpp.)
+Mesh tornRoots();
 // Timber works (sim world_works.cpp), in metres, +y toward the foe, the ground at z = 0: a palisade run 6 m long along x
 // (and its stumps, broken), abatis 5 m long (and what is left of it), a watchtower 3 m square with its platform at 6 m, a
 // barricade 11 m across a gateway, a ballista for a tower's top; and a timber piece along x from -1 to 1 (beams, planks

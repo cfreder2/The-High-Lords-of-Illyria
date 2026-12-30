@@ -175,6 +175,7 @@ private:
         GLint ripples = -1, dye = -1, waterFx = -1, ringBox = -1, dyeBox = -1;  // the water's rings and blood (renderer_water.cpp)
         GLint albedo = -1, viewport = -1, dotPx = -1, rim = -1;
         GLint burn = -1, burnOn = -1, fireLights = -1, fireLightCount = -1;  // where fire has passed (the cover), the fires' light (the men)
+        GLint holes = -1, holed = -1;  // renderer_craters.cpp
         GLint mood = -1, climate = -1, climateRect = -1, oaks = -1;  // renderer_sky.cpp
         GLint atlasCells = -1, leaves = -1, near = -1, kind = -1, bakeTurn = -1;  // renderer_trees.cpp
         GLint board = -1, boardNormal = -1, bakeBox = -1, forestMap = -1, forestRect = -1, farField = -1, farFieldRect = -1;
@@ -265,6 +266,23 @@ private:
     // The trees that have burnt and come down: each a charred trunk lying where it fell (meshes::charredTrunk), in
     // place of its picture once it is down.
     MeshBatch fallenTrunks_;
+    MeshBatch tornRoots_;                 // of those a blast threw down (meshes::tornRoots)
+    std::vector<MeshBatch> thrownTrees_;  // and the trees themselves, green, each kind's own mesh and picture laid down
+    // The holes blasts have dug (renderer_craters.cpp): those near the view, for the shaders (footZ, holed), and the
+    // land they are in, cut out of the 4 m terrain and drawn again at half a metre: the battlefield's first, then the
+    // close-up land's.
+    void updateCraters(const Battle& battle, const Camera& camera);
+    void drawCraterLand(const Camera& camera, double timeSeconds, float gameSeconds, bool depth);
+    GLuint holeTex_ = 0;
+    bool holeMapMade_ = false;                    // the picture of them (uHoles) is its whole size
+    std::vector<std::pair<int, int>> holeCells_;  // the cells that are in it
+    std::vector<uint32_t> craterPicked_;
+    uint32_t cratersSeen_ = 0;
+    const void* craterWorld_ = nullptr;
+    GLuint craterVao_ = 0, craterVbo_ = 0;
+    GLsizei craterFieldVerts_ = 0, craterDetailVerts_ = 0;
+    static constexpr size_t kCraterMarks = 48;
+    uint64_t craterMarksAdded_ = 0;
     size_t fallenShown_ = 0;
     bool fallenMoving_ = false;  // one was moving last frame (laid out once more when the last stops)
     void uploadSceneryFire(const Battle& battle, float gameSeconds);
@@ -283,7 +301,7 @@ private:
     void uploadWorks(const Battle& battle, float gameSeconds);
     void drawMeshes(const std::vector<MeshBatch*>& batches, const Camera& camera, double timeSeconds, float gameSeconds);
 
-    Program motes_, sky_, terrain_, decal_, arrow_, arrowNear_, orb_, particle_, mesh_, water_, far_, ribbon_, falls_, cover_, meshDepth_, terrainDepth_;
+    Program motes_, sky_, terrain_, landHole_, patchHole_, decal_, arrow_, arrowNear_, orb_, particle_, mesh_, water_, far_, ribbon_, falls_, cover_, meshDepth_, terrainDepth_;
     Program bar_;  // health bars with veterans' shield pips
     Batch bars_;
     // Men at every distance (renderer_map.cpp): those far off are drawn as dots (dot_, dots_:
@@ -672,6 +690,7 @@ private:
     std::vector<MeshBatch> detailPines_, detailOaks_, detailBushes_, detailRocks_;
     MeshBatch detailLogs_, detailStumps_;
     uint32_t detailSceneryGen_ = UINT32_MAX;
+    size_t detailGone_ = 0;  // how much of the scenery had gone down when it was last gathered
     double detailSceneryClock_ = 0;
     void updateDetailScenery(const Battle& battle, double now, bool instant);
     void resetDetail(const Battle& battle);
@@ -688,9 +707,9 @@ private:
     int cells_ = 0;
     float cellSize_ = 1;
 
-    Batch ribbons_, waterfalls_, rockRings_, detailRockRings_, marks_, remainArrows_, dynamicDecals_, bigDecals_, flyingArrows_, orbs_, particles_, sceneryShadows_;
+    Batch ribbons_, waterfalls_, rockRings_, detailRockRings_, marks_, craterMarks_, remainArrows_, dynamicDecals_, bigDecals_, flyingArrows_, orbs_, particles_, sceneryShadows_;
     Batch footShade_;  // the shade on the ground at the foot of every town structure (uploadSettlements; kDecalFs type 12)
-    MeshBatch houses_, pillars_, capsules_, spheres_, boulders_;
+    MeshBatch houses_, pillars_, capsules_, spheres_, boulders_, satchels_;
     MeshBatch kegs_, trunks_, columns_;  // the set pieces' (renderer_traps.cpp)
     void uploadTraps(const Battle& battle, float gameSeconds, std::vector<float>& boulders, std::vector<float>& decals);
     std::vector<float> kegData_, trunkData_, columnData_;

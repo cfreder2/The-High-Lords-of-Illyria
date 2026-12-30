@@ -109,6 +109,16 @@ float groundZ(vec2 p) {
     float c = heightTexel(i + vec2(0, 1)), d = heightTexel(i + vec2(1, 1));
     return t.x >= t.y ? a + (b - a) * t.x + (d - b) * t.y : a + (c - a) * t.y + (d - c) * t.x;
 }
+// The holes blasts have dug (Renderer::updateCraters), in a picture of two texels to the metre that repeats every 1024 m (only holes
+// near the view are in it): R how far the land is raised or lowered (-2.0 to 0.55 m), G whether the 4 m cell is one the fine land is
+// drawn over. A lookup, not a loop over the holes: a loop of forty in the ground's shader took the driver's compiler half a minute.
+uniform sampler2D uHoles;
+uniform int uHoled;  // 0: there are none (the picture is not read)
+float dugZ(vec2 p) { return uHoled == 0 ? 0.0 : textureLod(uHoles, (p * 2.0 + 0.5) / 2048.0, 0.0).r * 2.55 - 2.0; }
+// The ground as it is trodden: groundZ with the holes in it.
+float footZ(vec2 p) { return groundZ(p) + dugZ(p); }
+// Whether the land here is the fine land drawn over the holes' cells (Renderer::drawCraterLand), and so not the 4 m mesh's to draw.
+bool holed(vec2 p) { return uHoled != 0 && texelFetch(uHoles, ivec2(mod(floor(p / 4.0), 256.0)) * 8 + 4, 0).g > 0.5; }
 // The ground at p through a cubic B-spline of its samples (16 taps): a smooth surface for the waterline's crossing. The two-triangle
 // groundZ is piecewise linear with a diagonal in every cell, so where a gentle bank meets the water its contour is a saw of
 // cell-sized teeth, and the water's edge stair-stepped; this one's contour is a smooth line. (A little blurred: only for the
@@ -966,6 +976,9 @@ vec2 rockCoord(vec2 p) {
 }
 
 void main() {
+#if defined(DETAIL_FADE) || defined(DETAIL_CUT)
+    if (holed(vWorld.xy)) discard;  // a blast's hole: the fine land is drawn there
+#endif
 #ifdef DETAIL_FADE
     if (detailWeight(vWorld.xy) <= hash12(floor(gl_FragCoord.xy)) * 0.92) discard;  // cross-fading with the coarse land
 #endif
@@ -1272,6 +1285,17 @@ void main() {
         }
     }
 
+    // A blast's hole: bare earth, dark at the lip where the topsoil was thrown and paler down in it, lumps and small stones.
+    if (holed(p)) {
+        float dug = dugZ(p);
+        float moved = max(max(max(abs(dug), abs(dugZ(p + vec2(0.45, 0.0)))), max(abs(dugZ(p - vec2(0.45, 0.0))), abs(dugZ(p + vec2(0.0, 0.45))))), abs(dugZ(p - vec2(0.0, 0.45))));
+        float lumps = valueNoise(p * 2.3) * 0.55 + valueNoise(p * 6.1 + 7.0) * 0.45, crumb = valueNoise(p * 17.0 + 3.0);
+        float bared = smoothstep(0.045, 0.10, moved + (lumps - 0.5) * 0.10);
+        vec3 earth = mix(vec3(0.185, 0.145, 0.10), vec3(0.32, 0.26, 0.18), smoothstep(0.15, 0.9, -dug + (lumps - 0.5) * 0.5)) * (0.62 + 0.5 * lumps + 0.35 * mix(0.5, crumb, detailFade(0.1, px)));
+        earth = mix(earth, vec3(0.46, 0.43, 0.38), smoothstep(0.84, 0.90, valueNoise(p * 9.5 + 31.0)) * 0.5 * detailFade(0.2, px));
+        albedo = mix(albedo, earth, bared * (1.0 - 0.55 * snow));
+    }
+
     // Rain darkens the ground, and the sky lies in it.
     if (kWet > 0.0) albedo *= 1.0 - 0.30 * kWet * (1.0 - snow);
     // Low sun so the hills read clearly from above (reliefNormal); groves shade the ground.
@@ -1338,6 +1362,7 @@ out vec2 vGround;  // where on the land (m)
 out float vHigh;   // and how high
 flat out vec4 vParams;
 flat out vec4 vExtra;
+flat out float vDug;  // how deep the land is dug at its middle (m): a blast's scar there lies in a real hole
 out float vFog;
 const ivec2 kTri[6] = ivec2[6](ivec2(0, 0), ivec2(1, 0), ivec2(1, 1), ivec2(0, 0), ivec2(1, 1), ivec2(0, 1));
 void main() {
@@ -1352,13 +1377,14 @@ void main() {
     float lift = 0.04 + uCamDist * 0.0004 + (iParams.w > 5.5 ? 0.04 : 0.0);
     float size = uCells * uCellSize;
     bool onField = all(greaterThanEqual(iCentre.xy, vec2(0.0))) && all(lessThanEqual(iCentre.xy, vec2(size)));
-    bool onDeck = iCentre.z > groundZ(iCentre.xy) + 0.12;
-    vec3 world = vec3(xy, (onField && !onDeck ? groundZ(xy) : iCentre.z) + lift);
+    bool onDeck = iCentre.z > groundZ(iCentre.xy) + max(dugZ(iCentre.xy), 0.0) + 0.12;
+    vec3 world = vec3(xy, (onField && !onDeck ? footZ(xy) : iCentre.z) + lift);
     vUv = corner;
     vGround = xy;
     vHigh = world.z;
     vParams = iParams;
     vExtra = iExtra;
+    vDug = -dugZ(iCentre.xy);
     vFog = uwFogFactor(fogFactor(distance(uEye, world)), distance(uEye, world));
     gl_Position = uViewProj * vec4(world, 1.0);
     if (iParams.w > 19.5) {
@@ -1374,6 +1400,7 @@ in vec2 vGround;
 in float vHigh;
 flat in vec4 vParams;
 flat in vec4 vExtra;
+flat in float vDug;
 in float vFog;
 uniform sampler2D uBurn;  // the fire's map (burnWarp)
 out vec4 oColor;
@@ -1397,6 +1424,7 @@ void main() {
     float r = length(vUv);
     float seed = vExtra.w;
     vec4 color;
+    vec3 embers = vec3(0.0);
     if (type < 0.5 || (type > 4.5 && type < 5.5)) {
         // Blood (or bone dust), in one of four shapes by its seed, turned and sized by whoever laid it: a pool with a
         // ragged edge, a splat thrown out in fingers, a spatter of drops, a smear drawn out along +x. A small mark (a
@@ -1522,7 +1550,11 @@ void main() {
         float lipAt = 0.33 + 0.045 * sin(a * 5.0 + seed * 12.0) + 0.06 * (n1 - 0.5);
         float hollow = 1.0 - smoothstep(lipAt - 0.07, lipAt - 0.01, r);
         float lip = smoothstep(lipAt - 0.08, lipAt, r) * (1.0 - smoothstep(lipAt + 0.02, lipAt + 0.12 + 0.1 * n1, r)) * (0.55 + 0.45 * smoothstep(0.3, 0.6, n2));
-        float clod = step(0.9, hash12(floor(vUv * 30.0) + seed * 17.0)) * step(lipAt, r) * (1.0 - smoothstep(0.5, 0.95, r));
+        vec2 lump = floor(vUv * 22.0);
+        float big = hash12(lump + seed * 17.0);
+        float clod = step(0.86, big) * (1.0 - smoothstep(0.55, 0.95, length(fract(vUv * 22.0) - 0.5 + (n2 - 0.5) * 0.35) / (0.18 + 1.8 * (big - 0.86)))) * step(lipAt, r) * (1.0 - smoothstep(0.5, 0.95, r));
+        // (In a hole really dug the land has the shape and the bare earth: this is the soot in it, and the clods round about.)
+        if (vDug > 0.05) hollow = 0.0, lip = 0.0;
         vec3 earth = vec3(0.25, 0.18, 0.11) * (0.65 + 0.7 * n2);
         float depth = clamp(1.0 - r / max(lipAt, 1e-3), 0.0, 1.0);
         vec3 wall = earth * (0.22 + 0.8 * clamp(0.5 - 0.6 * toSun, 0.0, 1.0));
@@ -1534,6 +1566,15 @@ void main() {
         c = mix(c, pit, hollow);
         float heal = smoothstep(86400.0, 86400.0 * 60.0, age);
         color = vec4(c, max(max(scorch * 0.82, clod * 0.85), max(lip, hollow) * 0.96) * mix(1.0, 0.18, heal));
+        // Embers in its floor and scattered on the burnt ground, winking out over some seconds.
+        float cooling = 1.0 - smoothstep(0.3, 9.0, age);
+        if (cooling > 0.0) {
+            float bed = smoothstep(0.80 - 0.34 * cooling, 0.98, n2 * 0.6 + valueNoise2(vUv * 27.0 + seed * 3.0) * 0.4 + 0.16 * (1.0 - smoothstep(0.1, 0.4, r))) * (1.0 - smoothstep(0.25, 0.6, r));
+            // (Coals the size of a fist, whatever the size of the hole, not veins of fire.)
+            vec2 coal = vUv * vParams.y;
+            bed *= smoothstep(0.56, 0.80, valueNoise2(coal * 4.3 + seed * 11.0)) * (0.35 + 0.65 * smoothstep(0.35, 0.7, valueNoise2(coal * 11.0)));
+            embers = vec3(1.35, 0.30, 0.035) * bed * cooling * cooling * (0.75 + 0.25 * sin(uTime * 5.0 + n1 * 30.0));
+        }
     } else if (type > 6.5 && type < 7.5) {
         // Order marker: a soft dot (the facing line).
         color = vec4(vExtra.rgb, 0.9 * (1.0 - smoothstep(0.55, 0.95, r)) * (1.0 - vExtra.w));
@@ -1688,7 +1729,7 @@ void main() {
     }
     if (color.a < 0.01) discard;
     // (What lies on the ground takes the light of the day; rings and marks, and a fire's own ground, do not.)
-    if (type < 0.5 || (type > 2.5 && type < 5.5)) color.rgb *= kDay;
+    if (type < 0.5 || (type > 2.5 && type < 5.5)) color.rgb = color.rgb * kDay + embers;
     oColor = vec4(mix(color.rgb, uwSky(), vFog), color.a);
 }
 )";
@@ -1724,7 +1765,7 @@ void main() {
     } else {
         if (0.85 < px * 2.0 || dist > uCamDist * 2.0 + 200.0) { gl_Position = kCulled; return; }
         width = max(0.03, px * 1.4);
-        vec3 base = vec3(iPos.xy, groundZ(iPos.xy));
+        vec3 base = vec3(iPos.xy, footZ(iPos.xy));
         if (state > 3.5) {
             // Embedded in a tree or wall where it struck.
             tip = iPos + dir * 0.12;
@@ -1795,7 +1836,7 @@ void main() {
     float die = fract(iInfo.y);
     vSeed = die > 0.0 ? die * 2.5 : fract(sin(dot(iPos.xy, vec2(12.9898, 78.233))) * 43758.5453);
     float age = max(uGameSeconds - iInfo.x, 0.0);
-    vec3 base = vec3(iPos.xy, groundZ(iPos.xy));
+    vec3 base = vec3(iPos.xy, footZ(iPos.xy));
     if (state < 0.5) {
         tail = iPos - d * kLength;
     } else if (state > 3.5) {
@@ -2649,8 +2690,12 @@ void main() {
     float sway = sin(uTime * 2.1 + xy.x * 0.45 + xy.y * 0.3) * 0.5 + sin(uTime * 3.7 + xy.y * 0.9) * 0.25;
     local.xy += vec2(0.8, 0.5) * sway * aPos.z * aPos.z * 1.6;
     // It lies with the slope and is lit as the slope is: a hillside's grass turns from the sun with the hill.
-    float z0 = groundZ(xy);
-    vec2 grade = clamp(vec2(groundZ(xy + vec2(1.5, 0.0)) - z0, groundZ(xy + vec2(0.0, 1.5)) - z0) / 1.5, -1.2, 1.2);
+    float z0 = footZ(xy);
+    if (uHoled != 0) {  // (nothing grows in a blast's hole, nor on what it threw out, but a torn tuft at the lip)
+        float dug = dugZ(xy);
+        if (dug < -0.06 || (dug > 0.015 && h2 > 0.25)) { gl_Position = kCulled; return; }
+    }
+    vec2 grade = clamp(vec2(footZ(xy + vec2(1.5, 0.0)) - z0, footZ(xy + vec2(0.0, 1.5)) - z0) / 1.5, -1.2, 1.2);
     vec3 world = vec3(xy, z0 - 0.01 + dot(grade, local.xy)) + local;
     // Colour: the meadow's own green, drier or lusher; petals per plant.
     vec3 tint = kind < 0.5 ? mix(vec3(0.60, 0.55, 0.25), vec3(0.23, 0.44, 0.13), lush) : vec3(1.0);
@@ -3217,6 +3262,12 @@ void main() {
     c += (c * vec3(0.95, 0.4, 0.08) + vec3(0.07, 0.025, 0.0)) * vWarm * 0.55;  // (his own light is bright enough)
     if (vSelected > 0.5) c = c * 1.15 + uTeam * 0.12;
     oColor = vec4(mix(c, uwSky(), vFog), 1.0);
+}
+)";
+inline const char* kLandDepthFs = R"(
+in vec3 vWorld;
+void main() {
+    if (holed(vWorld.xy)) discard;  // (as kTerrainCutFs: the fine land casts there)
 }
 )";
 inline const char* kDepthFs = R"(
@@ -4052,8 +4103,10 @@ void main() {
 inline const char* kParticleVs = R"(
 layout(location = 0) in vec3 iPos;
 layout(location = 1) in vec4 iInfo;
+layout(location = 2) in vec3 iVel;
 out vec2 vUv;
 flat out vec4 vInfo;
+flat out vec3 vSunOn;  // the sun as the picture has it: x right, y up, z toward the eye
 void main() {
     vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
     float dist = distance(uEye, iPos);
@@ -4072,10 +4125,23 @@ void main() {
         float y = corner.y * 0.5 + 0.5;
         world = iPos + uCamRight * (corner.x * hw * 1.3 + lean * hw * y * y * 2.0) + stand * (y * hw * tall);
         world += normalize(uEye - world) * min(0.45, dist * 0.3);  // before the man it burns on
+    } else if (iInfo.x > 1.5 && iInfo.x < 2.5) {
+        // A spark: a streak along the way it flies, as long as it is fast.
+        float wide = max(iInfo.z, uPxScale * dist * 0.9);
+        vec2 on = vec2(dot(iVel, uCamRight), dot(iVel, up));
+        float fast = length(on);
+        vec2 along = fast > 0.05 ? on / fast : vec2(0.0, 1.0);
+        vec2 at = along * corner.y * (wide + fast * 0.022) + vec2(along.y, -along.x) * corner.x * wide;
+        world = iPos + uCamRight * at.x + up * at.y;
     } else {
         float size = max(iInfo.z, uPxScale * dist * (iInfo.x > 8.5 && iInfo.x < 9.5 ? 1.3 : 2.5));
-        world = iPos + (uCamRight * corner.x + up * corner.y) * size;
+        // (Smoke and fire that roll have depth: they are drawn at their near side, so the ground does not cut them off in a line.)
+        float near = iInfo.x > 9.5 && iInfo.x < 13.5 ? min(iInfo.z * 0.85, dist * 0.3) : 0.0;
+        world = iPos + (uCamRight * corner.x + up * corner.y) * size * (1.0 - near / dist);
+        world += (uEye - iPos) / dist * near;
     }
+    vec3 toEye = (uEye - iPos) / dist;
+    vSunOn = vec3(dot(kSun, uCamRight), dot(kSun, up), dot(kSun, toEye));
     vUv = corner;
     vInfo = iInfo;
     gl_Position = uViewProj * vec4(world, 1.0);
@@ -4084,6 +4150,7 @@ void main() {
 inline const char* kParticleFs = R"(
 in vec2 vUv;
 flat in vec4 vInfo;
+flat in vec3 vSunOn;
 out vec4 oColor;
 // A fire's colours by its heat, 0 the dark red of its edge .. 1 the pale core, running into each other as hot gas does.
 vec3 fireRamp(float h) {
@@ -4135,8 +4202,10 @@ void main() {
         vec3 c = vec3(0.32, 0.3, 0.28);
         oColor = vec4(c * a, a);
     } else if (kind < 2.5) {  // spark
-        float a = soft * (1.0 - age);
-        oColor = vec4(vec3(1.0, 0.85, 0.4) * a * 2.0, 0.0);
+        // (White-hot at its head, orange down its length, red as it dies.)
+        float a = (1.0 - smoothstep(0.25, 1.0, r)) * (1.0 - age * age);
+        vec3 c = mix(vec3(1.0, 0.42, 0.09), vec3(1.0, 0.90, 0.62), smoothstep(-0.2, 0.8, vUv.y) * (1.0 - age));
+        oColor = vec4(c * a * 2.4, 0.0);
     } else if (kind < 3.5) {  // dirt: a clod or a stone, angular, each its own shape and tone, its upper side lit
         float ang = atan(vUv.y, vUv.x);
         float lump = 0.62 + 0.14 * sin(ang * 3.0 + seed * 40.0) + 0.1 * sin(ang * 5.0 + seed * 90.0) + 0.06 * sin(ang * 7.0 + seed * 23.0);
@@ -4161,6 +4230,9 @@ void main() {
         float wink = 0.55 + 0.45 * sin(uTime * 23.0 + seed * 80.0);
         float a = (0.25 * (1.0 - smoothstep(0.2, 1.0, r)) + 0.9 * (1.0 - smoothstep(0.1, 0.45, r))) * (1.0 - age * age) * wink;
         oColor = vec4(mix(vec3(1.0, 0.75, 0.25), vec3(1.0, 0.3, 0.05), age) * a * 1.8, a * 0.3);
+    } else if (kind > 14.5) {  // the shock running out through the air: a thin bright skin, stronger above, gone in a few frames
+        float skin = smoothstep(0.80, 0.965, r) * (1.0 - smoothstep(0.965, 1.0, r));
+        oColor = vec4(vec3(1.0, 0.94, 0.84) * skin * (0.55 + 0.45 * vUv.y) * (1.0 - age) * (1.0 - age) * 0.30, 0.0);
     } else if (kind > 13.5) {  // blood: a drop, or a gout of drops, dark and wet
         float ang = atan(vUv.y, vUv.x);
         float lump = 0.6 + 0.2 * sin(ang * 3.0 + seed * 40.0) + 0.14 * sin(ang * 5.0 + seed * 90.0);
@@ -4177,7 +4249,12 @@ void main() {
         float edge = 0.50 + 0.50 * lump;
         float cover = 1.0 - smoothstep(edge - (smoky ? 0.5 : 0.24), edge, r);
         if (smoky) cover *= 0.45 + 0.75 * smoothstep(0.3, 0.65, lump);
-        float lit = 0.75 + 0.35 * vUv.y + (smoky ? 0.9 : 0.4) * (lump - 0.5);
+        // Its shape under the light: a ball, dented where the noise falls away toward the sun. (So a cloud of them has a lit
+        // side and a dark one, and the puffs stand before each other.)
+        vec3 ball = vec3(vUv, sqrt(max(1.0 - r * r * 0.9, 0.0)));
+        float dent = lump - billow(q + vec2(0.0, -age * 1.3) + vSunOn.xy * 0.34);
+        float face = clamp(0.5 + 0.5 * dot(ball, vSunOn) + dent * 1.9, 0.0, 1.0);
+        float lit = 0.42 + 0.78 * face + 0.14 * vUv.y;
         vec3 c;
         float a;
         if (kind > 12.5) {
@@ -4190,22 +4267,24 @@ void main() {
             c = mix(vec3(0.12, 0.108, 0.098), vec3(0.34, 0.33, 0.32), smoothstep(0.05, 0.8, age)) * lit * kDay;
             a = cover * 0.42 * (1.0 - smoothstep(0.3, 1.0, age)) * smoothstep(0.0, 0.08, age);
         } else if (kind < 11.5) {
-            // Fire at its heart for the first third of its life, then the smoke it made (seed below zero: a fireball's,
-            // which is fire for most of it and leaves thinner smoke).
-            // It has depth: a bright heart, an orange body darkening to its rim, and dark smoke rolling through it
-            // in veins from the first, which take it over; each puff its own brightness, so the ball is not one shape.
+            // Fire at its heart for the first half of its life, then the smoke it made (seed below zero: a fireball's or a
+            // burning fragment's, which is fire for most of it and leaves thinner smoke). It boils: the noise that shapes it is
+            // hot where it bulges and dark in its folds, the folds open into smoke as it cools, and each puff has its own
+            // brightness, so the ball is not one shape.
             bool fiery = seed < 0.0;
-            float own = fract(abs(seed) * 13.7);
-            float burnFor = fiery ? 0.7 : 0.3;
-            float burn = 1.0 - smoothstep(0.0, burnFor, age);
-            float veins = smoothstep(0.38, 0.72, valueNoise2(vUv * 2.7 + abs(seed) * 51.0 + vec2(0.0, age * 2.5)));
-            float heat = burn * (1.08 - r * 0.95) * (0.4 + 0.95 * lump) * (0.5 + 0.7 * own) * (1.0 - 0.75 * veins * smoothstep(0.1, 0.7, age / burnFor));
-            // (Its smoke is not one black: brown where the fire still lights it from within, its upper side catching the day.)
-            float shade = 0.55 + 0.6 * clamp(vUv.y * 0.5 + 0.5, 0.0, 1.0) + 0.5 * (lump - 0.5);
-            vec3 smoke = mix(vec3(0.085, 0.066, 0.052), vec3(0.24, 0.23, 0.22), smoothstep(0.25, 1.0, age)) * shade * kDay;
-            smoke += vec3(0.35, 0.12, 0.02) * burn * 0.5;
-            c = mix(smoke, fireRamp(heat * 1.1), smoothstep(0.08, 0.26, heat));
-            a = cover * mix(fiery ? 0.5 : 0.8, 1.0, smoothstep(0.08, 0.26, heat)) * (1.0 - smoothstep(0.55, 1.0, age));
+            float own = fract(abs(seed) * 13.7), t = age / (fiery ? 0.75 : 0.46);
+            float burn = 1.0 - smoothstep(0.0, 1.0, t);
+            float fine = valueNoise2(q * 5.3 + 11.0 - age * 2.0);
+            float bulge = lump * 0.78 + fine * 0.22;
+            float cool = mix(0.10, 0.86, smoothstep(0.0, 1.0, t)) + 0.16 * (1.0 - own) + 0.30 * r * r;
+            float heat = clamp((bulge + 0.34 - cool) * 1.9, 0.0, 1.0) * (0.55 + 0.45 * burn);
+            // (Its smoke is not one black: brown where the fire still lights it from within, its sunward side catching the day.)
+            vec3 smoke = mix(vec3(0.115, 0.088, 0.068), vec3(0.36, 0.33, 0.30), smoothstep(0.2, 1.0, age)) * lit * kDay;
+            smoke += vec3(0.42, 0.13, 0.02) * burn * (0.35 + 0.65 * bulge);
+            vec3 fire = fireRamp(heat * 1.08) * (0.9 + 1.5 * heat * heat * heat);  // (over white at its heart: it blooms)
+            float hot = smoothstep(0.03, 0.22, heat);
+            c = mix(smoke, fire, hot);
+            a = cover * mix(fiery ? 0.35 : 0.72, 0.96, hot) * (1.0 - smoothstep(0.5, 1.0, age));
         } else {
             // Dark earth thrown; or (seed below zero) the pale dust a shock kicks up, thin and soon gone.
             c = (seed < 0.0 ? vec3(0.52, 0.46, 0.36) : vec3(0.2, 0.15, 0.1)) * (0.7 + 0.6 * lump) * lit * kDay;

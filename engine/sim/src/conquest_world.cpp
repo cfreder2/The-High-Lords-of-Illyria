@@ -257,6 +257,7 @@ void Conquest::ensureWorld() {
     gateHp_.clear();
     for (size_t k = 0; k + 1 < gatePin_.size(); k += 2) world_->setGatePin(static_cast<size_t>(gatePin_[k]), static_cast<Command::GatePin>(gatePin_[k + 1]));
     gatePin_.clear();
+    if (!fireSaved_.craters.empty()) world_->restoreCraters(std::move(fireSaved_.craters));  // (first: what fell lies on the land as it is)
     if (fireSaved_.any()) world_->restoreFire(std::move(fireSaved_.pools), std::move(fireSaved_.cells), std::move(fireSaved_.burnt), std::move(fireSaved_.scenery));
     fireSaved_ = {};
     endFight(seed_);

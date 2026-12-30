@@ -3,6 +3,8 @@
 // terrain, cover and water programs in their repeating-texture mode.
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <unordered_set>
 
 #include "renderer.h"
 
@@ -222,18 +224,32 @@ void Renderer::updateDetailScenery(const Battle& battle, double now, bool instan
     // The trees, undergrowth and rocks of every built chunk, gathered again when chunks are built, a few times a
     // second at most. All of them: which show is the shaders' business (see ILLYRIA_SCENERY_VS), so no tree is
     // left out for the sake of a count and none comes or goes with the camera's panning.
+    // (And when a tree or a shrub of a Conquest's land has gone down or away: that is not drawn standing.)
+    const auto& downed = battle.world().sceneryFires();
+    size_t gone = 0;
+    if (battle.borrowing())
+        for (const sim::SceneryFire& s : downed) gone += s.state != sim::SceneryFire::State::Burning;
+    if (gone != detailGone_) detailGone_ = gone, detailSceneryGen_ = UINT32_MAX;
     if (detailSceneryGen_ == detail_.generation()) return;
     if (!instant && now - detailSceneryClock_ < 0.3) return;
     detailSceneryGen_ = detail_.generation();
     detailSceneryClock_ = now;
     constexpr int kS = DetailLand::kSlots;
+    std::unordered_set<uint64_t> away;
+    const auto spot = [](const sim::Obstacle& o) { return static_cast<uint64_t>(std::llround(o.pos.x.toDouble() * 16)) << 32 ^ static_cast<uint32_t>(std::llround(o.pos.y.toDouble() * 16)); };
+    if (gone > 0) {
+        const auto& all = battle.worldRegion().obstacles();
+        for (const sim::SceneryFire& s : downed)
+            if (s.obstacle < all.size() && (s.state == sim::SceneryFire::State::Gone || (s.state != sim::SceneryFire::State::Burning && all[s.obstacle].kind != sim::Obstacle::Kind::Log))) away.insert(spot(all[s.obstacle]));
+    }
     SceneryLists lists;
     lists.trees.resize(detailPines_.size() + detailOaks_.size());
     lists.bush.resize(detailBushes_.size());
     lists.rock.resize(detailRocks_.size());
     for (int s = 0; s < kS * kS; ++s) {
         if (!detail_.shown(s)) continue;
-        for (const sim::Obstacle& o : detail_.scenery(s)) pushScenery(o, sceneryId(battle, o), lists);
+        for (const sim::Obstacle& o : detail_.scenery(s))
+            if (away.empty() || !away.count(spot(o))) pushScenery(o, sceneryId(battle, o), lists);
     }
     for (size_t v = 0; v < detailPines_.size(); ++v) uploadMeshInstances(detailPines_[v], lists.trees[v]);
     for (size_t v = 0; v < detailOaks_.size(); ++v) uploadMeshInstances(detailOaks_[v], lists.trees[detailPines_.size() + v]);

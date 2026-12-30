@@ -117,7 +117,7 @@ Fixed World::wallHit(const Vec3& a, const Vec3& b, Fixed limitT) const {
 }
 
 Fixed World::surfaceBelow(Fixed x, Fixed y, Fixed z) const {
-    const Fixed ground = config_.terrain ? config_.terrain->heightAt(x, y) : Fixed::zero();
+    const Fixed ground = config_.terrain ? config_.terrain->heightAt(x, y) + dugAt(x, y) : Fixed::zero();
     Fixed deck;
     if (config_.region && !config_.region->decks().empty() && config_.region->deckBelow(x, y, z + kFallReach, deck)) return max(ground, deck);
     return ground;

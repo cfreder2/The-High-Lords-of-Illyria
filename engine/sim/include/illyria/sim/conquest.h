@@ -661,7 +661,7 @@ public:
     // fire option, 10 before a fallen tree's pose), written byte for byte as the build of that layout wrote it, of what
     // that layout kept ("" for any other). For the tests of loading old saves: they are made from today's game, so a
     // new layout does not leave them reading a stale picture of the old one.
-    static constexpr uint32_t kSaveLayout = 13;
+    static constexpr uint32_t kSaveLayout = 14;
     std::string save(uint32_t layout = 0);
     static std::unique_ptr<Conquest> load(const Continent& continent, const std::string& text, std::string* error = nullptr);
     uint64_t seed() const { return seed_; }
@@ -873,7 +873,8 @@ private:
         std::vector<FireCell> cells;
         std::vector<BurntCell> burnt;
         std::vector<SceneryFire> scenery;
-        bool any() const { return !pools.empty() || !cells.empty() || !burnt.empty() || !scenery.empty(); }
+        std::vector<Crater> craters;
+        bool any() const { return !pools.empty() || !cells.empty() || !burnt.empty() || !scenery.empty() || !craters.empty(); }
     } fireSaved_;
     void gatePinList(std::vector<int32_t>& out) const;
     std::vector<uint32_t> boarding_;  // (transient, within a step) the stacks that reached a quay with the sea next on their route

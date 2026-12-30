@@ -137,6 +137,7 @@ void Renderer::makeTrees() {
     };
     batches(pines_, 0, pines), batches(detailPines_, 0, pines);
     batches(oaks_, pines, trees - pines), batches(detailOaks_, pines, trees - pines);
+    batches(thrownTrees_, 0, trees);
     batches(bushes_, trees, kinds.size() - trees), batches(detailBushes_, trees, kinds.size() - trees);
     // The continent's trees: one buffer of every tree, each naming its own kind.
     glGenBuffers(1, &farTrees_.instanceVbo);
@@ -147,7 +148,7 @@ void Renderer::makeTrees() {
 
 std::vector<Renderer::MeshBatch*> Renderer::treeBatches() {
     std::vector<MeshBatch*> out;
-    for (auto* list : {&pines_, &oaks_, &bushes_, &detailPines_, &detailOaks_, &detailBushes_})
+    for (auto* list : {&pines_, &oaks_, &bushes_, &detailPines_, &detailOaks_, &detailBushes_, &thrownTrees_})
         for (MeshBatch& b : *list) out.push_back(&b);
     return out;
 }
@@ -232,9 +233,11 @@ void Renderer::gatherNearTrees(const Camera& camera) {
                 const float* t = &b->kept[i * 13];
                 const float dx = t[0] - eye.x, dy = t[1] - eye.y, dz = t[2] - eye.z;
                 if (dx * dx + dy * dy + dz * dz > reach * reach || t[7] <= 0) continue;
-                const float z = t[2] + top * t[9] * 0.5f, r = std::max(half * t[7], top * t[9] * 0.5f) * 1.45f;
-                const float w = m[3] * t[0] + m[7] * t[1] + m[11] * z + m[15];
-                const float x = m[0] * t[0] + m[4] * t[1] + m[8] * z + m[12], y = m[1] * t[0] + m[5] * t[1] + m[9] * z + m[13];
+                // (Its middle, along its own up: one a blast has thrown down lies along the ground.)
+                const float up = top * t[9] * 0.5f, r = std::max(half * t[7], up) * 1.45f;
+                const float cx = t[0] + 2 * (t[3] * t[5] + t[6] * t[4]) * up, cy = t[1] + 2 * (t[4] * t[5] - t[6] * t[3]) * up, z = t[2] + (1 - 2 * (t[3] * t[3] + t[4] * t[4])) * up;
+                const float w = m[3] * cx + m[7] * cy + m[11] * z + m[15];
+                const float x = m[0] * cx + m[4] * cy + m[8] * z + m[12], y = m[1] * cx + m[5] * cy + m[9] * z + m[13];
                 const bool out = w < -r || std::fabs(x) > w + r * padX + r || std::fabs(y) > w + r * padY + r;
                 std::vector<float>& to = (out ? rest : seen)[kind];
                 to.insert(to.end(), t, t + 13);
