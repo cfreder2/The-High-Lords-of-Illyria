@@ -161,6 +161,14 @@ void Battle::observeSquads() {
                 fight_.foeQuit = !fight_.armies.empty();
             }
         }
+        // What his heroes and his men have met with: a ruin that stirs, a prize and what came with it.
+        const auto& deeds = conquest_->deeds();
+        if (deedsTold_ > deeds.size()) deedsTold_ = deeds.size();
+        for (; deedsTold_ < deeds.size(); ++deedsTold_)
+            if (const sim::Conquest::Deed& d = deeds[deedsTold_]; d.side == conquest_->localSide()) {
+                announce(d.text);
+                if (!events_.empty() && events_.back().text == d.text) events_.back().tidings = true;
+            }
         observeFight();
     }
     // A Conquest: the last army of the local side gone. The map's banner stays while it is so; this is the moment.

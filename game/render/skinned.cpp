@@ -558,6 +558,34 @@ void carry(const Model& m, const Manner& own, const Bearing& b, float* pose) {
     for (int k = 0, n = m.bones * kPoseFloats; k < n; ++k) pose[k] *= own.size;
 }
 
+void delve(const Model& m, float beat, float* pose, float grip[3], float blade[3]) {
+    grip[0] = blade[0] = 0.5f, grip[1] = blade[1] = 0, grip[2] = 0.8f, blade[2] = 0;
+    if (m.above.empty()) return;
+    // 0 .. 0.35 driven in, .. 0.7 heaved up and round, .. 1 thrown and back.
+    const auto ease = [](float x) { return x = std::clamp(x, 0.0f, 1.0f), x * x * (3 - 2 * x); };
+    const float in = ease(beat / 0.25f) * (1 - ease((beat - 0.35f) / 0.3f)), up = ease((beat - 0.4f) / 0.3f) * (1 - ease((beat - 0.8f) / 0.2f));
+    const auto joint = [&](int part) { return posed(pose, m.rootOf[part], m.cuts[m.rootOf[part]].joint); };
+    const auto limbTurn = [&](uint32_t parts, const Turn& t, const P3& at) {
+        for (int k = 0; k < m.bones; ++k)
+            if (parts & bit(m.cuts[k].part)) about(pose + k * kPoseFloats, t, at);
+    };
+    P3 hips;
+    const P3 l = joint(kThighL), r = joint(kThighR);
+    for (int k = 0; k < 3; ++k) hips.x[k] = 0.5f * (l.x[k] + r.x[k]);
+    for (int k = 0; k < m.bones; ++k)
+        if (const float w = m.above[static_cast<size_t>(k)]; w > 0) about(pose + k * kPoseFloats, turned((26 + 22 * in - 6 * up) * w, 0, 34 * up * w), hips);
+    const float reach = -34 + 16 * in - 14 * up;  // (his arms out before him)
+    limbTurn(limb(m, kUpperArmR), turned(reach, 0, 0), joint(kUpperArmR));
+    limbTurn(limb(m, kUpperArmL), turned(reach, 0, 0), joint(kUpperArmL));
+    // The spade: through his right hand (or where it would be), its edge in the hole, or up with the earth on it.
+    const P3 elbow = joint(kForearmR);
+    P3 hand = elbow;
+    if (m.parts & bit(kWeapon)) hand = joint(kWeapon);
+    for (int k = 0; k < 3; ++k) grip[k] = hand.x[k];
+    const float round = 0.9f * up, far = 0.78f + 0.1f * up, h = m.height / 1.8f;
+    blade[0] = far * h * std::cos(round), blade[1] = far * h * std::sin(round), blade[2] = (0.12f - 0.27f * in + 0.5f * up) * h;
+}
+
 int lodFor(float pixels) { return pixels >= 170 ? 0 : pixels >= 70 ? 1 : pixels >= 16 ? 2 : kCrowd; }
 
 }  // namespace illyria::game::skinned

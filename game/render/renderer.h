@@ -60,8 +60,17 @@ public:
         V3 at;
         uint32_t seed = 0;
         bool bones = true, light = false;
+        bool marked = false;   // picked out to be buried
+        float dug = 0;         // his burial, 0 not begun .. 1 done: the hole dug at `pit`, he laid in it, the earth put back
+        V3 pit;
+        uint32_t unit = 0;     // his body in the world (sim::Unit::id), or 0
+        bool mound = false;    // a grave filled in, at `at`: nothing else is to see
     };
-    void setGraves(std::vector<Grave> graves) { graves_ = std::move(graves); }
+    void setGraves(std::vector<Grave> graves);
+    // Who is digging, and at which grave: each bends to it with a spade.
+    void setDiggers(std::unordered_map<size_t, V3> diggers) { diggers_ = std::move(diggers); }
+    // Where the body of a man who fell by himself has come to rest, by his place in the world; false: where he died.
+    bool bodyAt(size_t index, V3& at) const;
     static int moodCount();
     static const char* moodName(int mood);
     // Graphics settings. Everything here is cosmetic: none of it changes the
@@ -166,7 +175,7 @@ private:
         GLuint id = 0;
         GLint viewProj = -1, eye = -1, heights = -1, cells = -1, cellSize = -1;
         GLint time = -1, gameSeconds = -1, camDist = -1, pxScale = -1, camRight = -1;
-        GLint water = -1, sway = -1, ground = -1, road = -1, waterTex = -1, hole = -1;
+        GLint water = -1, sway = -1, ground = -1, road = -1, waterTex = -1, hole = -1, ruin = -1;
         GLint features = -1, shadowMap = -1, lightViewProj = -1, shadowInfo = -1, shadowMore = -1, focus = -1, canopy = -1, cover = -1;
         GLint ring = -1, sink = -1, patch = -1, patchSink = -1, siteHole = -1, masonry = -1, grounded = -1, house = -1, owned = -1, rock = -1, camFwd = -1, camUp = -1, proj = -1, flow = -1;
         GLint cellTable = -1, cloth = -1, grime = -1, hair = -1, hairMid = -1, gear = -1, team = -1;
@@ -443,6 +452,19 @@ private:
         int body = -1;             // whose model he was drawn as
     };
     std::unordered_map<size_t, ragdoll::Doll> dolls_;
+    // Burials (setGraves, setDiggers): the bodies being laid in their graves, and the spades this frame.
+    struct Laid {
+        V3 pit;
+        float share = 0;
+    };
+    std::unordered_map<size_t, Laid> laid_;
+    std::unordered_map<size_t, V3> diggers_;
+    struct Spade {
+        V3 top, blade;
+        float yaw = 0;
+    };
+    std::vector<Spade> spades_;
+    static float laidShare(float dug) { return std::clamp((dug - 0.5f) / 0.22f, 0.0f, 1.0f); }
     // The pose he was last drawn alive in: his clip's, borne his own way.
     void poseOf(const Soldier& s, size_t index, float* out);
     // The living who are getting up (sim::Unit::down), as they were last drawn: by the world's axes, from a place in it.
@@ -499,6 +521,14 @@ private:
     };
     Program model_, modelDepth_;
     Model ruinModel_;
+    // What has fallen from the ruins and lies about them: a few shapes of broken stone, made in code
+    // (makeRubble) and dressed from the ruin's own picture.
+    static constexpr int kRubbleKinds = 5;
+    Model rubble_[kRubbleKinds];
+    void makeRubble();
+    void layRubble();  // for ruinInstances_
+    bool rubbleShown(const Camera& camera) const { return camera.distance() < 420.0f; }
+    void setModelMesh(Model& m, const void* vertices, size_t count, const void* indices, size_t indexCount);
     static constexpr int kStills = static_cast<int>(ModelKind::Count) - static_cast<int>(ModelKind::Cave);
     Model stills_[kStills];
     void askModel(ModelKind kind);  // sends for it when first wanted, and again, ever less often, if it does not come
@@ -681,6 +711,15 @@ private:
     static constexpr float kBloomFrom = 0.80f, kBloomStrength = 0.42f, kVignette = 0.34f, kGrain = 0.022f;
     // The target for a frame of this size (the film look's, or the screen), and its end: bloomed, graded, on the screen.
     GLuint beginPost(int w, int h);
+public:
+    // The fog of war over the conquest's land, a byte a square of `cell` metres from (x, y), rows from the south: 0 never
+    // seen (black) .. 255 in sight. Empty: none. It is laid over the finished picture (renderer_post.cpp), so whatever
+    // stands on dark land is dark.
+    void setFog(const std::vector<uint8_t>& squares, int cols, int rows, float cell, float x, float y);
+private:
+    GLuint fogTex_ = 0, sceneDepth_ = 0;
+    float fogRect_[4] = {};  // where it begins, one over its width and height; none: noughts
+    M4 frameView_;           // this frame's view, for finding the place each pixel shows
     void endPost(double timeSeconds);
     float detailFade_ = 0;   // by the camera's height (see detailWeight in kCommon)
     std::vector<float> chunkFade_;  // per slot: fading in once finished
@@ -708,6 +747,7 @@ private:
     float cellSize_ = 1;
 
     Batch ribbons_, waterfalls_, rockRings_, detailRockRings_, marks_, craterMarks_, remainArrows_, dynamicDecals_, bigDecals_, flyingArrows_, orbs_, particles_, sceneryShadows_;
+    Batch ruinGround_;  // the bare earth about each ruin (kDecalFs type 17)
     Batch footShade_;  // the shade on the ground at the foot of every town structure (uploadSettlements; kDecalFs type 12)
     MeshBatch houses_, pillars_, capsules_, spheres_, boulders_, satchels_;
     MeshBatch kegs_, trunks_, columns_;  // the set pieces' (renderer_traps.cpp)

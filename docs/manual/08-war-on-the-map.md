@@ -191,6 +191,10 @@ Boats carry armies; they do not fight (chapter [](#boats)).
 - A stack that lands is on the ground from that moment, and fights where it lands.
 - An empty boat lying in a port is taken with the port. An empty boat at anchor off a coast is burnt by an enemy boat with armies aboard that sails onto it.
 
+## What your men can see {#fog}
+
+Land that none of your people has looked on is **black**, on the ground and on the small map; what stands there has no name until it is found. A soldier or a hero sees 180 metres by day and 110 by night, a town or watchtower of yours 260. When your men move on, the land they leave stays on the map, but dim: you remember the hills, and see nothing of who is crossing them now. What you have explored is kept with a saved game.
+
 ## Night, and the dead {#night}
 
 The sun goes round once in four of the calendar's days: at normal speed about five minutes of daylight and two and a half of night. The top bar tells you when it is dusk, night or dawn.
@@ -198,7 +202,7 @@ The sun goes round once in four of the calendar's days: at normal speed about fi
 Men who fall in open country lie where they fell. Leave ten or more unburied and, a week or two later, on some night, **they get up**: your men and the enemy's together, each under his own name, and nobody's soldiers now. They hunt anyone living within a bowshot or so, though never inside a town's walls, and a river does not stop them. At dawn they lie down again; the next night they rise again, until they are put down. They guard nothing. They are only dead.
 
 - **The signs.** Crows gather three days before, and you are told if men of yours lie there. The field's name on the map turns amber, and pale lights stand over the bones after dark.
-- **Bury them.** Stand an army on the field and press **Bury the dead**. A squad of twelve buries twenty men in a little over a minute. Do it by daylight.
+- **Bury them.** Click a body, or drag a box over several: each is ringed in white, and your soldiers stay selected. Then press **Bury these dead**, or right-click one of the ringed bodies. (**Pick out the dead here** rings all that lie about the men you have selected.) Up to three men walk to each body, dig a grave beside it, lay the body in and fill it, and a mound with a cross marks the place. A squad of twelve buries twenty in a minute and a half or so. They stop to fight, will not dig with a foe within bowshot, and leave off if you send them elsewhere. Do it by daylight.
 
 ## What lives between the towns {#wild}
 

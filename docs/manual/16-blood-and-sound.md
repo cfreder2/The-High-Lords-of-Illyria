@@ -46,8 +46,8 @@ There is no music in battle, as in *Myth*: every sound tells you something.
 - **The fighting:** bowstrings; Molotovs thrown and shattering into flame; fireballs; catapults loosing; arrows landing in earth, wood, stone or water, or on what they hit (a shield's splintering crack, armour's ring, the wet thwack of flesh); blows by their kind and the armour they meet; blasts, stones, gates struck and broken; and the deaths.
 - **Arrows passing** close to a low camera whistle, higher as they come.
 - **Ambience:** the wind (the high passes howl; the lowlands sweep, louder as the camera rises), insects and frogs near marsh and mud, carrion flies over the dead a little after they fall, and the enemy's **war drums** while he comes on beyond bowshot (from 300 m, louder as he nears), silent once the armies meet.
-- **The matches' alarms:** a war horn for each wave of the horde, and an alarm when the hill or your flag is in danger.
-- **Victory** gets a fanfare, **defeat** a drone.
+- **The matches' alarms:** war drums for each wave of the horde, and shields beaten when the hill or your flag is in danger.
+- **Victory** gets three volleys on the war drums, **defeat** a few slow strokes.
 
 Take the camera down through the surface of a lake, a river or the sea and the world goes under with it: the light turns green-blue and murky, the far distance is lost in the water, and every sound is muffled and a little lower and quieter, with the hum of the water and the odd bubble beneath it; it clears again as you rise. Sounds fade with distance from the camera, and with its height. The settings (⚙) turn sound effects and ambience on or off and set their volume; a link there opens the **sound test**, where every sound and cry in the game can be heard on its own.
 

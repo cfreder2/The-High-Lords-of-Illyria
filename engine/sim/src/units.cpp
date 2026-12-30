@@ -198,7 +198,8 @@ bool armoured(const UnitStats& s) {
 }
 
 // How hard shocks shake each type (percent of a man's; 0 never breaks): the
-// mindless dead and heroes never run; fiends and dragons all but never;
+// mindless dead and heroes never run, nor do the creatures of legend (giants,
+// minotaurs, dragons, devils, demons, archons): they fight to the death;
 // berserkers are past caring; elephants panic.
 int32_t moraleShockPct(UnitType type) {
     using T = UnitType;
@@ -211,19 +212,19 @@ int32_t moraleShockPct(UnitType type) {
         case T::HeavyCavalry: return 80;
         case T::Dwarves: return 75;
         case T::WolfRiders: return 100;
-        case T::Giants: return 60;
-        case T::Minotaurs: return 60;
+        case T::Giants: return 0;
+        case T::Minotaurs: return 0;
         case T::Spiders: return 70;
         case T::Griffins: return 70;
         case T::Pegasi: return 90;
         case T::Elephants: return 120;
         case T::Unicorns: return 70;
         case T::Wizards: return 100;
-        case T::Dragons: return 25;
-        case T::Devils: return 20;
-        case T::Demons: return 30;
+        case T::Dragons: return 0;
+        case T::Devils: return 0;
+        case T::Demons: return 0;
         case T::Undead: return 0;
-        case T::Archons: return 30;
+        case T::Archons: return 0;
         case T::Hero: return 0;
         case T::DwarfGrenadier: return 60;  // stout, and used to standing alone
         case T::Journeyman: return 120;

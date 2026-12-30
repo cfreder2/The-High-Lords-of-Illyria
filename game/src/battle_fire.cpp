@@ -88,6 +88,12 @@ bool trunkPose(const sim::SceneryFire& s, const sim::Obstacle& o, float ticks, T
     return true;
 }
 
+void Battle::spadeful(const V3& at) {
+    const auto rnd = [&] { return unitOf(fxSeed_ = hashMix(fxSeed_, world_->tick() + 131u)); };
+    const auto srnd = [&] { return rnd() * 2.0f - 1.0f; };
+    for (int i = 0; i < 3; ++i) emit(Particle::Kind::Earth, at + V3{srnd() * 0.25f, srnd() * 0.25f, 0.2f}, {srnd() * 0.8f, srnd() * 0.8f, 1.0f + rnd() * 0.8f}, 0.6f + 0.3f * rnd(), 0.14f + 0.12f * rnd());
+}
+
 void Battle::emitBlast(const V3& pos, const V3& vel, float life, float size, float bright, bool fiery) {
     const size_t before = particles_.size();
     emit(Particle::Kind::Blast, pos, vel, life, size);

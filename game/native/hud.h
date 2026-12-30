@@ -311,6 +311,7 @@ private:
     // The minimap's picture (RGBA, one pixel a cell of the map) waits here until the overlay can make a texture of it.
     std::vector<uint8_t> miniPixels_;
     int miniW_ = 0, miniH_ = 0, miniKind_ = -1;
+    unsigned miniFogAt_ = 0;
     bool miniDirty_ = false, miniLandStale_ = true;
     unsigned miniTexture_ = 0;
     std::string miniText_;

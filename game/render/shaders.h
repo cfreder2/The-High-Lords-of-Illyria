@@ -242,6 +242,14 @@ float valueNoise2(vec2 p) {
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
 }
+// The bare ground about a ruin, 0 to 1: d metres out from its platform, at w on the land; it breaks up outward into the
+// grass in patches, gone within `far` metres and a little. The ground that is painted (kDecalFs) and the plants it
+// clears (kCoverVs) both ask here.
+float ruinBare(vec2 w, float d, float far) {
+    float broad = valueNoise2(w * 0.33) * 0.6 + valueNoise2(w * 1.1 + 9.0) * 0.4;
+    float reach = far * (0.25 + 1.1 * smoothstep(0.25, 0.75, broad));
+    return 1.0 - smoothstep(reach * 0.45, reach, d + (valueNoise2(w * 5.0) - 0.5) * 0.9);
+}
 // The fire's map (uBurn: a texel a square metre of the battlefield; R burnt out, G alight and how fiercely, B still
 // warm, A bared by a blast) is read through this bend, by the ground that draws it and by the plants it clears, so
 // that the fire and its char have a ragged running edge and not the squares they are kept in.
@@ -1630,6 +1638,22 @@ void main() {
         float edge = 0.7 + 0.16 * sin(a * 3.0 + seed * 6.28) + 0.1 * sin(a * 5.0 + seed * 17.0);
         float worn = (1.0 - smoothstep(edge * 0.35, edge, r)) * (0.6 + 0.4 * hash12(floor((vUv + 1.0) * 24.0) + seed));
         color = vec4(vec3(0.33, 0.27, 0.19) * (0.85 + 0.3 * hash12(floor((vUv + 1.0) * 9.0))), 0.78 * worn);
+    } else if (type > 16.5 && type < 17.5) {
+        // The ground about a ruin (extra.xy: its half extents, m; extra.w: how far it reaches): the earth sour and bare against
+        // the stone, breaking up outward into the grass in patches; grit, chips and sunk paving in it.
+        vec2 q = abs(vUv) * vParams.y - vExtra.xy, w = vGround;
+        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+        float broad = valueNoise2(w * 0.33) * 0.6 + valueNoise2(w * 1.1 + 9.0) * 0.4, fine = valueNoise2(w * 5.0) * 0.5 + valueNoise2(w * 13.0 + 3.0) * 0.5;
+        float bare = ruinBare(w, d, vExtra.w);
+        bare *= 1.0 - smoothstep(vParams.y * 0.85, vParams.y, length(vUv) * vParams.y * 0.80);
+        vec3 c = mix(vec3(0.17, 0.135, 0.09), vec3(0.30, 0.25, 0.17), broad) * (0.75 + 0.5 * fine);
+        vec2 g = w * 2.6 + (vec2(valueNoise2(w * 3.0), valueNoise2(w * 3.0 + 40.0)) - 0.5) * 0.9, cell = floor(g);
+        float h = hash12(cell + 5.0), a = h * 40.0, big = 0.06 + 0.20 * fract(h * 17.0);
+        vec2 f = fract(g) - 0.5 - (vec2(fract(h * 31.0), fract(h * 71.0)) - 0.5) * 0.45;
+        f = vec2(cos(a) * f.x - sin(a) * f.y, sin(a) * f.x + cos(a) * f.y);
+        float chip = step(0.55, h) * (1.0 - smoothstep(big * 0.8, big, max(abs(f.x), abs(f.y) * 1.5) + 0.35 * abs(f.x + f.y)));
+        c = mix(c, vec3(0.37, 0.355, 0.30) * (0.7 + 0.5 * fract(h * 53.0)), chip * 0.85);
+        color = vec4(c, clamp(bare * 0.93, 0.0, 1.0));
     } else if (type > 13.5 && type < 14.5) {
         // A stretch of a rolling boulder's furrow, along +x: bare scuffed earth down the middle, the grass pressed
         // flat and pale either side of it, ragged at the edges; it greens over in a season.
@@ -1729,7 +1753,11 @@ void main() {
     }
     if (color.a < 0.01) discard;
     // (What lies on the ground takes the light of the day; rings and marks, and a fire's own ground, do not.)
-    if (type < 0.5 || (type > 2.5 && type < 5.5)) color.rgb = color.rgb * kDay + embers;
+    if (type < 0.5 || (type > 2.5 && type < 5.5) || (type > 12.5 && type < 14.5)) color.rgb = color.rgb * kDay + embers;
+    if (type > 16.5 && type < 17.5) {  // (it hides the ground it lies on, and that ground's shadows: it has its own)
+        vec3 at = vec3(vGround, vHigh);
+        color.rgb *= kDay * mix(0.42, 1.0, shadowAt(at, vec3(0.0, 0.0, 1.0)) * cloudShade(vGround));
+    }
     oColor = vec4(mix(color.rgb, uwSky(), vFog), color.a);
 }
 )";
@@ -2540,7 +2568,7 @@ flat out float vFoot;  // the height of the ground it stands on
 vec3 rotate(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main() {
     if (iScale.x <= 0.0) { gl_Position = kCulled; return; }
-    vFoot = iPos.z;
+    vFoot = iPos.z - (iScale.x < 2.0 ? 1.1 : 0.0);  // (a fallen stone, not a whole ruin: clear of the damp that climbs a wall)
     vec3 world = iPos + rotate(iQuat, aPos * iScale);
     vNormal = rotate(iQuat, aNormal / iScale);
     vUv = aUv;
@@ -2557,6 +2585,63 @@ in vec3 vTint;
 flat in float vFoot;
 out vec4 oColor;
 uniform sampler2D uAlbedo;
+float hash13(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+}
+float stoneNoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec2 e = vec2(0.0, 1.0);
+    return mix(mix(mix(hash13(i), hash13(i + e.yxx), f.x), mix(hash13(i + e.xyx), hash13(i + e.yyx), f.x), f.y),
+               mix(mix(hash13(i + e.xxy), hash13(i + e.yxy), f.x), mix(hash13(i + e.xyy), hash13(i + e.yyy), f.x), f.y), f.z);
+}
+// A ruin's old stone. Its picture is soft and even: its joints and flutes are cut deeper (what is darker than its
+// surroundings, darker yet, and the light leaned into it), then the grain, pits and cracks no picture is fine enough
+// for, laid through the stone in world metres; soot-dark rain down its faces, pale lichen, and moss on whatever faces up.
+// own: 0 to 1, this ruin's. Fades to its mean before a pixel covers the grain.
+void oldStone(inout vec3 albedo, inout vec3 n, float own) {
+    float px = uPxScale * distance(uEye, vWorld), near = 1.0 - smoothstep(0.02, 0.10, px), mid = 1.0 - smoothstep(0.12, 0.5, px);
+    vec3 p = vWorld - vec3(0.0, 0.0, vFoot);
+    const vec3 kLuma = vec3(0.3, 0.6, 0.1);
+    float here = dot(albedo, kLuma), about = dot(texture(uAlbedo, vUv, 4.5).rgb, kLuma);
+    float cut = clamp(here / max(about, 0.05), 0.45, 1.5);
+    // Its painted leaves are a brighter green than anything that grows on this land.
+    float leaf = smoothstep(0.02, 0.14, albedo.g - max(albedo.r, albedo.b));
+    albedo = mix(mix(vec3(here), albedo, 0.6) * mix(1.0, cut, 0.75), albedo * vec3(0.72, 0.62, 0.6), leaf);
+    float tone = 0.80 + 0.40 * stoneNoise(p * 0.55 + own * 40.0);
+    float grainAt = 0.0;
+    if (mid > 0.0) {
+        float c1 = abs(stoneNoise(p * 0.9 + 11.0) + 0.35 * stoneNoise(p * 4.0) - 0.675), c2 = abs(stoneNoise(p * 2.3 + 29.0) + 0.3 * stoneNoise(p * 7.0 + 3.0) - 0.65);
+        float crack = (1.0 - smoothstep(0.0, 0.012 + px * 0.6, c1)) * 0.65 + 0.3 * (1.0 - smoothstep(0.0, 0.02 + px, c2)) * near;
+        tone *= 1.0 - 0.5 * min(crack, 1.0) * mid * (1.0 - leaf);
+        tone *= 0.90 + 0.20 * stoneNoise(p * 5.0 + 7.0);
+        if (near > 0.0) {
+            grainAt = stoneNoise(p * 34.0);
+            float pit = smoothstep(0.66, 0.82, stoneNoise(p * 13.0 + 5.0));
+            tone *= mix(1.0, (0.86 + 0.28 * grainAt) * (1.0 - 0.28 * pit), near);
+        }
+    }
+    albedo *= tone;
+    float steep = 1.0 - smoothstep(0.35, 0.75, abs(n.z));
+    float run = smoothstep(0.42, 0.75, stoneNoise(vec3(p.xy * 1.7, p.z * 0.16)));
+    albedo *= 1.0 - 0.42 * run * steep;
+    float lichen = smoothstep(0.60, 0.72, stoneNoise(p * 1.9 + 50.0) * 0.72 + stoneNoise(p * 8.0) * 0.28);
+    albedo = mix(albedo, vec3(0.50, 0.49, 0.36) * (0.75 + 0.4 * stoneNoise(p * 11.0)), lichen * 0.45 * (1.0 - leaf));
+    // The light leans into the joints, and catches the grain. (The picture's slope over the screen, carried to the surface.)
+    vec3 dx = dFdx(vWorld), dy = dFdy(vWorld), r1 = cross(dy, n), r2 = cross(n, dx);
+    float det = dot(dx, r1);
+    vec3 slope = sign(det) * (dFdx(here) * r1 + dFdy(here) * r2) / max(abs(det), 1e-7);
+    n = normalize(n - clamp(slope * 0.10, vec3(-0.6), vec3(0.6)) * mid * (1.0 - leaf));
+    if (near > 0.0) n = normalize(n + (vec3(grainAt, stoneNoise(p * 12.0 + 31.0), stoneNoise(p * 12.0 + 67.0)) - 0.5) * 0.42 * near);
+    // Moss lies on what faces up and in the shade of the north, more of it on one ruin than another, least where it is dry.
+    vec4 climate = climateAt(vWorld.xy);
+    float bed = stoneNoise(p * 1.15 + own * 17.0) * 0.65 + stoneNoise(p * 6.0 + 2.0) * 0.35;
+    float want = mix(0.68, 0.42, own) + 0.18 * climate.b - 0.10 * max(-dot(n.xy, normalize(kSun.xy)), 0.0);
+    float moss = smoothstep(want, want + 0.10, bed) * smoothstep(0.05, 0.75, n.z + 0.35 * (1.0 - smoothstep(0.3, 2.2, p.z)));
+    albedo = mix(albedo, mix(vec3(0.115, 0.145, 0.055), vec3(0.21, 0.225, 0.085), stoneNoise(p * 9.0)) * (0.8 + 0.4 * stoneNoise(p * 27.0)), moss * 0.88);
+}
 void main() {
     vec3 n = normalize(vNormal);
     // (The picture's own word, in its alpha: a half, it shines (a well of life); three quarters, it goes with whoever takes it.
@@ -2564,12 +2649,12 @@ void main() {
     vec4 pic = texture(uAlbedo, vUv);
     bool wild = vTint.r > 2.5, spent = vTint.r > 3.5;
     if (spent && abs(pic.a - 0.75) < 0.12) discard;
-    vec3 albedo = pic.rgb * vec3(wild ? 1.0 : vTint.r, vTint.gb);
+    vec3 albedo = pic.rgb;
+    if (!wild) oldStone(albedo, n, fract((vTint.r + vTint.g * 3.0 + vTint.b * 7.0) * 41.0));
+    albedo *= vec3(wild ? 1.0 : vTint.r, vTint.gb);
     float shining = spent ? 0.0 : 1.0 - smoothstep(0.08, 0.16, abs(pic.a - 0.5));
-    // The castles' weather on it: damp and moss where it meets the ground (footDamp, as kMeshFs), and lichen in broad
-    // patches (laid by where the stone is, not by which way it faces: the model's faces are rounded).
+    // The castles' weather on it: damp and moss where it meets the ground (footDamp, as kMeshFs).
     if (n.z < 0.7 && !wild) albedo = footDamp(albedo, vWorld, vWorld.z - vFoot);
-    if (!wild) albedo = mix(albedo, albedo * vec3(0.78, 0.86, 0.62), smoothstep(0.62, 0.8, valueNoise2(vWorld.xy * 0.35 + vWorld.z * 0.21 + 7.0)) * 0.45);
     albedo = snowedOn(albedo, snowLying(climateAt(vWorld.xy).r), n.z, vWorld.xy);
     float sun = max(dot(n, kSun), 0.0) * shadowAt(vWorld, n) * cloudShade(vWorld.xy);
     vec3 light = lightOf(0.24 + 0.12 * n.z + 0.10 * max(-dot(n, kSun), 0.0), 0.8 * sun) * (1.0 - 0.18 * kWet);
@@ -2605,6 +2690,7 @@ out vec3 vLean;  // the way it faces, for the light: near enough up
 out vec2 vUv;
 out float vFoot;  // how high up the plant (m)
 uniform vec4 uHole;  // the battlefield: the close-up land's cover stops at its edge
+uniform vec4 uRuin;  // the ruin nearest the camera: its platform's middle and half extents (m; no width: none)
 int coverGround(vec2 xy) {
     return int(texelFetch(uGround, texCell(floor(xy / uCellSize), uCells - 1.0), 0).r * 16.0 + 0.5);
 }
@@ -2651,6 +2737,11 @@ void main() {
         if (groundZ(xy) < level + 0.35) { gl_Position = kCulled; return; }
         wet = false, sand = seaWeight(level) > 0.5, plains = !sand;
         if (kind < 0.5) density = 0.7;
+    }
+    if (uRuin.z > 0.0 && kind < 1.5) {  // (its sour ground: a stalk here and there)
+        vec2 q = abs(xy - uRuin.xy) - uRuin.zw;
+        float d = length(max(q, 0.0));
+        if (d < 8.0) density *= 1.0 - 0.9 * ruinBare(xy, d, 5.5);
     }
     float strand = step(-1000.0, level);
     if (sand) density = kind < 0.5 ? 0.5 * smoothstep(0.60, 0.78, valueNoise2(xy * 0.12 + 77.0) * 0.6 + valueNoise2(xy * 0.7 + 6.0) * 0.4) : kind < 1.5 ? 0.0 : kind < 2.5 ? 0.12 + 0.6 * strand * smoothstep(0.4, 0.7, valueNoise2(xy * 0.23 + 21.0)) : kind < 3.5 ? 0.03 + 0.30 * strand : 0.0;
@@ -2842,7 +2933,29 @@ uniform sampler2D uScene;
 uniform sampler2D uBloomNear;
 uniform sampler2D uBloomWide;
 uniform vec4 uPostInfo;  // bloom strength, vignette, grain
+uniform highp sampler2D uFogDepth;
+uniform sampler2D uFogMap;
+uniform vec4 uFogRect;       // where the fog's map begins, one over its size; none: noughts
+uniform highp mat4 uFogBack; // from the screen to the land
 out vec4 oColor;
+// What the player's men see of the place this pixel shows (Conquest::sightAt): 0 never seen, about 0.5 seen once, 1 in sight.
+float sightHere() {
+    highp float z = texture(uFogDepth, vUv).r;
+    highp vec4 p = uFogBack * vec4(vec3(vUv, min(z, 0.99999)) * 2.0 - 1.0, 1.0);
+    highp vec2 at = p.xy / p.w;
+    if (z > 0.99999) {
+        // Nothing drawn there: the sky, or a crack in the land while its finer pieces come in, which is as the ground about it.
+        highp vec4 q = uFogBack * vec4(vUv * 2.0 - 1.0, -1.0, 1.0);
+        highp vec3 near = q.xyz / q.w, way = p.xyz / p.w - near;
+        if (way.z < 0.0) at = near.xy - way.xy * (near.z - 2.0) / way.z;
+    }
+    // (Its edge wanders, as mist does; the squares of the map never show.)
+    at += (vec2(valueNoise2(at * 0.045), valueNoise2(at * 0.045 + 31.7)) - 0.5) * 22.0;
+    vec2 uv = (at - uFogRect.xy) * uFogRect.zw, e = uFogRect.zw * 9.0;
+    if (any(lessThan(uv, vec2(-0.02))) || any(greaterThan(uv, vec2(1.02)))) return 0.0;
+    return (texture(uFogMap, uv).r * 2.0 + texture(uFogMap, uv + vec2(e.x, 0.0)).r + texture(uFogMap, uv - vec2(e.x, 0.0)).r + texture(uFogMap, uv + vec2(0.0, e.y)).r +
+            texture(uFogMap, uv - vec2(0.0, e.y)).r) / 6.0;
+}
 void main() {
     vec3 c = texture(uScene, vUv).rgb;
     vec3 glow = texture(uBloomNear, vUv).rgb * 0.6 + texture(uBloomWide, vUv).rgb * 0.8;
@@ -2865,6 +2978,12 @@ void main() {
     c *= mix(1.0, smoothstep(0.98, 0.18, dot(v, v) * 1.9), uPostInfo.y);
     // Grain, finer than a pixel can dither away.
     c += (hash12(gl_FragCoord.xy + fract(uTime) * 311.7) - 0.5) * uPostInfo.z;
+    if (uFogRect.z > 0.0) {
+        // Black where nobody has been; what was seen and is out of sight a dim grey memory of itself.
+        float sight = sightHere();
+        vec3 memory = vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(0.27, 0.29, 0.33);
+        c = mix(memory, c, smoothstep(0.55, 0.95, sight)) * smoothstep(0.06, 0.42, sight);
+    }
     oColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }
 )";

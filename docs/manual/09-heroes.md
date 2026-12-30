@@ -27,7 +27,7 @@ Select a stack of yours standing still on a temple or a sage, and a button at th
 
 ## Ruins {#ruins}
 
-There are 34 ruins in Illyria: 33 in the forests and the foothills, with names like the *Sunken Halls*, the *Weeping Shrine* and the *Howling Keep*, and the **Drowned Abbey**, on its isle in the Heartmere, reached on foot along the Spit. None of them is empty. When most of an army has come up and halted at a ruin, what lives in it **comes out and fights**, on the side your men are on. An army that only marches past is left alone.
+There are 34 ruins in Illyria: 33 in the forests and the foothills, with names like the *Sunken Halls*, the *Weeping Shrine* and the *Howling Keep*, and the **Drowned Abbey**, on its isle in the Heartmere, reached on foot along the Spit. None of them is empty. When most of an army has come up and halted at a ruin, what lives in it **comes out and fights**. You are warned first: *something stirs* there, and six seconds later its guards come out into the open, some twenty metres from your nearest man, so there is time to form a line. An army that only marches past is left alone.
 
 They come in **bands**, one to three of them, with about ten seconds to close your ranks between one and the next; the news tells you when more are coming. The last band is the ruin's master. The further a ruin lies from the eight old capitals, the worse what is in it:
 
@@ -44,7 +44,7 @@ They come in **bands**, one to three of them, with about ten seconds to close yo
 
 A lord's first band of thirty can beat the first three with few losses. The restless dead and the spiders will cost it a third or a half of its men, and the last three will most likely destroy it: bring fifty or more, with pikes and heavy foot, and still expect to lose a dozen or two. You may draw off and come back: what you have put down stays down, and the next band waits for you. Once your men have been within 120 m, the map says what keeps the ruin.
 
-**When all of it is down, a hero must stand there** for a few seconds, with no other lord's men about, to claim what it holds. Keep yours alive: men alone can clear a ruin but not empty it, and another lord's hero may walk in behind them. The strongest hero there has it:
+**When all of it is down, a hero must stand there** for a few seconds, with no other lord's men about, to claim what it holds; what was found, and who has joined you and why, is told in large letters at the top of the screen (demons and devils who join you were captives there, and fight for whoever frees them). Keep yours alive: men alone can clear a ruin but not empty it, and another lord's hero may walk in behind them. The strongest hero there has it:
 
 - **Gold**, always: 60, and 30 for each point of the guardian's strength (2 for the skeletons up to 8 for the devils), and up to 50 more.
 - **An artifact or allies** besides: always behind the giants and worse, half the time behind the skeletons and the brigands. Six times in ten it is an artifact not yet found, of a worth to match its guard: +1 behind the first two, +2 behind the next three, +3 behind the last three while there are any. Otherwise a band joins the hero for no pay: undead, a wizard, devils or demons, the stronger behind the worse guards. (With eight armies in the stack already there is no room for allies.)

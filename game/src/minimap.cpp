@@ -63,12 +63,14 @@ std::string minimapText(const sim::Conquest& c, uint8_t viewer) {
     out = buf;
     for (size_t i = 0; i < c.cities().size(); ++i) {
         const auto& town = c.continent().cities()[i];
+        if (c.fog() && c.sightAt(viewer, static_cast<float>(town.pos.x.toDouble()), static_cast<float>(town.pos.y.toDouble())) == C::Sight::Dark) continue;
         std::snprintf(buf, sizeof buf, "t|%.0f|%.0f|%s|%d\n", town.pos.x.toDouble(), town.pos.y.toDouble(),
                       hex(factionColor(c.knownOwner(viewer, static_cast<int32_t>(i)))).c_str(), town.capital ? 1 : town.walled ? 0 : 2);  // a capital, a walled town, a village
         out += buf;
     }
     for (size_t k = 0; k < c.sites().size(); ++k) {
         const auto& site = c.continent().sites()[k];
+        if (c.fog() && c.sightAt(viewer, static_cast<float>(site.pos.x.toDouble()), static_cast<float>(site.pos.y.toDouble())) == C::Sight::Dark) continue;
         std::snprintf(buf, sizeof buf, "s|%.0f|%.0f|%d\n", site.pos.x.toDouble(), site.pos.y.toDouble(), static_cast<int>(site.kind));
         out += buf;
     }

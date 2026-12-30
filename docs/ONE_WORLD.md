@@ -33,7 +33,7 @@ always the tactical game, seen from as high or as low as you like.*
 | Moving | The battle's gaits and speeds over the 44 m Conquest grid (step 1), at the pace of the slowest army | The battle's own route planner, gaits and terrain speeds, refined on the 4 m grid as they go |
 | Fights | Fought where the armies meet, always physically (step 3): the battle's own rules, on the whole island's ground. No prompt, no window, no dice | The same, with the computer lords in real time |
 | Zoomed out | Every soldier a point in his side's colour, flashing while he fights; no flags over armies. Towns' banners and outposts still fly flags | Points in side colours; no flags |
-| Overview | A minimap: every town and site, soldiers as points and heat in side colours, fights glowing, the camera's view; tap to go there. No fog yet | A minimap: every place, every soldier you can see, a heat map where they pile up |
+| Overview | A minimap: every town and site, soldiers as points and heat in side colours, fights glowing, the camera's view; tap to go there. Under the fog of war (docs/GAME_DESIGN.md §4.3.10) | A minimap: every place, every soldier you can see, a heat map where they pile up |
 | Map | 2.8 × 3.6 km (a third each way), all 80 towns and 40 sites kept, walls at three quarters (step 1) | The same |
 
 ## How long things take
@@ -365,7 +365,7 @@ the one renderer pass over the men. Nothing the battle has is copied for the Con
   at the start of the step it falls in and the stack's men stand to them: `Stack::commanded`, which stops
   `steer` and `fightAi`), and an order further off is a march of their squads (`Order::Move`, naming the squads
   when they are only some of a stack): the coarse route's cells are waypoints for the world's own steps.
-- **Sight.** There is one seam, `Conquest::canSee(viewer, owner, x, y)` (everything is seen until fog is built in
+- **Sight.** There is one seam, `Conquest::canSee(viewer, owner, x, y)` (which asks the fog of war since it was built, conquest_fog.cpp; it was to be built in
   step 4); the viewer is a parameter (`Conquest::localSide()`), never a literal. Everything shown of another side goes
   through it: the men drawn, picked and looked at (`visibleSoldiers`, `Battle::sees`, which asks the conquest the
   Battle presents), the stacks listed, the minimap (`game/src/minimap.cpp`: its towns, men, heaps and fights), the

@@ -1,6 +1,8 @@
 // Old battlefields that wake (engine/sim/src/conquest_dead.cpp) and the sun's own time.
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cmath>
 #include <memory>
 #include <set>
 
@@ -40,6 +42,9 @@ struct Scene {
     Scene() {
         for (uint8_t s = 0; s < c->sides().size(); ++s) c->setHuman(s, true);  // (nobody marches in)
         openCell(*c, x, y);
+        // (No castle's bowmen by: men who bury the dead under a foe's walls are another matter.)
+        for (const C::Stack& n : std::vector<C::Stack>(c->stacks()))
+            if (std::abs(n.cx - x) < 8 && std::abs(n.cy - y) < 8) ConquestOrders::stack(*c, n.id).armies.clear();
         mine = c->raise(0, x, y, {UnitType::HeavyInfantry, UnitType::HeavyInfantry});
         theirs = c->raise(1, x, y, {UnitType::LightInfantry, UnitType::LightInfantry});
         for (int t = 0; t < 90 * C::kTicksPerSecond && c->findStack(theirs); ++t) c->step();
@@ -139,31 +144,90 @@ TEST(an_old_battlefield_wakes_at_night_and_its_dead_are_who_they_were) {
     CHECK(menOf(c, hunters) > 0);
 }
 
-TEST(the_dead_buried_in_time_never_rise_and_the_burying_takes_time) {
+// The bodies near the first field's middle, for an order to bury them.
+C::Order burial(const Scene& s, size_t most = SIZE_MAX) {
+    C::Order o;
+    o.kind = C::Order::Kind::Bury;
+    o.side = 0;
+    o.stack = s.mine;
+    for (const C::Fallen& d : s.field()->lie)
+        if (o.dead.size() < most) o.dead.push_back(d.man);
+    return o;
+}
+
+TEST(men_told_to_bury_the_dead_walk_to_them_dig_and_lay_them_in) {
     Scene s;
     C& c = *s.c;
     CHECK(s.field() != nullptr && c.findStack(s.mine) != nullptr);
     if (!s.field() || !c.findStack(s.mine)) return;
-    CHECK(c.canBury(s.mine) != nullptr);
-    const size_t lie = s.field()->lie.size();
-    // Nobody digs without being told.
+    const std::vector<C::Fallen> lie = s.field()->lie;
+    for (const C::Fallen& d : lie) CHECK(c.canBury(s.mine, d.man) && d.by == 0);
+    // Nobody digs without being told, nor for another's order.
     s.steps(20 * C::kTicksPerSecond);
-    CHECK(s.field() && s.field()->dug == 0);
-    C::Order o;
-    o.kind = C::Order::Kind::Bury;
-    o.side = 1;  // (not his to order)
-    o.stack = s.mine;
+    CHECK(s.field() && s.field()->lie.size() == lie.size() && c.mounds().empty());
+    C::Order o = burial(s);
+    o.side = 1;
     c.submit(o);
     s.steps(2);
     CHECK(c.findStack(s.mine)->burying == 0);
     o.side = 0;
     c.submit(o);
-    int32_t took = 0;
-    while (took < C::kTicksPerDay * 3 && s.field()) c.step(), ++took;
-    std::printf("  %d men bury %zu in %d s\n", menOf(c, s.mine), lie, took / 30);
-    CHECK(!s.field() && took > 20 * 30 && told(c, "are buried"));
-    CHECK(c.findStack(s.mine)->burying == 0);
+    int32_t took = 0, first = 0;
+    while (took < C::kTicksPerDay * 5 && s.field()) {
+        c.step(), ++took;
+        if (!first && !c.mounds().empty()) first = took;
+    }
+    std::printf("  %d men bury %zu: the first in %d s, all in %d s\n", menOf(c, s.mine), lie.size(), first / 30, took / 30);
+    CHECK(!s.field() && first > 13 * 30 && first < 60 * 30 && told(c, "are buried"));
+    CHECK(c.mounds().size() == lie.size() && c.findStack(s.mine)->burying == 0);
+    // A mound for each, a few paces from where he lay, with room between them; and none of their bodies left on the land.
+    double near = 1e9;
+    for (const C::Fallen& d : lie) {
+        CHECK(std::any_of(c.mounds().begin(), c.mounds().end(), [&](const C::Mound& m) { return m.man == d.man && std::hypot(m.x - d.x, m.y - d.y) < 6500; }));
+        for (const C::Mound& m : c.mounds())
+            for (const C::Mound& n : c.mounds())
+                if (&m < &n) near = std::min(near, std::hypot(m.x - n.x, m.y - n.y));
+        const Unit* body = d.unit ? c.world()->findUnit(d.unit) : nullptr;
+        CHECK(!body || !body->present());
+    }
+    std::printf("  the nearest two graves %.1f m apart\n", near / 1000);
+    CHECK(near > 1500);
     s.until(C::kNightAt, c.tick() + 20 * C::kTicksPerDay);
     s.steps(C::kThinkTicks * 2);
     for (const C::Stack& st : c.stacks()) CHECK(st.field == 0);
+}
+
+TEST(only_the_bodies_picked_are_buried_and_an_order_elsewhere_stops_it) {
+    Scene s;
+    C& c = *s.c;
+    if (!s.field()) return;
+    const size_t lay = s.field()->lie.size();
+    c.submit(burial(s, 3));
+    for (int32_t t = 0; t < 120 * 30 && c.mounds().size() < 3; ++t) c.step();
+    s.steps(20 * 30);
+    CHECK(c.mounds().size() == 3 && s.field() && s.field()->lie.size() == lay - 3 && c.findStack(s.mine)->burying == 0);
+    // Begun, saved, and the save goes on as the war does.
+    c.submit(burial(s));
+    s.steps(8 * 30);
+    CHECK(c.findStack(s.mine)->burying != 0);
+    std::string why;
+    std::unique_ptr<C> b = C::load(continent(), c.save(), &why);
+    CHECK(b != nullptr && b->checksum() == c.checksum() && b->mounds().size() == c.mounds().size());
+    // Every layout since the dead were kept is still read, the last released (15) among them: the bodies lie there, nobody at them.
+    for (uint32_t layout = 12; layout < C::kSaveLayout; ++layout) {
+        const std::unique_ptr<C> old = C::load(continent(), c.save(layout), &why);
+        CHECK(old != nullptr && old->fields().size() == c.fields().size() && old->fields()[0].lie.size() == s.field()->lie.size());
+        if (!old) std::printf("  layout %u: %s\n", layout, why.c_str());
+        else CHECK(old->findStack(s.mine)->burying == 0);
+    }
+    // Marched off: the graves are left as they are.
+    ConquestOrders::move(c, s.mine, s.x + 3, s.y);
+    C::Order go;
+    go.side = 0, go.stack = s.mine, go.a = s.x + 3, go.b = s.y;
+    c.submit(go);
+    s.steps(30);
+    const size_t had = c.mounds().size();
+    s.steps(20 * 30);
+    CHECK(c.findStack(s.mine)->burying == 0 && c.mounds().size() == had);
+    for (const C::Fallen& d : s.field()->lie) CHECK(d.by == 0);
 }

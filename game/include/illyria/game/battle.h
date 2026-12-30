@@ -430,6 +430,7 @@ public:
     void selectStack(uint32_t stack);
     // The stack the selection is of (all its men in one), or 0: the stack panel's, the voyage's, the search's.
     uint32_t selectedStack() const { return selStack_; }
+    void spadeful(const V3& at);  // earth thrown up by a man digging
     // The army (squad) the selection is exactly (every man of it and no other), or 0.
     uint32_t selectedArmy() const;
 
@@ -773,6 +774,7 @@ public:
     struct Event {
         uint32_t at = 0;
         std::string text;
+        bool tidings = false;  // what has befallen the war (Conquest::deeds): told large, in the middle
     };
     static constexpr uint32_t kEventShown = 7 * sim::kTicksPerSecond, kEventKeep = 30 * sim::kTicksPerSecond;
     const std::vector<Event>& events() const { return events_; }
@@ -1484,6 +1486,7 @@ private:
         bool weQuit = false, foeQuit = false;
     };
     FightWatch fight_;
+    size_t deedsTold_ = SIZE_MAX;  // of the conquest's (none: this one's are not looked at yet)
     Result fightReport_;
     bool fightTold_ = false;
     void announce(const std::string& text);

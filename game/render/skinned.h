@@ -147,6 +147,9 @@ struct Bearing {
     float now = 0;                  // seconds, for looking about
 };
 void carry(const Model& model, const Manner& own, const Bearing& b, float* pose);
+// Bent to a spade, `beat` of the way through a stroke (0 .. 1): it is driven in, then heaved up and thrown to his left. `grip`
+// and `blade`: where his right hand has it and where its edge is, in his own axes.
+void delve(const Model& model, float beat, float* pose, float grip[3], float blade[3]);
 // Where in his clip a man is who favours one leg, `share` of the way through its loop (0 .. 1).
 float limping(float share, float uneven);
 

@@ -3,6 +3,8 @@
 // bloomed at a quarter and an eighth of the size, then the whole graded, its corners darkened and a little grain laid
 // over it. Off, the frame goes straight to the screen as it always did. Cosmetic: nothing here touches the simulation.
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
 #include "renderer.h"
 
@@ -25,8 +27,49 @@ void colourTarget(GLuint& fbo, GLuint& tex, int w, int h) {
 
 }  // namespace
 
+void Renderer::setFog(const std::vector<uint8_t>& squares, int cols, int rows, float cell, float x, float y) {
+    if (squares.empty() || squares.size() < static_cast<size_t>(cols) * static_cast<size_t>(rows)) {
+        fogRect_[2] = fogRect_[3] = 0;
+        return;
+    }
+    if (!fogTex_) glGenTextures(1, &fogTex_);
+    glBindTexture(GL_TEXTURE_2D, fogTex_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, cols, rows, 0, GL_RED, GL_UNSIGNED_BYTE, squares.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    fogRect_[0] = x, fogRect_[1] = y;
+    fogRect_[2] = 1.0f / (static_cast<float>(cols) * cell), fogRect_[3] = 1.0f / (static_cast<float>(rows) * cell);
+}
+
+namespace {
+// The other way round (by cofactors, in doubles: a far plane kilometres off eats a float's places).
+void inverseOf(const M4& of, float* out) {
+    double a[4][8];
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 8; ++c) a[r][c] = c < 4 ? of.m[c * 4 + r] : c - 4 == r;
+    for (int c = 0; c < 4; ++c) {
+        int best = c;
+        for (int r = c + 1; r < 4; ++r)
+            if (std::fabs(a[r][c]) > std::fabs(a[best][c])) best = r;
+        std::swap(a[c], a[best]);
+        const double by = std::fabs(a[c][c]) > 1e-30 ? 1 / a[c][c] : 0;
+        for (double& v : a[c]) v *= by;
+        for (int r = 0; r < 4; ++r)
+            if (r != c) {
+                const double k = a[r][c];
+                for (int i = 0; i < 8; ++i) a[r][i] -= k * a[c][i];
+            }
+    }
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c) out[c * 4 + r] = static_cast<float>(a[r][c + 4]);
+}
+}  // namespace
+
 GLuint Renderer::beginPost(int w, int h) {
-    if (!(features_ & kFilm) || w <= 0 || h <= 0 || !bloom_.id || !grade_.id) return screenFbo_;
+    if ((!(features_ & kFilm) && fogRect_[2] <= 0) || w <= 0 || h <= 0 || !bloom_.id || !grade_.id) return screenFbo_;
     if (w != postW_ || h != postH_) {
         postW_ = w;
         postH_ = h;
@@ -47,6 +90,15 @@ GLuint Renderer::beginPost(int w, int h) {
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, postDepth_);
         postOk_ = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
         colourTarget(sceneFbo_, sceneTex_, w, h);
+        // (How far off each pixel is, for the fog of war: the samples' depth comes down with their colour.)
+        if (!sceneDepth_) glGenTextures(1, &sceneDepth_);
+        glBindTexture(GL_TEXTURE_2D, sceneDepth_);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneDepth_, 0);
         postOk_ = postOk_ && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
         for (int level = 0; level < 2; ++level)
             for (int k = 0; k < 2; ++k) {
@@ -64,7 +116,7 @@ void Renderer::endPost(double timeSeconds) {
     // The samples down to one texture.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, postFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneFbo_);
-    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT | (fogRect_[2] > 0 ? GL_DEPTH_BUFFER_BIT : 0), GL_NEAREST);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
     glDepthMask(GL_FALSE);
@@ -99,6 +151,21 @@ void Renderer::endPost(double timeSeconds) {
     glUniform1f(glGetUniformLocation(grade_.id, "uTime"), static_cast<float>(timeSeconds));
     glUniform4f(glGetUniformLocation(grade_.id, "uPostInfo"), kBloomStrength, kVignette, kGrain, 0.0f);
     glUniform4fv(grade_.mood, 11, moodUniform_);  // the mood's exposure, colour and tints
+    glUniform4fv(glGetUniformLocation(grade_.id, "uFogRect"), 1, fogRect_);
+    // (Without a fog both look at the picture itself: another unit may hold a texture of a kind they cannot read, and WebGL
+    // then draws nothing.)
+    glUniform1i(glGetUniformLocation(grade_.id, "uFogDepth"), fogRect_[2] > 0 ? 3 : 0);
+    glUniform1i(glGetUniformLocation(grade_.id, "uFogMap"), fogRect_[2] > 0 ? 4 : 0);
+    if (fogRect_[2] > 0) {
+        float back[16];
+        inverseOf(frameView_, back);
+        glUniformMatrix4fv(glGetUniformLocation(grade_.id, "uFogBack"), 1, GL_FALSE, back);
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_2D, sceneDepth_);
+        glActiveTexture(GL_TEXTURE4);
+        glBindTexture(GL_TEXTURE_2D, fogTex_);
+        glActiveTexture(GL_TEXTURE0);
+    }
     glBindTexture(GL_TEXTURE_2D, sceneTex_);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, bloomTex_[0][0]);

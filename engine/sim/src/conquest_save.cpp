@@ -45,7 +45,10 @@ constexpr const char* kMagic8 = "ILC8.";
 // save has neither: whole land, and what is down was burnt.
 // 15: the ruins among the places of the wild, and how many of their bands have come out (Conquest::ruinStep). An older
 // save's ruins are searched with dice, as they were when it was made.
+// 16: what the players' men have seen of the land (conquest_fog.cpp), after the holes: the runs of dark and of known squares by
+// turns; who is burying whom, and the graves (conquest_dead.cpp). An older save's player knows what his men see as it is loaded.
 constexpr uint32_t kFormat = Conquest::kSaveLayout;
+constexpr uint32_t kFormatFog = 16;
 constexpr uint32_t kFormatRuins = 15;
 constexpr uint32_t kFormatBlast = 14;
 constexpr uint32_t kFormatWild = 13;
@@ -595,7 +598,7 @@ std::string Conquest::save(uint32_t layout) {
             w.i(f.x);
             w.i(f.y);
             w.u(f.last);
-            w.i(f.dug);
+            if (layout < kFormatFog) w.i(0);
             w.u(f.stack);
             w.b(f.woke);
             w.b(f.told);
@@ -609,13 +612,21 @@ std::string Conquest::save(uint32_t layout) {
                 w.i(d.rank);
                 w.i(d.x);
                 w.i(d.y);
+                if (layout >= kFormatFog) w.u(d.by), w.i(d.dug), w.i(d.wait), w.i(d.gx), w.i(d.gy);
             }
         }
         size_t n = 0;
         for (const Stack& s : stacks_) n += s.field || s.burying;
         w.u(n);
         for (size_t i = 0; i < stacks_.size(); ++i)
-            if (stacks_[i].field || stacks_[i].burying) w.u(i), w.u(stacks_[i].field), w.u(stacks_[i].burying);
+            if (stacks_[i].field || stacks_[i].burying) {
+                w.u(i), w.u(stacks_[i].field), w.u(stacks_[i].burying);
+                if (layout >= kFormatFog) w.b(stacks_[i].interred);
+            }
+        if (layout >= kFormatFog) {
+            w.u(mounds_.size());
+            for (const Mound& m : mounds_) w.u(m.man), w.i(m.x), w.i(m.y);
+        }
     }
     if (layout >= kFormatWild) {
         for (const Side& s : sides_) w.i(s.seat), w.u(s.peace);
@@ -648,6 +659,19 @@ std::string Conquest::save(uint32_t layout) {
         for (size_t i = 0; i < down.size(); ++i)
             if (down[i].blown) w.u(i);
     }
+    if (layout >= kFormatFog)
+        for (size_t side = 0; side < sides_.size() && side < seen_.size(); ++side) {
+            std::vector<uint64_t> runs;
+            bool known = false;
+            uint64_t n = 0;
+            for (const Sight at : seen_[side]) {
+                if ((at != Sight::Dark) != known) runs.push_back(n), n = 0, known = !known;
+                ++n;
+            }
+            if (!seen_[side].empty()) runs.push_back(n);
+            w.u(runs.size());
+            for (const uint64_t run : runs) w.u(run);
+        }
     w.u(checksum());
     // And the bytes' own hash, for damage to what the checksum does not cover (names, the news).
     std::vector<uint8_t> bytes = w.bytes();
@@ -675,7 +699,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
     if (seal != sealOf(bytes)) return fail("damaged");
     Reader r(std::move(bytes));
     const uint64_t format = r.u();
-    if (format != kFormat && format != kFormatBlast && format != kFormatWild && format != kFormatBeforeWild && format != kFormatBeforeDead && format != kFormatBeforeFall && format != kFormatBeforeOption && format != kFormatBeforeFire && format != kFormatBeforeStores) return fail("saved by another version of the game");
+    if (format < kFormatBeforeStores || format > kFormat) return fail("saved by another version of the game");
     if (before && format != kFormatBeforeStores) return fail("saved by another version of the game");
     r.stores = format >= kFormatBeforeFire;
     const uint64_t seed = r.u();
@@ -957,7 +981,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             f.x = r.i32();
             f.y = r.i32();
             f.last = r.u32();
-            f.dug = r.i32();
+            if (format < kFormatFog) r.i32();  // (how far their one digging had got: begun again)
             f.stack = r.u32();
             f.woke = r.b();
             f.told = r.b();
@@ -971,6 +995,7 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
                 d.rank = r.i32();
                 d.x = r.i32();
                 d.y = r.i32();
+                if (format >= kFormatFog) d.by = r.u32(), d.dug = r.i32(), d.wait = r.i32(), d.gx = r.i32(), d.gy = r.i32();
             }
         }
         for (size_t n = r.count(); n > 0 && r.ok(); --n) {
@@ -978,6 +1003,12 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             if (i >= c->stacks_.size()) return fail("damaged (the dead)");
             c->stacks_[static_cast<size_t>(i)].field = r.u32();
             c->stacks_[static_cast<size_t>(i)].burying = r.u32();
+            if (format >= kFormatFog) c->stacks_[static_cast<size_t>(i)].interred = r.b();
+            else c->stacks_[static_cast<size_t>(i)].burying = 0;  // (told again: whom they were at is not known)
+        }
+        if (format >= kFormatFog) {
+            c->mounds_.resize(r.count());
+            for (Mound& m : c->mounds_) m.man = r.u32(), m.x = r.i32(), m.y = r.i32();
         }
     }
     if (format >= kFormatWild) {
@@ -1034,6 +1065,18 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             land.scenery[static_cast<size_t>(i)].blown = true;
         }
     }
+    if (format >= kFormatFog)
+        for (size_t side = 0; side < c->sides_.size() && side < c->seen_.size(); ++side) {
+            constexpr size_t kAll = static_cast<size_t>(kSightCols * kSightRows);
+            const size_t runs = r.count();
+            bool known = false;
+            for (size_t k = 0; k < runs && r.ok(); ++k, known = !known) {
+                const uint64_t n = r.u();
+                if (n > kAll - c->seen_[side].size()) return fail("damaged (the fog)");
+                c->seen_[side].insert(c->seen_[side].end(), static_cast<size_t>(n), known ? Sight::Known : Sight::Dark);
+            }
+            if (runs && c->seen_[side].size() != kAll) return fail("damaged (the fog)");
+        }
     r.u();  // (the saving build's checksum of the Conquest: see below)
     if (!r.ok() || !r.done()) return fail("damaged (cut short)");
     if (redrawn) c->settleOnRedrawnLand();

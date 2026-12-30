@@ -98,7 +98,7 @@ world works are identical.
 | Quests, temples, sages | `conquest_quests.cpp` | no | Sites as World objects |
 | Computer lords' planning | `conquest_ai.cpp` | no (Battle AI plays squads) | Their plan as a computer player of the World |
 | Territory, outposts | `conquest_territory.cpp` | no | Hexes as a World overlay |
-| Fog of war | `Conquest::canSee` | no | The same seam on the World |
+| Fog of war | `Conquest::canSee`, conquest_fog.cpp | no | The same seam on the World |
 | Route planner on the coarse grid | `conquest_march.cpp`, `findPath` | no | Long legs by the World's own nav, then it is deleted |
 | Stacks (groups of up to eight squads) | `Conquest::Stack` | a squad is the skirmish's group | Stacks become the World's squad groups |
 

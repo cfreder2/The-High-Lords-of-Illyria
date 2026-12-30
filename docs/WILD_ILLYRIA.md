@@ -36,7 +36,7 @@ Fire is the answer to a wight, pikes to a bear, a hero or veterans (who do not b
 
 Laid down at the start from the war's seed: on land a man can reach, away from towns and from one another. 42 in all: 8 caves,
 8 boats, 5 mills, 8 hoards, 7 caches, 6 wells (now and then one short, where a seed leaves no ground for it). They stand on the
-land as solid things, turned to their slope, river or shore, and can be seen by whoever looks (there is no fog of war yet); a place is named
+land as solid things, turned to their slope, river or shore, and can be seen by whoever looks (within his men's sight: the fog of war, docs/GAME_DESIGN.md §4.3.10); a place is named
 and marked on a lord's map once his men come near it (120 m). Each gives once, except the wells.
 
 | Place | Where | What keeps it | What it gives |
@@ -80,6 +80,10 @@ search was a throw of dice in a line of news).
 - **The treasure**: gold always (120 to 350, more behind the worse guards), and with it an artifact or allies: always behind the giants
   and worse, half the time behind the first two.
 - **The map** names what keeps a ruin once a lord's men have come within 120 m, and says when one lies cleared and unclaimed.
+- **How they look** (2026-12-30): one model, but no two of one stone: each has its own colour and its own share of moss. The
+  weathering is drawn on it (`oldStone`, `game/render/shaders.h`): deep joints, grain, cracks, rain's dark runs, lichen. About it the
+  ground is bare and strewn with fallen stone and old bones (`Renderer::layRubble`, `placeDead`). All of that is looks only: men
+  walk over the fallen stones, so these stay low; what blocks a man is the ruin itself, as before.
 - **Computer lords** go with the hero's whole stack, or from a town with all but its weakest army, and only where they weigh one and a half
   times all that is left in it.
 - A save from before (layout 14 and older) keeps the dice.

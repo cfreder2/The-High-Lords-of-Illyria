@@ -456,8 +456,8 @@ TEST(a_falling_tree_hurts_the_man_it_lands_on_and_no_one_else) {
             continue;
         }
         CHECK(crushed == 1);
-        if (!rekindled) CHECK(w.findUnit(under)->hp == full - 40);  // (and what the fire it lit then did to him is another matter)
-        else CHECK(w.findUnit(under)->hp <= full - 40);
+        if (!rekindled) CHECK(w.findUnit(under)->hp == full - 80);  // (was 40: the owner, 2026-12-30; and what the fire it lit then did to him is another matter)
+        else CHECK(w.findUnit(under)->hp <= full - 80);
         if (!rekindled) CHECK(w.findUnit(beside)->hp == full && w.findUnit(behind)->hp == full);
     }
 }

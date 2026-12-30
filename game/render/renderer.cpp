@@ -312,6 +312,7 @@ bool Renderer::buildPrograms() {
         s.p.road = glGetUniformLocation(s.p.id, "uRoad");
         s.p.waterTex = glGetUniformLocation(s.p.id, "uWaterTex");
         s.p.hole = glGetUniformLocation(s.p.id, "uHole");
+        s.p.ruin = glGetUniformLocation(s.p.id, "uRuin");
         s.p.features = glGetUniformLocation(s.p.id, "uFeatures");
         s.p.shadowMap = glGetUniformLocation(s.p.id, "uShadowMap");
         s.p.lightViewProj = glGetUniformLocation(s.p.id, "uLightViewProj");
@@ -1287,7 +1288,7 @@ void Renderer::uploadSettlements(const Battle& battle) {
     std::vector<uint32_t> houseCity, towerCity, keepCity;
     // The shade on the ground at each structure's foot (kDecalFs type 12): a box of half extents hx, hy turned by yaw,
     // its corners rounded by `round` (a round tower is all radius), fading out over `reach` metres.
-    std::vector<float> shade;
+    std::vector<float> shade, ruinGround;
     const auto shadeAt = [&](V3 at, float yaw, float hx, float hy, float round) {
         const float reach = 2.2f;
         shade.insert(shade.end(), {at.x, at.y, at.z, yaw, std::max(hx, hy) + round + reach, 0, 12, hx, hy, round, reach});
@@ -1512,7 +1513,16 @@ void Renderer::uploadSettlements(const Battle& battle) {
         const float s = static_cast<float>(sim::Continent::Site::size(st.kind));
         const float turn = static_cast<float>(sim::Continent::Site::turns(si)) * 1.5707963f;
         switch (st.kind) {
-            case sim::Continent::Site::Kind::Ruin: pushInstance(ruins, p, q, {s, s, s}, {1, 1, 1}); break;
+            case sim::Continent::Site::Kind::Ruin: {
+                // No two of one stone: pale limestone, a warm sandstone, a dark grey, and between.
+                static const V3 kStones[] = {{1.02f, 1.00f, 0.95f}, {1.10f, 0.96f, 0.78f}, {0.80f, 0.82f, 0.84f}, {0.95f, 0.90f, 0.82f}, {0.88f, 0.92f, 0.86f}};
+                const uint32_t own = static_cast<uint32_t>(si) * 2654435761u + 77u;
+                pushInstance(ruins, p, q, {s, s, s}, kStones[si % 5] * (0.95f + 0.1f * hash01(own)));
+                shadeAt(p, turn, 0.44f * s, 0.35f * s, 0);
+                const float c = std::cos(turn), sn = std::sin(turn), off = 0.152f * s;  // (the platform stands behind its stair)
+                ruinGround.insert(ruinGround.end(), {p.x - sn * off, p.y + c * off, p.z, turn, 17.5f, 0, 17, 0.438f * s, 0.344f * s, 0, 5.5f});
+                break;
+            }
             case sim::Continent::Site::Kind::Temple:
                 pushInstance(temples, p, q, {s, s, s}, {1, 1, 1});
                 shadeAt(p, turn, 0.3f * s, 0.18f * s, 0);  // (meshes::temple: its hall; the colonnade stands in the hall's)
@@ -1567,6 +1577,7 @@ void Renderer::uploadSettlements(const Battle& battle) {
     uploadMeshInstances(temples_, temples);
     uploadMeshInstances(sages_, sages);
     uploadDynamic(footShade_, shade);
+    uploadDynamic(ruinGround_, ruinGround);
     for (int kind = 0; kind < kYardKinds; ++kind) uploadMeshInstances(yard_[kind], yard[kind]);
 
     uploadFarForest(battle);
@@ -1666,6 +1677,7 @@ bool Renderer::init(Battle& battle) {
     makeBatch(remainArrows_, {3, 3, 2}, Battle::kMaxRemains);
     makeBatch(sceneryShadows_, {3, 4, 4}, 0);
     makeBatch(footShade_, {3, 4, 4}, 0);
+    makeBatch(ruinGround_, {3, 4, 4}, 0);
     const auto makeAll = [&](std::vector<MeshBatch>& out, const std::vector<Mesh>& meshes, float sway) {
         out.resize(meshes.size());
         for (size_t v = 0; v < meshes.size(); ++v) makeMeshBatch(out[v], meshes[v], sway);
@@ -1939,6 +1951,19 @@ void Renderer::drawCover(const Camera& camera, double timeSeconds, float gameSec
         setCommon(cover_, camera, timeSeconds, gameSeconds);
         if (pass == 1) bindDetail(cover_);
         bindLeaves(cover_);
+        {   // The ruin nearest the camera: little grows about it.
+            float near[4] = {0, 0, 0, 0}, best = 200.0f * 200.0f;
+            for (size_t k = 0; k + 13 <= ruinInstances_.size(); k += 13) {
+                const float* in = &ruinInstances_[k];
+                const float dx = in[0] - camera.target().x, dy = in[1] - camera.target().y, d2 = dx * dx + dy * dy;
+                if (d2 >= best) continue;
+                best = d2;
+                const float turn = 2 * std::atan2(in[5], in[6]), c = std::cos(turn), sn = std::sin(turn), off = 0.152f * in[7];
+                near[0] = in[0] - sn * off, near[1] = in[1] + c * off;
+                near[2] = (std::fabs(c) * 0.438f + std::fabs(sn) * 0.344f) * in[7], near[3] = (std::fabs(sn) * 0.438f + std::fabs(c) * 0.344f) * in[7];
+            }
+            glUniform4f(cover_.ruin, near[0], near[1], near[2], near[3]);
+        }
         for (int i = 0; i < 6; ++i) {
             const CoverLayer& l = cover_layers_[i];
             if (grid[i] == 0) continue;
@@ -2006,6 +2031,8 @@ void Renderer::renderShadowMap(const Camera& camera, double timeSeconds, float g
     }
     drawTrees(camera, timeSeconds, gameSeconds);
     drawModel(modelDepth_, ruinModel_, camera, timeSeconds, gameSeconds);
+    if (rubbleShown(camera))
+        for (Model& m : rubble_) drawModel(modelDepth_, m, camera, timeSeconds, gameSeconds);
     for (Model& m : stills_) drawModel(modelDepth_, m, camera, timeSeconds, gameSeconds);
     drawSoldiers(camera, timeSeconds, gameSeconds, true);
     features_ = features;
@@ -2421,6 +2448,38 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         const V3 off = g.at - camera.target();
         if (off.x * off.x + off.y * off.y > 260.0f * 260.0f || camera.distance() > 420.0f) continue;
         const float turn = static_cast<float>(g.seed % 628u) * 0.01f, side = static_cast<float>(g.seed / 7u % 628u) * 0.01f;
+        const V3 kSoil{0.17f, 0.115f, 0.075f};
+        if (g.mound) {
+            // The earth heaped over him, and a stick lashed across another at his head.
+            float q[4], up[4];
+            const V3 along{std::cos(turn), std::sin(turn), 0};
+            yawQuat(turn, q);
+            pushInstance(spheres, g.at + V3{0, 0, 0.02f}, q, {1.9f, 0.85f, 0.46f}, kSoil);
+            pushInstance(spheres, g.at + along * 0.3f + V3{0, 0, 0.04f}, q, {1.0f, 0.6f, 0.5f}, kSoil * 1.12f);
+            const V3 head = g.at + along * 1.02f, wood{0.23f, 0.17f, 0.11f};
+            yprQuat(turn, 1.5708f, 0.06f, up);
+            pushInstance(capsules, head + V3{0, 0, 0.36f}, up, {0.86f, 0.07f, 0.07f}, wood);
+            yawQuat(turn + 1.5708f, q);
+            pushInstance(capsules, head + V3{0, 0, 0.56f}, q, {0.46f, 0.06f, 0.06f}, wood * 1.15f);
+            continue;
+        }
+        if (g.marked) {
+            const float beat = 0.88f + 0.06f * std::sin(static_cast<float>(std::fmod(timeSeconds, 3600.0)) * 3.0f);
+            decals.insert(decals.end(), {g.at.x, g.at.y, battle.floorAt(g.at), 0, beat, 0, kDecalRing, 0.93f, 0.90f, 0.78f, 0});
+        }
+        if (g.dug > 0) {
+            // The hole, the heap beside it that goes back in, and the earth rising over him.
+            const float hole = std::min(1.0f, g.dug / 0.5f), fill = std::clamp((g.dug - 0.72f) / 0.28f, 0.0f, 1.0f);
+            const V3 along{std::cos(turn), std::sin(turn), 0}, across{-along.y, along.x, 0};
+            float q[4];
+            yawQuat(turn, q);
+            pushInstance(spheres, g.pit + V3{0, 0, 0.02f}, q, {0.5f + 1.5f * hole, 0.3f + 0.65f * hole, 0.05f + 0.36f * fill}, kSoil * (0.3f + 0.7f * fill));
+            if (const float heap = hole * (1 - fill); heap > 0.03f) {
+                V3 by = g.pit + across * 0.95f;
+                by.z = battle.heightAt(by.x, by.y);
+                pushInstance(spheres, by, q, {1.5f * heap, 0.8f * heap, 0.62f * heap}, kSoil * 1.1f);
+            }
+        }
         if (g.bones) {
             float q[4];
             const V3 along{std::cos(turn), std::sin(turn), 0}, across{-along.y, along.x, 0};
@@ -2451,6 +2510,16 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
             const float q[4] = {0, 0, 0, 1};
             pushInstance(spheres, p, q, {0.13f * beat, 0.13f * beat, 0.17f * beat}, V3{1.6f, 3.4f, 2.9f} * beat);
         }
+    }
+
+    // The spades of the men digging.
+    for (const Spade& s : spades_) {
+        const V3 d = s.top - s.blade;
+        const float len = std::max(0.2f, d.length()), yaw = std::atan2(d.y, d.x), pitch = -std::asin(std::clamp(d.z / len, -1.0f, 1.0f));
+        float q[4];
+        yprQuat(yaw, pitch, 0, q);
+        pushInstance(capsules, s.blade + d * 0.56f, q, {len * 0.9f, 0.05f, 0.05f}, V3{0.30f, 0.21f, 0.13f});
+        pushInstance(spheres, s.blade + d * 0.1f, q, {0.36f, 0.24f, 0.045f}, V3{0.33f, 0.33f, 0.35f});
     }
 
     // Where the player's soldiers are going, and what they are after.
@@ -2547,6 +2616,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     glDepthFunc(GL_LEQUAL);
     gatherNearTrees(camera);
     renderShadowMap(camera, timeSeconds, gameSeconds);
+    frameView_ = camera.viewProjection();
     frameFbo_ = beginPost(static_cast<int>(camera.width()), static_cast<int>(camera.height()));
     glBindFramebuffer(GL_FRAMEBUFFER, frameFbo_);
     glViewport(0, 0, static_cast<GLsizei>(camera.width()), static_cast<GLsizei>(camera.height()));
@@ -2649,6 +2719,8 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     drawMeshes(town, camera, timeSeconds, gameSeconds);
     part_ = Part::Buildings;
     drawModel(model_, ruinModel_, camera, timeSeconds, gameSeconds);
+    if (rubbleShown(camera))
+        for (Model& m : rubble_) drawModel(model_, m, camera, timeSeconds, gameSeconds);
     for (Model& m : stills_) drawModel(model_, m, camera, timeSeconds, gameSeconds);
     if (!showUnits_) drawMeshes({&ships_, &sails_, &piers_}, camera, timeSeconds, gameSeconds);
     drawMeshes(scenery(camera.distance() <= 450.0f), camera, timeSeconds, gameSeconds);
@@ -2666,12 +2738,12 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     glPolygonOffset(0.0f, -2.0f);  // constant: a slope term pulls grazing decals through nearby stone
     setCommon(decal_, camera, timeSeconds, gameSeconds);
     const bool realShadows = shadowInfo_[2] > 0;
-    for (Batch* b : {&footShade_, &craterMarks_, &marks_, &sceneryShadows_, &dynamicDecals_, &bigDecals_}) {
+    for (Batch* b : {&ruinGround_, &footShade_, &craterMarks_, &marks_, &sceneryShadows_, &dynamicDecals_, &bigDecals_}) {
         // Blob shadows under the battlefield's trees only while they stand (see sceneryNear in kMeshVs).
         if (b->count == 0 || (b == &sceneryShadows_ && (realShadows || camera.distance() > 850.0f))) continue;
         // Per-frame marks (rings, order markers) can be big: more cells to follow the land.
         // The selection's ring is up to 90 m across: finely cut, or its chords would sink into every rise it crosses.
-        const int grid = b == &bigDecals_ ? 24 : b == &craterMarks_ ? 16 : b == &dynamicDecals_ ? 4 : b == &marks_ ? 2 : 1;
+        const int grid = b == &bigDecals_ ? 24 : b == &craterMarks_ || b == &ruinGround_ ? 16 : b == &dynamicDecals_ ? 4 : b == &marks_ ? 2 : 1;
         glUniform1f(decal_.decalGrid, static_cast<float>(grid));
         glBindVertexArray(b->vao);
         drawArrays(GL_TRIANGLES, 0, 6 * grid * grid, b->count);

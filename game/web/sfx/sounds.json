@@ -811,12 +811,12 @@
    "id": "snd_state_victory_fanfare",
    "category": "notifications",
    "title": "Victory",
-   "when": "The battle is won: a short brass fanfare.",
+   "when": "The battle is won: three volleys on the big drums, each heavier, shields beaten with the last.",
    "behaviour": "one-shot, 2D",
    "variants": 1,
    "record": "A brass player, or CC0: a short major fanfare, 3-4 s.",
    "emitted_by": "game",
-   "level": -2,
+   "level": -6,
    "files": [
     "sfx/snd_state_victory_fanfare_1.mp3"
    ]
@@ -825,12 +825,12 @@
    "id": "snd_state_defeat_drone",
    "category": "notifications",
    "title": "Defeat",
-   "when": "The battle is lost: a low minor-chord string drone with sub-bass.",
+   "when": "The battle is lost: four slow drum strokes, each softer and later than the one before.",
    "behaviour": "one-shot, 2D",
    "variants": 1,
    "record": "Cello or synth strings holding a low minor chord, 5-6 s, fading.",
    "emitted_by": "game",
-   "level": -3,
+   "level": -7,
    "files": [
     "sfx/snd_state_defeat_drone_1.mp3"
    ]
@@ -839,12 +839,12 @@
    "id": "snd_state_war_horn",
    "category": "notifications",
    "title": "War horn",
-   "when": "Horde: the next wave sets out for the hill.",
+   "when": "Horde: the next wave sets out for the hill: five strokes on the big drums.",
    "behaviour": "one-shot, 2D",
    "variants": 1,
    "record": "A cow horn or brass, two long low calls a fifth apart, 3-4 s.",
    "emitted_by": "game",
-   "level": -4,
+   "level": -7,
    "files": [
     "sfx/snd_state_war_horn_1.mp3"
    ]
@@ -853,12 +853,12 @@
    "id": "snd_state_alarm",
    "category": "notifications",
    "title": "Alarm",
-   "when": "Capture the flag: enemies close on the player's flag.",
+   "when": "Capture the flag: enemies close on the player's flag: shields beaten in threes.",
    "behaviour": "one-shot, 2D",
    "variants": 1,
    "record": "Three short rising blasts of a hand horn, about 1.2 s.",
    "emitted_by": "game",
-   "level": -4,
+   "level": -7,
    "files": [
     "sfx/snd_state_alarm_1.mp3"
    ]
@@ -870,9 +870,9 @@
    "when": "Any button tapped.",
    "behaviour": "one-shot, 2D",
    "variants": 3,
-   "record": "A pen click or a wooden bead tapped on a table.",
+   "record": "A thumb or a knuckle on a heavy oak board, dull and close. (Now: an arrow struck into wood, its crack taken off: tools/sfx/ui_wood.py.)",
    "emitted_by": "page",
-   "level": -8,
+   "level": -13,
    "files": [
     "sfx/snd_ui_click_1.mp3",
     "sfx/snd_ui_click_2.mp3",
@@ -886,9 +886,9 @@
    "when": "A panel opens (settings, news, a town, a briefing).",
    "behaviour": "one-shot, 2D",
    "variants": 3,
-   "record": "Turn a stiff page of an old book, close mic.",
+   "record": "Turn a stiff page of an old book, close mic. (Now: canvas and strap drawn aside: tools/sfx/ui_wood.py.)",
    "emitted_by": "page",
-   "level": -16,
+   "level": -19,
    "files": [
     "sfx/snd_ui_page_turn_1.mp3",
     "sfx/snd_ui_page_turn_2.mp3",
@@ -977,7 +977,7 @@
    "variants": 1,
    "record": "Floor toms or a big drum in a large room, recorded from the next room.",
    "emitted_by": "ambience",
-   "level": -16,
+   "level": -14,
    "files": [
     "sfx/snd_amb_war_drums_1.mp3"
    ]
@@ -1206,12 +1206,12 @@
    "id": "snd_ui_order_confirm",
    "category": "ui",
    "title": "Order given",
-   "when": "The player's order is accepted (move, attack, any command): a short soft drum tap with a creak of leather.",
+   "when": "The player's order is accepted (move, attack, any command): one short tap on a skin drum.",
    "behaviour": "one-shot, 2D",
    "variants": 3,
    "record": "A finger tap on a small hand drum or a leather-bound book, with a belt flexed; 0.2 s, dry.",
    "emitted_by": "game",
-   "level": -9,
+   "level": -15,
    "files": [
     "sfx/snd_ui_order_confirm_1.mp3",
     "sfx/snd_ui_order_confirm_2.mp3",
@@ -1222,12 +1222,12 @@
    "id": "snd_ui_order_refuse",
    "category": "ui",
    "title": "Order refused",
-   "when": "An order that cannot be carried out: a dull double knock, the second lower.",
+   "when": "An order that cannot be carried out: two dull thuds, the second lower.",
    "behaviour": "one-shot, 2D",
    "variants": 2,
    "record": "Two knuckle knocks on a table, the second nearer the middle; 0.25 s, dry.",
    "emitted_by": "game",
-   "level": -9,
+   "level": -13,
    "files": [
     "sfx/snd_ui_order_refuse_1.mp3",
     "sfx/snd_ui_order_refuse_2.mp3"
@@ -1237,12 +1237,12 @@
    "id": "snd_ui_toggle",
    "category": "ui",
    "title": "Toggle",
-   "when": "Hold/Support and other switches: a wooden latch, a two-tone click.",
+   "when": "Hold/Support and other switches: two soft knocks on wood, the second lower.",
    "behaviour": "one-shot, 2D",
    "variants": 2,
    "record": "A wooden latch or a clothes peg opened and closed.",
    "emitted_by": "game",
-   "level": -11,
+   "level": -15,
    "files": [
     "sfx/snd_ui_toggle_1.mp3",
     "sfx/snd_ui_toggle_2.mp3"
@@ -1257,7 +1257,7 @@
    "variants": 3,
    "record": "A fingernail on a wooden bead or the edge of a book.",
    "emitted_by": "game",
-   "level": -13,
+   "level": -18,
    "files": [
     "sfx/snd_ui_select_1.mp3",
     "sfx/snd_ui_select_2.mp3",
@@ -1268,12 +1268,12 @@
    "id": "snd_state_rally_horn",
    "category": "notifications",
    "title": "The lord's Rally",
-   "when": "The lord calls his men to him: a short bright horn call, two rising notes.",
+   "when": "The lord calls his men to him: a quick beat on shields.",
    "behaviour": "one-shot, 2D",
    "variants": 2,
    "record": "A hunting horn, bugle or trumpet: two quick rising notes, 1.2 s.",
    "emitted_by": "game",
-   "level": -5,
+   "level": -8,
    "files": [
     "sfx/snd_state_rally_horn_1.mp3",
     "sfx/snd_state_rally_horn_2.mp3"
@@ -1283,12 +1283,12 @@
    "id": "snd_state_deploy_begin",
    "category": "notifications",
    "title": "The battle begins",
-   "when": "Deployment ends and the battle starts: a short drum roll into a horn stab.",
+   "when": "Deployment ends and the battle starts: a short drum roll into one great stroke.",
    "behaviour": "one-shot, 2D",
    "variants": 1,
    "record": "A snare or tabor roll of under a second into one stroke of a big drum and a single brass chord.",
    "emitted_by": "game",
-   "level": -4,
+   "level": -7,
    "files": [
     "sfx/snd_state_deploy_begin_1.mp3"
    ]
@@ -1297,12 +1297,12 @@
    "id": "snd_state_results",
    "category": "notifications",
    "title": "The results sheet",
-   "when": "The results are shown: parchment unrolled and one low drum stroke.",
+   "when": "The results are shown: one low drum stroke.",
    "behaviour": "one-shot, 2D",
    "variants": 1,
    "record": "Unroll a sheet of stiff paper close to the mic; one soft stroke on a floor tom.",
    "emitted_by": "game",
-   "level": -8,
+   "level": -11,
    "files": [
     "sfx/snd_state_results_1.mp3"
    ]
@@ -1311,12 +1311,12 @@
    "id": "snd_conq_town_captured",
    "category": "conquest",
    "title": "Town taken",
-   "when": "Conquest: one of your armies takes a town: a bright peal of bells and a short fanfare.",
+   "when": "Conquest: one of your armies takes a town: two short drum volleys.",
    "behaviour": "one-shot, 2D",
    "variants": 1,
    "record": "Church bells ringing rounds (CC0), under a three-note rising brass call.",
    "emitted_by": "game",
-   "level": -4,
+   "level": -8,
    "files": [
     "sfx/snd_conq_town_captured_1.mp3"
    ]
@@ -1325,12 +1325,12 @@
    "id": "snd_conq_town_lost",
    "category": "conquest",
    "title": "Town lost",
-   "when": "Conquest: a town of yours falls: a low bell tolling twice and a horn in the minor.",
+   "when": "Conquest: a town of yours falls: two slow drum strokes.",
    "behaviour": "one-shot, 2D",
    "variants": 1,
    "record": "One low bell struck twice, a second apart; a horn or trombone holding a minor third and falling.",
    "emitted_by": "game",
-   "level": -4,
+   "level": -8,
    "files": [
     "sfx/snd_conq_town_lost_1.mp3"
    ]
@@ -1339,12 +1339,12 @@
    "id": "snd_conq_day_tick",
    "category": "conquest",
    "title": "A new day",
-   "when": "Conquest: dawn of a new day: one soft bell.",
+   "when": "Conquest: dawn of a new day: one soft, far drum stroke.",
    "behaviour": "one-shot, 2D, quiet",
    "variants": 2,
    "record": "A small hand bell or a wine glass struck once with a soft beater.",
    "emitted_by": "game",
-   "level": -12,
+   "level": -16,
    "files": [
     "sfx/snd_conq_day_tick_1.mp3",
     "sfx/snd_conq_day_tick_2.mp3"
@@ -1354,12 +1354,12 @@
    "id": "snd_conq_recruit",
    "category": "conquest",
    "title": "Squad trained",
-   "when": "Conquest: a squad is trained in a town: a drum tap, a clink of coin and steel.",
+   "when": "Conquest: a squad is trained in a town: a drum tap, a shield, a clink of steel.",
    "behaviour": "one-shot, 2D",
    "variants": 2,
    "record": "A tap on a small drum, coins dropped on a table, a knife set down on a plate.",
    "emitted_by": "game",
-   "level": -9,
+   "level": -12,
    "files": [
     "sfx/snd_conq_recruit_1.mp3",
     "sfx/snd_conq_recruit_2.mp3"
@@ -1369,12 +1369,12 @@
    "id": "snd_conq_lord_fallen",
    "category": "conquest",
    "title": "A lord has fallen",
-   "when": "Conquest: a lord is killed: a low horn falling away over a muffled drum.",
+   "when": "Conquest: a lord is killed: slow drum strokes dying away.",
    "behaviour": "one-shot, 2D",
    "variants": 1,
    "record": "A horn or trombone holding a low note and letting it fall a fourth; a big drum with a cloth over the head, three slow strokes.",
    "emitted_by": "game",
-   "level": -4,
+   "level": -7,
    "files": [
     "sfx/snd_conq_lord_fallen_1.mp3"
    ]

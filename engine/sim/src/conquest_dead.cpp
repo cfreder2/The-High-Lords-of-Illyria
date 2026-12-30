@@ -4,6 +4,7 @@
 // before that, which takes them time. Deterministic: integers, the fields in the order they were made.
 #include <algorithm>
 #include <climits>
+#include <utility>
 
 #include "illyria/sim/conquest.h"
 #include "illyria/sim/hash.h"
@@ -16,6 +17,7 @@ constexpr int64_t kFieldMm = 60000;    // a man who falls this near the middle o
 constexpr int64_t kHuntMm = 110000;    // the risen go for the living this near the middle of their field
 constexpr int64_t kLairMm = 12000;     // with nobody to hunt, they stand about where they fell
 constexpr int64_t kGraveMm = 50000;    // the living bury a field from this near its middle
+constexpr int64_t kBowsMm = 70000;     // no grave is dug with a foe this near it (a bow carries as far)
 constexpr int32_t kFieldsMost = 48;    // fields kept at once: past it the one with the fewest dead is forgotten
 
 int64_t sq(int64_t dx, int64_t dy) { return dx * dx + dy * dy; }
@@ -95,9 +97,8 @@ void Conquest::fell(const Stack& s, const Army& a, const Man& m) {
         at = &fields_.back();
     }
     at->last = tick_;
-    at->dug = 0;
     if (a.hero() && at->lord.empty()) at->lord = a.name;
-    if (static_cast<int32_t>(at->lie.size()) < kLieMost) at->lie.push_back({m.id, s.owner, a.type, std::clamp(std::max(m.rank, a.hero() ? 3 : a.rank), 0, 3), m.ax, m.ay});
+    if (static_cast<int32_t>(at->lie.size()) < kLieMost) at->lie.push_back({m.id, s.owner, a.type, std::clamp(std::max(m.rank, a.hero() ? 3 : a.rank), 0, 3), m.ax, m.ay, 0, 0, 0, 0, 0, m.unit});
 }
 
 std::string Conquest::fieldPlace(const Field& f) const {
@@ -192,7 +193,6 @@ void Conquest::deadStep() {
     std::erase_if(fields_, [this](const Field& f) {
         return !f.stack && (f.lie.empty() || (!f.woke && static_cast<int32_t>(f.lie.size()) < kWakeLeast && tick_ - f.last > static_cast<uint32_t>(kOmenTicks)));
     });
-    digGraves();
 }
 
 const Conquest::Field* Conquest::fieldBy(const Stack& s) const {
@@ -206,43 +206,172 @@ const Conquest::Field* Conquest::fieldBy(const Stack& s) const {
     return best;
 }
 
-const Conquest::Field* Conquest::canBury(uint32_t stackId) const {
-    const Stack* s = findStack(stackId);
-    return s ? fieldBy(*s) : nullptr;
+void Conquest::placeGrave(Fallen& d) const {
+    static constexpr int32_t kWays[8][2] = {{1000, 0}, {707, 707}, {0, 1000}, {-707, 707}, {-1000, 0}, {-707, -707}, {0, -1000}, {707, -707}};
+    const uint32_t first = d.man * 2654435761u >> 16;
+    int64_t most = -1;
+    for (int32_t out = 1500; out <= 6000; out += 1500)
+        for (uint32_t k = 0; k < 8; ++k) {
+            const int32_t* way = kWays[(first + k) % 8];
+            const int64_t x = d.x + int64_t{way[0]} * out / 1000, y = d.y + int64_t{way[1]} * out / 1000;
+            int64_t room = INT64_MAX;  // to the nearest grave; a body may lie at half that
+            for (const Mound& m : mounds_) room = std::min(room, sq(m.x - x, m.y - y));
+            for (const Field& f : fields_)
+                for (const Fallen& o : f.lie) {
+                    if (o.man == d.man) continue;
+                    room = std::min(room, sq(o.x - x, o.y - y) * 4);
+                    if (o.gx || o.gy) room = std::min(room, sq(o.gx - x, o.gy - y));
+                }
+            if (room <= most) continue;
+            most = room;
+            d.gx = static_cast<int32_t>(x);
+            d.gy = static_cast<int32_t>(y);
+            if (room >= int64_t{2300} * 2300) return;
+        }
 }
 
-void Conquest::digGraves() {
+bool Conquest::canBury(uint32_t stackId, uint32_t man) const {
+    const Stack* s = findStack(stackId);
+    if (!s || s->boat || s->field || s->owner == kNeutral) return false;
+    constexpr int64_t kReach = int64_t{kGraveReach} * 1000;
+    for (const Field& f : fields_)
+        if (!f.stack)
+            for (const Fallen& d : f.lie)
+                if (d.man == man) return sq(int64_t{s->px} - d.x, int64_t{s->py} - d.y) < kReach * kReach;
+    return false;
+}
+
+// He is in the ground: his body gone from the land, a mound over him.
+void Conquest::buried(Field& f, size_t k) {
+    const Fallen d = f.lie[k];
+    if (d.unit) {
+        std::erase_if(corpses_, [&](const auto& c) { return c.second == d.unit; });
+        world_->removeUnit(d.unit);
+        for (Stack& s : stacks_)
+            for (Army& a : s.armies)
+                for (Man& m : a.men)
+                    if (m.unit == d.unit) m.unit = 0;
+    }
+    if (mounds_.size() >= kMoundsMost) mounds_.erase(mounds_.begin());
+    mounds_.push_back({d.man, d.gx, d.gy});
+    f.lie.erase(f.lie.begin() + static_cast<long>(k));
+}
+
+// Men sent to bury the dead walk to them, up to three to a body, dig beside it, lay it in and fill it. Which man goes to
+// which grave is worked out afresh each time from where they all are: whoever is nearest, so a man stays at the one he is at.
+void Conquest::digGraves(std::vector<Command>& commands) {
+    if (fields_.empty()) {
+        for (Stack& s : stacks_) s.burying = 0;
+        return;
+    }
+    // Whose diggers have gone, or been sent elsewhere, is nobody's; what was dug stays dug.
+    for (Field& f : fields_)
+        for (Fallen& d : f.lie)
+            if (d.by)
+                if (const Stack* s = findStack(d.by); !s || !s->burying || f.stack) d.by = 0;
+    const Vec3 origin = region_->origin();
     for (Stack& s : stacks_) {
-        if (s.armies.empty() || s.owner == kNeutral) continue;
-        // (A computer lord's men bury the dead they are standing idle among.)
-        if (!s.burying && sides_[s.owner].human) continue;
-        const Field* by = fieldBy(s);
-        if (!by || (s.burying && s.burying != by->id)) {
-            s.burying = 0;
-            continue;
+        if (s.armies.empty() || s.owner == kNeutral || s.boat || s.field) continue;
+        if (!s.burying) {
+            // (A computer lord's men bury the dead they are standing idle among.)
+            const Field* by = sides_[s.owner].human ? nullptr : fieldBy(s);
+            if (!by) continue;
+            for (Field& f : fields_)
+                if (f.id == by->id)
+                    for (Fallen& d : f.lie)
+                        if (!d.by) d.by = s.id, d.wait = 0, s.burying = f.id;
+            if (!s.burying) continue;
         }
-        int32_t hands = 0;
+        struct Hand {
+            const Man* man;
+            const Unit* unit;
+            bool taken;
+        };
+        std::vector<Hand> crew, lords;
         bool fighting = false;
         for (const Army& a : s.armies)
             for (const Man& m : a.men) {
-                if (!m.alive() || !m.unit) continue;
-                ++hands;
-                fighting = fighting || (m.fightTick != 0 && tick_ - m.fightTick < 5 * kTicksPerSecond);
+                const Unit* u = m.alive() && m.unit ? world_->findUnit(m.unit) : nullptr;
+                if (!u || !u->alive() || u->routed) continue;
+                fighting = fighting || u->engaged || (m.fightTick != 0 && tick_ - m.fightTick < 5 * kTicksPerSecond);
+                (a.hero() ? lords : crew).push_back({&m, u, false});
             }
         if (fighting) continue;  // (they take the spades up again after)
-        s.burying = by->id;
+        if (crew.empty()) crew = lords;  // (a lord alone digs like anybody)
+        size_t left = 0;
+        bool foes = false;
+        std::vector<std::pair<int32_t, int32_t>> open;  // the graves being dug
+        const auto watched = [&](int64_t x, int64_t y) {
+            return std::any_of(world_->units().begin(), world_->units().end(), [&](const Unit& u) {
+                return u.alive() && u.owner != s.owner && !u.routed && sq(mmOf(u.pos.x + origin.x) - x, mmOf(u.pos.y + origin.y) - y) < kBowsMm * kBowsMm;
+            });
+        };
+        const size_t each = std::clamp<size_t>(crew.size(), 1, static_cast<size_t>(kDiggers));
         for (Field& f : fields_) {
-            if (f.id != by->id) continue;
-            f.dug += hands * kThinkTicks;
-            if (f.dug < graveWork(f)) break;
-            const std::string text = "The dead near " + fieldPlace(f) + " are buried";
-            tellOf(f, text);
-            if (std::none_of(f.lie.begin(), f.lie.end(), [&](const Fallen& d) { return d.owner == s.owner; })) deed(s.owner, text);
-            fields_.erase(fields_.begin() + (&f - fields_.data()));
+            for (size_t k = 0; k < f.lie.size(); ++k) {
+                Fallen& d = f.lie[k];
+                if (d.by != s.id) continue;
+                ++left;
+                if (static_cast<size_t>(std::count_if(crew.begin(), crew.end(), [](const Hand& h) { return !h.taken; })) < each) continue;
+                if (!d.gx && !d.gy) placeGrave(d);
+                const int32_t gx = d.gx, gy = d.gy;
+                if (watched(gx, gy)) {
+                    d.by = 0, foes = true, --left;
+                    continue;
+                }
+                // (Not two at once side by side: there is no room to swing a spade.)
+                if (std::any_of(open.begin(), open.end(), [&](const auto& o) { return sq(int64_t{o.first} - gx, int64_t{o.second} - gy) < int64_t{3400} * 3400; })) continue;
+                open.push_back({gx, gy});
+                int32_t at = 0;
+                for (size_t n = 0; n < each; ++n) {
+                    Hand* best = nullptr;
+                    int64_t near = INT64_MAX;
+                    for (Hand& h : crew)
+                        if (!h.taken)
+                            if (const int64_t away = sq(int64_t{h.man->ax} - gx, int64_t{h.man->ay} - gy); away < near) near = away, best = &h;
+                    best->taken = true;
+                    if (near < int64_t{2600} * 2600) {
+                        ++at;
+                        continue;
+                    }
+                    // To the grave's edge, on his own side of it.
+                    if (best->unit->hasMoveTarget) {
+                        const int64_t tx = mmOf(best->unit->moveTarget.x + origin.x), ty = mmOf(best->unit->moveTarget.y + origin.y);
+                        if (sq(tx - gx, ty - gy) < int64_t{3000} * 3000) continue;
+                    }
+                    static constexpr int32_t kStand[3][2] = {{1300, 0}, {-650, 1126}, {-650, -1126}};
+                    Command c;
+                    c.player = s.owner;
+                    c.unit = best->man->unit;
+                    c.type = Command::Type::Move;
+                    const int32_t* stand = kStand[n % 3];
+                    c.target = Vec3{Fixed::fromRatio(gx + stand[0], 1000) - origin.x, Fixed::fromRatio(gy + stand[1], 1000) - origin.y, Fixed::zero()};
+                    c.face = Vec3{Fixed::fromRatio(-stand[0], 1300), Fixed::fromRatio(-stand[1], 1300), Fixed::zero()};
+                    commands.push_back(c);
+                }
+                d.dug += at * kThinkTicks;
+                d.wait = at ? 0 : d.wait + kThinkTicks;
+                if (d.dug >= kGraveTicks) {
+                    const bool own = d.owner == s.owner;
+                    buried(f, k--);
+                    --left;
+                    if (own || sides_[s.owner].human) s.interred = true;
+                } else if (d.wait > 60 * kTicksPerSecond) {
+                    d.by = 0;  // nobody can get to him: in a thicket, or the river
+                    d.wait = 0;
+                    --left;
+                    deed(s.owner, "One of the dead near " + fieldPlace(f) + " lies where nobody can reach");
+                }
+            }
+        }
+        if (foes && sides_[s.owner].human) deed(s.owner, "Foes are too near for our men to bury all the dead");
+        if (!left) {
             s.burying = 0;
-            break;
+            if (s.interred) deed(s.owner, "The dead are buried, and will not rise");
+            s.interred = false;
         }
     }
+    std::erase_if(fields_, [](const Field& f) { return !f.stack && f.lie.empty(); });
 }
 
 // The risen: each at the nearest of the living about their field (not those behind a town's walls), or back to it.
@@ -299,7 +428,6 @@ void Conquest::hashDead(StateHasher& h) const {
         h.addI64(f.x);
         h.addI64(f.y);
         h.addU64(f.last);
-        h.addI64(f.dug);
         h.addU64(f.stack);
         h.addU64((f.woke ? 1u : 0u) | (f.told ? 2u : 0u) | (static_cast<uint32_t>(f.sides) << 2));
         for (const Fallen& d : f.lie) {
@@ -309,8 +437,10 @@ void Conquest::hashDead(StateHasher& h) const {
             h.addI64(d.rank);
             h.addI64(d.x);
             h.addI64(d.y);
+            if (d.by || d.dug) h.addU64(d.by), h.addI64(d.dug), h.addI64(d.wait), h.addI64(d.gx), h.addI64(d.gy);
         }
     }
+    for (const Mound& m : mounds_) h.addU64(m.man), h.addI64(m.x), h.addI64(m.y);
     for (const Stack& s : stacks_)
         if (s.field || s.burying) h.addU64(s.id), h.addU64(s.field), h.addU64(s.burying);
 }

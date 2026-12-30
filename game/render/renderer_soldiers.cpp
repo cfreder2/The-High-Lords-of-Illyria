@@ -224,7 +224,22 @@ int Renderer::awaitModels(const Battle& battle) {
     return waiting;
 }
 
+void Renderer::setGraves(std::vector<Grave> graves) {
+    graves_ = std::move(graves);
+    laid_.clear();
+    for (const Grave& g : graves_)
+        if (g.unit && g.dug > 0.5f) laid_[g.unit - 1] = {g.pit, laidShare(g.dug)};
+}
+
+bool Renderer::bodyAt(size_t index, V3& at) const {
+    const auto it = dolls_.find(index);
+    if (it == dolls_.end() || !it->second.started()) return false;
+    at = it->second.middle();
+    return true;
+}
+
 void Renderer::beginSoldiers(const Camera& camera, size_t men) {
+    spades_.clear();
     if (soldierMemory_.size() != men) soldierMemory_.resize(men);
     if (going_.size() != men) going_.resize(men);
     falling_ = 0;
@@ -471,6 +486,29 @@ void Renderer::pushSoldier(const Soldier& of, const ManView& v, float yaw, float
             }
         }
     }
+    if (!v.alive)
+        if (const auto grave = laid_.find(v.index); grave != laid_.end()) {
+            // Lifted over the edge, and let down.
+            const float t = grave->second.share, over = t * t * (3 - 2 * t);
+            const V3 pit = grave->second.pit;
+            const float under = pass.battle.heightAt(body.pos.x, body.pos.y);
+            const V3 to = lerp(body.pos, pit, over);
+            body.pos = {to.x, to.y, body.pos.z - under + pass.battle.heightAt(to.x, to.y) + 0.5f * std::sin(3.1416f * std::min(t * 1.4f, 1.0f)) - 0.8f * std::max(0.0f, t - 0.6f) / 0.4f};
+        }
+    if (v.alive && !thrown)
+        if (const auto dig = diggers_.find(v.index); dig != diggers_.end()) {
+            float grip[3], blade[3];
+            const float beat = pass.gameSeconds * (0.5f + 0.1f * diceOf(v.unit->id)) + diceOf(v.unit->id) * 7;
+            skinned::delve(s->model, beat - std::floor(beat), pose, grip, blade);
+            const float toward = std::atan2(dig->second.y - body.pos.y, dig->second.x - body.pos.x);
+            facing = toward;
+            const float c = std::cos(facing), n = std::sin(facing);
+            const auto out = [&](const float* p) { return V3{body.pos.x + c * p[0] - n * p[1], body.pos.y + n * p[0] + c * p[1], body.pos.z + p[2]}; };
+            const V3 edge = out(blade), hand = out(grip);
+            spades_.push_back({edge + (hand - edge).normalized() * (0.72f * s->model.height), edge, facing});
+            // (His own arms are laid by.)
+            skinned::carve(s->model, s->model.parts & ~(skinned::bit(skinned::kWeapon) | skinned::bit(skinned::kShield)), pose);
+        }
     // Bloodied as he is hurt; the dead by how they died; those that do not bleed (below nought) not at all.
     float blood = -1;
     if (const sim::Unit& u = *v.unit; u.stats.bleeds) {

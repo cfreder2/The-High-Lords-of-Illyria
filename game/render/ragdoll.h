@@ -85,6 +85,11 @@ private:
         Quat pq;
         V3 normal{0, 0, 1};    // the ground's under it
         bool hit = false;      // on it, this step
+        V3 along;              // a weapon: the way it is long, by its own axes; half its length
+        float reach = 0;
+        int hand = -1;         // ... the forearm that holds it still, until `grip` seconds, and where: from its middle, and from the arm's
+        float grip = 0;
+        V3 held, palm;
     };
     void substep(float h, const Floor& floor, const V3& toward);
     std::vector<Body> bodies_;

@@ -246,7 +246,7 @@ void Conquest::ruinTreasure(Stack& s, const Place& p) {
     const std::string who = s.armies[h].name.empty() ? std::string("A hero") : s.armies[h].name;
     const int32_t gold = 60 + gs * 30 + static_cast<int32_t>(rng_.nextBelow(6)) * 10;
     sides_[s.owner].gold += gold;
-    std::string found = std::to_string(gold) + " gold";
+    std::string found = std::to_string(gold) + " gold", freed;
     const uint32_t roll = rng_.nextBelow(100);
     if (gs >= 4 || roll % 2 == 0) {
         const int32_t want = gs <= 3 ? 1 : gs <= 5 ? 2 : 3;
@@ -268,10 +268,10 @@ void Conquest::ruinTreasure(Stack& s, const Place& p) {
             Army ally = makeArmy(type, std::string(unitTypeName(type)) + " of " + where);
             ally.ally = true;
             s.armies.push_back(std::move(ally));
-            found += std::string(", and ") + plural(1, unitTypeName(type)) + " who serve whoever frees them";
+            freed = std::string(unitTypeName(type)) + " held captive in there are free, and fight for you now without pay";
         }
     }
-    deed(s.owner, who + " found in " + where + ": " + found);
+    deed(s.owner, who + " has taken " + where + " and found " + found + (freed.empty() ? "" : ". " + freed));
     pickUp(s);
 }
 

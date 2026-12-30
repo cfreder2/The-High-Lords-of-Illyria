@@ -1,7 +1,7 @@
 # Sound effects
 
 Generated from `game/web/sfx/sounds.json` by `python3 tools/sfx/script.py`; do not edit by hand.
-93 sounds in 300 files (4.9 MB of MP3; the page fetches what a battle needs when audio starts, the rest soon after).
+93 sounds in 300 files (5.1 MB of MP3; the page fetches what a battle needs when audio starts, the rest soon after).
 
 ## How it works
 
@@ -73,7 +73,7 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 | **Swamp insects**<br>`snd_amb_swamp_insects` | Near marsh and mud: cicadas and crickets, panned towards the wet ground. (an ambience loop, faded by the game) | loop, stereo, panned, 10.2-10.2 s | 1 (rendered) | -22 dB | A summer marsh at dusk, or CC0 insect field recordings. |
 | **Frog**<br>`snd_amb_swamp_frogs` | Now and then out in the marsh: a single croak at a random point. | one-shot, positional, 0.9-1.7 s | 4 (rendered) | -12 dB | Any frog recording; or a balloon squeaked and a comb strummed. |
 | **Carrion flies**<br>`snd_amb_carrion_flies` | Over the dead (12 s after they fall), louder the more bodies lie near the view. (an ambience loop, faded by the game) | loop, stereo, panned, 10.2-10.2 s | 1 (rendered) | -20 dB | Flies over rotting fruit in a bin, close mic. |
-| **War drums**<br>`snd_amb_war_drums` | Distant, muffled: the enemy approaching (beyond bowshot), or held land (a siege). (an ambience loop, faded by the game) | loop, stereo, panned, 9.8-9.8 s | 1 (rendered) | -16 dB | Floor toms or a big drum in a large room, recorded from the next room. |
+| **War drums**<br>`snd_amb_war_drums` | Distant, muffled: the enemy approaching (beyond bowshot), or held land (a siege). (an ambience loop, faded by the game) | loop, stereo, panned, 20.8-20.8 s | 1 (1 recorded) | -14 dB | Floor toms or a big drum in a large room, recorded from the next room. |
 | **Light rain**<br>`snd_amb_rain_light` | Weather hook: light rain, a soft patter. (an ambience loop, faded by the game) | loop, 2D stereo, 10.2-10.2 s | 1 (rendered) | -20 dB | Rain on leaves and a tent. |
 | **Heavy rain**<br>`snd_amb_rain_heavy` | Weather hook: a downpour, roaring white noise (damps open fuses). (an ambience loop, faded by the game) | loop, 2D stereo, 10.2-10.2 s | 1 (rendered) | -18 dB | A heavy shower on a roof, mic indoors by an open window. |
 | **Thunder**<br>`snd_amb_thunder` | Weather hook: a low rolling rumble 3-8 s after a lightning flash. | one-shot, 2D, 4.4-7.4 s | 3 (rendered) | -6 dB | A sheet of thin metal shaken, pitched down; or CC0 thunder. |
@@ -156,24 +156,24 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 
 | Sound | When it plays | How | Variants | Level | How to record or source it |
 |---|---|---|---:|---:|---|
-| **Victory**<br>`snd_state_victory_fanfare` | The battle is won: a short brass fanfare. | one-shot, 2D, 4.4-4.4 s | 1 (rendered) | -2 dB | A brass player, or CC0: a short major fanfare, 3-4 s. |
-| **Defeat**<br>`snd_state_defeat_drone` | The battle is lost: a low minor-chord string drone with sub-bass. | one-shot, 2D, 8.6-8.6 s | 1 (rendered) | -3 dB | Cello or synth strings holding a low minor chord, 5-6 s, fading. |
-| **War horn**<br>`snd_state_war_horn` | Horde: the next wave sets out for the hill. | one-shot, 2D, 5.8-5.8 s | 1 (rendered) | -4 dB | A cow horn or brass, two long low calls a fifth apart, 3-4 s. |
-| **Alarm**<br>`snd_state_alarm` | Capture the flag: enemies close on the player's flag. | one-shot, 2D, 2.1-2.1 s | 1 (rendered) | -4 dB | Three short rising blasts of a hand horn, about 1.2 s. |
-| **The lord's Rally**<br>`snd_state_rally_horn` | The lord calls his men to him: a short bright horn call, two rising notes. | one-shot, 2D, 1.3-1.3 s | 2 (rendered) | -5 dB | A hunting horn, bugle or trumpet: two quick rising notes, 1.2 s. |
-| **The battle begins**<br>`snd_state_deploy_begin` | Deployment ends and the battle starts: a short drum roll into a horn stab. | one-shot, 2D, 1.8-1.8 s | 1 (rendered) | -4 dB | A snare or tabor roll of under a second into one stroke of a big drum and a single brass chord. |
-| **The results sheet**<br>`snd_state_results` | The results are shown: parchment unrolled and one low drum stroke. | one-shot, 2D, 1.2-1.2 s | 1 (rendered) | -8 dB | Unroll a sheet of stiff paper close to the mic; one soft stroke on a floor tom. |
+| **Victory**<br>`snd_state_victory_fanfare` | The battle is won: three volleys on the big drums, each heavier, shields beaten with the last. | one-shot, 2D, 4.4-4.4 s | 1 (1 recorded) | -6 dB | A brass player, or CC0: a short major fanfare, 3-4 s. |
+| **Defeat**<br>`snd_state_defeat_drone` | The battle is lost: four slow drum strokes, each softer and later than the one before. | one-shot, 2D, 5.3-5.3 s | 1 (1 recorded) | -7 dB | Cello or synth strings holding a low minor chord, 5-6 s, fading. |
+| **War horn**<br>`snd_state_war_horn` | Horde: the next wave sets out for the hill: five strokes on the big drums. | one-shot, 2D, 2.7-2.7 s | 1 (1 recorded) | -7 dB | A cow horn or brass, two long low calls a fifth apart, 3-4 s. |
+| **Alarm**<br>`snd_state_alarm` | Capture the flag: enemies close on the player's flag: shields beaten in threes. | one-shot, 2D, 2.0-2.0 s | 1 (1 recorded) | -7 dB | Three short rising blasts of a hand horn, about 1.2 s. |
+| **The lord's Rally**<br>`snd_state_rally_horn` | The lord calls his men to him: a quick beat on shields. | one-shot, 2D, 1.2-1.3 s | 2 (2 recorded) | -8 dB | A hunting horn, bugle or trumpet: two quick rising notes, 1.2 s. |
+| **The battle begins**<br>`snd_state_deploy_begin` | Deployment ends and the battle starts: a short drum roll into one great stroke. | one-shot, 2D, 1.8-1.8 s | 1 (1 recorded) | -7 dB | A snare or tabor roll of under a second into one stroke of a big drum and a single brass chord. |
+| **The results sheet**<br>`snd_state_results` | The results are shown: one low drum stroke. | one-shot, 2D, 0.9-0.9 s | 1 (1 recorded) | -11 dB | Unroll a sheet of stiff paper close to the mic; one soft stroke on a floor tom. |
 
 ## UI
 
 | Sound | When it plays | How | Variants | Level | How to record or source it |
 |---|---|---|---:|---:|---|
-| **Button**<br>`snd_ui_click` | Any button tapped. (played by the page) | one-shot, 2D, 0.0-0.0 s | 3 (rendered) | -8 dB | A pen click or a wooden bead tapped on a table. |
-| **Page turn**<br>`snd_ui_page_turn` | A panel opens (settings, news, a town, a briefing). (played by the page) | one-shot, 2D, 0.5-0.6 s | 3 (rendered) | -16 dB | Turn a stiff page of an old book, close mic. |
-| **Order given**<br>`snd_ui_order_confirm` | The player's order is accepted (move, attack, any command): a short soft drum tap with a creak of leather. | one-shot, 2D, 0.2-0.2 s | 3 (rendered) | -9 dB | A finger tap on a small hand drum or a leather-bound book, with a belt flexed; 0.2 s, dry. |
-| **Order refused**<br>`snd_ui_order_refuse` | An order that cannot be carried out: a dull double knock, the second lower. | one-shot, 2D, 0.3-0.3 s | 2 (rendered) | -9 dB | Two knuckle knocks on a table, the second nearer the middle; 0.25 s, dry. |
-| **Toggle**<br>`snd_ui_toggle` | Hold/Support and other switches: a wooden latch, a two-tone click. | one-shot, 2D, 0.1-0.1 s | 2 (rendered) | -11 dB | A wooden latch or a clothes peg opened and closed. |
-| **Squad selected**<br>`snd_ui_select` | A squad or lord is selected: a very short soft tick. | one-shot, 2D, quiet, 0.1-0.1 s | 3 (rendered) | -13 dB | A fingernail on a wooden bead or the edge of a book. |
+| **Button**<br>`snd_ui_click` | Any button tapped. (played by the page) | one-shot, 2D, 0.1-0.1 s | 3 (3 recorded) | -13 dB | A thumb or a knuckle on a heavy oak board, dull and close. (Now: an arrow struck into wood, its crack taken off: tools/sfx/ui_wood.py.) |
+| **Page turn**<br>`snd_ui_page_turn` | A panel opens (settings, news, a town, a briefing). (played by the page) | one-shot, 2D, 0.3-0.3 s | 3 (3 recorded) | -19 dB | Turn a stiff page of an old book, close mic. (Now: canvas and strap drawn aside: tools/sfx/ui_wood.py.) |
+| **Order given**<br>`snd_ui_order_confirm` | The player's order is accepted (move, attack, any command): one short tap on a skin drum. | one-shot, 2D, 0.2-0.2 s | 3 (3 recorded) | -15 dB | A finger tap on a small hand drum or a leather-bound book, with a belt flexed; 0.2 s, dry. |
+| **Order refused**<br>`snd_ui_order_refuse` | An order that cannot be carried out: two dull thuds, the second lower. | one-shot, 2D, 0.3-0.3 s | 2 (2 recorded) | -13 dB | Two knuckle knocks on a table, the second nearer the middle; 0.25 s, dry. |
+| **Toggle**<br>`snd_ui_toggle` | Hold/Support and other switches: two soft knocks on wood, the second lower. | one-shot, 2D, 0.2-0.2 s | 2 (2 recorded) | -15 dB | A wooden latch or a clothes peg opened and closed. |
+| **Squad selected**<br>`snd_ui_select` | A squad or lord is selected: a very short soft tick. | one-shot, 2D, quiet, 0.1-0.1 s | 3 (3 recorded) | -18 dB | A fingernail on a wooden bead or the edge of a book. |
 
 ## Movement
 
@@ -191,11 +191,11 @@ level column is the mix level the page applies on top. Audition them all on `sfx
 
 | Sound | When it plays | How | Variants | Level | How to record or source it |
 |---|---|---|---:|---:|---|
-| **Town taken**<br>`snd_conq_town_captured` | Conquest: one of your armies takes a town: a bright peal of bells and a short fanfare. | one-shot, 2D, 2.8-2.8 s | 1 (rendered) | -4 dB | Church bells ringing rounds (CC0), under a three-note rising brass call. |
-| **Town lost**<br>`snd_conq_town_lost` | Conquest: a town of yours falls: a low bell tolling twice and a horn in the minor. | one-shot, 2D, 2.6-2.6 s | 1 (rendered) | -4 dB | One low bell struck twice, a second apart; a horn or trombone holding a minor third and falling. |
-| **A new day**<br>`snd_conq_day_tick` | Conquest: dawn of a new day: one soft bell. | one-shot, 2D, quiet, 1.2-1.2 s | 2 (rendered) | -12 dB | A small hand bell or a wine glass struck once with a soft beater. |
-| **Squad trained**<br>`snd_conq_recruit` | Conquest: a squad is trained in a town: a drum tap, a clink of coin and steel. | one-shot, 2D, 0.8-0.8 s | 2 (rendered) | -9 dB | A tap on a small drum, coins dropped on a table, a knife set down on a plate. |
-| **A lord has fallen**<br>`snd_conq_lord_fallen` | Conquest: a lord is killed: a low horn falling away over a muffled drum. | one-shot, 2D, 3.2-3.2 s | 1 (rendered) | -4 dB | A horn or trombone holding a low note and letting it fall a fourth; a big drum with a cloth over the head, three slow strokes. |
+| **Town taken**<br>`snd_conq_town_captured` | Conquest: one of your armies takes a town: two short drum volleys. | one-shot, 2D, 1.9-1.9 s | 1 (1 recorded) | -8 dB | Church bells ringing rounds (CC0), under a three-note rising brass call. |
+| **Town lost**<br>`snd_conq_town_lost` | Conquest: a town of yours falls: two slow drum strokes. | one-shot, 2D, 1.9-1.9 s | 1 (1 recorded) | -8 dB | One low bell struck twice, a second apart; a horn or trombone holding a minor third and falling. |
+| **A new day**<br>`snd_conq_day_tick` | Conquest: dawn of a new day: one soft, far drum stroke. | one-shot, 2D, quiet, 0.8-0.9 s | 2 (2 recorded) | -16 dB | A small hand bell or a wine glass struck once with a soft beater. |
+| **Squad trained**<br>`snd_conq_recruit` | Conquest: a squad is trained in a town: a drum tap, a shield, a clink of steel. | one-shot, 2D, 0.9-0.9 s | 2 (2 recorded) | -12 dB | A tap on a small drum, coins dropped on a table, a knife set down on a plate. |
+| **A lord has fallen**<br>`snd_conq_lord_fallen` | Conquest: a lord is killed: slow drum strokes dying away. | one-shot, 2D, 3.4-3.4 s | 1 (1 recorded) | -7 dB | A horn or trombone holding a low note and letting it fall a fourth; a big drum with a cloth over the head, three slow strokes. |
 
 ## Hooks for features being built
 

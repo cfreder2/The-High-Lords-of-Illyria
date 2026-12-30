@@ -1,6 +1,7 @@
 // The dead who fall by themselves (game/render/ragdoll.h): whatever the soldier, the slope and the blow, he comes to rest,
 // in one piece, on the ground and not in it, lying down; and no two fall alike.
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -119,6 +120,54 @@ TEST(a_body_that_lost_a_leg_still_falls_whole) {
     CHECK(f.parted < 0.12f);
     CHECK(f.top < 1.0f);
 }
+// His pike falls as a pole does that nobody holds: over in a second or two, skidding where it lands, and flat; it does not
+// swing slowly to the ground about a butt that stays where it stood.
+TEST(a_dead_mans_pike_falls_free_and_lies_flat) {
+    const skinned::Model m = model("pikemen");
+    const ragdoll::Rig rig = ragdoll::rigOf(m);
+    const auto w = static_cast<size_t>(std::find_if(rig.bodies.begin(), rig.bodies.end(), [](const ragdoll::Rig::Body& b) { return b.part == skinned::kWeapon; }) - rig.bodies.begin());
+    CHECK(w < rig.bodies.size());
+    if (w >= rig.bodies.size()) return;
+    // Its two ends: the places on it furthest apart.
+    ragdoll::Rig::Point a = rig.bodies[w].points[0], b = a;
+    for (const auto& p : rig.bodies[w].points)
+        for (const auto& q : rig.bodies[w].points)
+            if ((p.at - q.at).length() > (a.at - b.at).length()) a = p, b = q;
+    const float length = (a.at - b.at).length();
+    float slowest = 0, sum = 0, skid = 0, least = 1e9f;
+    const auto level = [](const V3&) { return 0.0f; };
+    for (uint32_t seed = 1; seed <= 12; ++seed) {
+        std::vector<float> pose(static_cast<size_t>(m.bones) * skinned::kPoseFloats);
+        m.sample(m.find("idle"), 0.1f * static_cast<float>(seed), pose.data());
+        ragdoll::Doll d;
+        ragdoll::Blow blow;
+        const float way = 2.1f * static_cast<float>(seed);
+        blow.way = {std::cos(way), std::sin(way), 0}, blow.push = 1.4f, blow.seed = seed * 77, blow.tone = static_cast<float>(seed % 4) / 3;  // an arrow's
+        d.start(rig, pose, {0, 0, 0}, 0, 0, blow);
+        const auto at = [&](const ragdoll::Rig::Point& p) {
+            const float* k = &pose[static_cast<size_t>(p.bone) * skinned::kPoseFloats];
+            return d.middle() + V3{k[0] * p.at.x + k[1] * p.at.y + k[2] * p.at.z + k[3], k[4] * p.at.x + k[5] * p.at.y + k[6] * p.at.z + k[7], k[8] * p.at.x + k[9] * p.at.y + k[10] * p.at.z + k[11]};
+        };
+        d.pose(pose.data());
+        const V3 from = at(a).z < at(b).z ? at(a) : at(b);
+        const bool butt = at(a).z < at(b).z;
+        const float steep = std::fabs(at(a).z - at(b).z) / length;
+        float down = 0;
+        for (int i = 0; i < 60 * 9 && !d.asleep(); ++i) {
+            d.step(1.0f / 60, level, {0, 0, 0});
+            d.pose(pose.data());
+            if (std::fabs(at(a).z - at(b).z) > 0.12f * length) down = static_cast<float>(i + 1) / 60;
+        }
+        const float moved = flat(at(butt ? a : b) - from).length();
+        if (seed <= 4) std::printf("  from %.2f steep: down in %.2f s, its butt moved %.2f m, one end %.2f over the other\n", steep, down, moved, std::fabs(at(a).z - at(b).z));
+        CHECK(std::fabs(at(a).z - at(b).z) < 0.12f * length);
+        slowest = std::max(slowest, down), sum += down / 12, skid += moved / 12, least = std::min(least, moved);
+    }
+    std::printf("pike of %.1f m: down in %.2f s (at most %.2f), butt moved %.2f m (at least %.2f)\n", length, sum, slowest, skid, least);
+    CHECK(slowest < 2.2f);
+    CHECK(skid > 0.3f);  // (0.19 when it was a hinge)
+}
+
 TEST(a_thrown_man_gets_up_from_the_way_he_lies_to_the_way_he_stands) {
     for (const char* unit : kAll) {
         const skinned::Model m = model(unit);

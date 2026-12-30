@@ -550,6 +550,8 @@ void Conquest::reseatAll() {
 void Conquest::freshWorld() {
     ensureWorld();
     corpses_.clear();
+    for (Field& f : fields_)
+        for (Fallen& d : f.lie) d.unit = 0;
     endFight(seed_ ^ tick_);  // the air cleared, and the world as it is at the start of any (the same on every machine)
     seatNew();
 }
@@ -924,9 +926,7 @@ void Conquest::endFight(uint64_t seed) {
 }
 
 void Conquest::stepWorld() {
-    seatNew();  // the men raised, hired, put ashore or loaded since the last step
-    if (!world_) return;
-    while (!corpses_.empty() && corpses_.front().first <= tick_) {
+    while (world_ && !corpses_.empty() && corpses_.front().first <= tick_) {
         const uint32_t gone = corpses_.front().second;
         world_->removeUnit(gone);
         corpses_.erase(corpses_.begin());
@@ -936,7 +936,13 @@ void Conquest::stepWorld() {
             for (Army& a : s.armies)
                 for (Man& m : a.men)
                     if (m.unit == gone) m.unit = 0;
+        for (Field& f : fields_)
+            for (Fallen& d : f.lie)
+                if (d.unit == gone) d.unit = 0;
     }
+    // (After the long dead are gone: the men raised, hired, put ashore or loaded since the last step take their places.)
+    seatNew();
+    if (!world_) return;
     const bool think = tick_ % kThinkTicks == 0;
     if (think) {
         deadStep();  // conquest_dead.cpp
@@ -947,6 +953,7 @@ void Conquest::stepWorld() {
     commands_.clear();
     boarding_.clear();
     if (think) quitFields();
+    if (think) digGraves(commands_);  // conquest_dead.cpp
     for (Stack& s : stacks_) {
         if (s.boat || s.armies.empty()) continue;
         steer(s, commands_, think);

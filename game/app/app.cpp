@@ -153,6 +153,10 @@ struct App {
         // What the renderer was last given: the towns' holders (tower banners) and the land's reckoning.
         std::vector<uint8_t> owners, keepsBare;
         int64_t territoryTick = -1;
+        std::vector<uint32_t> bodies;  // the dead picked out to be buried (Conquest::Fallen::man)
+        std::unordered_map<uint32_t, float> dug;  // by the same: how far his grave is drawn
+        uint32_t earthBeat = 0;                   // when a spadeful was last thrown up
+        std::vector<uint8_t> fog;  // what the renderer was last told of each square (showFog)
         std::vector<illyria::sim::Conquest::Soldier> men;  // every man of the conquest, as it says he stands (for picking, the minimap and the tests)
         double layoutMs = 0;  // smoothed
         // The minimap: its land, drawn once (RGBA, one pixel to 22 m), and the text handed to the page.
@@ -422,6 +426,29 @@ V3 stackPosition(const illyria::sim::Conquest& c, const illyria::sim::Conquest::
     return p;
 }
 
+// The fog of war, for the renderer: each square eased from what it was to what the player's men see of it now, over a second.
+void showFog(float dt) {
+    using C = illyria::sim::Conquest;
+    App::ConquestView& cv = app->camp;
+    const std::vector<C::Sight>& sight = cv.c->sightOf(cv.c->localSide());
+    if (!cv.c->fog() || sight.empty()) {
+        app->renderer.setFog({}, 0, 0, 0, 0, 0);
+        return;
+    }
+    const bool fresh = cv.fog.size() != sight.size();
+    if (fresh) cv.fog.assign(sight.size(), 0);
+    const int by = fresh ? 255 : std::max(1, static_cast<int>(dt * 255));
+    bool moved = fresh;
+    for (size_t i = 0; i < sight.size(); ++i) {
+        const int want = sight[i] == C::Sight::Seen ? 255 : sight[i] == C::Sight::Known ? 128 : 0, have = cv.fog[i];
+        if (want == have) continue;
+        cv.fog[i] = static_cast<uint8_t>(have < want ? std::min(want, have + by) : std::max(want, have - by));
+        moved = true;
+    }
+    const V3 o = app->battle->origin();
+    if (moved) app->renderer.setFog(cv.fog, C::kSightCols, C::kSightRows, static_cast<float>(C::kSightCell), -o.x, -o.y);
+}
+
 // The conquest's men for this frame: as the conquest says they stand (cv.men, for the minimap and the hot spot) and
 // as the field presents them: its squads, its selection (Battle::
 // presentConquest). The field's effects, sounds, voices and gates are its own presentation of the conquest's world; here
@@ -430,6 +457,7 @@ void presentConquest(float dt) {
     App::ConquestView& cv = app->camp;
     const double started = platform::nowMs();
     cv.c->visibleSoldiers(cv.c->localSide(), static_cast<int32_t>(mapAhead()), cv.men);
+    showFog(dt);
     app->battle->presentConquest(cv.men);
     cv.layoutMs = cv.layoutMs * 0.9 + (platform::nowMs() - started) * 0.1;
     app->battle->setAlpha(static_cast<float>(std::clamp(cv.acc, 0.0, 1.0)));
@@ -535,10 +563,80 @@ void devOwners(std::vector<uint8_t>& owners, const illyria::sim::Conquest& c) {
 }
 #endif
 
+// Where one of the fallen lies as he is drawn: his body where it came to rest, or his bones where he fell.
+V3 placeOf(const illyria::sim::Conquest::Fallen& d) {
+    const V3 o = app->battle->origin();
+    V3 at{static_cast<float>(d.x) / 1000.0f - o.x, static_cast<float>(d.y) / 1000.0f - o.y, 0};
+    if (V3 body; d.unit && app->renderer.bodyAt(d.unit - 1, body) && std::hypot(body.x - at.x, body.y - at.y) < 12) at = body;
+    at.z = app->battle->heightAt(at.x, at.y);
+    return at;
+}
+
+// Every body the player could pick out: lying still, on land in his men's sight.
+template <class F>
+void eachBody(F&& f) {
+    using C = illyria::sim::Conquest;
+    if (!app->camp.on) return;
+    const C& c = *app->camp.c;
+    for (const C::Field& field : c.fields())
+        if (!field.stack)
+            for (const C::Fallen& d : field.lie)
+                if (!d.by && (!c.fog() || c.sightAt(c.localSide(), static_cast<float>(d.x) / 1000.0f, static_cast<float>(d.y) / 1000.0f) == C::Sight::Seen)) f(d);
+}
+bool bodyMarked(uint32_t man) { return std::find(app->camp.bodies.begin(), app->camp.bodies.end(), man) != app->camp.bodies.end(); }
+
+// The body under a click (its Fallen::man), or 0.
+uint32_t bodyUnder(float px, float py) {
+    uint32_t best = 0;
+    float near = 1;
+    eachBody([&](const auto& d) {
+        float x, y, ex = 0, ey = 0, nx = 0, ny = 0;
+        const V3 at = placeOf(d) + V3{0, 0, 0.2f};
+        if (!app->camera.project(at, x, y) || !app->camera.project(at + V3{1, 0, 0}, ex, ey) || !app->camera.project(at + V3{0, 1, 0}, nx, ny)) return;
+        // Within his own length of his middle as he is seen, or a finger's breadth from far off.
+        const float reach = std::max(20.0f * app->pixelRatio, std::max(std::hypot(ex - x, ey - y), std::hypot(nx - x, ny - y)));
+        if (const float away = std::hypot(x - px, y - py) / reach; away < near) near = away, best = d.man;
+    });
+    return best;
+}
+
+// A box with none of the player's living in it picks out the dead there, and leaves his soldiers picked as they were.
+bool boxBodies(float x0, float y0, float x1, float y1, bool more) {
+    if (!app->camp.on) return false;
+    if (x0 > x1) std::swap(x0, x1);
+    if (y0 > y1) std::swap(y0, y1);
+    const auto inside = [&](const V3& p) {
+        float x, y;
+        return app->camera.project(p, x, y) && x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    };
+    const auto& units = app->battle->world().units();
+    for (size_t i = 0; i < units.size(); ++i)
+        if (units[i].alive() && units[i].owner == app->camp.c->localSide() && inside(app->battle->unitPosition(i))) return false;
+    std::vector<uint32_t> in;
+    eachBody([&](const auto& d) {
+        if (inside(placeOf(d))) in.push_back(d.man);
+    });
+    if (in.empty()) return false;
+    if (!more) app->camp.bodies.clear();
+    for (uint32_t man : in)
+        if (!bodyMarked(man)) app->camp.bodies.push_back(man);
+    return true;
+}
+
+// The dead about the selected stack's men, near enough to be looked at.
+std::vector<uint32_t> bodiesHere(const illyria::sim::Conquest::Stack& s) {
+    std::vector<uint32_t> out;
+    eachBody([&](const auto& d) {
+        if (std::hypot(static_cast<float>(d.x - s.px), static_cast<float>(d.y - s.py)) < 60000) out.push_back(d.man);
+    });
+    return out;
+}
+
 // The hour's light over a Conquest, and the unburied dead of its old battlefields (Conquest::Field).
 void placeDead() {
     using C = illyria::sim::Conquest;
     std::vector<Renderer::Grave> graves;
+    std::unordered_map<size_t, V3> diggers;
     if (app->camp.on) {
         const C& c = *app->camp.c;
         enum { kNoon = 0, kEvening = 1, kDawn = 2, kNight = 5 };  // sky_moods.h
@@ -552,17 +650,74 @@ void placeDead() {
         else t < static_cast<float>(sunrise) ? app->renderer.setSunSky(kNight, kDawn, along(C::kDawnAt, sunrise)) : app->renderer.setSunSky(kDawn, kNoon, along(sunrise, C::kSunTicks));
         const V3 o = app->battle->origin();
         const V3 eye = app->camera.target();
+        if (c.fields().empty()) app->camp.dug.clear(), app->camp.bodies.clear();
+        std::vector<V3> thrown;
+        for (const C::Mound& m : c.mounds()) {
+            Renderer::Grave g;
+            g.at = {static_cast<float>(m.x) / 1000.0f - o.x, static_cast<float>(m.y) / 1000.0f - o.y, 0};
+            if (std::hypot(g.at.x - eye.x, g.at.y - eye.y) > 340.0f) continue;
+            g.at.z = app->battle->heightAt(g.at.x, g.at.y);
+            g.seed = m.man * 2654435761u >> 8;
+            g.mound = true;
+            graves.push_back(g);
+        }
         for (const C::Field& f : c.fields()) {
             const float fx = static_cast<float>(f.x) / 1000.0f - o.x, fy = static_cast<float>(f.y) / 1000.0f - o.y;
             if (std::hypot(fx - eye.x, fy - eye.y) > 340.0f) continue;
             const C::Unrest unrest = c.unrest(f);
             const bool dark = light == C::Light::Night || light == C::Light::Dusk;
             for (const C::Fallen& d : f.lie) {
-                V3 at{static_cast<float>(d.x) / 1000.0f - o.x, static_cast<float>(d.y) / 1000.0f - o.y, 0};
+                // (While his body itself still lies there, ten minutes, there are no bones to see.)
+                const illyria::sim::Unit* body = d.unit ? app->battle->world().findUnit(d.unit) : nullptr;
+                Renderer::Grave g;
+                g.at = placeOf(d);
+                g.seed = d.man * 2654435761u >> 8;
+                g.bones = unrest != C::Unrest::Risen && (!body || body->gibbed);
+                g.light = dark && unrest != C::Unrest::Quiet;
+                g.marked = bodyMarked(d.man);
+                g.unit = d.unit;
+                if (d.dug > 0) {
+                    const int32_t x = d.gx, y = d.gy;
+                    g.pit = {static_cast<float>(x) / 1000.0f - o.x, static_cast<float>(y) / 1000.0f - o.y, 0};
+                    g.pit.z = app->battle->heightAt(g.pit.x, g.pit.y);
+                    // (The digging is counted twice a second: between, it is drawn a little behind.)
+                    float& shown = app->camp.dug[d.man];
+                    const float is = static_cast<float>(d.dug) / static_cast<float>(C::kGraveTicks);
+                    shown = std::min(is, shown + std::max(0.0f, is - shown) * 0.12f + 0.0005f);
+                    g.dug = shown;
+                    if (d.by) {
+                        bool any = false;
+                        if (const C::Stack* s = c.findStack(d.by))
+                            for (const auto& a : s->armies)
+                                for (const auto& m : a.men)
+                                    if (m.alive() && m.unit && std::hypot(static_cast<float>(m.ax - x), static_cast<float>(m.ay - y)) < 2600)
+                                        if (const auto* u = app->battle->world().findUnit(m.unit); u && !u->hasMoveTarget && !u->engaged) diggers[m.unit - 1] = g.pit, any = true;
+                        const uint32_t beat = c.tick() / 12;
+                        if (any && beat != app->camp.earthBeat && (g.dug < 0.5f || g.dug > 0.72f)) thrown.push_back(g.pit);
+                    }
+                }
+                graves.push_back(g);
+            }
+        }
+        if (!thrown.empty()) app->camp.earthBeat = c.tick() / 12;
+        for (const V3& at : thrown) app->battle->spadeful(at);
+    }
+    app->renderer.setDiggers(std::move(diggers));
+    // Those who came to the ruins before: their bones about the foot of the stones, till the place is emptied and after.
+    if (app->camp.on) {
+        const V3 o = app->battle->origin(), eye = app->camera.target();
+        for (const C::Place& p : app->camp.c->places()) {
+            const float x = static_cast<float>(p.x) / 1000.0f - o.x, y = static_cast<float>(p.y) / 1000.0f - o.y;
+            if (p.kind != C::Place::Kind::Ruin || std::hypot(x - eye.x, y - eye.y) > 340.0f) continue;
+            uint32_t dice = static_cast<uint32_t>(p.site) * 2654435761u + 9u;
+            const auto roll = [&dice] { return dice = dice * 1664525u + 1013904223u, static_cast<float>(dice >> 16 & 0xFFFF) / 65535.0f; };
+            for (int k = 0, n = 5 + static_cast<int>(roll() * 7); k < n; ++k) {
+                const float a = roll() * 6.2832f, r = 14.2f + 3.6f * roll();  // (clear of the stone, on the levelled ground)
+                V3 at{x + r * std::cos(a), y + r * std::sin(a), 0};
                 at.z = app->battle->heightAt(at.x, at.y);
-                // (While the bodies themselves still lie there, ten minutes, there are no bones to see.)
-                graves.push_back({at, d.man * 2654435761u >> 8, unrest != C::Unrest::Risen && c.tick() - f.last > static_cast<uint32_t>(600 * C::kTicksPerSecond),
-                                  dark && unrest != C::Unrest::Quiet});
+                Renderer::Grave g;
+                g.at = at, g.seed = dice >> 8;
+                graves.push_back(g);
             }
         }
     }
@@ -698,6 +853,7 @@ void placeFlags(float dt) {
         }
     } else {
         app->renderer.setTerritory({}, 0, 0, 0);
+        app->renderer.setFog({}, 0, 0, 0, 0, 0);
         // A match's flags: Horde's hill, capture the flag's (mode.h).
         if (const BattleMode* mode = app->battle->mode()) {
             const std::vector<ModeFlag> poles = mode->flags(*app->battle);
@@ -824,6 +980,20 @@ bool townTap(float px, float py) {
 
 // A click or tap on the battlefield: the town's, or a battle tap. A mouse's left click only selects (right clicks order).
 void clickAt(float x, float y) {
+    if (::app->camp.on) {
+        // One of the dead: picked out to be buried (again: not), whoever is selected still selected.
+        const Battle::Pick pick = ::app->battle->pickAt(::app->camera, x, y, ::app->pixelRatio);
+        if (pick.kind != Battle::Pick::Kind::Own && pick.kind != Battle::Pick::Kind::Enemy && ::app->battle->orderMode() == Battle::OrderMode::Normal)
+            if (const uint32_t man = bodyUnder(x, y)) {
+                std::vector<uint32_t>& picked = ::app->camp.bodies;
+                const bool was = bodyMarked(man), only = was && picked.size() == 1;
+                if (!::app->shift) picked.clear();
+                if (was && (::app->shift || only)) std::erase(picked, man);
+                else picked.push_back(man);
+                return;
+            }
+        if (!::app->shift && pick.kind == Battle::Pick::Kind::Ground) ::app->camp.bodies.clear();
+    }
     if (::app->camp.on && townTap(x, y)) return;
     if (::app->mouse) ::app->battle->selectTap(::app->camera, x, y, ::app->pixelRatio, ::app->shift);
     else ::app->battle->tap(::app->camera, x, y, ::app->pixelRatio, ::app->shift);
@@ -867,6 +1037,19 @@ void startConquest(std::unique_ptr<illyria::sim::Conquest> conquest) {
         for (uint8_t side = 0; side < cv.c->sides().size(); ++side) computers |= static_cast<uint8_t>(!cv.c->sides()[side].human) << side;
         cv.c->setThinker(computers, [](std::vector<illyria::sim::Command>& out) { app->battle->conquestAi(out); });
     }
+    cv.fog.clear();
+    cv.bodies.clear();
+    cv.dug.clear();
+    cv.c->setFog(true);
+#ifdef ILLYRIA_DEV_HOOKS
+    // Test hook: a neighbour's levy to fight at once, beside the player's own band (ILLYRIA_FOE_NEAR=1), for its dead.
+    if (std::getenv("ILLYRIA_FOE_NEAR"))
+        for (const C::Stack& s : std::vector<C::Stack>(cv.c->stacks()))
+            if (s.owner == cv.c->localSide()) {
+                cv.c->raise(static_cast<uint8_t>(s.owner == 0), s.cx, s.cy, {illyria::sim::UnitType::LightInfantry});
+                break;
+            }
+#endif
     cv.owners.clear();
     cv.territoryTick = -1;
     cv.vectorFrom = -1;
@@ -2755,6 +2938,8 @@ ILLYRIA_API const char* illyria_labels() {
     };
     std::vector<Entry> entries;
     const auto add = [&](int kind, const V3& colour, const illyria::sim::Vec3& at, const std::string& name, int town = -1, float priority = 0) {
+        // (What stands on land nobody of his has seen has no name on the map.)
+        if (app->camp.on && app->camp.c->fog() && app->camp.c->sightAt(app->camp.c->localSide(), static_cast<float>(at.x.toDouble()), static_cast<float>(at.y.toDouble())) == illyria::sim::Conquest::Sight::Dark) return;
         V3 p = toV3(at) - V3{o.x, o.y, 0};
         p.z = app->battle->heightAt(p.x, p.y) + 10;
         float px, py;
@@ -2909,7 +3094,21 @@ ILLYRIA_API void illyria_minimap_land() {
     if (!app || app->title) return;
     if (app->camp.on) {
         if (app->camp.miniLand.empty()) buildMiniLand();
-        platform::minimapLand(app->camp.miniLand.data(), kMiniW, kMiniH);
+        // Under the fog: black where nobody has been, dim where nobody is.
+        using C = illyria::sim::Conquest;
+        std::vector<uint8_t> land = app->camp.miniLand;
+        if (const C& c = *app->camp.c; c.fog())
+            for (int j = 0; j < kMiniH; ++j)
+                for (int i = 0; i < kMiniW; ++i) {
+                    const C::Sight s = c.sightAt(c.localSide(), (static_cast<float>(i) + 0.5f) * static_cast<float>(illyria::sim::Continent::kWidth) / kMiniW,
+                                                 (static_cast<float>(kMiniH - 1 - j) + 0.5f) * static_cast<float>(illyria::sim::Continent::kHeight) / kMiniH);
+                    const int share = s == C::Sight::Seen ? 256 : s == C::Sight::Known ? 110 : 8;
+                    for (size_t k = 0; k < 3; ++k) {
+                        uint8_t& v = land[static_cast<size_t>(j * kMiniW + i) * 4 + k];
+                        v = static_cast<uint8_t>(v * share / 256);
+                    }
+                }
+        platform::minimapLand(land.data(), kMiniW, kMiniH);
         return;
     }
     const Battle& b = *app->battle;
@@ -3000,12 +3199,22 @@ ILLYRIA_API int illyria_conquest_search() {
     submitOrder(illyria::sim::Conquest::Order::Kind::Search, stack);
     return 1;
 }
-// The selected stack buries the dead of the old battlefield it stands by.
+// The selected stack buries the dead picked out; with none picked out, those about it are.
 ILLYRIA_API int illyria_conquest_bury() {
     if (!app || !app->camp.on) return 0;
     const uint32_t stack = app->battle->selectedStack();
-    if (!app->camp.c->canBury(stack)) return 0;
-    submitOrder(illyria::sim::Conquest::Order::Kind::Bury, stack);
+    const illyria::sim::Conquest::Stack* s = app->camp.c->findStack(stack);
+    if (!s) return 0;
+    if (app->camp.bodies.empty()) return app->camp.bodies = bodiesHere(*s), !app->camp.bodies.empty();
+    illyria::sim::Conquest::Order o;
+    o.kind = illyria::sim::Conquest::Order::Kind::Bury;
+    o.side = app->camp.c->localSide();
+    o.stack = stack;
+    for (uint32_t man : app->camp.bodies)
+        if (app->camp.c->canBury(stack, man)) o.dead.push_back(man);
+    if (o.dead.empty()) return 0;
+    app->camp.c->submit(o);
+    app->camp.bodies.clear();
     return 1;
 }
 ILLYRIA_API int illyria_conquest_hire(int accept) {
@@ -3282,13 +3491,20 @@ ILLYRIA_API const char* illyria_conquest_state() {
             }
         }
     }
-    // An old battlefield the selected stack stands by: how many lie there, and how far their burying has got.
-    if (sel)
-        if (const C::Field* f = c.canBury(sel->id)) {
-            std::snprintf(buf, sizeof buf, ",\"dead\":{\"n\":%zu,\"done\":%d,\"digging\":%s}", f->lie.size(),
-                          static_cast<int>(100LL * f->dug / std::max(1, C::graveWork(*f))), sel->burying == f->id ? "true" : "false");
+    // The dead: how many are picked out to be buried, and whether the stack selected can get to them; how many lie about it
+    // to be picked; how many it has still to bury.
+    {
+        size_t able = 0, left = 0;
+        for (uint32_t man : app->camp.bodies) able += sel && c.canBury(sel->id, man);
+        if (sel && sel->burying)
+            for (const C::Field& f : c.fields())
+                for (const C::Fallen& d : f.lie) left += d.by == sel->id;
+        const size_t here = sel ? bodiesHere(*sel).size() : 0;
+        if (!app->camp.bodies.empty() || here || left) {
+            std::snprintf(buf, sizeof buf, ",\"dead\":{\"picked\":%zu,\"able\":%zu,\"stack\":%s,\"here\":%zu,\"left\":%zu}", app->camp.bodies.size(), able, sel ? "true" : "false", here, left);
             s += buf;
         }
+    }
     static const char* kLights[] = {"", "dusk", "night", "dawn"};
     s += std::string(",\"light\":\"") + kLights[static_cast<int>(c.light())] + "\"";
     // A hero offering their sword.
@@ -4017,7 +4233,7 @@ ILLYRIA_API const char* illyria_hud() {
             bool any = false;
             for (const Battle::Event& e : b.events()) {
                 if (b.eventClock() - e.at >= Battle::kEventShown) continue;
-                std::snprintf(buf, sizeof buf, "%s{\"text\":\"%s\",\"age\":%u}", any ? "," : "", e.text.c_str(), b.eventClock() - e.at);
+                std::snprintf(buf, sizeof buf, "%s{\"text\":\"%s\",\"age\":%u%s}", any ? "," : "", e.text.c_str(), b.eventClock() - e.at, e.tidings ? ",\"tidings\":true" : "");
                 s += buf;
                 any = true;
             }
@@ -4448,6 +4664,9 @@ bool start() {
     // A right click on the battlefield: an order, never a selection.
     // Clicked twice it is run, not walked.
     ::app->gestures->setSecondaryTap([](float x, float y) {
+        // On one of the dead picked out: bury them.
+        if (::app->camp.on && !::app->camp.bodies.empty())
+            if (const uint32_t man = bodyUnder(x, y); man && bodyMarked(man) && illyria_conquest_bury()) return;
         ::app->battle->setHurry(twice(x, y));
         ::app->battle->orderTap(::app->camera, x, y, ::app->pixelRatio, ::app->shift);
         ::app->battle->setHurry(false);
@@ -4472,7 +4691,8 @@ bool start() {
                 clickAt(::app->pressX, ::app->pressY);
                 return;
             }
-            ::app->battle->pressEnd(::app->camera, x, y, cancelled, ::app->shift);
+            const bool dead = !cancelled && ::app->battle->drag().mode == Battle::Drag::Mode::Box && boxBodies(::app->pressX, ::app->pressY, x, y, ::app->shift);
+            ::app->battle->pressEnd(::app->camera, x, y, cancelled || dead, ::app->shift);
         });
     newBattle();
     resizeCanvas();

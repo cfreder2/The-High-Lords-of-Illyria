@@ -55,6 +55,7 @@ add_library(illyria_sim
     src/conquest_save.cpp
     src/conquest_dead.cpp
     src/conquest_wild.cpp
+    src/conquest_fog.cpp
     src/edges.cpp
     src/world_edges.cpp
     src/world_match.cpp

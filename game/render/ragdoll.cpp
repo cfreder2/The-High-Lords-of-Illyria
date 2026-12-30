@@ -267,6 +267,24 @@ void Doll::start(const Rig& rig, const std::vector<float>& pose, const V3& feet,
             b.clear = (d - along_ * inside(d.dot(along_), -0.55f * scale_, 0.55f * scale_)).length();
         }
 
+    // His weapon is nobody's once his fingers open, which is a moment after he is struck: until then his fall drags it.
+    for (size_t i = 0; i < bodies_.size(); ++i) {
+        Body& b = bodies_[i];
+        if (b.part != kWeapon) continue;
+        for (const V3& p : b.points)
+            for (const V3& q : b.points)
+                if ((p - q).length() > 2 * b.reach) b.reach = (p - q).length() / 2, b.along = (p - q).normalized();
+        const V3 grip = posed(base_.data(), made[i]->root, made[i]->joint);
+        float nearest = 0.45f * scale_;
+        for (size_t k = 0; k < bodies_.size(); ++k)
+            if (bodies_[k].part == kForearmL || bodies_[k].part == kForearmR)
+                for (const V3& p : bodies_[k].points)
+                    if (const float d = (bodies_[k].from + p - grip).length(); d < nearest) nearest = d, b.hand = static_cast<int>(k);
+        if (b.hand < 0) continue;
+        b.held = grip - b.from, b.palm = grip - bodies_[static_cast<size_t>(b.hand)].from;
+        b.grip = 0.22f + 0.16f * dice(blow.seed, 950);
+    }
+
     for (size_t i = 0; rig.upright && i < bodies_.size(); ++i)
         if (bodies_[i].part == kHead) trunk_ = (posed(base_.data(), made[i]->root, made[i]->joint) - bodies_[0].from).normalized();
 
@@ -286,7 +304,7 @@ void Doll::start(const Rig& rig, const std::vector<float>& pose, const V3& feet,
         const bool held = b.part == kWeapon || b.part == kShield;
         const bool rides = mount_ >= 0 && (b.part <= kShinR || b.part >= kWeapon);
         const float push = topple * (engine ? 0.2f : beast && !rides ? 0.45f : 1.0f), loose = engine && i == 0 ? 0.15f : 1.0f;
-        b.v = blow.going + blow.way * (push * up * (held ? 0.5f : 1.0f)) + V3{dice(blow.seed, k), dice(blow.seed, k + 1), 0.4f * dice(blow.seed, k + 2)} * (0.35f * scale_ * loose);
+        b.v = blow.going + blow.way * (push * up * (b.part == kWeapon ? 0.8f : held ? 0.5f : 1.0f)) + V3{dice(blow.seed, k), dice(blow.seed, k + 1), 0.4f * dice(blow.seed, k + 2)} * (0.35f * scale_ * loose);
         b.w = V3{0, 0, 1}.cross(blow.way) * (push / chest) + V3{dice(blow.seed, k + 3), dice(blow.seed, k + 4), dice(blow.seed, k + 5)} * (loose * (beast && !rides ? 0.5f : rig.upright ? 1.3f : 0.6f));
         if (rig.upright && (b.part == kShinL || b.part == kShinR)) b.w += left * (3.0f / std::max(1.0f, scale_ * scale_) * (1 - blow.tone) * (0.6f + 0.4f * dice(blow.seed, k + 6)));
         if (beast && b.part <= kWeapon - 1 && !(mount_ >= 0 && b.part <= kShinR)) {  // four legs do not topple of themselves: he goes over on his side
@@ -373,6 +391,16 @@ void Doll::substep(float h, const Floor& floor, const V3& toward) {
             const V3 n = gap * (1 / d), p = n * (d / (give(up, ra, n) + give(b, rb, n)));
             shove(b, rb, p), shove(up, ra, p * -1.0f);
         }
+    // What his hand holds yet.
+    for (Body& b : bodies_) {
+        if (b.hand < 0 || age_ >= b.grip) continue;
+        Body& arm = bodies_[static_cast<size_t>(b.hand)];
+        const V3 ra = turned(arm.q, b.palm), rb = turned(b.q, b.held), gap = (arm.x + ra) - (b.x + rb);
+        const float d = gap.length();
+        if (d < 1e-6f) continue;
+        const V3 n = gap * (1 / d), p = n * (0.5f * std::min(d, 0.05f * scale_) / (give(arm, ra, n) + give(b, rb, n)));
+        shove(b, rb, p), shove(arm, ra, p * -1.0f);
+    }
     // A rider and his horse.
     if (mount_ >= 0) {
         Body& horse = bodies_[static_cast<size_t>(mount_)];
@@ -389,8 +417,10 @@ void Doll::substep(float h, const Floor& floor, const V3& toward) {
         }
     }
     touched_ = false;
+    // How near a weapon is to lying along the ground: 0 from about fifteen degrees up, 1 at three.
+    const auto lying = [](const Body& b) { return b.reach > 0 ? inside((0.26f - std::fabs(turned(b.q, b.along).dot(b.normal))) / 0.21f, 0.0f, 1.0f) : 1.0f; };
     for (Body& b : bodies_) {
-        const float mu = 0.8f;
+        const float mu = b.part == kWeapon ? 0.2f + 0.6f * lying(b) : 0.8f;  // (a pole's butt skids; it is no hinge)
         b.hit = false;
         for (size_t k = 0; k < b.points.size(); ++k) {
             const V3& local = b.points[k];
@@ -419,8 +449,12 @@ void Doll::substep(float h, const Floor& floor, const V3& toward) {
         // Never let up through the ground faster than he fell.
         b.v.z = std::min(b.v.z, 14.0f);
         if (b.hit && lives_) b.v.z = std::min(b.v.z, 1.2f);  // (nor does a winded man bounce)
-        // What he let go of falls flat; it does not spring up off the ground.
-        if (b.hit && (b.part == kWeapon || b.part == kShield)) b.v.z = std::min(b.v.z, 0.6f), b.v = b.v * 0.96f, b.w = b.w * 0.96f;
+        // What he let go of falls flat; it does not spring up off the ground. A pole falls as fast as it will until it is all
+        // but down: only lying does the grass hold it.
+        if (b.hit && (b.part == kWeapon || b.part == kShield)) {
+            const float drag = 1 - 0.04f * (b.part == kWeapon ? lying(b) : 1.0f);
+            b.v.z = std::min(b.v.z, 0.6f), b.v = b.v * drag, b.w = b.w * drag;
+        }
     }
     // Flesh does not swing for ever: what a joint joins comes to turn together, and all of him to rest.
     if (!touched_) landed_ = age_;
@@ -437,6 +471,13 @@ void Doll::substep(float h, const Floor& floor, const V3& toward) {
             Body& up = bodies_[static_cast<size_t>(b.up)];
             const V3 d = (b.w - up.w) * (stiff * 0.5f);
             b.w = b.w - d, up.w += d * 0.35f;
+        }
+        if (b.part == kWeapon && lying(b) <= 0) {
+            // No pole stands by itself: whichever way it leans, over it goes.
+            const V3 axis = turned(b.q, b.along) * (turned(b.q, b.along).z < 0 ? -1.0f : 1.0f);
+            const V3 to = flat(axis).length() > 0.02f ? flat(axis).normalized() : along_;
+            if (axis.z > 0.9f && age_ > b.grip) b.w += V3{0, 0, 1}.cross(to) * (2.0f * h);
+            continue;
         }
         b.v = V3{b.v.x * rest, b.v.y * rest, b.v.z}, b.w = b.w * rest;
     }

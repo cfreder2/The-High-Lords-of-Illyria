@@ -763,6 +763,7 @@ void Hud::drawMinimap(Overlay& o, float w, float h) {
     if (const unsigned now = static_cast<unsigned>(SDL_GetTicks()); miniText_.empty() || now - miniAt_ > 100) {
         miniText_ = illyria_minimap();
         miniAt_ = now;
+        if (kind == 1 && now / 1000 != miniFogAt_) miniFogAt_ = now / 1000, miniLandStale_ = true;  // (what is dark on it changes)
     }
     const float mh = std::clamp(h * 0.18f, 96.0f, 260.0f), mw = kind == 1 ? mh * 0.8f : mh;
     const float x0 = w - mw - 16, y0 = 44;
@@ -1337,7 +1338,25 @@ void Hud::draw(Overlay& o, float w, float h) {
         // (Under the Tactics Lab's count line while a drill is fought: drawLabPlay puts it at the top, across the middle.)
         float ey = inLab && !hud.flag("deploy") && !lab.flag("over") ? 74.0f : 44.0f;
         int shown = 0;
+        // Tidings of the war: large, in the middle under the bar, the newest two, a dark band behind each.
+        float ty = 96.0f;
+        int told = 0;
+        for (size_t k = events.size(); k-- > 0 && told < 2;) {
+            if (!events[k].flag("tidings")) continue;
+            ++told;
+            const uint8_t alpha = static_cast<uint8_t>(255 * std::clamp((7.0 - events[k].num("age") / 30.0) / 1.5, 0.0, 1.0));
+            const std::vector<std::string> rows = wrap(o, events[k].str("text"), 20, std::min(620.0f, w * 0.5f));
+            float wide = 0;
+            for (const std::string& row : rows) wide = std::max(wide, o.width(row, 20));
+            o.rect((w - wide) / 2 - 18, ty - 8, wide + 36, static_cast<float>(rows.size()) * 26 + 14, rgba(0x000000, alpha * 175 / 255));
+            for (const std::string& row : rows) o.text((w - o.width(row, 20)) / 2, ty, row, {kGold.r, kGold.g, kGold.b, alpha}, 20), ty += 26;
+            ty += 24;
+        }
         for (size_t k = events.size(); k-- > 0 && shown < 3; ++shown, ey += 20) {
+            if (events[k].flag("tidings")) {
+                --shown, ey -= 20;
+                continue;
+            }
             const double sec = events[k].num("age") / 30.0;  // (ticks of the world: 30 a second)
             const uint8_t alpha = static_cast<uint8_t>(255 * std::clamp((7.0 - sec) / 2.0, 0.0, 1.0));
             const std::string text = events[k].str("text");

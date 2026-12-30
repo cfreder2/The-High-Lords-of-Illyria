@@ -54,8 +54,13 @@ void Hud::drawWar(Overlay& o, const Json& camp, float w, float h, float floor) {
         acts.push_back({label, kWarSearch, site->flag("can")});
     }
     if (const Json* dead = camp.find("dead")) {
-        const std::string n = std::to_string(static_cast<int>(dead->num("n")));
-        acts.push_back({dead->flag("digging") ? "Burying the " + n + " dead: " + std::to_string(static_cast<int>(dead->num("done"))) + "%" : "Bury the " + n + " dead", kWarBury, !dead->flag("digging")});
+        const int picked = static_cast<int>(dead->num("picked")), able = static_cast<int>(dead->num("able")), here = static_cast<int>(dead->num("here")), left = static_cast<int>(dead->num("left"));
+        const auto them = [](int n) { return n == 1 ? std::string("this body") : "these " + std::to_string(n) + " dead"; };
+        if (left) acts.push_back({"Digging graves: " + std::to_string(left) + " left", 0, false});
+        if (picked && !dead->flag("stack")) acts.push_back({"Select soldiers to bury " + them(picked), 0, false});
+        else if (picked && !able) acts.push_back({"Too far off to bury " + them(picked), 0, false});
+        else if (picked) acts.push_back({"Bury " + them(able), kWarBury, true});
+        else if (here) acts.push_back({here == 1 ? "Pick out the body here" : "Pick out the " + std::to_string(here) + " dead here", kWarBury, true});
     }
     if (const Json* ship = camp.find("aboard")) {
         acts.push_back({"Aboard the " + ship->str("name") + ", " + std::to_string(static_cast<int>(ship->num("count"))) + " of " + std::to_string(static_cast<int>(ship->num("cap"))) + (ship->flag("canLand") ? ": land" : ""), kWarBoat, ship->flag("canLand")});

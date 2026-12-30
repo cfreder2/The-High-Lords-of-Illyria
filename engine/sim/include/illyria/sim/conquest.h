@@ -221,7 +221,8 @@ public:
         // stack's own steering and habits (steer, fightAi) leave them alone until it is marched again.
         bool commanded = false;
         uint32_t field = 0;    // the risen dead of this field (Field), or 0: of no side, up from nightfall to dawn
-        uint32_t burying = 0;  // the field whose dead its men are burying, or 0
+        uint32_t burying = 0;  // not 0: its men are burying the dead (Fallen::by says whom)
+        bool interred = false;  // ... and have buried one, for the news when they are done
         // Of the wild (conquest_wild.cpp), and of no side: the keepers of a Place, or what is met on the march. It hunts
         // about its lair, and a Roamer is gone when its time is up.
         enum class Wild : uint8_t { None, Keeper, Roamer };
@@ -270,13 +271,23 @@ public:
         UnitType type = UnitType::LightInfantry;
         int32_t rank = 0;
         int32_t x = 0, y = 0;  // where he lies, mm on the continent
+        // His burial (digGraves): the stack told to bury him, or 0; the man-ticks of digging done; how long they have
+        // been at it with nobody getting to him; and his body in the world while it lies there (not kept in a save).
+        uint32_t by = 0;
+        int32_t dug = 0, wait = 0;
+        int32_t gx = 0, gy = 0;  // where his grave is, once men are sent to dig it (mm on the continent)
+        uint32_t unit = 0;
+    };
+    // A grave filled in.
+    struct Mound {
+        uint32_t man = 0;  // Man::id of who lies in it
+        int32_t x = 0, y = 0;
     };
     struct Field {
         uint32_t id = 0;
         int32_t x = 0, y = 0;  // the first to fall there, mm on the continent
         uint32_t last = 0;     // when the last man fell
         std::vector<Fallen> lie;
-        int32_t dug = 0;       // man-ticks of digging done (graveWork: all of it)
         uint32_t stack = 0;    // the stack of the risen while they are up, or 0
         bool woke = false;     // they have risen before: they do every night
         bool told = false;     // the crows have been told of
@@ -294,8 +305,11 @@ public:
     Unrest unrest(const Field& f) const;
     uint32_t wakesAt(const Field& f) const;          // the tick they are ripe to rise (at the next night)
     std::string fieldPlace(const Field& f) const;    // the nearest town's name
-    static int32_t graveWork(const Field& f) { return static_cast<int32_t>(f.lie.size()) * kGraveTicks; }
-    const Field* canBury(uint32_t stackId) const;    // the field the stack stands by and could bury now, or null
+    static constexpr int32_t kDiggers = 3;                          // to a grave
+    static constexpr int32_t kGraveReach = 250;                     // metres: no body farther than this is walked to
+    const std::vector<Mound>& mounds() const { return mounds_; }
+    // Whether the stack's men could be told to bury this body: it lies still, and near enough.
+    bool canBury(uint32_t stackId, uint32_t man) const;
     // A city that changed hands, for the reports.
     struct Fight {
         uint8_t attacker = 0, defender = 0;
@@ -393,6 +407,7 @@ public:
         int32_t a = 0, b = 0;
         // Move: only these squads of the stack (empty: all of it); the rest stay, a stack of their own.
         std::vector<uint32_t> armies;
+        std::vector<uint32_t> dead;  // Bury: whom (Fallen::man)
         // Command: an order to a man of the world (his unit), as a skirmish's orders are: the stack he is of is the player's
         // to command, his men leave their march and stand to the orders they are given (Stack::commanded).
         sim::Command command;
@@ -443,9 +458,24 @@ public:
 
     // The one seam of sight (fog of war, step 4 of docs/ONE_WORLD.md): may this side see a man of `owner` standing
     // at x, y (continent metres)? Everything a side is shown that is not its own goes through it: the men drawn,
-    // picked and looked at, the minimap, the stacks listed, the fight the camera is taken to. Until step 4 builds
-    // sight everything is seen; `setSight` replaces the answer (tests, and then the fog).
-    bool canSee(uint8_t viewer, uint8_t owner, float x, float y) const { return owner == viewer || !sight_ || sight_(viewer, owner, x, y); }
+    // picked and looked at, the minimap, the stacks listed, the fight the camera is taken to. With the fog off
+    // everything is seen; `setSight` replaces the answer (tests).
+    bool canSee(uint8_t viewer, uint8_t owner, float x, float y) const {
+        if (owner == viewer) return true;
+        if (sight_) return sight_(viewer, owner, x, y);
+        return !fog_ || sightAt(viewer, x, y) == Sight::Seen;
+    }
+    // The fog of war (conquest_fog.cpp): what the men of a side that a person plays see now (kSightDay about each of them,
+    // less by night, more from a town or a tower held), and what they ever saw. Black where they never were. It is only for
+    // showing: nothing in the war, a computer lord's plans included, asks it. Off until the page turns it on.
+    enum class Sight : uint8_t { Dark, Known, Seen };
+    static constexpr int32_t kSightCell = 16, kSightDay = 180, kSightNight = 110, kSightPost = 260;  // metres
+    static constexpr int32_t kSightCols = static_cast<int32_t>((Continent::kWidth + kSightCell - 1) / kSightCell);
+    static constexpr int32_t kSightRows = static_cast<int32_t>((Continent::kHeight + kSightCell - 1) / kSightCell);
+    void setFog(bool on);
+    bool fog() const { return fog_; }
+    Sight sightAt(uint8_t viewer, float x, float y) const;
+    const std::vector<Sight>& sightOf(uint8_t viewer) const { return seen_[viewer & 7]; }  // kSightCols x kSightRows from the south-west; empty: not kept
     void setSight(std::function<bool(uint8_t viewer, uint8_t owner, float x, float y)> sight) { sight_ = std::move(sight); }
     // Whose eyes the page looks through: the first side a person plays.
     uint8_t localSide() const {
@@ -672,7 +702,7 @@ public:
     // fire option, 10 before a fallen tree's pose), written byte for byte as the build of that layout wrote it, of what
     // that layout kept ("" for any other). For the tests of loading old saves: they are made from today's game, so a
     // new layout does not leave them reading a stale picture of the old one.
-    static constexpr uint32_t kSaveLayout = 15;
+    static constexpr uint32_t kSaveLayout = 16;
     std::string save(uint32_t layout = 0);
     static std::unique_ptr<Conquest> load(const Continent& continent, const std::string& text, std::string* error = nullptr);
     uint64_t seed() const { return seed_; }
@@ -874,6 +904,9 @@ private:
     std::function<void(std::vector<Command>&)> thinker_;
     uint8_t thinkerSides_ = 0;
     std::function<bool(uint8_t, uint8_t, float, float)> sight_;
+    bool fog_ = false;
+    std::array<std::vector<Sight>, 8> seen_;  // by side; empty: nobody plays it
+    void fogStep();
     void endFight(uint64_t seed);  // the world cleared of a fight (and the presentation told)
     std::vector<int32_t> gateHp_;  // the gates' wounds as saved, until the world exists to hold them
     void gateHps(std::vector<int32_t>& out) const;
@@ -896,7 +929,11 @@ private:
     void rise(Field& f);
     void lieDown(Field& f);
     void deadStep();
-    void digGraves();
+    void digGraves(std::vector<Command>& commands);
+    void buried(Field& f, size_t k);
+    void placeGrave(Fallen& d) const;  // by where he lies, clear of the other graves and of the dead about him
+    std::vector<Mound> mounds_;
+    static constexpr size_t kMoundsMost = 600;  // (past it the oldest has sunk into the grass)
     void haunt(const Stack& s, std::vector<Command>& commands);
     const Field* fieldBy(const Stack& s) const;
     void tellOf(const Field& f, const std::string& text);

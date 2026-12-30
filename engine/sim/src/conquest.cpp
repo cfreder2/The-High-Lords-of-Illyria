@@ -640,8 +640,14 @@ void Conquest::applyPending() {
                 if (ownStack()) search(o.stack);
                 break;
             case Order::Kind::Bury:
-                if (ownStack())
-                    if (const Field* f = canBury(o.stack)) stackById(o.stack)->burying = f->id;
+                if (ownStack()) {
+                    Stack* s = stackById(o.stack);
+                    for (Field& f : fields_)
+                        for (Fallen& d : f.lie)
+                            if (std::find(o.dead.begin(), o.dead.end(), d.man) != o.dead.end() && canBury(o.stack, d.man)) d.by = s->id, d.wait = 0, s->burying = f.id;
+                    // (Off their march: each goes to a grave of his own.)
+                    if (s->burying) s->commanded = true, s->path.clear(), s->orderCell = -1;
+                }
                 break;
             case Order::Kind::Hire: hire(o.side, o.a != 0); break;
             case Order::Kind::BuildBoat:
@@ -667,6 +673,7 @@ void Conquest::step() {
     moveStacks();
     stepWorld();  // every man on the land, as in any battle
     if (tick_ % kThinkTicks == 0) bannerStep();  // conquest_capture.cpp
+    if (fog_ && tick_ % kThinkTicks == 0) fogStep();  // conquest_fog.cpp
     if (tick_ % kTerritoryTicks == 0) territoryStep();  // conquest_territory.cpp
 }
 

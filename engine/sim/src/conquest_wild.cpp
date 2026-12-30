@@ -105,6 +105,8 @@ constexpr int32_t kRuinGuardCount = static_cast<int32_t>(std::size(kRuinGuards))
 const RuinGuard& guardOf(int32_t g) { return kRuinGuards[std::clamp(g, 0, kRuinGuardCount - 1)]; }
 constexpr int64_t kRuinStirMm = 45000;   // an army halted this near a ruin has what is in it come out
 constexpr int32_t kCourt = 15;          // they gather so far before its middle, clear of its stair (metres)
+constexpr int32_t kStirTicks = 6 * kTicksPerSecond;  // the warning, from the first sound in there to their coming out
+constexpr int64_t kRuinClearMm = 24000;  // nobody comes out nearer than this to a living man, where there is any such place
 constexpr int64_t kRuinClaimMm = 30000;  // a hero this near, and nobody left to stop him, has it
 }  // namespace
 
@@ -182,18 +184,38 @@ void Conquest::ruinStep(Place& p) {
         tell(by, p.wave < guard.waves ? "They are down, but " + at.name + " is not empty yet: stand ready" : at.name + " is cleared. A hero who stands there has what it holds");
     }
     if (!p.stack && p.wave < guard.waves) {
+        if (!halted || tick_ < p.dry) {
+            p.hold = 0;
+            return;
+        }
+        // First they are heard: time to draw up and face them.
+        const bool master = p.wave + 1 == guard.waves;
+        if (p.hold == 0)
+            tell(by, master ? "Something greater stirs in " + at.name + ": " + guard.name + ". Stand ready" : "Something stirs in " + at.name + ". Its guard is coming out: stand ready");
+        p.hold += kThinkTicks;
+        if (p.hold <= kStirTicks) return;
         p.hold = 0;
-        if (!halted || tick_ < p.dry) return;
-        // They come out on the side the army is on, so that all of it has them before it and not the stones: the nearest
-        // way to it of the eight that has room.
-        int64_t nearest = INT64_MAX;
+        // They come out before the stones where nobody stands: of the eight ways the nearest to the army that has room and
+        // is clear of every man, so that they are seen to come; with men on every side, the way they are furthest from.
+        std::vector<std::pair<int64_t, int64_t>> about;
+        for (const Stack& s : stacks_) {
+            if (s.owner >= kNeutral || s.boat || sq(int64_t{s.px} - sx, int64_t{s.py} - sy) > kKnownMm * kKnownMm) continue;
+            for (const Army& a : s.armies)
+                for (const Man& m : a.men)
+                    if (m.alive() && m.unit) about.push_back({m.ax, m.ay});
+        }
+        int64_t nearest = INT64_MAX, clearest = -1;
         const Vec3 origin = region_->origin();
         for (const auto& way : kWay) {
             const int32_t x = static_cast<int32_t>(sx) + way[0] * kCourt, y = static_cast<int32_t>(sy) + way[1] * kCourt;
             int32_t room = 0;
             for (int32_t dy = -4; dy <= 4; dy += 4)
                 for (int32_t dx = -4; dx <= 4; dx += 4) room += world_->standable({fixedMm(x + dx * 1000) - origin.x, fixedMm(y + dy * 1000) - origin.y, Fixed::zero()});
-            if (const int64_t d = sq(int64_t{halted->px} - x, int64_t{halted->py} - y); room >= 6 && d < nearest) nearest = d, p.x = x, p.y = y;
+            if (room < 6) continue;
+            int64_t clear = kRuinClearMm * kRuinClearMm;
+            for (const auto& [mx, my] : about) clear = std::min(clear, sq(mx - x, my - y));
+            const int64_t d = sq(int64_t{halted->px} - x, int64_t{halted->py} - y);
+            if (clear > clearest || (clear == clearest && d < nearest)) clearest = clear, nearest = d, p.x = x, p.y = y;
         }
         std::vector<std::pair<UnitType, int32_t>> band;
         for (const auto& m : guard.bands[p.wave].men)
@@ -201,7 +223,7 @@ void Conquest::ruinStep(Place& p) {
         ++p.wave;
         const bool last = p.wave == guard.waves;
         p.stack = spawnWild(Stack::Wild::Keeper, p.x, p.y, band, last ? "The master of " + at.name : "The guard of " + at.name);
-        tell(by, last ? "Out of " + at.name + ": " + guard.name + "!" : "The guard of " + at.name + " is coming out at our men");
+        tell(by, last ? "Out of " + at.name + ": " + guard.name + "!" : "Out of " + at.name + " comes its guard!");
         return;
     }
     int32_t holder = -1, sides = 0;

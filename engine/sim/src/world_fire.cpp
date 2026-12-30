@@ -87,7 +87,7 @@ constexpr Fixed kRekindleAlong[] = {Fixed::fromRatio(3, 4), Fixed::one(), Fixed:
 constexpr Fixed kTreeHeat = Fixed::fromRatio(5, 2);
 // A falling tree on a man: within this of its trunk's line (and his own radius), this hurt, and his nerve.
 constexpr Fixed kTrunkHalf = Fixed::fromRatio(3, 5);
-constexpr int32_t kTreeCrush = 40, kTreeCrushPanic = 100;
+constexpr int32_t kTreeCrush = 80, kTreeCrushPanic = 100;
 // A tree's fall (World::fellTree). Its fall takes this long for a tree of no height and this much more a metre of trunk
 // (a twenty metre pine: two and a half seconds), less from a lean. It is looked at every so far as it tips (a thirty-second
 // of a radian, then closer where it first touches) and goes no further than this past upright (down a steep bank its top

@@ -729,9 +729,15 @@ After the little towers with flags that Warlords sets by its river crossings (`e
 - **The sun** (`Conquest::light`, `kSunTicks`) goes round once in **four calendar days** (eight minutes at normal speed: day 278 s, dusk 28 s, night 148 s, dawn 24 s), so that a fight is in one light and a night is long enough to matter. The calendar's day stays the economy's. The sky, the sun and the shadows follow it (`Renderer::setSunSky` blends the sky moods); the top bar says dusk, night or dawn.
 - **Old battlefields** (`engine/sim/src/conquest_dead.cpp`). Where men fall in open country they lie, each as himself (his `Man::id`, side, kind and rank): a field is the dead within 60 m of its first. None lie inside a town: townsfolk bury them. Only those with a man's bones rise.
 - **Waking.** A field of ten dead or more wakes between 6 and 16 days after its last fight, sooner the more lie there. Three days before, crows gather (told to every lord with men lying there), the field's name on the map turns amber, and pale lights stand over the bones after dark. On its night the dead rise where they fell, under their own names, as Undead squads of nobody's. They hunt the living within 110 m, never inside walls; at dawn those still standing lie down, and rise again every night after. One put down stays down. They guard nothing.
-- **Burying.** A stack standing within reach buries the field if ordered (**Bury the dead**): 40 man-seconds a grave, more men sooner; a march breaks it off. The computer lords' idle stacks do it of themselves. A scuffle of fewer than ten is forgotten in three days.
+- **Burying** (`Conquest::digGraves`). The player picks the bodies, a click or a box over them, or **Pick out the N dead here** for all about the men selected (white rings); then **Bury these N dead**, or a right click on one of them. Up to three men walk to each body, dig a grave a few paces off with room round it, lay him in and fill it: 40 man-seconds a grave, the hole, the body going in and the mound all to be seen, with a cross over it that stays. No body farther than 250 m is walked to, and no grave is dug with a foe within 70 m. An order to go elsewhere breaks it off; a fight only interrupts it. The computer lords' idle stacks bury a field of ten or more of themselves. A scuffle of fewer than ten is forgotten in three days.
 - **The night's other dangers** (wights, ghosts, bears, brigands, and what they guard): docs/WILD_ILLYRIA.md.
 - In computers' wars of about 40 days: some 50 fields big enough, 10 to 22 woke, 25 to 44 were buried.
+
+### 4.3.10 The fog of war (built)
+
+- **What is seen** (`engine/sim/src/conquest_fog.cpp`, in squares of 16 m). Men and heroes see 180 m by day and 110 m by night; a town or watchtower held sees 260 m. Land no man of yours has looked on is **black**, on the ground and on the small map, and its towns, ruins and temples have no names there. Land seen before and out of sight now is a dim grey memory: the ground, but nobody on it.
+- **One rule.** `Conquest::canSee` asks the fog, so the men drawn, picked, counted and told of are those in sight. The simulation stays whole; the computer lords are not blinded by it. What has been explored is kept in a save.
+- **The drawing** is laid over the finished picture from each pixel's depth (`kGradeFs`, `Renderer::setFog`).
 
 ### 4.4 Heroes, Ruins, Temples & Sages
 
@@ -839,7 +845,7 @@ place he takes gets his). Each team keeps its colour whoever sits on it.
   each heavier than the last ordinary wave (24 threat, +12 a wave; ×0.7 / ×1.4 easy / hard; +60%
   for each further seat): the dead first, then men, beasts, brutes, fiends and sorcerers; every third
   wave an elite one (a rank up), every fifth a boss wave led by a demon (every tenth was the Ashen
-  Wyrm's, while there were fliers: units.h kFliersInPlay), ranks rising every four waves. The herald and the war horn announce each.
+  Wyrm's, while there were fliers: units.h kFliersInPlay), ranks rising every four waves. The herald and the war drums announce each.
 - A wave is beaten when none of it is left standing (dead or fled). Then a break (45 s, or until
   every person is Ready): the wounded mend half their wounds, veterans keep their ranks (they were
   earned by kills), each standing hero rises a level, and each seat gets 10 points (+1 every second
@@ -1143,8 +1149,8 @@ No music in battle, as in Myth: every sound tells the player what is happening (
   ring, flesh's wet thwack, bone); blows by damage type and armour (a swing, then a wet slash, a metallic clash, a crush,
   a point going in, a shield's thud, bone); blasts, stones, gates struck and broken; and the death matrix (a
   dismembering snap, a gib burst then blood rain, a body's fall, armour's clatter, bones collapsing, burning flesh).
-  Arrows passing within 7 m of a low camera whistle, pitched by their closing speed. Victory gets a fanfare, defeat a
-  drone. Each sound plays at most once a tick, the loudest of its kind standing for a volley, with its own least
+  Arrows passing within 7 m of a low camera whistle, pitched by their closing speed. Victory and defeat have their
+  drums (2026-12-30: no horns, bells or strings until true ones are recorded; `tools/sfx/war_drums.py`). Each sound plays at most once a tick, the loudest of its kind standing for a volley, with its own least
   gap; at most 6 cues a tick, the gravest and nearest first. They fade over 160 m (420 m for blasts, stones, gates and
   engines) with the camera's height counting against them; beyond hearing they cost nothing.
 - **Ambience** (every half second): wind by the continent under the view (the high passes' howl by its mountain value,

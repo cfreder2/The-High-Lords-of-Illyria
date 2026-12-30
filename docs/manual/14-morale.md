@@ -27,6 +27,8 @@ Every soldier has **morale**, from 1000 (fresh and willing) down to nothing. Sho
 
 A blow or an arrow in the front shakes nobody; a blast shakes only by the friends it kills.
 
+**Giants, minotaurs, dragons, devils, demons and archons know no fear.** Nothing shakes them, and they never run: they fight until they are dead.
+
 Each kind of soldier takes shocks differently: the **morale** figure in the compendium scales them, against a man's 100% (light infantry and archers 110%, pikemen 90%, heavy infantry 85%, heavy cavalry 80%, giants 60%, berserkers 35%, devils 20%, elephants and journeymen 120%). **The undead, the hyena-folk and heroes never break**: no shock touches them. Each rank, and each blessing, takes 3% off every shock (at most five such steps, 15%), and steady men near him take off more (below).
 
 A green light infantryman who sees a friend fall loses 70 × 110% = 77; an elite heavy infantryman 70 × 85% × 91% = 54.
@@ -62,7 +64,7 @@ A hero's fall cancels the steadiness at once, which is why his death still break
 
 A squad half of whose men have broken shows a **white flag** on its card and the seconds until it comes back on its own ("--" while a foe is too near for it to rally at all). Your **lord within 20 m** of broken men halves that time.
 
-The **Rally** ([[Y]], or the button over the cards) is the lord's order: every broken man of yours within **40 m** of him turns back at once, and the shaken take heart. Then he must wait **a minute** before he can call again, so bring him to where the line is breaking and choose the moment. The computer's lords do the same.
+The **Rally** ([[Y]], or the button over the cards) is the lord's order: every broken man of yours within **60 m** of him turns back at once, and the shaken take heart. Then he must wait **15 seconds** before he can call again, so bring him to where the line is breaking and choose the moment. The computer's lords do the same.
 
 ## "Hold the line!" {#hold-the-line}
 

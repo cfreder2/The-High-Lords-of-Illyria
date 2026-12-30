@@ -1967,7 +1967,7 @@ The owner's direction: "Fire should spread, basically fire needs a makeover as w
 | Trees | stood | in the fire or within 2.5 m of it: burn 15 to 30 s, fall, the trunk burns 10 to 20 s more and lies | the owner: "an appropriate burn time" |
 | A fallen tree | | 35 in 100 lights a new pool where it lies (where the ground there can burn) | the owner's figure |
 | A burning or fallen tree | cover | no cover from arrows, hides no one; alight, only its trunk stops a missile; down, nothing | it is not a standing tree |
-| A falling tree on a man | | 40 hp and his nerve | the smallest rule; cut it by `kTreeCrush` |
+| A falling tree on a man | 40 hp and his nerve | **80 hp** and his nerve (2026-12-30) | the owner: raise it to 80. Kills any healthy man on foot but heavy infantry and the like (90 hp); `kTreeCrush` |
 | A tree's fall | a flat line from its foot the instant it fell, into a hill or over a hollow | **a rigid log pivoting about its foot** (about 2 s), resting where its trunk first meets the land or something solid; hung on a neighbour, it lights it and comes down again when that one falls; across a slope steeper than 1 in 3 it rolls downhill until 1 in 5 | the owner: "fall into the landscape and hills, instead of reacting like long pieces of timber" |
 | Where a fallen tree counts | its flat line | its rest: the men under it (lower than their height), the ground it rolls over, the ground it relights; at rest in water it is out; lying, it stops missiles | it is where it is drawn |
 | Driven off by fire | | he goes back to where he stood when it is out there (a man on Hold too) | found in play: men stood in burning oil; they now step out and return |
@@ -1991,7 +1991,7 @@ The owner's direction: "Fire should spread, basically fire needs a makeover as w
 | A second bottle on burnt ground | 9 squares of oil for 11.8 s; nothing more burnt |
 | A man standing where the bottle breaks, no order, 10 seeds each (worst) | light foot loses **20 of 60**, heavy foot 30 of 90, a bowman 20 of 45, heavy horse 10 of 130; in it 0.5 to 2.0 s; none dead |
 | **Twelve light foot (720 hp) in two ranks, a bottle in their middle, on grass**, 20 seeds | **120 hp lost (median), 150 (worst); none dead** |
-| **The same in a wood**, three minutes | **280 hp lost (median), 380 (worst); 1 dead (median), 4 (worst)**; 2 men struck by falling trees (median), 5 (worst) |
+| **The same in a wood**, three minutes | **280 hp lost (median), 380 (worst); 1 dead (median), 4 (worst)**; 2 men struck by falling trees (median), 5 (worst). (Measured with a tree at 40 hp; at 80, since 2026-12-30, a light foot man struck is dead) |
 | The old patch on four men who stood (before men got out of fire) | 240 hp, all four dead |
 | Four heavy foot, two of them on Hold, a bottle among them (`men_driven_from_their_place_by_fire_...`) | driven 5.3 m off at the furthest; 40 hp lost between them; **back in their places at 29.0 s**, when the pool was out |
 | A bottle on a foe and a friend, both near death; a tree his bottle lit falling on a foe | the foe's death is the dwarf's kill, the friend's is not; the man under the tree is his kill |

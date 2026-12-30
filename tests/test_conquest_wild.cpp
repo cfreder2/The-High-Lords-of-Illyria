@@ -1,5 +1,6 @@
 // The landless war and the wild (engine/sim/src/conquest_wild.cpp, docs/WILD_ILLYRIA.md).
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <memory>
@@ -286,7 +287,7 @@ TEST(a_ruin_is_fought_for_band_after_band_and_a_hero_claims_it) {
     const int32_t gold = s.c->sides()[0].gold;
     int32_t came = 0;
     for (int32_t w = 1; w <= 2; ++w) {
-        for (int32_t t = 0; t < C::kLullTicks + 60 && !s.place().stack; ++t) s.steps(1);
+        for (int32_t t = 0; t < C::kLullTicks + 260 && !s.place().stack; ++t) s.steps(1);
         CHECK(s.place().stack != 0 && s.place().wave == w);
         const C::Stack* out = s.c->findStack(s.place().stack);
         CHECK(out && out->owner == C::kNeutral && out->wild == C::Stack::Wild::Keeper);
@@ -303,11 +304,36 @@ TEST(a_ruin_is_fought_for_band_after_band_and_a_hero_claims_it) {
     const C::Stack* band = s.c->findStack(s.band);
     bool prize = false;
     for (const Army& a : band->armies) prize = prize || !a.artifacts.empty() || a.ally;
-    CHECK(prize && told(*s.c, 0, " found in "));
+    CHECK(prize && told(*s.c, 0, " and found ") && told(*s.c, 0, "stirs in "));
     // Once.
     const int32_t after = s.c->sides()[0].gold;
     s.steps(C::kLullTicks + C::kHoldTicks);
     CHECK(s.c->sides()[0].gold == after && s.place().stack == 0);
+}
+
+TEST(a_ruins_guards_come_out_clear_of_the_men_who_woke_them_and_with_a_warning) {
+    for (int32_t guard : {0, 3, 5}) {
+        AtRuin s(guard);
+        int32_t warned = -1, out = -1;
+        for (int32_t t = 0; t < 400 && out < 0; ++t) {
+            s.steps(1);
+            if (warned < 0 && told(*s.c, 0, "stirs in ")) warned = t;
+            if (s.place().stack) out = t;
+        }
+        CHECK(warned >= 0 && out - warned >= 5 * C::kTicksPerSecond);
+        const C::Stack* them = s.c->findStack(s.place().stack);
+        const C::Stack* us = s.c->findStack(s.band);
+        CHECK(them && us);
+        if (!them || !us) continue;
+        double near = 1e9;
+        for (const Army& a : them->armies)
+            for (const Man& m : a.men)
+                for (const Army& b : us->armies)
+                    for (const Man& n : b.men)
+                        if (n.alive()) near = std::min(near, std::hypot(m.ax - n.ax, m.ay - n.ay) / 1000.0);
+        std::printf("  guard %d: warned %.1f s before, nearest %.1f m off\n", guard, (out - warned) / 30.0, near);
+        CHECK(near > 10);
+    }
 }
 
 TEST(a_ruin_gives_nothing_to_men_without_a_hero_and_lets_a_marching_army_by) {
@@ -320,7 +346,7 @@ TEST(a_ruin_gives_nothing_to_men_without_a_hero_and_lets_a_marching_army_by) {
     CHECK(s.place().wave == 0 && s.place().stack == 0);
     ConquestOrders::stack(*s.c, s.band).path.clear();
     // Halted there, and the guard beaten; but the hero is dead.
-    for (int32_t t = 0; t < 90 && !s.place().stack; ++t) s.steps(1);
+    for (int32_t t = 0; t < 300 && !s.place().stack; ++t) s.steps(1);
     CHECK(s.place().wave == 1);
     s.keepersGone();
     const C::Stack& left = *s.c->findStack(s.band);
@@ -332,7 +358,7 @@ TEST(a_ruin_gives_nothing_to_men_without_a_hero_and_lets_a_marching_army_by) {
 
 TEST(a_fight_at_a_ruin_is_saved_in_its_midst_and_an_older_save_keeps_its_dice) {
     AtRuin s(5);
-    s.steps(150);
+    s.steps(240);
     CHECK(s.place().wave == 1);
     std::string why;
     std::unique_ptr<C> b = C::load(continent(), s.c->save(), &why);
