@@ -121,6 +121,26 @@ void pushModeRing(const Battle& battle, float seconds, std::vector<float>& decal
     pushDotRing(battle, ring.centre, ring.radius, ring.contested ? kContested : ring.held ? held : kEmpty, seconds, 1.7f * pulse, ring.contested, decals);
 }
 
+// A town of the player's that is picked: a ring of gold about it, and the building itself roped off.
+void pushTownPick(const Battle& battle, const Renderer::TownPick& pick, float seconds, std::vector<float>& decals) {
+    constexpr float kGold[3] = {1.0f, 0.82f, 0.32f};
+    if (pick.r > 0) pushDotRing(battle, {pick.x, pick.y, 0}, pick.r, kGold, seconds, 1.0f, false, decals);
+    const Renderer::Glow& g = pick.glow[2];
+    if (g.k < 0.9f) return;
+    const float hx = g.hx + 0.9f, hy = g.hy + 0.9f, round = 4 * (hx + hy);
+    const int dots = std::max(16, static_cast<int>(round / 0.9f));
+    for (int i = 0; i < dots; ++i) {
+        float d = std::fmod(round * (static_cast<float>(i) / static_cast<float>(dots)) + seconds * 0.6f, round);
+        V3 p{g.x, g.y, 0};
+        if (d < 2 * hx) p.x += d - hx, p.y -= hy;
+        else if (d < 2 * hx + 2 * hy) p.x += hx, p.y += d - 2 * hx - hy;
+        else if (d < 4 * hx + 2 * hy) p.x += hx - (d - 2 * hx - 2 * hy), p.y += hy;
+        else p.x -= hx, p.y += hy - (d - 4 * hx - 2 * hy);
+        p.z = battle.floorAt(p);
+        decals.insert(decals.end(), {p.x, p.y, p.z, 0, 0.42f, 0, kDecalDot, kGold[0], kGold[1], kGold[2], 0.1f});
+    }
+}
+
 // The charges the viewer's side has laid (Battle::satchelMarks): a mark on each and a ring of dots as wide as its blast, amber;
 // red, and pulsing, with a friend standing inside; grey for one lying dead in water.
 void pushSatchelMarks(const Battle& battle, float seconds, std::vector<float>& decals) {

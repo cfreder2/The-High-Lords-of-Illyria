@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <string>
 
+#include "illyria/game/darkness.h"
 #include "illyria/game/march.h"
 #include "illyria/sim/conquest.h"
 #include "test.h"
@@ -34,18 +35,29 @@ TEST(march_begins_with_the_army_bought_a_lord_and_the_magi) {
     CHECK(m.budget == 2 * Conquest::price(UnitType::HeavyInfantry) + Conquest::price(UnitType::Archers) + Conquest::price(UnitType::LightCavalry) + Conquest::price(UnitType::DwarfGrenadier));
     CHECK(find(m, "Heavy Infantry 1") && find(m, "Heavy Infantry 2") && find(m, "Archers") && find(m, "The Lord") && find(m, "Magus of the Tower"));
     CHECK(find(m, "The Lord")->men.size() == 1 && find(m, "Archers")->men.size() == static_cast<size_t>(Conquest::squadSize(UnitType::Archers)));
-    // Five battles: a field first, a wall to storm second (the first that asks for an order, and it has a time
-    // limit: a march that is given none ends there), the Ford, a wall to hold, the capital last.
-    CHECK(March::stageInfo(0).scenario == Scenario::Field && March::stageInfo(1).scenario == Scenario::Siege && !March::stageInfo(1).defend);
-    CHECK(March::stageInfo(2).scenario == Scenario::Ford && March::stageInfo(3).scenario == Scenario::Siege && March::stageInfo(3).defend && March::stageInfo(4).scenario == Scenario::Capital);
-    CHECK(m.setup().foePurse == m.budget * March::stageInfo(0).foePct / 100 && m.setup().roster.size() == m.squads.size() && m.setup().siegeSeconds == 0);
+    // One road from the western shore to the castle: two towns, the field and the Ford between, a third town, the castle; every
+    // town is one on the map, the road runs east, and the foe is the Darkness all the way.
+    CHECK(March::kBattles == 6 && m.setup().dark && m.setup().town == "Brackenford");
+    const illyria::sim::Continent land(Battle::kRegionSeed);
+    double x = 0;
+    int towns = 0;
+    for (int k = 0; k < March::kBattles; ++k) {
+        const March::Stage& st = March::stageInfo(k);
+        const auto* town = townNamed(land, st.town);
+        CHECK(st.road() == (st.scenario == Scenario::Field || st.scenario == Scenario::Ford) && (st.road() || (town && town->walled)));
+        const double at = (town ? town->pos.x : st.scenario == Scenario::Field ? land.field().x : land.fairGround().centre.x).toDouble();
+        CHECK(at > x);
+        x = at, towns += town != nullptr;
+    }
+    CHECK(towns == 4 && March::stageInfo(1).defend && March::stageInfo(5).scenario == Scenario::Capital && capitalTown(land).name == March::stageInfo(5).town);
+    CHECK(m.setup().foePurse == m.budget * March::stageInfo(0).foePct / 100 && m.setup().roster.size() == m.squads.size() && m.setup().siegeSeconds == 8 * 60);
     for (int k = 0; k < March::kBattles; ++k) {
         const March::Stage& st = March::stageInfo(k);
         const bool storm = (st.scenario == Scenario::Siege || st.scenario == Scenario::Capital) && !st.defend;
         CHECK(st.foePct >= 30 && st.foePct <= 200);
         CHECK(storm ? st.siegeSeconds >= 5 * 60 : st.siegeSeconds == 0);  // a storm has its time; nothing else has
     }
-    CHECK(March::stageInfo(4).siegeSeconds > March::stageInfo(1).siegeSeconds);  // (a capital has two walls)
+    CHECK(March::stageInfo(5).siegeSeconds > March::stageInfo(0).siegeSeconds);  // (a capital has two walls)
 }
 
 TEST(march_survivors_carry_their_wounds_half_mended_their_kills_and_rank_and_a_wiped_squad_is_gone) {
@@ -56,7 +68,7 @@ TEST(march_survivors_carry_their_wounds_half_mended_their_kills_and_rank_and_a_w
     after[2].men.clear();  // the Archers: to a man
     m.settle(1, after);
     CHECK(m.stage == 1 && !m.lost && m.squads.size() == 6);
-    CHECK(!find(m, "Archers") && m.gone.size() == 1 && m.gone[0] == "Archers (The open field)");
+    CHECK(!find(m, "Archers") && m.gone.size() == 1 && m.gone[0] == "Archers (Brackenford)");
     const March::Squad* h = find(m, "Heavy Infantry 1");
     CHECK(h && h->men.size() == 3 && h->full == Conquest::squadSize(UnitType::HeavyInfantry) && h->battles == 1 && h->kills == 7);
     CHECK(h->men[0].hp == 600 && h->men[0].rank == 1 && h->men[0].kills == 6 && h->men[0].battles == 1);  // 200, and half of the 800 missing
@@ -72,7 +84,7 @@ TEST(march_survivors_carry_their_wounds_half_mended_their_kills_and_rank_and_a_w
     CHECK(s.roster[0].full == Conquest::squadSize(UnitType::HeavyInfantry));
 }
 
-TEST(march_a_lost_battle_ends_it_and_five_won_finish_it) {
+TEST(march_a_lost_battle_ends_it_and_six_won_finish_it) {
     March m = fresh();
     m.settle(1, untouched(m));
     const int purse = m.purse;
@@ -88,7 +100,7 @@ TEST(march_a_lost_battle_ends_it_and_five_won_finish_it) {
         w.settle(1, untouched(w));
     }
     CHECK(w.won() && w.over() && w.stage == March::kBattles && w.squads.size() == 7);
-    CHECK(w.purse == 4 * (w.budget * March::kPursePct / 100));  // (no purse after the last: there is nothing left to buy for)
+    CHECK(w.purse == 5 * (w.budget * March::kPursePct / 100));  // (no purse after the last: there is nothing left to buy for)
     // Won with nobody left standing is no win.
     March e = fresh();
     std::vector<CarriedSquad> none = untouched(e);
@@ -156,6 +168,11 @@ TEST(march_saves_to_one_line_and_loads_the_same) {
                             "march1;300;0;0;0;0;S|A\"b|1|12|0|0|1000.0.0.0", "march1;300;0;0;0;0;S|A|999|12|0|0|1000.0.0.0", "march1;300;0;0;0;0;S|A|1|12|0|0|0.0.0.0", "march1;300;0;0;0;0"})
         CHECK(!March::load(bad, back));
     CHECK(back.save() == text);
+    // The older march was five battles: one won is won, one under way goes on from as many battles fought.
+    const auto older = [](std::string t, int stage) { return "march2" + t.substr(6, t.find(';', t.find(';', 7) + 1) - 5) + std::to_string(stage) + t.substr(t.find(';', t.find(';', t.find(';', 7) + 1) + 1)); };
+    March was;
+    CHECK(March::load(older(fresh().save(), 5), was) && was.won());
+    CHECK(March::load(older(fresh().save(), 3), was) && was.stage == 3);
 }
 
 TEST(march_roster_is_seated_in_a_battle_by_the_skirmish_setup_and_read_back) {
@@ -164,7 +181,7 @@ TEST(march_roster_is_seated_in_a_battle_by_the_skirmish_setup_and_read_back) {
     after[0].men = {{400, 2, 6, 0}, {1000, 0, 0, 4}, {1000, 1, 2, 7}};
     after[2].men.clear();
     m.settle(1, after);  // (the men stand at 700, 1000, 1000 after the road)
-    for (int stage : {0, 3, 4}) {  // open field, the village held (the keepers' stations), the capital stormed (two camps)
+    for (int stage : {2, 1, 5}) {  // open field, the town held (the keepers' stations), the capital stormed (two camps)
         m.stage = stage;
         const SkirmishSetup setup = m.setup();
         const Battle b(42, m.scenario(), setup);
@@ -203,8 +220,14 @@ TEST(march_roster_is_seated_in_a_battle_by_the_skirmish_setup_and_read_back) {
         // The other side raised what the stage says, not the player's purse.
         int foes = 0;
         for (const illyria::sim::Unit& u : b.world().units()) foes += u.owner == Battle::kEnemy;
-        CHECK(foes > 0);
-        CHECK(b.siegeSecondsLeft() == (stage == 4 ? March::stageInfo(4).siegeSeconds : -1) && !b.siegeTimedOut());
+        CHECK(foes > 0 && b.darkFoe() && illyria::game::darkSide() == Battle::kEnemy);
+        // The Darkness's: the men it took, who fear nothing, and the dead; no horse, no magi, no lord.
+        for (const illyria::sim::Unit& u : b.world().units()) {
+            const auto t = static_cast<UnitType>(u.stats.type);
+            if (u.owner == Battle::kEnemy) CHECK(t == UnitType::Undead || t == UnitType::Catapult || (illyria::game::darkMan(u) && u.stats.moraleShockPct == 0));
+            else CHECK(!illyria::game::darkMan(u));
+        }
+        CHECK(b.siegeSecondsLeft() == (stage == 5 ? March::stageInfo(5).siegeSeconds : -1) && !b.siegeTimedOut());
     }
 }
 
@@ -236,7 +259,7 @@ TEST(march_settles_by_the_squads_names_whatever_order_the_battle_tells_them_in) 
     after.erase(after.begin());  // (the magi are not told of: gone)
     m.settle(1, after);
     CHECK(m.squads.size() == 6 && m.squads[0].name == "Heavy Infantry 1" && m.squads[0].men.size() == 5 && m.squads[5].name == "The Lord");
-    CHECK(m.gone.size() == 1 && m.gone[0] == "Magus of the Tower (The open field)");
+    CHECK(m.gone.size() == 1 && m.gone[0] == "Magus of the Tower (Brackenford)");
 }
 
 TEST(march_stores_stay_spent_between_battles_and_the_camp_makes_them_up_for_gold) {

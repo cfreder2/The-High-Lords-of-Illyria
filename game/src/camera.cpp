@@ -28,6 +28,7 @@ void Camera::lookAt(float x, float y, float distance) {
     speedLog_ = 0;
     anchored_ = false;
     clampTarget();
+    if (shot_) shot_ = false, tilt_ = -1, up_ = 0;
     focusZ_ = groundAt(tx_, ty_);  // a jump to a place: centred on its ground at once
 }
 
@@ -38,7 +39,19 @@ void Camera::portrait(float up, float pitch, float distance) {
     goalLog_ = std::log(distance_);
 }
 
+void Camera::shoot(const V3& centre, float distance, float yaw, float pitch) {
+    shot_ = true;
+    tx_ = centre.x, ty_ = centre.y, focusZ_ = centre.z;
+    up_ = 0, tilt_ = std::max(pitch, 0.0f), yaw_ = yaw;
+    distance_ = distance;
+    goalLog_ = std::log(distance_);
+    speedLog_ = 0;
+    anchored_ = false;
+    aside_ = {};
+}
+
 void Camera::followGround(float dtSeconds) {
+    if (shot_) return;
     const float ground = groundAt(tx_, ty_);
     const float t = std::clamp((distance_ - kFocusNear) / (kFocusFar - kFocusNear), 0.0f, 1.0f);
     const float tau = kFocusQuickSeconds + t * (kFocusSlowSeconds - kFocusQuickSeconds);
@@ -76,6 +89,7 @@ V3 Camera::eyeAt(const V3& aside) const {
 }
 
 void Camera::keepClear(const std::vector<Body>& bodies, float dtSeconds) {
+    if (shot_) return;
     constexpr float kRoom = 0.45f, kEase = 0.12f;  // metres off his skin; seconds
     const V3 from = eyeAt({});
     V3 at = from;

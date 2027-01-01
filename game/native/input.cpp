@@ -247,10 +247,8 @@ void Input::key(const SDL_KeyboardEvent& k) {
             case SDL_SCANCODE_W:
                 if (hud_.labListOpen()) hud_.labWatchRow();  // the Tactics Lab's list: watch the drill under the cursor
                 break;
-            case SDL_SCANCODE_D: hud_.menuToggleDifficulty(); break;
             case SDL_SCANCODE_C: hud_.menuCycleColour(shift ? -1 : 1); break;
-            default:
-                if (const int d = digitOf(c); d >= 1) hud_.menuDigit(d);
+            default: break;
         }
         return;
     }
@@ -304,6 +302,7 @@ void Input::key(const SDL_KeyboardEvent& k) {
         // fight, the camera goes to where it is fiercest.
         if (hud_.deploying()) illyria_begin_battle();
         else if (hud_.resultOpen()) hud_.afterBattle(Hud::After::Again);
+        else if (hud_.actHere()) return;  // (a Conquest: what the sign with Enter on it does)
         else if (!illyria_hot_spot()) hud_.say("No fighting to see yet");
         return;
     }
@@ -341,8 +340,13 @@ void Input::key(const SDL_KeyboardEvent& k) {
     if (ctrl || alt) return;  // (the system's shortcuts)
     switch (c) {
         case SDL_SCANCODE_X: illyria_scatter(); break;
+        case SDL_SCANCODE_LEFTBRACKET: hud_.bannerKey(); break;
         case SDL_SCANCODE_Z: setMode(orderMode_ == 1 ? 0 : 1); break;
         case SDL_SCANCODE_G: {
+            if (shift) {
+                hud_.split();
+                break;
+            }
             Json st;
             Json::parse(illyria_hud(), st);
             const int slot = st.num("selCount") > 0 ? illyria_group(2, 0) : -2;
@@ -412,6 +416,25 @@ void Input::key(const SDL_KeyboardEvent& k) {
 }
 
 void Input::handle(const SDL_Event& e) {
+    if (hud_.filmUp()) {  // any key or button is for the film, but a modifier by itself and the full screen's Alt+Enter
+        if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) hud_.filmPress(false), captured_ = true;
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+            const SDL_Scancode c = e.key.scancode;
+            if ((c == SDL_SCANCODE_RETURN || c == SDL_SCANCODE_KP_ENTER) && (e.key.mod & SDL_KMOD_ALT)) key(e.key);
+            else if ((c < SDL_SCANCODE_LCTRL || c > SDL_SCANCODE_RGUI) && !(e.key.mod & (SDL_KMOD_GUI | SDL_KMOD_ALT | SDL_KMOD_CTRL))) hud_.filmPress(c == SDL_SCANCODE_ESCAPE);
+        }
+        if (e.type != SDL_EVENT_WINDOW_FOCUS_LOST && e.type != SDL_EVENT_MOUSE_BUTTON_UP) return;
+    }
+    if (hud_.landingUp()) {  // the same for the ship coming in
+        if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) illyria_landing_end(), captured_ = true;
+        if (e.type == SDL_EVENT_FINGER_DOWN) illyria_landing_end();
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+            const SDL_Scancode c = e.key.scancode;
+            if ((c == SDL_SCANCODE_RETURN || c == SDL_SCANCODE_KP_ENTER) && (e.key.mod & SDL_KMOD_ALT)) key(e.key);
+            else if ((c < SDL_SCANCODE_LCTRL || c > SDL_SCANCODE_RGUI) && !(e.key.mod & (SDL_KMOD_GUI | SDL_KMOD_ALT | SDL_KMOD_CTRL))) illyria_landing_end();
+        }
+        if (e.type != SDL_EVENT_WINDOW_FOCUS_LOST && e.type != SDL_EVENT_MOUSE_BUTTON_UP) return;
+    }
     switch (e.type) {
         case SDL_EVENT_MOUSE_BUTTON_DOWN: {
             if (e.button.which == SDL_TOUCH_MOUSEID) break;

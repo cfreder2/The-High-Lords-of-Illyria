@@ -1,6 +1,7 @@
 #include "illyria/game/flag_poles.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace illyria::game {
 
@@ -17,11 +18,17 @@ PoleShown PoleTween::advance(float dt, const PoleTarget& want) {
     } else if (!same(colour_, want.colour)) {
         // The old holder's flag comes all the way down before the new one goes up.
         raised_ = std::max(0.0f, raised_ - dt / kLowerSeconds);
+        speed_ = 0;
         if (raised_ <= 0.0f) colour_ = want.colour;
-    } else if (raised_ < level) {
-        raised_ = std::min(level, raised_ + dt / kRaiseSeconds);
     } else {
-        raised_ = std::max(level, raised_ - dt / kLowerSeconds);
+        // A damped follow (no overshoot), in short steps so a slow frame cannot throw it.
+        for (float left = std::min(dt, 5.0f); left > 0; left -= 1.0f / 120) {
+            const float step = std::min(left, 1.0f / 120);
+            speed_ += (kFollow * kFollow * (level - raised_) - 2 * kFollow * speed_) * step;
+            speed_ = std::clamp(speed_, -1 / kLowerSeconds, 1 / kRaiseSeconds);
+            raised_ = std::clamp(raised_ + speed_ * step, 0.0f, 1.0f);
+        }
+        if (std::abs(level - raised_) < 5e-4f && std::abs(speed_) < 2e-3f) raised_ = level, speed_ = 0;
     }
     return {colour_, raised_};
 }

@@ -186,6 +186,9 @@ TEST(a_storm_ordered_at_a_gate_goes_on_to_the_courtyard_and_holds_it) {
         const V3 p = toV3(u.pos);
         there += u.occupying && (V3{p.x - yard.x, p.y - yard.y, 0}).length() < 14.0f;
     }
+    int alive = 0, ran = 0;
+    for (illyria::sim::EntityId id : b.squads()[static_cast<size_t>(foot)].members) alive += b.world().findUnit(id)->alive(), ran += b.world().findUnit(id)->routed;
+    std::printf("  of the twelve %d alive, %d running\n", alive, ran);
     std::printf("  %d of 12 hold the courtyard; the flag is %s (outcome %d at tick %u, flag %d, holders %d)\n", there, b.capturePoint().taken() ? "up" : "not up", b.outcome(), b.world().tick(), b.capturePoint().progress(), b.capturePoint().defendersIn());
     CHECK(there >= 8);
     CHECK(b.capturePoint().taken());

@@ -39,15 +39,15 @@ What the cities train (chapter [](#training)). The price is paid at the dawn the
 
 | Army | Men | Days in a town | Days in a capital | Gold | Upkeep a day | Trained in |
 |---|---|---|---|---|---|---|
-| Light Infantry | 12 | 2 | 1 | 12 | 3 | every capital, town and village |
-| Heavy Infantry | 12 | 4 | 2 | 20 | 5 | hill and plain towns; Kingshold, Highcrag, Deepforge, Dreadspire |
-| Archers | 12 | 4 | 2 | 30 (with fire arrows 90) | 8 | woodland towns; Sylvaris, Moonhaven |
-| Pikemen | 12 | 4 | 2 | 20 | 5 | hill and plain towns; Highcrag, Moonhaven |
-| Dwarven Grenadiers | 1 | 6 | 3 | 60 | 15 | hill towns; Deepforge |
-| Warriors | 12 | 4 | 2 | 24 | 6 | woodland towns; Grathmaw |
-| Light Cavalry | 8 | 5 | 3 | 20 (with Molotovs 60) | 5 | plain towns; Sylvaris, Sunreach |
-| Wolf Riders | 8 | 5 | 3 | 28 | 7 | woodland towns; Grathmaw, Dreadspire |
-| Heavy Cavalry | 8 | 6 | 3 | 36 | 9 | plain towns; Kingshold, Sunreach |
+| Light Infantry | 12 | 2 | 1 | 17 | 5 | every capital, town and village |
+| Heavy Infantry | 12 | 4 | 2 | 21 | 6 | hill and plain towns; Kingshold, Highcrag, Deepforge, Dreadspire |
+| Archers | 12 | 4 | 2 | 26 (with fire arrows 86) | 7 | woodland towns; Sylvaris, Moonhaven |
+| Pikemen | 12 | 4 | 2 | 18 | 5 | hill and plain towns; Highcrag, Moonhaven |
+| Dwarven Grenadiers | 2 | 6 | 3 | 60 | 15 | hill towns; Deepforge |
+| Warriors | 12 | 4 | 2 | 25 | 7 | woodland towns; Grathmaw |
+| Light Cavalry | 8 | 5 | 3 | 15 (with Molotovs 55) | 4 | plain towns; Sylvaris, Sunreach |
+| Wolf Riders | 8 | 5 | 3 | 15 | 4 | woodland towns; Grathmaw, Dreadspire |
+| Heavy Cavalry | 8 | 6 | 3 | 20 | 5 | plain towns; Kingshold, Sunreach |
 | Catapults | 2 | 6 | 3 | 40 | 10 | Kingshold, Deepforge, Dreadspire |
 
 The levies of rare troops (chapter [](#rare-troops)): 3 days each in a town or village, 2 in a capital.
@@ -55,7 +55,7 @@ The levies of rare troops (chapter [](#rare-troops)): 3 days each in a town or v
 | Levy | Men | Gold each | Upkeep a day | Mustered at |
 |---|---|---|---|---|
 | Journeymen | 4 | 10 | 3 | Moonhaven (2) |
-| Berserkers | 10 | 25 | 3 | Grathmaw (2); woodland places (2) |
+| Berserkers | 10 | 26 | 3 | Grathmaw (2); woodland places (2) |
 | Giant Spiders | 6 | 25 | 3 | Dreadspire (2); woodland places (2) |
 | Giants | 3 | 30 | 4 | Highcrag (1); hill places (2) |
 | Minotaurs | 4 | 30 | 4 | Deepforge (1); hill places (2) |
@@ -130,7 +130,7 @@ A boat sails at 6 m/s. A realm's armies march 15% quicker on foot over its own k
 |---|---|---|---|---|---|---|---|---|---|
 | Kills | 0 | 3 | 7 | 12 | 18 | 25 | 33 | 42 | 52 |
 | Strength | 4 | 5 | 6 | 7 | 8 | 9 | 9 | 9 | 9 |
-| Leads | +2% | +2% | +2% | +4% | +4% | +6% | +6% | +6% | +6% |
+| Leads | +10% | +12% | +14% | +16% | +18% | +20% | +20% | +20% | +20% |
 
 (Strength and leadership before artifacts; strength is never more than 9.)
 
@@ -154,7 +154,7 @@ A boat sails at 6 m/s. A realm's armies march 15% quicker on foot over its own k
 | A hero leads | +2%, +4% or +6% |
 | High ground | +4% |
 | Holding a temple, ruin or outpost | +4% |
-| All together | at most +20% |
+| All together | at most +30% |
 
 ## Morale {#morale-table}
 
@@ -194,7 +194,7 @@ A boat sails at 6 m/s. A realm's armies march 15% quicker on foot over its own k
 | Plan (hold orders, send them together) | [[`]] / [[`]]; [[Backspace]] drops them |
 | Attack mode | [[Z]] or [[Ctrl]] + click |
 | Force march | [[V]] or [[Alt]] + click |
-| Formation | keypad 1-7, shift + 1-7 |
+| Formation | keypad 1-8, shift + 1-8 |
 | Scatter / Hold / Find | [[X]] / [[B]] / [[C]] |
 | Cancel a mode | [[Esc]] |
 | Pause | [[Space]] or [[P]] |

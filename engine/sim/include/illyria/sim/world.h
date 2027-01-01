@@ -224,8 +224,8 @@ struct Scavenger {
 
 // How a squad stands (the game's formations, game::Formation, with one more for "none"). The world knows each man's so
 // that every formation has its strength and its cost (world_formation.cpp). None: a man of no squad, or one never formed.
-enum class FormationKind : uint8_t { None, Line, DoubleLine, Box, Wedge, Loose, Encircle, Vee };
-inline constexpr int kFormationKinds = 8;
+enum class FormationKind : uint8_t { None, Line, DoubleLine, Box, Wedge, Loose, Encircle, Vee, Crescent, Circle };
+inline constexpr int kFormationKinds = 10;
 
 // Player input, the only thing exchanged between lockstep peers.
 struct Command {
@@ -270,6 +270,8 @@ struct Command {
     // (target is this soldier's place there): all follow the squad's route.
     bool march = false;
     Vec3 marchFrom = {}, marchTo = {};
+    // How many march together (0: not said): many do not all go by a narrow way if there is a wide one not much farther.
+    int32_t marchMen = 0;
     // Move: the way to face on arrival (Myth's gesture rotation); zero keeps
     // the way he walked.
     Vec3 face = {};
@@ -286,6 +288,13 @@ struct Command {
     // AttackUnit: the target, and a friend to rejoin once it is down.
     EntityId targetUnit = kNoEntity;
     EntityId rally = kNoEntity;
+    // AttackUnit: not that one man but his whole squad, each man at the nearest of it (world_band.cpp). Without it, after
+    // that man and nobody else. (`march` on a queued AttackUnit: the march before it is only to come up together, and is
+    // over as soon as the foe is near.)
+    bool engage = false;
+    // Move, AttackUnit with `engage`: the men sent together (any number, the same for all of them; 0: as they were). Those
+    // of one squad are a band and keep together (world_band.cpp).
+    uint32_t band = 0;
     // AttackObject: what (`target` is the spot tapped on it): a gate's or a
     // wall ring's index in the region, or an obstacle's.
     Object object = Object::Gate;
@@ -499,6 +508,22 @@ struct Unit {
     // he has re-formed (after a charge, struck in the flank, in woods, mud or water): no formation counts meanwhile.
     uint32_t squad = 0;
     FormationKind formation = FormationKind::None;
+    // The men of his squad sent with him (Command::band), and the heart they keep to (an index into World::hearts_ this tick;
+    // -1: he is alone). `rejoining`: on his way back to it.
+    uint32_t band = 0;
+    int32_t heart = -1;
+    bool rejoining = false;
+    // His attack is over: once he is back with his band and has nothing to fight, the ground there is his post (`posted`).
+    bool settling = false;
+    // Engaging a squad (Command::engage): whose, which, and the man himself if he has no squad.
+    bool engaging = false;
+    PlayerId preyOwner = 0;
+    uint32_t preySquad = 0;
+    EntityId preyMan = kNoEntity;
+    // Ticks he has stood fighting or shooting on a march: he makes them up at his own pace.
+    int32_t behind = 0;
+    // On a march with others: his pace just now, as a share of his own, that keeps him level with them (0: his order's).
+    Fixed inStep;
     int32_t ranked = 0;
     int32_t disorder = 0;
     // `backed`: ranks of squad-mates at his back at the last census (0 to 2): a deep body holds (world_formation.cpp).
@@ -596,6 +621,11 @@ struct Unit {
     bool forceMarch = false;
     EntityId engageFoe = kNoEntity;
     Vec3 routeFrom;          // where his current leg of the route began
+    // Against a trunk or a rock (World::walk): since when and from where he has been trying to get by it (0: he is not), when
+    // he last touched it, and once he has got nowhere the points of a way round, for the place it was found for.
+    uint32_t trunkSince = 0, trunkTick = 0;
+    Vec3 trunkAt, skirtTo;
+    std::vector<Vec3> skirt;
     Vec3 stallAt;  // where he was when last looked at for getting nowhere (World::followPath)
     int32_t graceTicks = 0;  // just ordered away from a melee: no initiative yet
     // A marching soldier remembers who last struck at him, and when.
@@ -1004,7 +1034,9 @@ struct HelpCall {
 };
 
 // A hero's hit points grow by this share of a fresh hero's with every level.
-inline constexpr int32_t kHeroLevelHpPct = 8;
+inline constexpr int32_t kHeroLevelHpPct = 16;
+// The kills that bring a hero to a rank (his level less one: 0 to 8).
+int32_t heroRankKills(int32_t rank);
 
 inline constexpr int32_t kMoraleFull = 1000;
 inline constexpr int32_t kMoraleWaver = 450;
@@ -1061,6 +1093,11 @@ struct WorldConfig {
     // harm (a giant's blow, a charge and a blast do all of theirs), shocks shake him less, he is promoted at 1, 3 and 6
     // kills, and each rank makes his blows and shots quicker (kFew* in the sources).
     bool fewMen = false;
+    // Men hold: a shock is worth kStoutShockPct of itself, and to be outnumbered makes men waver but breaks nobody: it is the
+    // dead about them, blows in the back and their lord's fall that do (world_morale.cpp). It is the game's one rule, so it
+    // is the default and no mode sets it: the Campaign, every battle, the Tactics Lab and the measuring tools fight alike
+    // (tests/test_lab.cpp, every_mode_fights_by_the_same_rules). Off only in a test of the harsher rule it replaced.
+    bool stout = true;
 };
 
 class World {
@@ -1148,6 +1185,9 @@ public:
         bool breaks = false;
         // One rank deep by its drill (the line, the V's arms): what a wedge goes through.
         bool thin = false;
+        // Its weaker blow is a weakness in attack: a man standing at his post in it strikes only this much weaker (0: no
+        // difference between the two).
+        int32_t postBlowPct = 0;
     };
     static const FormationRule& formationRule(FormationKind f);
     // Braced for horse (bracedFoot, below), or pikes in order, or closed ranks already in the melee: to these a rider counts as
@@ -1338,6 +1378,8 @@ public:
     // `hidden` (by gate, if given): gates the one asking cannot see, which count as shut whatever they are doing, so
     // that the line's shape never tells their state.
     void routeOf(const Unit& u, std::vector<Vec3>& out, const std::vector<uint8_t>* hidden = nullptr) const;
+    // The way a man of this gait would go between two places (a route's later legs, shown before he walks them).
+    std::vector<Vec3> wayBetween(const Vec3& from, const Vec3& to, Gait gait) const;
     // Castle gates, in the order of the region's gates.
     const std::vector<GateState>& gates() const { return gates_; }
     // Battle setup: whose town each gate belongs to, and a gate already battered.
@@ -1408,6 +1450,7 @@ public:
     // which weigh their own (world_aoe.cpp).
     static bool holdsForFriends(const Unit& u);
     const Region* region() const { return config_.region.get(); }
+    const WorldConfig& config() const { return config_; }  // the rules it was made with
     // Whose land each part of the field is (the conquest's territory, which changes as the war goes; a set battle
     // or a match is fought on nobody's): a side for each square of `cell` metres, `nx` to a row from `origin` (a place of the
     // world), 255 for nobody's. A soldier standing on his own side's land has the home-land edge (edges.h). Not part
@@ -1429,7 +1472,9 @@ public:
     static int32_t plungePct(const Vec3& vel);
     // Shakes a unit's morale by `points` (at a man's resolve), scaled by its
     // type's moraleShockPct and steadied by veterancy.
-    void shakeMorale(Unit& u, int32_t points);
+    // `flanked`: of a flank attack (a charge in the side or back, a second body on a squad already fighting): where men
+    // hold against all else, this is what breaks them (kStoutFlankPct).
+    void shakeMorale(Unit& u, int32_t points, bool flanked = false);
 
     // Match rules (world_match.cpp): what a game mode does to the soldiers
     // outside their own doing, the same on every peer.
@@ -1530,6 +1575,10 @@ public:
     void igniteWorksNear(const Vec3& at, Fixed radius);
     // The work whose footprint (or platform) is within `margin` of a place, or -1: for picking one to order men at.
     int32_t workAt(const Vec3& p, Fixed margin) const;
+    // Whether he can go up a ladder: a man on his own feet, of a man's size.
+    static bool canClimb(const Unit& u);
+    // His wounds close by so much (rest, a well: Conquest::mendStep), and his horse's.
+    void mend(EntityId id, int32_t hp, int32_t mountHp);
     // A watchtower's places taken (two at most).
     int32_t perchedOn(size_t tower) const;
     static constexpr int32_t kPerchPlaces = 2;
@@ -1822,7 +1871,14 @@ private:
     Vec3 clearOfStone(const Vec3& p, const UnitStats& stats) const;
     // A soldier's share of its squad's route: the squad's one fastest route
     // from `from` to `goal`, with the soldier's file kept where the ground allows.
-    void planMarch(Unit& unit, const Vec3& to, const Vec3& from, const Vec3& goal);
+    void planMarch(Unit& unit, const Vec3& to, const Vec3& from, const Vec3& goal, int32_t men);
+    // The squad's one way, `men` of them: through a narrow place, or round it if that is quicker for so many (world_band.cpp).
+    std::vector<Vec3> bodyRoute(const Vec3& from, const Vec3& goal, Gait gait, int32_t men);
+    // Its turns moved off the corner they hug, so that half the body has room on either side; whether any was.
+    bool giveRoom(const Vec3& from, std::vector<Vec3>& route, Gait gait, int32_t men) const;
+    Fixed squeeze(const Vec3& from, const std::vector<Vec3>& route, Gait gait, int32_t men, std::vector<int32_t>* narrow) const;
+    void marchPath(Unit& u, const Vec3& to, const Vec3& from, const Vec3& goal, int32_t men);
+    void groundArrow(const Projectile& p, const Vec3& at);
     bool openStraight(const Vec3& a, const Vec3& b, Gait gait) const;
     void groundPath(const Vec3& from, const Vec3& to, std::vector<Vec3>& out, Gait gait);
     // Routes onto, along and off castle wall-walks and their ramps (up and
@@ -1979,6 +2035,15 @@ private:
     void landBlow(Unit& unit, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz);
     void partingBlow(Unit& unit);
     std::vector<EntityId> felled_;
+    // The hearts of the bands (world_band.cpp), made afresh each tick: updateHearts.
+    struct Heart {
+        Vec3 pos;
+        Fixed spread;     // how far the middle man of them is from it
+        int32_t men = 0;
+    };
+    std::vector<Heart> hearts_;
+    // Men sent off together keep level with each other (Unit::inStep).
+    void keepRanks();
     // Scavengers (world_scavenge.cpp).
     // Raiding (Command::Raid): his own fight from where he was let loose,
     // as far as he can see: fetch, throw, fall back, go again.
@@ -2222,6 +2287,20 @@ private:
     // A man on a march with no foe of his own: a foe within kCloseOn of him who is fighting a man of his own squad (the
     // wings of a line that overlaps a narrower body turn in on it; world_orders.cpp).
     Unit* closesOn(Unit& u);
+    // A foe over a man's head where his blade cannot go (on a wall walk, a gatehouse, a tower), whom he has nothing to throw at.
+    static bool overhead(const Unit& u, const Unit& foe) {
+        return u.stats.ranged.muzzleSpeed == Fixed::zero() && foe.pos.z - u.pos.z > u.stats.height + u.stats.melee.reach;
+    }
+    // The band and its heart (world_band.cpp).
+    void updateHearts();
+    Fixed freeReach(const Unit& u) const;               // how far from the heart he fights whoever is there
+    bool astray(const Unit& u, const Unit& foe) const;  // this foe is too far from his band to go after
+    bool rejoin(Unit& u);                               // parted from his band: back to it (true: he is walking)
+    bool isPrey(const Unit& u, const Unit& o) const;
+    Unit* nearestPrey(Unit& u);
+    bool engageStep(Unit& u);        // an order to engage: true while it stands
+    bool engageNow(const Unit& u);   // marching up to an attack (Command::march), and near enough
+    bool marchShot(Unit& u);         // a bowman on an advance stops to loose (true)
     // A man told to hold steps up to a foe who is fighting a squad-mate at his shoulder or in front of him (within
     // kHoldBy of him): the rank behind fills in, the body does not stand to be cut down a man at a time (world_tactics.cpp).
     bool holdsBy(const Unit& u, const Unit& foe) const;
@@ -2271,6 +2350,9 @@ private:
     // Sets a man on his way to a friend who has called (the sim's own answer, and Command::Answer). `flank`: a rider goes
     // round to the flank of the foe pressing him, the bowmen shooting at him included (a commander's ride).
     void answerCall(Unit& u, const Unit& caller, bool flank = false);
+    // Posted in a ring or a square with its men about him: he keeps his place in it, as a man told to hold does, striking who
+    // comes to him and running out at nobody (a man gone from it is a door left open; with the post's leash they all went).
+    bool keepsRing(const Unit& u) const { return u.posted && !u.stats.mounted && u.ranked >= 2 && formationRule(u.formation).allRound; }
     static constexpr Fixed kPostLeash = Fixed::fromInt(20);
     bool withinPost(const Unit& u, const Unit& foe) const { return (foe.pos - u.postAt).flat().lengthSq() <= kPostLeash * kPostLeash; }
     // A post is ground in a line, and the line is his too: he helps a friend against a foe within kPostHelp of his post
@@ -2415,6 +2497,9 @@ private:
     // ordered at or barred by; and an engine answering a foe's tower engine before anything else.
     bool worksTick(Unit& u);
     bool counterBattery(Unit& u);
+    // The spot on the ground his ladder stands on, behind the tower; and his place on it, `up` parts `of` the way.
+    Vec3 ladderFoot(size_t tower, const Unit& u) const;
+    void onLadder(Unit& u, size_t tower, int32_t up, int32_t of) const;
     // A man on a watchtower (true: he is, and has done his tick); a man come to its foot climbs it.
     bool perched(Unit& u);
     bool climbTower(Unit& u);
@@ -2471,6 +2556,8 @@ private:
     Vec3 insideParapet(const Vec3& p, Fixed radius) const;
     // A soldier on the walk shooting out over the wall leans into his
     // embrasure (origin moves out to it); false when he stands behind a merlon.
+    // A way for him among the trunks and rocks near him toward a place (world_skirt.cpp): empty if he has none.
+    std::vector<Vec3> skirtTrunks(const Unit& u, const Vec3& to) const;
     bool walkShot(const Unit& shooter, const Vec3& target, Vec3& origin) const;
     // Where to aim at a mark standing at `aim` (his feet), `height` tall: a
     // defender up on a wall-walk is shot at in the chest, over the parapet
@@ -2620,6 +2707,7 @@ private:
     std::vector<uint32_t> bodyOf_;
     // Paths planned this tick, by (gait, start cell, goal cell): squads share routes.
     std::map<std::tuple<int, int64_t, int64_t>, std::vector<Vec3>> pathCache_;
+    std::map<std::tuple<int, int32_t, int64_t, int64_t, int64_t, int64_t>, std::vector<Vec3>> bodyRoutes_;  // (cleared with it)
 };
 
 template <typename Fn>

@@ -24,6 +24,7 @@ void tacticsMap(bool ford, int plan, int seconds);
 void playScripts(const char* path, const std::vector<uint64_t>& seeds, int shifts);
 void endings(int argc, char** argv);
 void sieges(int seeds);
+void longWalk(uint64_t seed, int gold, bool easy);
 
 namespace {
 Fixed m(int64_t v) { return Fixed::fromInt(v); }
@@ -416,6 +417,7 @@ int main(int argc, char** argv) {
         }
         playScripts(argv[2], seeds, argc > 4 ? std::max(1, std::atoi(argv[4])) : 1);
     }
+    else if (!std::strcmp(mode, "walk")) longWalk(argc > 2 ? std::strtoull(argv[2], nullptr, 10) : 0, argc > 3 ? std::atoi(argv[3]) : 450, argc > 4);
     else if (!std::strcmp(mode, "endings")) endings(argc - 2, argv + 2);
     else if (!std::strcmp(mode, "sieges")) sieges(argc > 2 ? std::atoi(argv[2]) : 5);
     else if (!std::strcmp(mode, "duel") && argc > 3)

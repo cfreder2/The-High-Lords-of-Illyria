@@ -87,7 +87,33 @@ vec3 fireGlow(vec3 world, vec3 n) {
 // A the height in metres the mist lies up to. The battlefield, the land round it, the trees and the plants all read it.
 uniform sampler2D uClimate;
 uniform vec4 uClimateRect;  // the field's corner, and 1 / its size
-vec4 climateAt(vec2 p) { return textureLod(uClimate, (p - uClimateRect.xy) * uClimateRect.zw, 0.0); }
+// The Darkness's frost on the towns it holds, the nearest to the view (Renderer::setFrost): where, how far it reaches (metres),
+// and 1, or below nought how far out from the town's heart it has already broken (a blessing: conquest_darkness.cpp).
+uniform vec4 uFrost[8];
+uniform int uFrostCount;
+float frostAt(vec2 p) {
+    float f = 0.0;
+    for (int i = 0; i < 8; ++i) {
+        if (i >= uFrostCount) break;
+        vec2 d = p - uFrost[i].xy;
+        float q = dot(d, d), r = uFrost[i].z;
+        if (q >= r * r) continue;
+        float far = sqrt(q), a = atan(d.y, d.x);
+        float ragged = 0.07 * sin(a * 5.0 + r) + 0.05 * sin(a * 11.0 + 2.0 * r) + 0.03 * sin(a * 23.0);
+        float here = 1.0 - smoothstep(0.66, 0.92, far / r + ragged);
+        if (uFrost[i].w < 0.0) here *= smoothstep(-uFrost[i].w - 1.0, -uFrost[i].w + 1.0, far);
+        f = max(f, here);
+    }
+    return f;
+}
+vec4 climateAt(vec2 p) {
+    vec4 c = textureLod(uClimate, (p - uClimateRect.xy) * uClimateRect.zw, 0.0);
+    if (uFrostCount > 0) {
+        float f = frostAt(p);
+        c.r = max(c.r, 0.50 * f), c.g *= 1.0 - f;
+    }
+    return c;
+}
 
 // Which land the ground textures hold. 0: the battlefield, from (0, 0),
 // clamped at its edges. 1: the close-up land around the camera off the
@@ -180,6 +206,14 @@ float fogFactor(float d) {
 // Degenerate vertex: nothing is rasterised.
 const vec4 kCulled = vec4(2.0, 2.0, 2.0, 1.0);
 
+// Whether the sun reaches a point of the air: one tap, for light that is soft already (leaves, fog).
+float sunTap(vec3 at) {
+    if (!feature(kFeatShadows) || distance(at.xy, uFocus) > uShadowInfo.z) return 1.0;
+    vec4 l = uLightViewProj * vec4(at, 1.0);
+    vec3 c = l.xyz / l.w * 0.5 + 0.5;
+    if (any(lessThan(c, vec3(0.0))) || any(greaterThan(c, vec3(1.0)))) return 1.0;
+    return mix(texture(uShadowMap, vec3(c.xy, c.z - uShadowInfo.w)), 1.0, smoothstep(uShadowInfo.y, uShadowInfo.z, distance(at.xy, uFocus)));
+}
 uniform vec4 uShadowMore;  // x: metres a texel of the map spans; y: map depth per metre along the sun's ray
 // 1 in full sun, toward 0 in shadow: one path for the land, every building and every man. A shadow's edge is as soft
 // as its caster is far: sharp at the foot of a wall, a pace or two wide where a tower's top falls across a court
@@ -385,8 +419,55 @@ vec3 hazeColor(vec3 world) {
 // A lit colour as it is seen from the eye: lost in the haze with distance (`share`: of the full haze), and in the mist where
 // it stands in it. The mist lies in the low ground, level on top, thinning upward, and drifts; from close by there is
 // little of it to look through.
+// What stands in a town of the Darkness is frozen through: its colours gone to ash, black ice over it in sheets, rime in
+// needles, and in the ice cracks that burn with a cold light, dim by day.
+float solidNoise(vec3 p) {  // (in three ways, so that a wall and the ground it stands on wear one pattern)
+    float k = floor(p.z), t = p.z - k;
+    return mix(valueNoise2(p.xy + k * vec2(17.3, 9.1)), valueNoise2(p.xy + (k + 1.0) * vec2(17.3, 9.1)), t * t * (3.0 - 2.0 * t));
+}
+float plateEdge(vec2 p) {  // how far p is from the nearest edge between two plates (cells of scattered middles)
+    vec2 cell = floor(p), f = p - cell;
+    float a = 9.0, b = 9.0;
+    vec2 va = vec2(0.0), vb = vec2(0.0);
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) {
+            vec2 g = vec2(float(x), float(y)), n = cell + g;
+            vec2 h = fract(sin(vec2(dot(n, vec2(127.1, 311.7)), dot(n, vec2(269.5, 183.3)))) * 43758.5453);
+            vec2 v = g + h - f;
+            float e = dot(v, v);
+            if (e < a) b = a, vb = va, a = e, va = v;
+            else if (e < b) b = e, vb = v;
+        }
+    vec2 between = vb - va;
+    return dot(0.5 * (va + vb), between / max(length(between), 1e-4));
+}
+vec3 frozenOver(vec3 c, vec3 world, float d) {
+    float f = frostAt(world.xy);
+    if (f <= 0.0) return c;
+    float near = 1.0 - smoothstep(70.0, 260.0, d), close = 1.0 - smoothstep(20.0, 75.0, d);
+    float broad = solidNoise(world * vec3(0.17, 0.17, 0.12) + 3.0), mid = solidNoise(world * vec3(0.9, 0.9, 0.35));
+    float small = near > 0.0 ? mix(0.5, solidNoise(world * vec3(4.7, 4.7, 1.9) + 7.0), near) : 0.5;
+    float fine = close > 0.0 ? mix(0.5, solidNoise(world * vec3(19.0, 19.0, 11.0)), close) : 0.5;
+    float lum = dot(c, vec3(0.30, 0.59, 0.11));
+    vec3 ash = lum * vec3(0.50, 0.64, 0.84) + vec3(0.004, 0.012, 0.024) * kDay;
+    c = mix(c, ash, f * 0.88);
+    float sheet = smoothstep(0.36, 0.72, broad * 0.7 + mid * 0.3);
+    c *= 1.0 - 0.50 * sheet * f;
+    float rime = smoothstep(0.40, 0.80, mid * 0.25 + small * 0.40 + fine * 0.35) * (1.0 - 0.6 * sheet);
+    c = mix(c, vec3(0.50, 0.64, 0.80) * kDay * 0.62, rime * f * 0.50);
+    // Split ice: great plates and lesser ones in them, the light coming up between.
+    vec2 q = world.xy + world.z * vec2(0.62, 0.41) + (vec2(mid, small) - 0.5) * 0.7;
+    float open = smoothstep(0.40, 0.62, broad);
+    float wide = 0.035 + 0.0011 * d;
+    float crack = open > 0.0 ? (1.0 - smoothstep(wide * 0.4, wide, plateEdge(q * 0.21) / 0.21)) * open : 0.0;
+    if (near > 0.0 && open > 0.4) crack = max(crack, 0.55 * near * smoothstep(0.4, 0.8, open) * (1.0 - smoothstep(wide * 0.2, wide * 0.6, plateEdge(q * 0.75 + 31.0) / 0.75)));
+    float breath = 0.7 + 0.3 * sin(uTime * 0.9 + world.x * 0.11 + world.y * 0.07);
+    c += vec3(0.05, 0.34, 0.62) * crack * breath * f * (0.22 + 0.95 * kNight) * mix(0.35, 1.0, near);
+    return c;
+}
 vec3 throughAir(vec3 c, vec3 world, float share) {
     float d = distance(uEye, world);
+    if (uFrostCount > 0) c = frozenOver(c, world, d);
     if (kMist > 0.0 && feature(kFeatAtmosphere)) {
         float top = climateAt(world.xy).a;
         float low = smoothstep(top + 1.0, top - 9.0, world.z);
@@ -1069,6 +1150,12 @@ void main() {
             float blades = valueNoise(p * vec2(6.3, 2.2) + 1.7) * 0.5 + valueNoise(p * vec2(2.1, 6.9) + 9.3) * 0.5;
             albedo *= mix(1.0, 0.78 + 0.44 * blades, grass * detailFade(0.25, px));
         }
+        // The ground between the tufts lies in their shade, deepest where they stand long; as far out, and from as high, as
+        // the tufts are drawn (kCoverVs).
+        if (feature(kFeatCover)) {
+            float tufts = grass * (1.0 - (feature(64) ? smoothstep(23.0, 40.0, distance(p, uFocus)) : smoothstep(18.0, 31.0, distance(p, uFocus)))) * (1.0 - smoothstep(55.0, 110.0, uCamDist));
+            if (tufts > 0.0) albedo *= 1.0 - tufts * (0.30 + 0.16 * smoothstep(0.52, 0.82, valueNoise2(p * 0.23 + 61.0) * 0.6 + valueNoise2(p * 0.05 + 29.0) * 0.4));
+        }
         // Close to: the thatch the blades stand in (lying stalks, two ways across each other) and grit in the bare soil.
         float close = vWorld.z < low - 0.12 || sandShown > 0.9 ? 0.0 : detailFade(0.03, px);
         if (close > 0.0) {
@@ -1395,9 +1482,13 @@ void main() {
     vDug = -dugZ(iCentre.xy);
     vFog = uwFogFactor(fogFactor(distance(uEye, world)), distance(uEye, world));
     gl_Position = uViewProj * vec4(world, 1.0);
-    if (iParams.w > 19.5) {
-        // The rings about a man picked out are read through the grass he stands in: as deep as if they lay half a metre nearer.
-        vec4 nearer = uViewProj * vec4(world + normalize(uEye - world) * 0.5, 1.0);
+    bool order = (iParams.w > 1.5 && iParams.w < 2.5) || (iParams.w > 6.5 && iParams.w < 11.5);  // (rings, dots, arrows, a march's dashes, its crosses and badges)
+    if (iParams.w > 19.5 || order) {
+        // The rings about a man picked out are read through the grass he stands in, as deep as if they lay half a metre
+        // nearer; and what an order draws on the ground through the grass that stands before it, which hides more of the
+        // ground the flatter one looks over it.
+        float through = order ? min(1.8, 0.3 * distance(uEye, world)) : 0.5;
+        vec4 nearer = uViewProj * vec4(world + normalize(uEye - world) * through, 1.0);
         gl_Position.z = nearer.z / nearer.w * gl_Position.w;
     }
 }
@@ -1414,6 +1505,8 @@ uniform sampler2D uBurn;  // the fire's map (burnWarp)
 out vec4 oColor;
 
 vec3 bloodColor(float age) {
+    // (The Darkness's men bleed all but black, and it does not brown.)
+    if (vExtra.x > 0.5) return mix(vec3(0.052, 0.003, 0.007), vec3(0.030, 0.006, 0.010), smoothstep(4.0, 240.0, age));
     // Wet red, brown within the minute as it dries, near-black within the hour.
     // (docs/ART_DIRECTION.md: #4D0303 to #260202. Bright red belongs to a side.)
     vec3 fresh = vec3(0.235, 0.010, 0.010);
@@ -1505,6 +1598,7 @@ void main() {
         // from the top round with the clock as far as he has it, the whole of it faintly behind (extra: health, wind or
         // below nought if he never runs, 1 if only looked at). No side's colour is either's.
         float round = fract(atan(vUv.x, vUv.y) / 6.2831853 + 1.0);
+        r *= 1.45;  // (drawn so much wider than the rings, for their glow)
         float soft = fwidth(r) + 0.012;
         float outer = smoothstep(0.82 - soft, 0.82, r) * (1.0 - smoothstep(0.92, 0.92 + soft, r));
         // A rider: his mount's life in a ring of its own between them, saddle brown (extra.w, from 1 up).
@@ -1525,6 +1619,16 @@ void main() {
             full = mountHas > 0.995 ? 1.0 : 1.0 - smoothstep(mountHas - edge, mountHas + edge, round);
         }
         color = vec4(mix(c * 0.55, c, full), max(middle, max(inner, outer)) * mix(0.34, 0.85, full));
+        // His lord is by (params.z): the ring glows gold, and breathes.
+        float led = vParams.z;
+        if (led > 0.01) {
+            float breath = 0.80 + 0.20 * sin(uTime * 2.2);
+            float halo = led * breath * (0.80 * exp(-abs(r - 0.87) * 6.5) + 0.14 * step(r, 0.87)) * (1.0 - smoothstep(1.15, 1.45, r));
+            vec3 gold = vec3(1.0, 0.58, 0.12);
+            color.rgb = mix(color.rgb, gold * mix(0.55, 1.25 * breath, full), min(1.2 * led, 0.9) * step(max(inner, middle), outer));
+            color.rgb = mix(gold, color.rgb, color.a / max(color.a + halo * (1.0 - color.a), 0.001));
+            color.a = color.a + halo * (1.0 - color.a);
+        }
     } else if (type < 3.5) {
         // Corpse seen from above, lying along +x. Fades from team colours to bone over a week.
         vec2 p = vUv;
@@ -2129,9 +2233,12 @@ flat in vec3 vScale;
 out vec4 oColor;
 uniform float uMasonry;  // 1: lay coursed ashlar over the surface (castles, bridges); 2: a stone building, its roof tiled and its
                          // woodwork grained besides (the keep, the temple, the sage's tower, what stands in a yard); 3: timber
-                         // through and through (the works: palisades, abatis, watchtowers, barricades, engines; flying timber)
+                         // through and through (the works: palisades, abatis, watchtowers, barricades, engines; flying timber);
+                         // 4: the same on a thing that moves (a ship), the pattern fixed to it
 uniform float uGrounded; // 1: the mesh stands on the ground at its own z = 0: damp and shade gather at its foot
 uniform float uHouse;    // 1: the house mesh: shingles, framed plaster, a plank door (houseSurface)
+uniform vec4 uGlow[3];   // a building picked or pointed at: its middle and half widths on the ground (Renderer::TownPick)
+uniform float uGlowK[3]; // ... and how much it shines
 uniform float uRock;     // 1: boulders: bedding planes, cracks, grain, lichen (rockSurface)
 // Courses of dressed blocks, staggered row by row, each its own tone and here and there one from another quarry. px:
 // the metres a pixel spans along each axis of the face, taken apart, so that on a wall seen at a grazing angle the
@@ -2168,17 +2275,19 @@ float woodGrain(float along, float across, float fade) {
 // it: the grain along the piece, knots, checks (the splits of seasoning), weathering silver-grey on what faces the sky
 // and in patches, rot dark at the foot; bark (the mesh's grey-brown) ridged and fissured; on boards a seam every hand's
 // breadth and a pair of nail heads every pace. All of it fades to its mean as a pixel covers it.
-void timberSurface(inout vec3 albedo, inout vec3 n, bool lying) {
-    vec2 perp = normalize(vec2(-n.y, n.x) + vec2(1e-4, 0.0));
-    float along = lying ? dot(vWorld.xy, vAxis) : vWorld.z;
-    float across = lying ? (abs(n.z) > 0.7 ? dot(vWorld.xy, vec2(-vAxis.y, vAxis.x)) : vWorld.z) : dot(vWorld.xy, perp);
+// `at`, `m`, `axis`: the place, the way the face looks and the piece's length, all in the world's metres; of a thing that moves
+// (a ship riding at her lines) in its own, or the pattern would swim over it as it rocks.
+void timberSurface(inout vec3 albedo, inout vec3 n, bool lying, vec3 at, vec3 m, vec2 axis) {
+    vec2 perp = normalize(vec2(-m.y, m.x) + vec2(1e-4, 0.0));
+    float along = lying ? dot(at.xy, axis) : at.z;
+    float across = lying ? (abs(m.z) > 0.7 ? dot(at.xy, vec2(-axis.y, axis.x)) : at.z) : dot(at.xy, perp);
     float px = max(fwidth(along), fwidth(across)), fade = 1.0 - smoothstep(0.03, 0.22, px);
     bool bark = abs(vColor.r - vColor.g) < 0.075 && vColor.r < 0.42;
     if (bark) {
         // Ridges running along the trunk, fissures between them, a little moss on the side away from the sun.
         float ridge = valueNoise2(vec2(along * 3.0, across * 22.0)), fissure = smoothstep(0.62, 0.8, valueNoise2(vec2(along * 1.4, across * 9.0)));
         albedo *= mix(0.9, (0.7 + 0.5 * ridge) * (1.0 - 0.45 * fissure), fade);
-        albedo = mix(albedo, albedo * vec3(0.78, 0.92, 0.6), smoothstep(0.55, 0.8, valueNoise2(vWorld.xy * 0.9 + 5.0)) * 0.35 * step(n.y, 0.0));
+        albedo = mix(albedo, albedo * vec3(0.78, 0.92, 0.6), smoothstep(0.55, 0.8, valueNoise2(at.xy * 0.9 + 5.0)) * 0.35 * step(n.y, 0.0));
         n = normalize(n + vec3(perp, 0.0) * (ridge - 0.5) * 0.35 * fade);
         return;
     }
@@ -2187,7 +2296,7 @@ void timberSurface(inout vec3 albedo, inout vec3 n, bool lying) {
     float check = smoothstep(0.93, 0.99, valueNoise2(vec2(along * 0.8, across * 60.0) + 3.0)) * fade;
     albedo *= g * (1.0 - 0.35 * knot) * (1.0 - 0.45 * check);
     // Weathering: silver on the faces to the sky and in patches, the tone of the piece showing through.
-    float grey = clamp(0.25 * max(n.z, 0.0) + 0.4 * smoothstep(0.5, 0.85, valueNoise2(vWorld.xy * 0.37 + vWorld.z * 0.21)), 0.0, 0.6);
+    float grey = clamp(0.25 * max(n.z, 0.0) + 0.4 * smoothstep(0.5, 0.85, valueNoise2(at.xy * 0.37 + at.z * 0.21)), 0.0, 0.6);
     albedo = mix(albedo, vec3(dot(albedo, vec3(0.33))) * vec3(1.02, 1.0, 0.97) * 1.12, grey);
     if (lying) {
         // Boards: a dark seam every 0.22 m across, nail heads in pairs every 0.7 m along.
@@ -2432,9 +2541,24 @@ void houseSurface(inout vec3 albedo, inout vec3 n) {
 // A flag's face: the owner's colour with a hem, and a cross pattee in white
 // (or deep red on a pale field), smoothed over a pixel and blended into the
 // field when it shrinks to a few pixels.
+// The Dark Lich's, on black cloth (factions.h bannerColor): a black sun in bone white, its eight rays bent inward like teeth.
+vec3 blackSun(vec3 field, vec2 uv) {
+    vec2 p = (uv - 0.5) * vec2(1.54, 1.0);
+    float r = length(p), px = max(fwidth(p.x), fwidth(p.y));
+    float ring = 1.0 - smoothstep(-px, px, abs(r - 0.150) - 0.020);
+    float up = clamp((r - 0.18) / 0.27, 0.0, 1.0);
+    float a = atan(p.y, p.x) + 0.85 * up * up;  // (each hooks round as it goes out)
+    float sector = abs(mod(a, 0.7853982) - 0.3926991) * r;
+    float ray = (1.0 - smoothstep(-px, px, sector - 0.052 * (1.0 - up))) * step(0.175, r) * step(r, 0.45);
+    vec3 bone = vec3(0.80, 0.76, 0.66) * (0.86 + 0.2 * valueNoise2(uv * 23.0));
+    vec3 c = field * (0.7 + 0.6 * valueNoise2(uv * vec2(9.0, 31.0)));
+    float tiny = smoothstep(0.04, 0.1, px);
+    return mix(mix(c, bone, max(ring, ray)), mix(field, bone, 0.22), tiny);
+}
 vec3 flagCloth(vec3 field, vec2 uv) {
     vec2 p = (uv - 0.5) * vec2(1.54, 1.0);  // the cloth is about 3:2
     float lum = dot(field, vec3(0.3, 0.55, 0.15));
+    if (lum < 0.042) return blackSun(field, uv);
     vec3 device = lum > 0.62 ? vec3(0.62, 0.1, 0.08) : vec3(0.96, 0.94, 0.88);
     const float kArm = 0.36;
     // Each arm narrow at the middle, flaring toward its end.
@@ -2461,6 +2585,8 @@ void main() {
         // Thin cloth: lit through from either face, its own folds shading it.
         if (dot(n, kSun) < 0.0) n = -n;
         if (!gl_FrontFacing) albedo *= 0.97;
+        // (The Darkness's is torn along its fly and its hem.)
+        if (dot(albedo, vec3(0.3, 0.55, 0.15)) < 0.042 && min(1.0 - vCloth.x, vCloth.y * 0.66) < 0.15 * valueNoise2(vCloth * vec2(13.0, 17.0)) * valueNoise2(vCloth * vec2(37.0, 29.0) + 4.0) * 2.0) discard;
         albedo = flagCloth(albedo, vCloth);
         float sunC = (0.35 + 0.65 * dot(n, kSun)) * mix(1.0, shadowAt(vWorld, n), 0.6) * cloudShade(vWorld.xy);
         vec3 cc = albedo * (0.42 * kMenLight + 0.62 * kSunlight * sunC);
@@ -2471,7 +2597,12 @@ void main() {
     if (uRock > 0.5) rockSurface(albedo, n);
     bool cone = vCloth.x < -0.5 && vCloth.x > -1.5, drum = vCloth.x < -1.5;
     if (uMasonry > 2.5) {
-        timberSurface(albedo, n, drum);
+        if (uMasonry > 3.5) {
+            // (The way the face looks on her own axes, from the face itself: its pieces are flat.)
+            vec3 own = vObj * vScale, m = cross(dFdx(own), dFdy(own));
+            timberSurface(albedo, n, drum, own, m / max(length(m), 1e-12), vec2(1.0, 0.0));
+        }
+        else timberSurface(albedo, n, drum, vWorld, n, vAxis);
         if (uGrounded > 0.5 && n.z < 0.7) albedo = footDamp(albedo, vWorld, vObj.z * vScale.z);
         oColor = sceneryColor(albedo, n, vWorld, false);
         return;
@@ -2544,6 +2675,14 @@ void main() {
     }
     if (uGrounded > 0.5 && n.z < 0.7) albedo = footDamp(albedo, vWorld, vObj.z * vScale.z);
     oColor = sceneryColor(albedo, n, vWorld, uLod > 1.5 || uHouse > 0.5 || uMasonry > 0.5);
+    if (uGrounded > 0.5 || uHouse > 0.5) {
+        float k = 0.0;
+        for (int i = 0; i < 3; ++i) {
+            vec2 off = abs(vWorld.xy - uGlow[i].xy) - uGlow[i].zw;
+            if (uGlowK[i] > 0.0 && max(off.x, off.y) < 0.0) k = max(k, uGlowK[i]);
+        }
+        oColor.rgb = oColor.rgb * (1.0 + 0.9 * k) + vec3(0.52, 0.33, 0.09) * k * (0.45 + 0.55 * clamp(n.z, 0.0, 1.0));
+    }
 }
 )";
 
@@ -2697,6 +2836,7 @@ out vec3 vWorld;
 out vec3 vLean;  // the way it faces, for the light: near enough up
 out vec2 vUv;
 out float vFoot;  // how high up the plant (m)
+out float vDeep;  // how deep in the thicket it stands: 1 at the root, 0 at the top of the plants about it
 uniform vec4 uHole;  // the battlefield: the close-up land's cover stops at its edge
 uniform vec4 uRuin;  // the ruin nearest the camera: its platform's middle and half extents (m; no width: none)
 uniform vec4 uGraves[24];   // the graves nearest: middle, and the way each lies (nothing but its own heather grows on one)
@@ -2829,11 +2969,13 @@ void main() {
     vLean = vec3(cs.x * aNormal.x - cs.y * aNormal.y, cs.y * aNormal.x + cs.x * aNormal.y, aNormal.z) - vec3(grade, 0.0) * aNormal.z;
     vUv = aUv;
     vFoot = local.z;
+    vDeep = kind < 0.5 || kind > 3.5 ? 1.0 - smoothstep(0.0, 0.26 * max(scale, 0.35), local.z) : 0.0;
     gl_Position = uViewProj * vec4(world, 1.0);
 }
 )";
 inline const char* kCoverFs = R"(
 in float vFoot;
+in float vDeep;
 in vec3 vColor;
 in vec3 vWorld;
 in vec3 vLean;
@@ -2851,7 +2993,11 @@ void main() {
         own *= t.rgb / 0.7;
     }
     float sun = max(mix(kSun.z, dot(normalize(vLean), kSun), 0.6), 0.0) * shadowAt(vWorld, vec3(0.0, 0.0, 1.0)) * cloudShade(vWorld.xy);
-    vec3 c = own * (lightOf(0.32, 0.95 * min(sun, 0.7)) * (1.0 - 0.2 * kWet) + fireGlow(vWorld, normalize(vLean)) * 1.3);
+    // Down among the stems the sky is shut out, and the sun more; the tips let it through when they stand between it and the eye.
+    vec3 look = normalize(vWorld - uEye);
+    float against = clamp(0.5 + 0.5 * dot(look, kSun) / max(length(look.xy) * length(kSun.xy), 0.2), 0.0, 1.0);
+    sun *= (1.0 - 0.38 * vDeep) * 1.06 * (1.0 + (vUv.x >= 0.0 ? 0.45 * against * against * (1.0 - vDeep) : 0.0));
+    vec3 c = own * (lightOf(0.34 * (1.0 - 0.45 * vDeep), 0.95 * min(sun, 0.95)) * (1.0 - 0.2 * kWet) + fireGlow(vWorld, normalize(vLean)) * 1.3);
     oColor = vec4(underwaterApply(throughAir(c, vWorld, 1.0), vWorld), 1.0);
 }
 )";
@@ -2948,7 +3094,7 @@ in vec2 vUv;
 uniform sampler2D uScene;
 uniform sampler2D uBloomNear;
 uniform sampler2D uBloomWide;
-uniform vec4 uPostInfo;  // bloom strength, vignette, grain
+uniform vec4 uPostInfo;  // bloom strength, vignette, grain; how far the fog of the unseen is lifted (a scene: landing.h)
 uniform highp sampler2D uFogDepth;
 uniform sampler2D uFogMap;
 uniform vec4 uFogRect;       // where the fog's map begins, one over its size; none: noughts
@@ -2972,8 +3118,58 @@ float sightHere() {
     return (texture(uFogMap, uv).r * 2.0 + texture(uFogMap, uv + vec2(e.x, 0.0)).r + texture(uFogMap, uv - vec2(e.x, 0.0)).r + texture(uFogMap, uv + vec2(0.0, e.y)).r +
             texture(uFogMap, uv - vec2(0.0, e.y)).r) / 6.0;
 }
+// The fog of the bogs (Renderer::setBogs; an experiment, Renderer::kBogFog): it lies over wet ground to about a man's chest,
+// in banks that drift, and the sun comes through it in shafts where something stands in its way. Walked from the eye to what
+// the pixel shows, eight steps in the layer, once a pixel: nothing is paid where no bog is near.
+uniform vec4 uBogs[6];   // the nearest: middle, half widths
+uniform int uBogCount;
+uniform highp sampler2D uBogLand;  // the lowest ground within a few paces of each place (Renderer::uploadClimate), on the climate's grid
+uniform float uBogThick;  // by the hour and the weather, and thinner from high up
+float bogAt(vec2 p) {
+    float most = 0.0;
+    for (int i = 0; i < 6; ++i) {
+        if (i >= uBogCount) break;
+        // (A small bog's lies as far over its edge as a great one's, and as thick to look through.)
+        vec2 wide = uBogs[i].zw + 9.0;
+        most = max(most, (1.0 - smoothstep(0.55, 1.12, length((p - uBogs[i].xy) / wide))) * clamp(60.0 / min(wide.x, wide.y), 1.0, 2.0));
+    }
+    return most;
+}
+vec3 bogFog(vec3 c) {
+    highp float z = texture(uFogDepth, vUv).r;
+    highp vec4 a = uFogBack * vec4(vUv * 2.0 - 1.0, -1.0, 1.0), b = uFogBack * vec4(vec3(vUv, min(z, 0.99999)) * 2.0 - 1.0, 1.0);
+    highp vec3 eye = a.xyz / a.w, hit = b.xyz / b.w, way = hit - eye;
+    float far = length(way);
+    way /= far;
+    far = min(far, 900.0);
+    // The layer's top: the low ground about it, and a little over.
+    vec2 mid = way.z < -0.02 ? hit.xy : eye.xy + way.xy * min(far, 200.0);
+    float top = texture(uBogLand, (mid - uClimateRect.xy) * uClimateRect.zw).r + 3.4;
+    float from = eye.z > top ? (way.z < -0.001 ? (top - eye.z) / way.z : far) : 0.0;
+    if (from >= far) return c;
+    from = max(from, far - 160.0);
+    float stride = (far - from) / 8.0, t = from + stride * hash12(gl_FragCoord.xy), clear = 1.0;
+    float toward = pow(max(dot(way, kSun) * 0.5 + 0.5, 0.0), 4.0);
+    vec3 gathered = vec3(0.0);
+    for (int i = 0; i < 8; ++i, t += stride) {
+        vec3 q = eye + way * t;
+        if (bogAt(q.xy) <= 0.0 && bogAt(q.xy + 12.0) <= 0.0 && bogAt(q.xy - 12.0) <= 0.0) continue;
+        float here = bogAt(q.xy + (vec2(valueNoise2(q.xy / 27.0), valueNoise2(q.xy / 27.0 + 9.0)) - 0.5) * 24.0);
+        if (here <= 0.0) continue;
+        float bank = valueNoise2(q.xy / 19.0 + vec2(uTime * 0.045, -uTime * 0.03)) * 0.6 + valueNoise2(q.xy / 6.5 + vec2(-uTime * 0.07, uTime * 0.05) + q.z * 0.35) * 0.4;
+        float thick = here * smoothstep(0.25, 0.75, bank) * smoothstep(top, top - 3.2, q.z) * uBogThick;
+        if (thick <= 0.001) continue;
+        float part = 1.0 - exp(-thick * stride);
+        gathered += clear * part * ((mix(kSky, kGlow, toward * 0.6) * (0.62 + 0.38 * sunTap(q)) + vec3(0.07, 0.085, 0.10) * kNight) + fireGlow(q, vec3(0.0, 0.0, 1.0)) * 0.5);
+        clear *= 1.0 - part;
+    }
+    // (Never so thick that a man in it is lost.)
+    float most = 1.0 - clear;
+    return most > 0.0 ? mix(c, gathered / most, min(most, 0.68)) : c;
+}
 void main() {
     vec3 c = texture(uScene, vUv).rgb;
+    if (uBogCount > 0) c = bogFog(c);
     vec3 glow = texture(uBloomNear, vUv).rgb * 0.6 + texture(uBloomWide, vUv).rgb * 0.8;
     c = (c + glow * uPostInfo.x) * kExposure;
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -2996,7 +3192,7 @@ void main() {
     c += (hash12(gl_FragCoord.xy + fract(uTime) * 311.7) - 0.5) * uPostInfo.z;
     if (uFogRect.z > 0.0) {
         // Black where nobody has been; what was seen and is out of sight a dim grey memory of itself.
-        float sight = sightHere();
+        float sight = mix(sightHere(), 1.0, uPostInfo.w);
         vec3 memory = vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(0.27, 0.29, 0.33);
         vec3 seen = mix(memory, c, smoothstep(0.55, 0.95, sight)) * smoothstep(0.06, 0.42, sight);
         // (Light standing against the sky is seen from anywhere: what kShaftFs has taken from the picture's alpha.)
@@ -3022,6 +3218,8 @@ layout(location = 6) in float iRow;
 layout(location = 7) in float iSelected;
 layout(location = 8) in float iDice;  // his own, 0 to 1: no two are worn alike
 layout(location = 9) in float iBlood;  // 0 clean .. 1 drenched; below nought: he has none
+layout(location = 10) in float iLed;   // a lord's light on him, 0 to 1
+flat out float vLed;
 uniform highp sampler2D uCellTable;
 uniform highp vec3 uHair;     // how light his hair is painted (0: none is), 1 if he has a choice how to wear it and 2 more if his skin is marked, his kind's years (0 any .. 1 old)
 uniform highp vec3 uHairMid;  // its middle
@@ -3108,6 +3306,7 @@ void main() {
     vCut = cut;
     vRest = aPos;
     vBlood = iBlood;
+    vLed = iLed;
     vDice = iDice;
     vDry = clamp(climateAt(iPos.xy).b * 1.2 + 0.25 - kWet, 0.0, 1.0);
     vec4 p = vec4(rest, 1.0);
@@ -3154,6 +3353,7 @@ uniform vec3 uCloth;
 uniform float uLod;
 uniform vec3 uGrime;  // how dirty his kind goes (0 to 1), how high up him the ground's mud comes (metres), and how far his kind's skins differ (0 to 1)
 uniform highp vec3 uHair;
+uniform vec4 uDark;  // one of the Darkness's (w: 1): his eyes, how far before his middle, to either side of it and up (metres, at rest)
 flat in vec3 vDye;
 in float vHair;
 in float vSkin;
@@ -3162,6 +3362,7 @@ flat in float vTrim;
 in float vGear;
 in float vCut;
 in vec3 vRest;
+flat in float vLed;
 flat in float vBlood;
 flat in float vDice;
 flat in float vDry;
@@ -3221,8 +3422,13 @@ void main() {
     // The side's cloth is brighter the further he is: at a battle's distance it is what tells friend from foe.
     vec3 c = pow(t.rgb, vec3(uLod < 1.5 ? 0.92 : 0.72)) * mix(vec3(1.0), uCloth * (1.02 + 0.2 * uLod), cloth);
     c = mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 1.12);  // as deep in colour as the land he stands on
-    float rough = 0.8, metal = 0.0;
+    float rough = 0.8, metal = 0.0, flesh0 = 0.0;
     vec3 eye = normalize(uEye - vWorld);
+    // Tatters: his cloth is holed, and hangs in strips at its foot.
+    if (uDark.w > 0.5 && cloth > 0.5 && uLod < 1.5) {
+        float worn = valueNoise2(vec2((vRest.y - vRest.x * 0.6) * 21.0 + vDice * 60.0, vRest.z * 5.0)) * 0.65 + valueNoise2(vec2((vRest.y + vRest.x) * 47.0, vRest.z * 31.0) + vDice * 30.0) * 0.35;
+        if (worn > 0.52 + 0.30 * smoothstep(0.45, 1.05, vRest.z)) discard;
+    }
     if (uLod < 1.5 && !fur) {
         // His normal map, on axes found from how the picture lies across the screen.
         vec4 m = texture(uAlbedo, vUv + vec2(0.0, 0.5));
@@ -3251,6 +3457,7 @@ void main() {
         vec3 tint = tone < 0.45 ? mix(vec3(1.07, 1.06, 1.05), vec3(1.02, 0.93, 0.89), tone / 0.45)
                   : tone < 0.80 ? mix(vec3(0.96, 0.86, 0.76), vec3(0.72, 0.58, 0.47), (tone - 0.45) / 0.35)
                                 : mix(vec3(0.62, 0.48, 0.39), vec3(0.36, 0.26, 0.21), (tone - 0.80) / 0.20);
+        flesh0 = clamp(skin, 0.0, 1.0);
         c *= mix(vec3(1.0), tint, skin);
         // His hair and beard in his own colour, as light and dark as it is painted, each strand a little its own; and his headgear.
         float dyed = clamp(vHair * 1.6 - 0.3, 0.0, 1.0) * (1.0 - metal) * (1.0 - smoothstep(0.36, 0.46, lum) * smoothstep(0.12, 0.20, warm)) * step(0.001, uHair.x);
@@ -3304,6 +3511,29 @@ void main() {
         rough = mix(rough, mix(0.45, 0.95, vDry), mud);
         metal *= 1.0 - mud;
     }
+    // One of the Darkness's: his colours gone to ash and soot; his skin frozen, blue-white and mottled, blackened where the
+    // frost has bitten; rime on whatever of him looks up.
+    if (uDark.w > 0.5) {
+        vec2 at = vec2(vRest.x + vRest.y * 0.7, vRest.z * 0.8 - vRest.y * 0.45) + vDice * 23.0;
+        float broad = valueNoise2(at * 9.0), fine = valueNoise2(at * 41.0);
+        float lum = dot(c, vec3(0.30, 0.59, 0.11));
+        c = mix(c, lum * vec3(0.92, 0.95, 1.02), 0.72 * (1.0 - flesh0));
+        c *= mix(1.0, 0.62 + 0.5 * broad, 0.8 * (1.0 - flesh0));
+        vec3 frozen = mix(vec3(0.50, 0.55, 0.58), vec3(0.30, 0.31, 0.37), broad) * clamp(0.35 + 1.5 * lum, 0.5, 1.25);
+        frozen = mix(frozen, vec3(0.20, 0.10, 0.14), 0.7 * smoothstep(0.40, 0.56, broad * 0.6 + fine * 0.4));  // (raw at the edge of the bite)
+        frozen = mix(frozen, vec3(0.022, 0.018, 0.026), smoothstep(0.50, 0.62, broad * 0.6 + fine * 0.4));
+        // Rents in what he wears, down the weave, frayed pale at their edges; and old filth on it in patches.
+        float rent = valueNoise2(vec2((vRest.y - vRest.x * 0.7) * 34.0 + vDice * 70.0, vRest.z * 6.5)) * 0.7 + fine * 0.3;
+        float garb = (1.0 - flesh0) * (1.0 - metal) * (1.0 - smoothstep(0.3, 0.7, vGear));
+        c = mix(c, c * 1.9 + 0.03, garb * 0.8 * smoothstep(0.58, 0.64, rent));
+        c = mix(c, vec3(0.010, 0.009, 0.011), garb * smoothstep(0.65, 0.69, rent));
+        c = mix(c, vec3(0.085, 0.070, 0.050) * (0.6 + 0.8 * fine), garb * 0.6 * smoothstep(0.48, 0.70, valueNoise2(at * 5.0 + 17.0)));
+        c = mix(c, frozen, flesh0 * 0.94);
+        float rime = smoothstep(0.35, 0.9, n.z) * smoothstep(0.42, 0.66, fine * 0.6 + broad * 0.4);
+        c = mix(c, vec3(0.52, 0.62, 0.74), rime * 0.55);
+        rough = mix(rough, 0.5, rime);
+        metal *= 1.0 - 0.6 * rime;
+    }
     // Blood: splashed over him in spots and runs, thick about a wound; and the raw flesh of a stump.
     if (vBlood > 0.01 || vCut > 0.02) {
         vec2 at = vec2(vRest.x + vRest.y * 0.7, vRest.z * 0.8 - vRest.y * 0.45);
@@ -3313,11 +3543,13 @@ void main() {
         float soaked = smoothstep(1.0 - 0.34 * wet, 1.05 - 0.32 * wet, spots * 0.75 + runs * 0.45);
         soaked = max(soaked, smoothstep(0.01, 0.25, vCut) * step(0.0, vBlood));
         vec3 blood = mix(vec3(0.175, 0.008, 0.008), vec3(0.085, 0.005, 0.005), spots);
+        if (uDark.w > 0.5) blood = mix(vec3(0.040, 0.003, 0.006), vec3(0.018, 0.002, 0.004), spots);
         c = mix(c, blood, soaked * 0.92);
         rough = mix(rough, 0.22, soaked * 0.8);
         metal *= 1.0 - soaked;
         float open = smoothstep(0.35, 0.6, vCut);
         vec3 flesh = vBlood < 0.0 ? vec3(0.5, 0.46, 0.38) : mix(vec3(0.22, 0.012, 0.012), vec3(0.42, 0.10, 0.08), smoothstep(0.5, 0.75, valueNoise2(at * 60.0)));
+        if (uDark.w > 0.5) flesh = mix(vec3(0.045, 0.004, 0.008), vec3(0.13, 0.05, 0.07), smoothstep(0.5, 0.75, valueNoise2(at * 60.0)));
         c = mix(c, flesh, open);
         if (vBlood >= 0.0) rough = mix(rough, 0.25, open);
     }
@@ -3395,11 +3627,29 @@ void main() {
     c = c * light + shine * mix(vec3(0.25), base * 1.8, metal) * kSunlight;
     // His outline a shade darker: it parts him from the grass and from the next man.
     float edge = 1.0 - max(dot(normalize(vNormal), eye), 0.0);
-    c *= 1.0 - 0.5 * smoothstep(0.55, 1.0, edge);
+    c *= 1.0 - 0.5 * (1.0 - 0.8 * min(vLed, 1.0)) * smoothstep(0.55, 1.0, edge);
     c += ember;
+    // Under his lord's eye: a rim of firelight, as from a torch held up behind him, and its glint on his steel.
+    if (vLed > 0.01) {
+        float waver = 0.86 + 0.14 * sin(uTime * 3.1 + vDice * 6.3) * sin(uTime * 1.9 + vDice * 11.0);
+        float rimmed = smoothstep(0.50, 0.88, edge) * (0.45 + 0.55 * smoothstep(-0.4, 0.5, n.z));
+        float glint = metal * pow(max(dot(n, normalize(vec3(eye.xy * 0.5, 0.75))), 0.0), 24.0);
+        vec3 gold = vec3(1.05, 0.60, 0.16) * (1.0 - 0.25 * kNight);
+        c = mix(c, gold, min(vLed * waver * (1.15 * rimmed + 0.55 * glint), 0.9));  // (laid over, not added: gold on blue cloth would be lilac)
+    }
     c += (c * vec3(0.95, 0.4, 0.08) + vec3(0.07, 0.025, 0.0)) * vWarm * 0.55;  // (his own light is bright enough)
+    // His eyes: two cold lights, and their light on his face; seen from far off, the more so by night.
+    float lights = 0.0;
+    if (uDark.w > 0.5 && uDark.w < 1.5 && vRest.x > uDark.x - 0.06) {
+        float wide = 0.013 + 0.00050 * close;
+        float off = min(length(vec2(vRest.y - uDark.y, vRest.z - uDark.z)), length(vec2(vRest.y + uDark.y, vRest.z - uDark.z)));
+        float flick = 0.9 + 0.1 * sin(uTime * 1.7 + vDice * 40.0);
+        lights = (1.0 - smoothstep(wide * 0.55, wide, off)) * flick;
+        c += vec3(0.05, 0.30, 0.55) * exp(-off * off / (wide * wide * 7.0)) * (0.30 + 0.45 * kNight) * flick;
+        c = mix(c, vec3(0.62, 1.25, 1.75) * (0.85 + 0.35 * kNight), lights);
+    }
     if (vSelected > 0.5) c = c * 1.15 + uTeam * 0.12;
-    oColor = vec4(mix(c, uwSky(), vFog), 1.0);
+    oColor = vec4(mix(c, uwSky(), vFog * (1.0 - 0.7 * lights)), 1.0);
 }
 )";
 inline const char* kLandDepthFs = R"(
@@ -3442,6 +3692,14 @@ vec4 leafColor(vec3 albedo, vec3 n, vec3 world, float leaf) {
     float d = dot(n, kSun);
     float sun = mix(max(d, 0.0), max(d * 0.72 + 0.28, 0.0) + 0.16 * max(-d, 0.0), leaf) * shadowAt(world, n) * cloudShade(world.xy);
     vec3 light = lightOf(0.26 + 0.13 * n.z, 0.85 * sun) * (1.0 - 0.18 * kWet);
+    // Seen against the sun it is lit from behind, warm and yellow. Its own crown shades the side we see, so whether the sun
+    // reaches it is asked a little way out toward the sun.
+    if (leaf > 0.5 && uCamDist < 420.0) {
+        vec3 look = normalize(world - uEye);
+        float against = clamp(0.5 + 0.5 * dot(look, kSun) / max(length(look.xy) * length(kSun.xy), 0.2), 0.0, 1.0);
+        float through = against * against * (0.35 + 0.65 * max(-d, 0.0)) * (1.0 - smoothstep(260.0, 420.0, uCamDist));
+        if (through > 0.02) light += kSunlight * vec3(1.15, 1.0, 0.35) * through * 0.75 * sunTap(world + kSun * 2.6) * cloudShade(world.xy);
+    }
     vec2 cell = world.xy / uCellSize;
     vec3 c = albedo * (light + fireGlow(world, n) * (1.0 + 0.4 * leaf));
     if (all(greaterThanEqual(cell, vec2(0.0))) && all(lessThanEqual(cell, vec2(uCells))) && world.z < uWater) c = mix(c, vec3(0.1, 0.25, 0.32) * kDay, clamp((uWater - world.z) * 0.6, 0.0, 0.8));
@@ -4376,7 +4634,9 @@ void main() {
         float lump = 0.6 + 0.2 * sin(ang * 3.0 + seed * 40.0) + 0.14 * sin(ang * 5.0 + seed * 90.0);
         float a = (1.0 - smoothstep(lump - 0.12, lump, r)) * (1.0 - smoothstep(0.75, 1.0, age));
         vec3 c = mix(vec3(0.27, 0.010, 0.010), vec3(0.13, 0.006, 0.006), fract(seed * 7.3));
-        oColor = vec4((c * (0.8 + 0.3 * vUv.y) + vec3(0.25, 0.12, 0.1) * smoothstep(0.25, 0.0, distance(vUv, vec2(-0.2, 0.3)))) * a, a);
+        bool black = seed > 1.5;  // (the Darkness's men's)
+        if (black) c = mix(vec3(0.060, 0.003, 0.008), vec3(0.022, 0.002, 0.004), fract(seed * 7.3));
+        oColor = vec4((c * (0.8 + 0.3 * vUv.y) + (black ? vec3(0.09, 0.05, 0.07) : vec3(0.25, 0.12, 0.1)) * smoothstep(0.25, 0.0, distance(vUv, vec2(-0.2, 0.3)))) * a, a);
     } else {
         // Billows: soot (10), a blast's ball of fire going to smoke (11), thrown earth (12), a tree's smoke (13). A lumpy puff, its edge
         // eaten by a noise that turns with it, lit from above and dark beneath.

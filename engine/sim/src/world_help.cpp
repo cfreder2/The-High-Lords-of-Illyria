@@ -75,7 +75,7 @@ bool World::freeToAnswer(const Unit& u) const {
 }
 
 bool World::postedReserve(const Unit& u) const {
-    if (!u.posted || !u.alive() || u.routed || u.hold || hasOrder(u) || !u.queue.empty() || u.engaged || u.foe != kNoEntity || u.helping != kNoEntity ||
+    if (!u.posted || keepsRing(u) || !u.alive() || u.routed || u.hold || hasOrder(u) || !u.queue.empty() || u.engaged || u.foe != kNoEntity || u.helping != kNoEntity ||
         u.support != kNoEntity || u.stationed || u.occupying || u.guard != kNoEntity || u.inAir())
         return false;
     // Foot and horse only: a posted bowman answers with his bow, from his post (closeToShoot).
@@ -252,7 +252,20 @@ void World::callForHelp() {
 
 bool World::returnToPost(Unit& u) {
     if (!u.posted || u.hold) return false;
-    if ((u.postAt - u.pos).flat().lengthSq() < Fixed::fromInt(4)) {
+    const Fixed off = (u.postAt - u.pos).flat().lengthSq();
+    bool there = off < Fixed::fromRatio(4, 25);
+    if (!there && off < Fixed::fromInt(4)) {
+        // A step or two off it, pushed by those who came to theirs after him: back into it, so the rank is straight and the
+        // ring round; unless another stands there, who would only push him off again, or a friend is still on his way to a
+        // place by them: they stand as he shoved them until he is through (stepping back, they shut the last man out).
+        const Fixed by = u.stats.radius * 2 + Fixed::fromInt(2);
+        nearby(u.postAt.x, u.postAt.y, by, [&](uint32_t i) {
+            const Unit& o = units_[i];
+            there = there || (o.id != u.id && o.owner == u.owner && o.alive() && !o.inAir() && o.hasMoveTarget && (o.pos - u.pos).flat().lengthSq() < by * by);
+            there = there || (o.id != u.id && o.alive() && !o.inAir() && (o.pos - u.postAt).flat().lengthSq() < u.stats.radius * u.stats.radius * 2);
+        });
+    }
+    if (there) {
         // Back at his post with nothing to fight: to his order's front again. (A posted man who had turned to help the
         // man beside him stood turned for good: a line that had helped once faced every way.)
         if (u.postFacing != Vec3{} && u.facing != u.postFacing) turnToward(u, u.postFacing);

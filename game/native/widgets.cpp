@@ -381,6 +381,80 @@ void mapFrame(Overlay& o, float x, float y, float w, float h) {
         for (const float cy : {y - kF / 2, y + h + kF / 2}) o.image(rivet(o), cx - 4.5f, cy - 4.5f, 9, 9);
 }
 
+void board(Overlay& o, float x, float y, float w, float h, bool lit, float rim) {
+    o.rect(x - 2, y - 1, w + 5, h + 5, rgba(0x000000, 105));
+    o.tiled(cloth(o), x + 1, y + 1, w - 2, h - 2, 128, rgba(0xA89F90));
+    o.shade(x + rim, y + rim, w - 2 * rim, std::min(8.0f, h / 3), rgba(0x000000, 150), rgba(0x000000, 0));
+    const Colour metal = lit ? rgba(0xF2C878) : rgba(0xB9B0A0);
+    const auto bar = [&](float bx, float by, float bw, float bh) {
+        o.tiled(iron(o), bx, by, bw, bh, 64, metal);
+        bevel(o, bx, by, bw, bh, 1, false);
+    };
+    bar(x, y, w, rim);
+    bar(x, y + h - rim, w, rim);
+    bar(x, y, rim, h);
+    bar(x + w - rim, y, rim, h);
+    const float r = rim + 2.5f;
+    for (const float cx : {x + rim / 2, x + w - rim / 2})
+        for (const float cy : {y + rim / 2, y + h - rim / 2}) o.image(rivet(o), cx - r / 2, cy - r / 2, r, r);
+}
+
+void keycap(Overlay& o, float right, float foot, const std::string& key) {
+    if (key.empty()) return;
+    const float size = key.size() > 5 ? 9.0f : 11.0f, w = std::max(17.0f, o.width(key, size) + (key.size() > 5 ? 5.0f : 9.0f)), h = 17, x = right - w, y = foot - h;
+    o.rect(x - 1, y - 1, w + 2, h + 3, rgba(0x000000, 200));
+    o.rect(x, y, w, h, rgba(0x8E8468));
+    o.shade(x + 1.5f, y + 1, w - 3, h - 4, rgba(0xEDE3C6), rgba(0xC2B691));
+    o.text(x + (w - o.width(key, size)) / 2, y + 1, key, rgba(0x2A2116), size);
+}
+
+void signButton(Overlay& o, float x, float y, float s, art::Pic pic, const std::string& key, bool lit, bool on, bool off, const std::string& badge) {
+    board(o, x, y, s, s, on || (lit && !off));
+    o.rect(x + 5, y + 5, s - 10, s - 10, on ? rgba(0xC8782A, 90) : rgba(0x0A0705, lit && !off ? 60 : 120));
+    const float in = 8;
+    o.image(picture(o, pic), x + in, y + in - 1, s - 2 * in, s - 2 * in, off ? rgba(0x6E675C) : rgba(0xFFFFFF));
+    if (!badge.empty()) {  // (at the foot, left of the key)
+        const float bw = o.width(badge, 12);
+        o.rect(x + 1, y + s - 14, bw + 5, 15, rgba(0x000000, 200));
+        o.text(x + 3, y + s - 14, badge, off ? kDim : kGold, 12);
+    }
+    keycap(o, x + s + 3, y + s + 4, key);
+}
+
+void line(Overlay& o, float x, float y, const std::string& s, Colour c, float size, bool fromRight) {
+    const float w = o.width(s, size), pad = size * 2.5f, top = y - 4, tall = size + 10;
+    const uint8_t a = static_cast<uint8_t>(135 * c.a / 255);
+    const Colour dark = rgba(0x000000, a), none = rgba(0x000000, 0);
+    if (fromRight) {  // (x: where it ends)
+        o.shadeAcross(x - w - pad, top, pad, tall, none, dark);
+        o.rect(x - w, top, w + 8, tall, dark);
+        o.text(x - w, y, s, c, size);
+        return;
+    }
+    o.rect(x - 8, top, w + 8, tall, dark);
+    o.shadeAcross(x + w, top, pad, tall, dark, none);
+    o.text(x, y, s, c, size);
+}
+
+void strength(Overlay& o, float x, float y, float w, float h, int alive, int total, float health, Colour c) {
+    o.rect(x, y, w, h, rgba(0x070504, 230));
+    const auto fill = [&](float fx, float fw, Colour k) {
+        const auto by = [&](float f) { return rgba(static_cast<unsigned>(std::min(255.0f, k.r * f)) << 16 | static_cast<unsigned>(std::min(255.0f, k.g * f)) << 8 | static_cast<unsigned>(std::min(255.0f, k.b * f))); };
+        o.shade(fx, y + 1, fw, h - 2, by(1.35f), by(0.70f));
+    };
+    if (total <= 1) {
+        const float k = std::clamp(health, 0.0f, 1.0f);
+        fill(x + 1, (w - 2) * k, k < 0.3f ? kRed : c);
+        return;
+    }
+    const float step = (w - 1) / static_cast<float>(total);
+    if (step < 2.6f) {
+        fill(x + 1, (w - 2) * static_cast<float>(alive) / static_cast<float>(total), c);
+        return;
+    }
+    for (int i = 0; i < alive; ++i) fill(x + 1 + step * static_cast<float>(i), step - 1, c);
+}
+
 void plate(Overlay& o, float x, float y, float w, float h) {
     o.rect(x, y, w, h, rgba(0x0B0806, 178));
     o.frame(x, y, w, h, 1, rgba(0x000000, 160));

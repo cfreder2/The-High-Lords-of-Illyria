@@ -82,6 +82,9 @@ public:
     // For portraits (scripts): the view's centre so far above the ground; the pitch, if not negative, in place of the zoom's own;
     // and a distance, nearer than a player may come, till the next lookAt.
     void portrait(float up, float pitch, float distance = 0);
+    // A picture taken for the player (landing.h): exactly this centre, wherever the ground is, till the next lookAt.
+    void shoot(const V3& centre, float distance, float yaw, float pitch);
+    bool shooting() const { return shot_; }
     float distance() const { return distance_; }
     float yaw() const { return yaw_; }
     float pitch() const;
@@ -123,6 +126,7 @@ private:
     float cx_ = 0, cy_ = 0, radius_ = 0;
     float yaw_ = 0.0f;
     float up_ = 0, tilt_ = -1;
+    bool shot_ = false;
     V3 aside_{};  // keepClear's push on the eye
     V3 eyeAt(const V3& aside) const;
     float chest() const;

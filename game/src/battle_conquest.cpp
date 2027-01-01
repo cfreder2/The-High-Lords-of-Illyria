@@ -44,8 +44,6 @@ void Battle::borrow(sim::Conquest* conquest) {
     planning_ = false;
     conquest_ = conquest;
     quitSeen_ = 0;  // (a conquest begun or loaded has told of none)
-    fight_ = {};
-    fightTold_ = false;
     if (conquest == nullptr) {
         world_ = ownWorld_.get();
         alphaSet_ = false;
@@ -194,6 +192,8 @@ void Battle::conquestAi(std::vector<sim::Command>& out) {
     constexpr float kHoldM = 45.0f;
     for (size_t q = 0; q < squads_.size(); ++q) {
         const Squad& s = squads_[q];
+        // As well as its lord plays (the battle's Hard is a matter of purses and set battles, not of these).
+        if (s.owner < conquest_->sides().size()) aiSkill_ = conquest_->sides()[s.owner].difficulty == sim::Difficulty::Easy ? AiSkill::Easy : AiSkill::Normal;
         if (s.owner != local_ && aliveCount(s) > 0) aiRally(q);  // a computer's lord calls his broken men back, marching or standing
         if (s.owner == local_ || aliveCount(s) == 0 || standing(s).broken == aliveCount(s)) continue;  // (routed: beyond orders)
         const sim::Conquest::Stack* st = conquest_->findStack(s.stack);
@@ -201,7 +201,6 @@ void Battle::conquestAi(std::vector<sim::Command>& out) {
         const V3 c = squadCentre(s, false);
         if (aiBurn(q)) continue;  // its squad with fire: at the foe's timber in reach (as a skirmish's computer: one rule)
         if (nearestFoe(s.owner, c, kHoldM) == sim::kNoEntity) continue;  // nothing near: stand
-        aiFormation(q);  // (a square against horse, loose under arrows: the same rules as a skirmish's computer)
         aiFight(q, c, c, kHoldM);
     }
     // The computer's commands leave with this step; whatever the player's hand queued waits for flushOrders.

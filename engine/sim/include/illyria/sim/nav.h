@@ -41,11 +41,17 @@ public:
     // straight and let collisions stop them). Onto or off a raised floor
     // (Region::Floor) the way is its stair; on it, round its stones.
     bool findPath(const Vec3& from, const Vec3& to, std::vector<Vec3>& out, Gait gait = Gait::Foot) const;
+    // The same, going nowhere near `shun` (cells, sorted): another way than one already found.
+    bool findPathRound(const Vec3& from, const Vec3& to, const std::vector<int32_t>& shun, std::vector<Vec3>& out, Gait gait) const;
     // True if a ground unit can walk the straight segment: on a floor, clear
     // of its stones; onto or off one, only by the foot of its stair. On the
     // ground it keeps this gait's clearance from a site's stone (or no
     // nearer than its ends already are: one standing close walks off freely).
     bool clearLine(const Vec3& from, const Vec3& to, Gait gait = Gait::Foot) const;
+    // A route from `from`, each leg of it that would go through a house taken round the house instead.
+    void roundHouses(const Vec3& from, std::vector<Vec3>& route, Gait gait) const;
+    // p, or if it is in a house or against its wall, the nearest place clear of it.
+    Vec3 besideHouse(const Vec3& p, Fixed clear) const;
     // On the ground, blocked (water, cliff, wall, house, shut gate), under a
     // raised floor (which is solid to the ground), or within a man's
     // clearance of a site's stone.
@@ -131,6 +137,7 @@ private:
     Ground fineGround(Fixed x, Fixed y) const;
     Fixed speedAt(const Vec3& p, Gait gait) const;
 
+    mutable const std::vector<int32_t>* shun_ = nullptr;  // findPathRound's, while it looks
     const Terrain* terrain_ = nullptr;
     int32_t n_ = 0;
     int64_t cell_ = kCellSize;
@@ -220,6 +227,19 @@ private:
     // The cell of this gait's routes nearest p whose waypoint is in clear
     // sight of it (else the nearest open one), or -1 if none is near.
     int32_t nearestInSight(const Vec3& p, Gait gait) const;
+    // The houses, exactly. Their cells are shut, but a cell is as wide as a house: a man beside one stands in a shut cell himself, and
+    // his way out of it, or the last of it to a place by a wall, went through the house. Bucketed by kHouseCell metres.
+    struct HouseBox {
+        Fixed x0, y0, x1, y1;
+    };
+    static constexpr int32_t kHouseCell = 32;
+    std::vector<HouseBox> houses_;
+    std::vector<uint32_t> houseAt_;  // per bucket, offsets into houseIds_
+    std::vector<uint16_t> houseIds_;
+    int32_t houseN_ = 0;
+    std::vector<uint8_t> firm_;  // open_ as it was before the houses shut any of it
+    int32_t houseOn(const Vec3& a, const Vec3& b, Fixed clear) const;  // the first of them the way crosses, or -1
+    bool roundHouse(const Vec3& a, const Vec3& b, Fixed clear, std::vector<Vec3>& out) const;
     // Ground per terrain cell.
     std::vector<uint8_t> fine_;
     int32_t fineCells_ = 0;

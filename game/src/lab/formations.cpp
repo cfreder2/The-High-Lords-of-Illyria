@@ -17,7 +17,7 @@ namespace {
 using T = sim::UnitType;
 
 constexpr Formation kForms[] = {Formation::Line, Formation::DoubleLine, Formation::Box, Formation::Wedge,
-                                Formation::Loose, Formation::Encircle, Formation::Vee};
+                                Formation::Loose, Formation::Encircle, Formation::Vee, Formation::Crescent, Formation::Circle};
 constexpr int kSizes[] = {6, 12, 24};
 
 struct Foot {
@@ -115,6 +115,9 @@ void add_formations(Lab& l) {
         versus(Formation::Wedge, Formation::DoubleLine, false, "Two ranks hold a wedge.");
         versus(Formation::Vee, Formation::Wedge, true, "A V closes on a wedge.");
         versus(Formation::Vee, Formation::Line, false, "A line beats a V's arms.");
+        versus(Formation::Crescent, Formation::Wedge, true, "Its horns close on a wedge.");
+        versus(Formation::Crescent, Formation::Line, false, "A line beats a crescent's horns.");
+        versus(Formation::Circle, Formation::Line, false, "A circle attacks poorly.");
         versus(Formation::Loose, Formation::Line, false, "Loose order loses a melee.");
         if (n <= 12) {
             // Loose to cross, close up to fight: the loose squad halts 16 m short, forms a line where it stands, and goes in.
@@ -145,6 +148,7 @@ void add_formations(Lab& l) {
                 why.add(s);
             };
             ridden(Formation::Box, true, "A square has no back.");
+            ridden(Formation::Circle, true, "A circle has no back.");
             ridden(Formation::DoubleLine, false, "Horse behind break two ranks.");
             ridden(Formation::Line, false, "Horse behind break a line.");
         }

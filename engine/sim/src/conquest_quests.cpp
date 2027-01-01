@@ -311,11 +311,15 @@ void Conquest::pickUp(Stack& s) {
     }
 }
 
+// One dawn in so many brings an offer (with no hero left: one in kHireOddsNone), and the gold each level costs.
+constexpr uint32_t kHireOdds = 12, kHireOddsNone = 4;
+constexpr int32_t kHireRankGold = 60;
+
 void Conquest::questsNewDay() {
     // Purses pay their gold; then, now and then, a hero offers their sword to
     // a side with more than two cities for each hero it has, the price rising
-    // with each hero on the payroll, as in Warlords. Offers last until the
-    // next dawn.
+    // with each hero on the payroll, as in Warlords. A side with no hero left
+    // is offered one three times as often. Offers last until the next dawn.
     for (size_t s = 0; s < sides_.size(); ++s) {
         Side& side = sides_[s];
         int32_t heroes = 0;
@@ -327,19 +331,22 @@ void Conquest::questsNewDay() {
             }
         }
         offers_[s].open = false;
-        if (!side.alive || citiesOwned(static_cast<uint8_t>(s)) <= heroes * 2 || rng_.nextBelow(12) != 0) continue;
+        if (!side.alive || citiesOwned(static_cast<uint8_t>(s)) <= heroes * 2 || rng_.nextBelow(heroes == 0 ? kHireOddsNone : kHireOdds) != 0) continue;
         std::vector<int32_t> owned;
         for (size_t i = 0; i < cities_.size(); ++i)
             if (cities_[i].owner == s) owned.push_back(static_cast<int32_t>(i));
         Offer& o = offers_[s];
         o.open = true;
         o.city = owned[rng_.nextBelow(static_cast<uint32_t>(owned.size()))];
-        o.price = 150 + 100 * heroes + static_cast<int32_t>(rng_.nextBelow(51));
+        // Half are beginners; three in ten have a level behind them, two in ten two, and ask for it.
+        const uint32_t seasoned = rng_.nextBelow(10);
+        o.rank = seasoned < 5 ? 0 : seasoned < 8 ? 1 : 2;
+        o.price = 150 + 100 * heroes + kHireRankGold * o.rank + static_cast<int32_t>(rng_.nextBelow(51));
         const int32_t n = heroesHired_++;
         constexpr int32_t kNames = static_cast<int32_t>(sizeof kHeroNames / sizeof kHeroNames[0]);
         o.name = kHeroNames[n % kNames];
         if (n >= kNames) o.name += " the Younger";
-        offerCompanions(o);  // some come with rare troops of their own (conquest_rare.cpp)
+        offerCompanions(o);  // (conquest_rare.cpp)
         if (!side.human) hire(static_cast<uint8_t>(s), side.gold >= o.price + 100);  // keeping enough to train troops
     }
 }
@@ -359,7 +366,11 @@ bool Conquest::hire(uint8_t side, bool accept) {
     for (Stack& st : stacks_)
         if (st.owner == side && st.cx == c.cx && st.cy == c.cy && st.path.empty() && st.armies.size() < kMaxStack) home = &st;
     if (!home) home = &newStack(side, c.cx, c.cy);
-    home->armies.push_back(makeArmy(T::Hero, o.name));
+    Army hero = makeArmy(T::Hero, o.name);
+    hero.rank = o.rank;  // (and the kills that earned it, so that the next level is as far off as for any other)
+    hero.kills = heroRankKills(o.rank);
+    for (Man& m : hero.men) m.rank = hero.rank, m.kills = hero.kills;
+    home->armies.push_back(hero);
     hireCompanions(home, side, o, o.city);
     deed(side, o.name + " took service at " + continent_.cities()[static_cast<size_t>(o.city)].name + " for " + std::to_string(o.price) + " gold");
     return true;
@@ -475,6 +486,7 @@ void Conquest::hashQuests(StateHasher& h) const {
         h.addI64(o.price);
         h.addU64(o.companion == UnitType::Count ? kNoCompanionCode : static_cast<uint64_t>(o.companion));
         h.addI64(o.companions);
+        h.addI64(o.rank);
     }
     for (uint8_t f : artifactFound_) h.addU64(f);
     h.addI64(heroesHired_);

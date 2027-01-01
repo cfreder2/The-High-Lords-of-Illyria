@@ -1,6 +1,6 @@
 #pragma once
 
-// The March (docs/GAME_DESIGN.md §3.7): five skirmishes fought one after another by one army. The army is bought
+// The March, the menu's Long Walk (docs/GAME_DESIGN.md §3.7): six battles along one road against the Darkness, by one army. The army is bought
 // once. After each battle the men left alive go on to the next with their wounds half mended, their kills and their
 // rank; a squad with no man left is gone for good; a small purse fills gaps in the squads that can be filled. The
 // lord, the wizards and the dwarves cannot be replaced. Lose a battle and the march is over.
@@ -17,7 +17,7 @@
 namespace illyria::game {
 
 struct March {
-    static constexpr int kBattles = 5;
+    static constexpr int kBattles = 6;
     static constexpr int kPursePct = 14;      // gold won with each battle, as a share of what the army cost
     static constexpr int kHealShare = 2;      // a wound mends by one part in this many between battles
     static constexpr int kSeasonedBattles = 2, kVeteranBattles = 4;  // battles lived through that make a regular, a veteran
@@ -27,6 +27,8 @@ struct March {
         bool defend;
         int foePct;        // the other side's gold, as a share of what the player's army cost
         int siegeSeconds;  // a siege the player lays: the time he has to take the town (0: none)
+        const char* town;  // the town's name on the map ("": out on the road between two)
+        bool road() const { return town[0] == 0; }
     };
     static const Stage& stageInfo(int stage);
 
@@ -54,7 +56,7 @@ struct March {
 
     int budget = 0;  // what the army cost: the other side's hosts are measured against it
     bool easy = false;
-    int stage = 0;   // the battle to fight next (0-4); kBattles when all are won
+    int stage = 0;   // the battle to fight next (0-5); kBattles when all are won
     int purse = 0;
     bool lost = false;
     std::vector<Squad> squads;      // those with a man left, in the order bought

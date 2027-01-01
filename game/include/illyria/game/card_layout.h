@@ -2,17 +2,15 @@
 
 // Where the squad cards of the HUD go (game/native/hud.cpp). Every squad gets a card, always.
 //
-//  - One row of full cards (62 points tall) when the squads fit in one, the card narrowing a step or two first
-//    (132, 112, 96 points: widths the name still reads in). A small army loses nothing.
-//  - A wide window (kCardTwoRowWidth points or more) takes a SECOND row when one will not do, of compact cards
-//    (38 points tall: name, count, one status mark, the bar), so two rows stand 82 points against one row's 62.
-//  - Only when two rows overflow does the strip page: the last cell is "+N more" with its arrows.
-//  - A narrow window (a phone) keeps one row of full cards and pages.
+//  - A card is a soldier's picture in an iron frame (card_face.h). One row of full cards (84 points tall) when the
+//    squads fit in one, the card narrowing a step or two first (72, 64, 56 points).
+//  - A wide window (kCardTwoRowWidth points or more) takes a SECOND row when one will not do, of compact cards.
+//  - Only when two rows overflow does the strip page: the last cell is "+N" with its arrows.
+//  - A narrow window keeps one row of full cards and pages.
 //
-// The order is by role, not by muster: foot, bows, horse, then the rare ones (grenadiers, wizards and the other
-// oddities, catapults, the lord or hero last), the order within a role as mustered. The rare ones are set from the
-// right-hand end of the strip's last row backwards, so the lord is always the bottom right card and the catapults
-// beside him, however many foot there are (cardCell).
+// They stand together from the left, always: the lord first, then foot, bows, horse, and the rare ones (grenadiers,
+// wizards and the other oddities, catapults), the order within a role as mustered. So the lord is always the bottom
+// left card, and no card is ever on the other side of the screen.
 
 #include <algorithm>
 #include <string>
@@ -21,8 +19,8 @@
 namespace illyria::game {
 
 struct CardLayout {
-    float width = 132;    // one card
-    float height = 62;    // and its height: kCardH, or kCardCompactH in a strip of two rows
+    float width = 72;     // one card
+    float height = 84;    // and its height: kCardH, or kCardCompactH in a strip of two rows
     int rows = 1;         // rows of cards in the strip
     int columns = 0;      // cards in a row
     int perPage = 0;      // cards on a page (all of them unless paged)
@@ -32,11 +30,11 @@ struct CardLayout {
 };
 
 constexpr float kCardGap = 6;
-constexpr float kCardWidths[] = {132, 112, 96};  // the card's steps, widest first
-constexpr float kCardH = 62, kCardCompactH = 38;
+constexpr float kCardWidths[] = {72, 64, 56};  // the card's steps, widest first
+constexpr float kCardH = 84, kCardCompactH = 60;
 constexpr int kCardMaxRows = 2;
 constexpr float kCardTwoRowWidth = 900;  // a window this wide (points) or wider may take a second row
-constexpr float kCardPagerArrow = 24;    // the "+N more" cell: this much at each end is an arrow, the middle turns the page on
+constexpr float kCardPagerArrow = 18;    // the "+N" cell: this much at each end is an arrow, the middle turns the page on
 
 // The rows a window of that width may use: two on a desktop, one on a phone or a narrow window.
 inline int cardRowsFor(float windowWidth) { return windowWidth >= kCardTwoRowWidth ? 2 : 1; }
@@ -78,23 +76,21 @@ inline CardLayout layoutCards(int count, float avail, int maxRows = kCardMaxRows
 
 // --- The order ----------------------------------------------------------------------------------------------------
 
-// A squad's place in the strip by what it is (its type's name, sim::unitTypeName; the state JSON's "type"): 0 foot,
-// 1 bows, 2 horse, and from kCardRareRank the rare ones in the order they stand at the right-hand end. A type not
-// named here is foot.
-constexpr int kCardRareRank = 3;
+// A squad's place in the strip by what it is (its type's name, sim::unitTypeName; the state JSON's "type"): the lord,
+// foot, bows, horse, dwarves of the satchel, magic and beasts, engines. A type not named here is foot.
 inline int cardRoleRank(const std::string& type) {
     static const char* const kBows[] = {"Archers"};
     static const char* const kHorse[] = {"Light Cavalry", "Heavy Cavalry", "Wolf Riders", "Elephants", "Unicorns", "Griffins", "Pegasi"};
     static const char* const kDwarf[] = {"Dwarven Grenadiers", "Dwarven Legion"};
     static const char* const kMagic[] = {"Wizards", "Journeymen", "Dragons", "Devils", "Demons", "Archons"};
     const auto in = [&](const char* const* list, size_t n) { return std::any_of(list, list + n, [&](const char* s) { return type == s; }); };
-    if (type == "Hero") return kCardRareRank + 3;
-    if (type == "Catapults") return kCardRareRank + 2;
-    if (in(kMagic, sizeof kMagic / sizeof *kMagic)) return kCardRareRank + 1;
-    if (in(kDwarf, sizeof kDwarf / sizeof *kDwarf)) return kCardRareRank;
-    if (in(kHorse, sizeof kHorse / sizeof *kHorse)) return 2;
-    if (in(kBows, sizeof kBows / sizeof *kBows)) return 1;
-    return 0;
+    if (type == "Hero") return 0;
+    if (type == "Catapults") return 6;
+    if (in(kMagic, sizeof kMagic / sizeof *kMagic)) return 5;
+    if (in(kDwarf, sizeof kDwarf / sizeof *kDwarf)) return 4;
+    if (in(kHorse, sizeof kHorse / sizeof *kHorse)) return 3;
+    if (in(kBows, sizeof kBows / sizeof *kBows)) return 2;
+    return 1;
 }
 
 // The cards' order: positions into `ranks` (one a squad, as mustered), by rank, the muster's order kept within one.
@@ -107,20 +103,11 @@ inline std::vector<int> cardOrder(const std::vector<int>& ranks) {
 
 // --- Cells and hits -----------------------------------------------------------------------------------------------
 
-// The cell (row * columns + column) of the k-th card in order, on `page`; -1 when it is on another page. The last
-// `rare` cards of the order are set from the end of the strip backwards: on one page the lord is the last cell of the
-// last row, on a paged strip (whose last cell is the arrows) the cell before it, on the last page.
-inline int cardCell(const CardLayout& l, int count, int rare, int page, int k) {
+// The cell (row * columns + column) of the k-th card in order, on `page`; -1 when it is on another page.
+inline int cardCell(const CardLayout& l, int count, int page, int k) {
     if (k < 0 || k >= count || l.columns <= 0) return -1;
-    rare = std::clamp(rare, 0, count);
-    if (!l.paged) {
-        const int cells = l.rows * l.columns;
-        return k >= count - rare ? cells - (count - k) : k;
-    }
-    if (k / l.perPage != page) return -1;
-    const int onLast = count - (l.pages - 1) * l.perPage;  // cards on the last page
-    if (page == l.pages - 1 && k >= count - std::min(rare, onLast)) return l.perPage - (count - k);
-    return k % l.perPage;
+    if (!l.paged) return k;
+    return k / l.perPage == page ? k % l.perPage : -1;
 }
 
 struct CardRect {
@@ -134,10 +121,10 @@ inline CardRect cardCellRect(const CardLayout& l, int cell, float x0, float y0) 
     const int columns = std::max(1, l.columns);
     return {x0 + static_cast<float>(cell % columns) * (l.width + kCardGap), y0 + static_cast<float>(cell / columns) * (l.height + kCardGap), l.width, l.height};
 }
-// The "+N more" cell of a paged strip: the last cell. Its left end is the arrow back, its right end the arrow on, and
+// The "+N" cell of a paged strip: the last cell. Its left end is the arrow back, its right end the arrow on, and
 // the middle turns to the next page (round to the first after the last), so a press anywhere on it does something.
 inline CardRect cardPagerRect(const CardLayout& l, float x0, float y0) { return cardCellRect(l, l.rows * l.columns - 1, x0, y0); }
-// How many squads are on other pages than this one: the N of "+N more".
+// How many squads are on other pages than this one: the N of "+N".
 inline int cardsElsewhere(const CardLayout& l, int count, int page) {
     return l.paged ? count - std::clamp(count - page * l.perPage, 0, l.perPage) : 0;
 }
@@ -146,13 +133,13 @@ struct CardHit {
     enum What { None, Card, Back, On, More } what = None;
     int card = -1;  // Card: which, in order
 };
-inline CardHit cardAt(const CardLayout& l, int count, int rare, int page, float x0, float y0, float px, float py) {
+inline CardHit cardAt(const CardLayout& l, int count, int page, float x0, float y0, float px, float py) {
     if (l.paged) {
         if (const CardRect r = cardPagerRect(l, x0, y0); r.has(px, py))
             return {px < r.x + kCardPagerArrow ? CardHit::Back : px >= r.x + r.w - kCardPagerArrow ? CardHit::On : CardHit::More, -1};
     }
     for (int k = 0; k < count; ++k) {
-        const int cell = cardCell(l, count, rare, page, k);
+        const int cell = cardCell(l, count, page, k);
         if (cell >= 0 && cardCellRect(l, cell, x0, y0).has(px, py)) return {CardHit::Card, k};
     }
     return {};

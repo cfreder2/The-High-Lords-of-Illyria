@@ -5,12 +5,19 @@ country (the last lord standing, or more than half of the 80 towns, when the res
 
 ## 1. Nobody starts with a castle
 
-Every lord, the player's and the computer's, begins in open country in his old homeland with a warband and a war chest:
+Every lord, the player's and the computer's, comes ashore at a port of his own nation's with a warband and a war chest:
 his hero, a squad of light infantry, a squad of archers and his realm's few rare troops.
 
 - **The old capitals stand neutral**, each with a strong garrison. Your own is the nearest great prize, not a gift.
-- **The camps** lie clear of every town and at least eight cells (350 m) from one another, by a village each where the land allows.
-- **The first step is a village.** The news of day one names it and says which way it lies. The warband starts a short march from the open village nearest its homeland: eight men
+- **The ports** (`Conquest::ports`, `engine/sim/src/conquest_ports.cpp`): eight, one a nation, the same in every war. They are found from
+  the coastline: dry, gentle shore with open sea before it (no lake, no river mouth), joined by land to every old capital; a village
+  to march to by a way that goes through no walled town, close by none and over no mountain pass; and the band's own ground 95 m or more from any
+  walls, since a garrison shoots at whoever stands in its bows' reach. Of all such shores the eight farthest apart with the most even
+  first marches are taken: 392 to 1,594 m to the nearest other port, 5 to 185 seconds' march to the first village, and no two lords by the same village. Each
+  nation is given one so that all together land as near their old capitals as may be. A port is a pier, a ship, stores and a banner: a place to land,
+  which nobody holds, takes or burns. The east coast is all mountain and has none.
+- **Quiet water:** the sea by a lord's own port does not make the drowned likelier, as water elsewhere does.
+- **The first step is a village.** The lord names it as they land and says which way it lies. The warband starts a short march from an open village: eight men
   of its levy hold the green. A village pays a little gold and raises light infantry, which takes days.
 - **The purse runs down** until you hold something. The band costs pay from the first dawn.
 - **Your seat** is the first walled town you take (deed: "We raise our seat at ..."). Take a capital, and your seat moves

@@ -20,6 +20,7 @@ struct ConquestOrders {
     // A town changing hands as when a banner reaches the top, and a computer lord's dawn (tests/test_conquest_realm.cpp).
     static void transfer(Conquest& c, int32_t city, uint8_t side) { c.transfer(city, side); }
     static void runAi(Conquest& c, uint8_t side) { c.runAi(side); }
+    static void questsDawn(Conquest& c) { c.questsNewDay(); }  // (purses, and a hero for hire now and then)
     static void council(Conquest& c) { c.council(); }  // (as at a tenth dawn)
     // A side's chest, and a man of a stack's army, to set a scene (tests/test_fire_option.cpp).
     static int32_t& gold(Conquest& c, uint8_t side) { return c.sides_[side].gold; }
@@ -32,6 +33,16 @@ struct ConquestOrders {
     static void take(Conquest& c, size_t i, uint8_t side) { c.take(c.places_[i], side); }
     static void encounter(Conquest& c) { c.encounter(); }
     static void peace(Conquest& c, uint8_t side, uint32_t until) { c.sides_[side].peace = until; }
+    static void bless(Conquest& c, int32_t city) { c.cities_[static_cast<size_t>(city)].frozen = false; }
+    static void lose(Conquest& c, uint32_t stack, uint32_t army) {  // (an army gone, a hero too: no order does that)
+        std::vector<Army>& armies = c.stackById(stack)->armies;
+        for (size_t k = 0; k < armies.size(); ++k)
+            if (armies[k].id == army) {
+                c.release(armies[k]);
+                armies.erase(armies.begin() + static_cast<long>(k));
+                return;
+            }
+    }
     static void begone(Conquest& c, uint32_t stack) {
         if (Conquest::Stack* s = c.stackById(stack))
             while (c.findStack(stack) && !s->armies.empty() && c.disband(stack, s->armies.front().id)) {}
@@ -54,6 +65,7 @@ struct ConquestOrders {
                     break;
                 }
     }
+    static const std::vector<uint16_t>& march(const Conquest& c, int32_t city) { return c.marchField(city); }  // (metres of marching to a town, by cell)
     static Man& man(Conquest& c, uint32_t stack, size_t army, size_t man) { return c.stackById(stack)->armies[army].men[man]; }
 };
 

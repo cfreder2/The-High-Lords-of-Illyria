@@ -32,7 +32,7 @@ The camera comes down until one soldier fills the screen and goes up until the w
 Everything starts with choosing who is to obey.
 
 - **One soldier:** tap him. A second tap on him (or a double-tap, or a double-click) selects **every soldier of his kind** the camera can see.
-- **A hero:** tap his gold card.
+- **A hero:** tap his card, the first of the row.
 - **Everyone in view:** on a desktop, [[Ctrl]] + [[A]] (on a Mac [[⌘]] + [[A]]) selects every soldier of yours the camera can see; with [[Shift]] too, the whole army.
 - **A box:** press and hold on your own men (or anywhere with nothing selected), and drag: everyone of yours inside the box is selected. On a desktop, shift-drag draws a box at once.
 - **Adding and removing:** on a desktop, shift-click adds a soldier to the selection or takes him out.
@@ -42,7 +42,7 @@ Everything starts with choosing who is to obey.
 
 Selected soldiers wear a **blue ring**. The cards of heroes and groups wholly selected light up, dashed when only part of a group is. Above the action row, a line names the selection and the small edges of the first man in it (chapter [](#battle-edges)): *12 Heavy Infantry · edges: home land +3% · veterans +6%*.
 
-![A squad selected: blue rings under its men, the action row and the selection line along the bottom.](images/shots/battle_selected.jpg)
+![The whole host selected: its cards at the bottom left, the orders it can be given above them, and dotted rings showing how far its missiles reach.](images/shots/battle_selected.jpg)
 
 ![A box drawn by holding on your own men and dragging.](images/shots/battle_box.jpg)
 
@@ -50,7 +50,7 @@ Zoomed far out, when the soldiers are only specks, a tap near a squad picks the 
 
 ## The cards {#cards}
 
-The row along the bottom holds only two kinds of card, so it stays short however big the army is: your **heroes**, in gold at the front (finding your heroes always matters), and the **groups** you have made yourself. A battle begins with no groups. A hero's card shows a crown, his name, a health bar and his level; tap it to select him, and again to bring the camera to him.
+The cards stand together at the bottom left, your lord first, then a card a squad: the face of the kind in your colours, with a notch under it for each man left. Click a card to select those men, and again to bring the camera to them. In an army too big for the row the last card opens the rest.
 
 ## Groups {#groups}
 
@@ -58,6 +58,7 @@ You may keep up to ten **groups** of your own choosing, any soldiers you like.
 
 - **Making one:** select the soldiers, then tap **+ New group**, which appears after the heroes whenever the selection is not already a card, or press [[G]]. The selection becomes a group with its own card: its number, its kind, how many live and a health bar. Tap the card to select the group, and again to bring the camera to it.
 - **Changing one:** a long press on a group card puts the current selection into it instead, or forgets the group if it is the selection already.
+- **Splitting:** [[Shift]] + [[G]], or the forked road over the cards, makes two groups of the men selected, as equal as can be: each kind is shared between them, and men who stand together stay together. The first half is left selected; the number of the other calls it. A group that is split gives up its number to its halves.
 - **Ungrouping:** on a desktop, [[U]] forgets every group whose soldiers are all selected; the soldiers stay selected. Recall a group with its number and press [[U]] to be rid of it.
 - **On a desktop:** [[Alt]] (or [[Ctrl]] where the browser allows) and a number **makes** the selection that group; the number alone **recalls** it; the number twice brings the camera to it.
 

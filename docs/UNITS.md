@@ -46,7 +46,7 @@ HP of the mounted kinds is the rider's and his mount's, two lives: docs/GAME_DES
 | Demons | 8 | 320 | 3.60 | 1.10 | 5.0 | 3.4 | 40 | cleave | 1.60 s | 1.2 | 8 |  | 30% |  |
 | Undead | 5 | 70 | 1.80 | 0.40 | 1.0 | 1.8 | 11 | slash | 1.40 s | 0.6 | 0 |  | never | no blood;  |
 | Archons | 8 | 170 | 2.40 | 0.80 | 2.0 | 2.8 | 26 | slash | 1.20 s | 0.8 | 3 |  | 30% | out of the game for now;  |
-| Hero | 4 | 260 | 2.00 | 0.50 | 2.0 | 2.8 | 30 | slash | 1.10 s | 0.8 | 3 | 55% | never |  |
+| Hero | 4 | 420 | 2.00 | 0.50 | 2.0 | 2.8 | 34 | slash | 1.10 s | 0.8 | 3 | 55% | never |  |
 | Dwarven Grenadiers | 4 | 70 | 1.30 | 0.45 | 1.0 | 1.6 | 5 | blunt | 1.20 s | 0.5 | 0 |  | 60% |  |
 | Journeymen | 2 | 50 | 1.80 | 0.40 | 1.0 | 2.3 | 6 | blunt | 1.20 s | 0.5 | 0 |  | 120% | heals 35 every 2.5 s, 6 charges;  |
 | Warriors | 5 | 80 | 1.90 | 0.45 | 1.2 | 2.2 | 17 | slash | 1.20 s | 0.6 | 0 | 65% | 85% |  |
@@ -133,8 +133,8 @@ given fire for gold, when it is raised or later in a town of its own lord (or th
 
 | Squad | Plain | The option | With it | What it gives | Bought again |
 |---|---|---|---|---|---|
-| Light Cavalry (8) | 20 gold | +40 gold | 60 gold | 1 Molotov a rider | 5 gold a bottle |
-| Archers (12) | 30 gold | +60 gold | 90 gold | 5 fire arrows an archer | 1 gold a fire arrow |
+| Light Cavalry (8) | 15 gold | +40 gold | 55 gold | 1 Molotov a rider | 5 gold a bottle |
+| Archers (12) | 26 gold | +60 gold | 86 gold | 5 fire arrows an archer | 1 gold a fire arrow |
 
 Upkeep is the plain squad's. A rider never throws his bottle of his own accord: it is for an engine (a sortie), for
 timber, a gate or ground he is ordered to throw it at; once it is thrown he fights as he always did. What is spent stays

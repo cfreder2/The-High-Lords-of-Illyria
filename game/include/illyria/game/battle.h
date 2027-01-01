@@ -25,6 +25,7 @@
 
 namespace illyria::game {
 
+
 class BattleMode;  // mode.h
 
 // How a squad arranges itself, as in Myth: each soldier keeps his place as
@@ -40,22 +41,25 @@ class BattleMode;  // mode.h
 //   Encircle    a wide crescent around the point, everyone facing outward
 //   Vee         a V, the point at the back and the arms reaching forward:
 //               whatever comes at the point is taken in both flanks
-enum class Formation : uint8_t { Line, DoubleLine, Box, Wedge, Loose, Encircle, Vee };
-constexpr int kFormationCount = 7;
-// The picker's order, which is also the desktop keys 1-7 (0 is Scatter).
+//   Crescent    a bow bent toward the enemy, the middle at the back and the
+//               horns forward: he is taken round both sides; bowmen behind
+//   Circle      a ring, everyone facing out, bowmen and the like inside it
+enum class Formation : uint8_t { Line, DoubleLine, Box, Wedge, Loose, Encircle, Vee, Crescent, Circle };
+constexpr int kFormationCount = 9;
 constexpr Formation kFormationOrder[kFormationCount] = {Formation::Line,  Formation::DoubleLine, Formation::Box,  Formation::Wedge,
-                                                        Formation::Loose, Formation::Encircle,   Formation::Vee};
-// What the player is offered (the picker and the cycle key): the six that have a purpose. Encircle is not among them: it
+                                                        Formation::Loose, Formation::Encircle,   Formation::Vee,  Formation::Crescent, Formation::Circle};
+// What the player is offered (the buttons, the desktop keys shift + 1-8, the cycle key): the eight that have a purpose. Encircle is not among them: it
 // lost every melee and did no better than a line round a giant (docs/BALANCE.md, "The tactics lab"). Its place in the
 // enum, its shape and its rules stay, so that saves, replays and a squad already in it are as they were.
-constexpr int kPickerCount = 6;
-constexpr Formation kPickerOrder[kPickerCount] = {Formation::Line, Formation::DoubleLine, Formation::Box, Formation::Wedge, Formation::Loose, Formation::Vee};
+constexpr int kPickerCount = 8;
+constexpr Formation kPickerOrder[kPickerCount] = {Formation::Line, Formation::DoubleLine, Formation::Box, Formation::Wedge, Formation::Loose, Formation::Vee,
+                                                    Formation::Crescent, Formation::Circle};
 const char* formationName(Formation f);
 // What it is for, in six words or fewer, as the tactics lab proves it (docs/BALANCE.md, "The tactics lab").
 const char* formationPurpose(Formation f);
 // The world's name for it (sim::FormationKind has one more, None, first).
 constexpr sim::FormationKind simFormation(Formation f) { return static_cast<sim::FormationKind>(static_cast<int>(f) + 1); }
-// The picker's tenth entry, after the nine: the selection as it stands
+// The picker's last entry, after the formations: the selection as it stands
 // (Battle::keepShape), its own arrangement kept as it moves.
 constexpr int kKeepShapeId = kFormationCount;
 constexpr const char* kKeepShapeName = "";
@@ -181,6 +185,10 @@ struct SkirmishSetup {
     // side's squads as they stand, coming in waves (CarriedSquad::comesAt); at the Ford only.
     bool few = false;
     std::vector<CarriedSquad> foeRoster;
+    // The Long Walk: a siege's town by its name on the map (none: siegeTown), and the other side the Darkness's: the men it
+    // has taken, without fear, and the dead (darkArmy), raised with the same purse.
+    std::string town;
+    bool dark = false;
 };
 inline constexpr int kFordPurse = 300;
 // The types a skirmish may buy: what a Conquest city trains (Conquest::trainable).
@@ -198,6 +206,9 @@ std::vector<Buy> buyArmy(int budget, bool engines, int every = kFieldEngines, in
 
 // A battle fought from the conquest: the armies of each side, as they stand.
 const sim::Continent::City& siegeTown(const sim::Continent& c);
+const sim::Continent::City* townNamed(const sim::Continent& c, const std::string& name);
+// The Darkness's host for `budget` gold: corrupted foot and bowmen with the dead among them, and no horse.
+std::vector<Buy> darkArmy(int budget, bool engines, int every, int most);
 // The capital nearest Oakhaven Ford, for a siege of two doors.
 const sim::Continent::City& capitalTown(const sim::Continent& c);
 
@@ -237,6 +248,7 @@ struct GroundMark {
     float size;
     uint32_t tick;
     uint32_t seed;
+    bool dark = false;  // blood: of one of the Darkness's men, all but black
 };
 
 // What the water shows (battle_water.cpp), read by its shader: a ring spreading on the surface from where something
@@ -271,6 +283,9 @@ struct TrunkPose {
     bool moving = false;  // still coming down, or rolling
 };
 bool trunkPose(const sim::SceneryFire& s, const sim::Obstacle& o, float ticks, TrunkPose& out);
+
+// How far out from a blessed town's heart its frost has broken, so many ticks on (battle_thaw.cpp).
+float thawReach(uint32_t ticks);
 
 struct Particle {
     enum class Kind : uint8_t { Fire, Smoke, Spark, Dirt, Heal, Flash, Spray, Steam, Flame, Ember, Soot, Blast, Earth, Plume, Blood, Shock };
@@ -347,6 +362,7 @@ public:
     static constexpr float kStormWeakM = 150.0f;   // ... and a door counts this much nearer for the share of its strength it has lost
     static constexpr float kStormStageM = 110.0f;  // a computer's squad going in by a door it did not camp before forms up this far out from it first (aiStorm)
     static constexpr float kSiegeScope = 250.0f;  // the engines of a computer side take the gates this near them (aimEngines): one siege at a time
+    static constexpr float kEngageMetres = 25.0f;  // farther than this from a squad to engage, they go up to it together
     static constexpr float kGatherMetres = 60.0f;  // an attack on a foe farther than this is a march together first
     static constexpr size_t kMaxParticles = 6000;
     static constexpr size_t kMaxWaterRings = 256, kMaxWaterDye = 40;
@@ -394,6 +410,7 @@ public:
     bool siegeFocus(V3& at, float& distance, V3& out) const;
     // Who the player is fighting, for the HUD.
     const std::string& foeName() const { return foeName_; }
+    bool darkFoe() const { return darkFoe_; }
 
     // Runs as many fixed ticks as `seconds` of wall time covers (times the game speed), at most kMaxTicksPerFrame, and
     // with `budgetMs` (0: none) no more once the ticks have taken that long: a slow machine plays the battle slower
@@ -434,7 +451,7 @@ public:
     // door thrown wide; the light come down on the place; one come down in it set on his feet.
     enum class Ruin : uint8_t { Grind, Burst, Light, Alight };
     void ruinShown(Ruin what, const V3& at, const V3& out);
-    void spadeful(const V3& at);  // earth thrown up by a man digging
+    void spadeful(const V3& at, const V3& speed);  // earth thrown from a digger's spade
     // The army (squad) the selection is exactly (every man of it and no other), or 0.
     uint32_t selectedArmy() const;
 
@@ -528,6 +545,10 @@ public:
     void clearGroup(int slot);
     // Ungroup: forgets every group whose living men are all selected. How many went.
     int ungroupSelection();
+    // Splits the selection into two groups of as near the same men as can be, each kind shared between them, by where they
+    // stand along the longer way of the body; the first is left selected. The two groups' slots, or {-1, -1} (fewer than two
+    // men, or no slots free).
+    std::pair<int, int> splitSelection();
     // Tab (dir +1) and Shift+Tab (-1): select the next or previous group of units. The cycle runs over the saved groups first, in
     // key order (1-9, then 0), then over the squads that are in no saved group, in squad order; it wraps at both ends. From a
     // selection that is none of them, forward goes to the first, back to the last. False when there is nothing to cycle to.
@@ -642,7 +663,15 @@ public:
     // The lord's Rally: every broken man of his within 40 m turns back at once; then he waits half a minute. False (and a notice)
     // when there is no lord, he has just called, or nobody broken hears him.
     bool orderRally();
+    // A frozen town of the local side's blessed: the nearest priest or hero (of those selected, if one is) goes to its well.
+    bool orderBless(size_t city);
+    bool selectionBlesses() const;
+    // The selected raise a banner on the land there (Conquest::raiseBanner): a man alone takes a day, more are quicker.
+    bool orderBanner(const V3& at);
+    bool canOrderBanner() const;
+    bool selectionThrowsFire() const;  // a wizard is among them: fireballs
     struct RallyState {
+        bool chosen = false;  // he is among the selected: only then is the call theirs to give
         bool lord = false;  // a lord of the player's is on the field
         int cooldown = 0;   // seconds until he may call again
         int heard = 0;      // broken men in his earshot now
@@ -674,6 +703,8 @@ public:
     // soldier, of either side (a force attack on a friend): missile troops
     // keep to a bowshot and shoot him, the rest run him down. When he falls
     // each decides for himself: another foe, or back to his squad.
+    // At that man's whole squad, each man his own foe; and at that one man, at all costs.
+    void orderEngage(sim::EntityId target);
     void orderAttackUnit(sim::EntityId target);
     // Horse sent at a foe's engine ride out, throw their oil at it, cut down what stands by it and ride back (sim Command::Sortie).
     void orderSortie(sim::EntityId engine);
@@ -686,6 +717,11 @@ public:
     bool isEngine(sim::EntityId id) const;
     // A work held by another side than ours (or nobody's but a watchtower, which is anyone's to climb).
     bool workIsFoes(int index) const;
+    // Whether a tap here is on a watchtower's platform that some of those selected can go up to (no foe on it, and room);
+    // orderClimb sends up as many as there is room for, bowmen before the rest and the nearest first.
+    bool canClimbTo(int index) const;
+    bool onDeck(const Camera& camera, int index, float x, float y, float pixelScale) const;
+    void orderClimb(int index);
     // Missile troops shoot at the spot; the rest march there, fighting
     // whoever they meet.
     void orderAttackGround(const V3& at);
@@ -719,6 +755,7 @@ public:
         int index = -1;  // the unit (index), gate, wall ring, obstacle or work
         int squad = -1;  // zoomed far out: the squad nearest the finger (index -1)
         V3 at;           // where on the ground
+        bool deck = false;  // Work: on a watchtower's platform, not its legs
     };
     Pick pickAt(const Camera& camera, float x, float y, float pixelScale) const;
     // Set pieces (arenas.cpp): the one under the finger; a man sent to work it; what the pointer says of it; and the
@@ -751,7 +788,7 @@ public:
     // is a satchel (or ground) to set off (orderDetonate).
     // Guard: the next tap is the friend the selection is to guard (orderGuard).
     // FireArrows: the next tap is the ground archers with fire arrows set alight (orderFireArrows); Shift: another after it.
-    enum class OrderMode : uint8_t { Normal, Attack, ForceMarch, LaySatchel, Detonate, Guard, TakeSatchel, LightRun, FireArrows };
+    enum class OrderMode : uint8_t { Normal, Attack, ForceMarch, LaySatchel, Detonate, Guard, TakeSatchel, LightRun, FireArrows, RaiseBanner };
     void setOrderMode(OrderMode m) { orderMode_ = m; }
     OrderMode orderMode() const { return orderMode_; }
     // Modifier keys held on the desktop: force (Ctrl/Cmd) and march (Alt).
@@ -760,7 +797,7 @@ public:
         marchKey_ = march;
     }
     // The orders given from now on are run, not walked (a second click on the heels of the first).
-    void setHurry(bool on) { hurry_ = on; }
+    void setHurry(bool on) { hurry_ = on; }  // (a second click on the ground: Go, at a run and deaf to the enemy)
     // What a tap there would do, for the desktop cursor and the tests.
     // GateSwing: one of our own gates, which a tap opens or shuts.
     enum class Intent : uint8_t { None, Select, Attack, AttackObject, AttackGround, Cannot, Move, ForceMarch, GateSwing };
@@ -778,7 +815,7 @@ public:
     struct Event {
         uint32_t at = 0;
         std::string text;
-        bool tidings = false;  // what has befallen the war (Conquest::deeds): told large, in the middle
+        bool tidings = false;  // what has befallen the war (Conquest::deeds): told on the screen. The rest is kept, not shown: it is plain on the field
     };
     static constexpr uint32_t kEventShown = 7 * sim::kTicksPerSecond, kEventKeep = 30 * sim::kTicksPerSecond;
     const std::vector<Event>& events() const { return events_; }
@@ -956,6 +993,7 @@ public:
     // A squad to a post, facing `face`, and standing there on Hold.
     void aiPost(size_t squad, const V3& post, const V3& face);
     void aiAttack(size_t squad, sim::EntityId target);
+    void aiEngage(const Squad& s, const sim::Unit& target);
     void aiHalt(size_t squad);
     // A computer's lord calls the Rally when enough of his broken men hear him: the player's own command (Command::Rally).
     void aiRally(size_t squad);
@@ -1107,7 +1145,6 @@ public:
             bool hero = false;
         };
         int promoted = 0;                 // men of the local side who rose a rank and lived
-        bool conquest = false;            // a fight of a Conquest (fightReport): the war goes on; a squad there has one rank
         std::vector<Row> rows;
         std::string best;                 // the squad with the most kills ("" with none)
         std::vector<std::string> fallen;  // heroes fallen, the local side's first
@@ -1115,14 +1152,7 @@ public:
         std::string advice;               // lost: what cost him most, and what to do about it (battle_end.cpp)
     };
     Result result() const;
-    // A Conquest has no end of battle, but its fights end (battle_events.cpp, observeFight): when the local side's
-    // men have fought and then not struck a blow for kFightOverTicks, the results sheet of that fight (who was in it,
-    // what each lost and killed, who rose a rank, whether a host quit the field). It stays until dismissed; whoever
-    // steps the conquest holds its clock while it is up. A brush under kFightWorth dead is not told.
-    static constexpr uint32_t kFightFreshTicks = 5 * sim::kTicksPerSecond, kFightOverTicks = 8 * sim::kTicksPerSecond;
-    static constexpr int kFightWorth = 6;
-    const Result* fightReport() const { return fightTold_ ? &fightReport_ : nullptr; }
-    void dismissFightReport() { fightTold_ = false; }
+    // (A Conquest has none: its fights end nothing, and the field itself says how each went. No sheet, no word, no pause.)
     // The local side's squads as they stand now, for whoever carries them to another battle (march.h): every squad it
     // began with, the wiped out too (no men), each living man with his health, rank and kills.
     std::vector<CarriedSquad> carried() const;
@@ -1205,6 +1235,16 @@ public:
     // Interpolated presentation positions.
     V3 unitPosition(size_t index) const;
     bool unitMoving(size_t index) const;
+    float unitYaw(size_t index) const;  // the way he is drawn facing
+    // Men drawn elsewhere than they are, for a scene (landing.h): the simulation knows nothing of it. Empty: nobody.
+    struct Staged {
+        V3 at;
+        float yaw = 0;
+        bool moving = false;
+    };
+    void stage(std::unordered_map<sim::EntityId, Staged> men) { staged_ = std::move(men); }
+    // Water thrown up at a place, so much a call (a ship's bow).
+    void spray(const V3& at, const V3& vel, float life, float size) { emit(Particle::Kind::Spray, at, vel, life, size); }
     uint32_t deathTick(size_t index) const { return deathTick_[index]; }
     // When a soldier last struck or loosed, and was last hurt (UINT32_MAX: never).
     uint32_t attackTick(size_t index) const { return attackTick_[index]; }
@@ -1266,6 +1306,8 @@ private:
     float siegeRadius_ = 0;
     int siegeDoors_ = 0;
     std::string foeName_ = "Red Hand";
+    bool darkFoe_ = false;      // the other side is the Darkness's (SkirmishSetup::dark)
+    sim::UnitStats fielded(sim::PlayerId owner, sim::UnitType type, bool fire) const;  // (no fear in the Darkness's men)
     void setUpFord(const SkirmishSetup& setup);
     void setUpField(const SkirmishSetup& setup);
     void setUpSiege(const sim::Continent::City& town, const SkirmishSetup& setup);
@@ -1364,6 +1406,8 @@ private:
     void applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim::World& source, V3 shift, bool own);
     // Each tick's deaths, seen and heard (battle_deaths.cpp): blood rain, smoke, sound effects.
     void presentDeaths();
+    void presentThaw();         // a town's frost breaking (battle_thaw.cpp)
+    bool darkBlood_ = false;    // whoever is bleeding just now is one of the Darkness's: his drops and marks are black
     // What burns, seen (battle_fire.cpp): flames, embers and smoke over every square alight and on every tree, shrub
     // and log, men and timber alight, what smoulders after; an oil bottle's shatter, a powder blast, a fireball's burst.
     void presentFire();
@@ -1407,10 +1451,13 @@ private:
     void aiAnswer(const sim::HelpCall& call);
     // The computer's choice of formation, by the same rules the player has (world_formation.cpp): a square against horse
     // coming, loose order under arrows it cannot answer, else its kind's own.
-    void aiFormation(size_t squad);
+    // The formation the moment asks for (Normal and Hard). True while it stands in a ring (AiMemo::ringUntil): no other order.
+    bool aiFormation(size_t squad);
+    bool aiHornsServe(const Squad& s, const V3& c, size_t men) const;
+    bool aiRing(size_t squad, const std::vector<sim::EntityId>& alive, const V3& c, bool fighting);
     std::vector<Call> calls_;
     void moveGroup(sim::PlayerId owner, std::vector<sim::EntityId> units, Formation formation, const V3& to,
-                   const V3* face, const V3& fallbackFacing, bool force = false);
+                   const V3* face, const V3& fallbackFacing, bool force = false, bool besideOthers = false);
     // Who goes where, and faces which way.
     struct MarchOrder {
         sim::EntityId id;
@@ -1424,6 +1471,7 @@ private:
     // The block (blockLayout) of a big army, men placed by post and then by where they stand.
     static bool blockFits(Formation formation, int count);
     bool standsTooWide(const std::vector<sim::EntityId>& units) const;
+    std::vector<MarchOrder> planBow(const std::vector<sim::EntityId>& units, Formation formation, const V3& to, const V3& facing) const;
     std::vector<MarchOrder> planBlock(const std::vector<sim::EntityId>& units, const V3& to, const V3& facing, int front = 0) const;
     // A formation at `to`: the soldiers nearest the front take the front
     // ranks, keeping their order left to right, so no one crosses another.
@@ -1438,6 +1486,7 @@ private:
     // order's men together, moved to where they now stand), else where he is.
     Shape shapeOf(const std::vector<sim::EntityId>& units) const;
     // Places on a rock, a tree or a house moved just clear of it, where a man can stand.
+    void ownGround(std::vector<MarchOrder>& plan, const V3& facing, sim::PlayerId owner) const;
     void keepClear(std::vector<MarchOrder>& plan) const;
     // The selection's march (or these of it): as they stand or in its formation.
     std::vector<MarchOrder> planSelection(const std::vector<sim::EntityId>& units, const V3& to, const V3& facing, int front = 0) const;
@@ -1477,23 +1526,8 @@ private:
     }
     // The strip of events (events()), called once after each step of the world.
     void observeSquads();
-    void observeFight();
-    struct FightWatch {
-        struct Entry {
-            uint32_t army = 0;
-            std::string name;
-            int alive = 0, kills = 0, rank = 0;
-            bool hero = false;
-        };
-        std::vector<Entry> armies;  // the local side's squads that have fought in it, as each stood when it joined
-        uint32_t began = 0, last = 0;  // on the events' clock
-        bool weQuit = false, foeQuit = false;
-    };
-    FightWatch fight_;
     size_t deedsTold_ = SIZE_MAX;  // of the conquest's (none: this one's are not looked at yet)
-    Result fightReport_;
-    bool fightTold_ = false;
-    void announce(const std::string& text);
+    void announce(const std::string& text, bool tidings = false);
     void collectTactics();
     sim::EntityId lordOf(sim::PlayerId owner, bool controllableOnly) const;
     int idleCursor_ = -1;                     // the squad the idle key last chose
@@ -1529,7 +1563,10 @@ private:
             --b_.scopeDepth_;
             if (!outer_) return;
             // (Hurried, or breaking away: at a run.)
-            for (size_t i = first_; i < b_.pending_.size(); ++i) b_.pending_[i].run |= b_.hurry_;
+            // Hurried to a place, not at a foe: Go, deaf to the enemy on the way.
+            const auto begun = b_.pending_.begin() + static_cast<std::ptrdiff_t>(first_);
+            const bool go = b_.hurry_ && std::all_of(begun, b_.pending_.end(), [](const sim::Command& c) { return c.type == sim::Command::Type::Move; });
+            for (size_t i = first_; i < b_.pending_.size(); ++i) b_.pending_[i].run |= b_.hurry_, b_.pending_[i].force |= go;
             b_.settleOrders(first_);
             b_.appending_ = false;
         }
@@ -1559,6 +1596,10 @@ private:
     sim::EntityId unitOfPlanned(const Planned& p) const;
     void plannedRoutes(std::vector<RouteIn>& routes) const;  // pathLines: the legs held
     void settleOrders(size_t first);
+    std::vector<V3> wayFor(const sim::Unit& u, const V3& from, const V3& to) const;
+    mutable std::map<std::array<int32_t, 5>, std::vector<V3>> ways_;
+    mutable const sim::World* wayWorld_ = nullptr;
+    mutable uint32_t wayTick_ = 0;
     void queuedRoutes(std::vector<RouteIn>& routes) const;  // pathLines: the legs of the queues
     std::vector<sim::EntityId> selection_;  // ascending, so orders go out in one order everywhere
     std::vector<float> manBoxes_;  // setManBoxes
@@ -1638,6 +1679,7 @@ private:
     uint32_t fxSeed_ = 1;
 
     std::vector<V3> prevUnitPos_;
+    std::unordered_map<sim::EntityId, Staged> staged_;
     std::vector<uint32_t> deathTick_;  // UINT32_MAX while alive
     std::vector<uint32_t> attackTick_, hitTick_;
     bool alphaSet_ = false;
@@ -1742,6 +1784,7 @@ private:
         int flank = 0;    // (0 to its own end, 1 over, 2 across and loose)
         int ride = -1;    // horse in the open: the foe's bow squad it rides at (battle_field_ai.cpp; -1: none)
         int meet = -1;    // ... and the squad of his horse it has gone to meet
+        uint32_t ringUntil = 0, ringAgain = 0;  // foot with foes on every side: it stands in a ring until then, and forms none before
     };
     AiSkill aiSkill_ = AiSkill::Normal;
     mutable bool aiDryFoes_ = false;  // pickFoe leaves out the men standing in water (aiIsle: nobody wades in after them)

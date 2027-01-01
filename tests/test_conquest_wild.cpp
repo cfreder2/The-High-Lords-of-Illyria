@@ -101,7 +101,7 @@ TEST(nobody_begins_with_a_castle_and_the_camps_are_apart) {
                 int32_t& d = continent().cities()[i].walled ? walled : village;
                 d = std::min(d, apart(s->cx, s->cy, c.cities()[i].cx, c.cities()[i].cy));
             }
-            CHECK(walled >= 5 && village >= 3 && village <= 16);
+            CHECK(walled >= 3 && village >= 2 && village <= 16);  // (by the ports: tests/test_conquest_ports.cpp measures them in metres)
             for (const C::Stack* o : camps) CHECK(apart(s->cx, s->cy, o->cx, o->cy) >= 8);
             camps.push_back(s);
         }

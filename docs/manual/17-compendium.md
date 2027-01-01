@@ -28,7 +28,7 @@ Under the card: what the army is, what it costs in the Conquest, and how to use 
 ::: unit Light Infantry | light_infantry
 The most common army in Illyria: spearmen and swordsmen in leather and a little mail, lightly armed for speed and poorly trained. They are the cheapest troops and the quickest to train, every city, town and village raises them, and they make the backbone of every garrison and every first expedition.
 
-**Conquest.** 12 men. 2.4 m/s on open ground. Trained everywhere: 2 days, 12 gold, 3 a day.
+**Conquest.** 12 men. 2.4 m/s on open ground. Trained everywhere: 2 days, 17 gold, 5 a day.
 
 **On the field.** Light infantry die quickly against anything better, and shake easily (110% of a man's shocks). Use them to hold a line in numbers, to screen your archers, and to stand in the courtyard: a flagpole counts men, not quality. Beside one veteran they hold much longer.
 :::
@@ -36,7 +36,7 @@ The most common army in Illyria: spearmen and swordsmen in leather and a little 
 ::: unit Heavy Infantry | heavy_infantry
 Men in mail and plate behind big shields, with swords: the line of battle. Their shields turn more than half the blows that come at them from the front, they are slow, and they are steady.
 
-**Conquest.** 12 men. 1.9 m/s on open ground. Trained in hill and plain towns, and at Kingshold, Highcrag, Deepforge and Dreadspire: 4 days, 20 gold, 5 a day.
+**Conquest.** 12 men. 1.9 m/s on open ground. Trained in hill and plain towns, and at Kingshold, Highcrag, Deepforge and Dreadspire: 4 days, 21 gold, 6 a day.
 
 **On the field.** The shield wall. Hold them in **Line** facing the enemy and they will take a charge and give it back; turn them, or let them be caught side-on, and the shield is no use at all. Guard their flanks with pikes or horse.
 :::
@@ -44,7 +44,7 @@ Men in mail and plate behind big shields, with swords: the line of battle. Their
 ::: unit Archers | archers
 Young men with longbows, unarmoured and light on their feet. In the woods they move as other men move on a road. Their arrows reach seventy metres, further from a height, and every one is a real arrow that may hit what it was aimed at, or something else.
 
-**Conquest.** 12 men. 2.4 m/s on open ground, and nearly as fast in a forest. Trained in woodland towns, at Sylvaris and Moonhaven: 4 days, 20 gold, 5 a day. They have the familiar-ground edge in forest (+4%).
+**Conquest.** 12 men. 2.4 m/s on open ground, and nearly as fast in a forest. Trained in woodland towns, at Sylvaris and Moonhaven: 4 days, 26 gold, 7 a day. They have the familiar-ground edge in forest (+4%).
 
 **On the field.** Keep them **Loose** (their default), on high ground if you can, behind a line, and away from anything that charges: in melee they are almost helpless. Stop shooting into a melee your own men are in, or accept the cost. Give them a ridge and they will outshoot archers on the flat who cannot reach them.
 :::
@@ -52,7 +52,7 @@ Young men with longbows, unarmoured and light on their feet. In the woods they m
 ::: unit Pikemen | pikemen
 Foot with long pikes, the answer to horse. Their reach (2.2 m, nearly four times a swordsman's) lets them strike first, and their points do two and a half times as much (+150%) to anything mounted.
 
-**Conquest.** 12 men. 2 m/s on open ground. Trained in hill and plain towns, at Highcrag and Moonhaven: 4 days, 20 gold, 5 a day. Half the villages' own levies are pikemen: a neutral village may meet your horse with a hedge of points.
+**Conquest.** 12 men. 2 m/s on open ground. Trained in hill and plain towns, at Highcrag and Moonhaven: 4 days, 18 gold, 5 a day. Half the villages' own levies are pikemen: a neutral village may meet your horse with a hedge of points.
 
 **On the field.** Standing still and facing the charge, pikemen are **braced**: riders who charge their front run onto the points, deal nothing and are thrown back, badly hurt (chapter [](#pikes)). Marching, or taken in the flank, they are just men with long sticks. Halt them facing the horse; put them in a **Double line** across a ford or a gate. They fight best in the open (+3%).
 :::
@@ -60,7 +60,7 @@ Foot with long pikes, the answer to horse. Their reach (2.2 m, nearly four times
 ::: unit Light Cavalry | light_cavalry
 Riders in leather on fast horses, with sabres: among the quickest armies on the map and on the field. Their charge is not as heavy as the knights', but they come from anywhere.
 
-**Conquest.** 8 riders. 7 m/s on open ground: on a road, 1.7 km a day. Trained in plain towns, at Sylvaris and Sunreach: 5 days, 28 gold, 7 a day.
+**Conquest.** 8 riders. 7 m/s on open ground: on a road, 1.7 km a day. Trained in plain towns, at Sylvaris and Sunreach: 5 days, 15 gold, 4 a day.
 
 **On the field.** Ride round. Their charge into a back is worth twice their charge into a front (80 against 40), and archers, wizards and engines cannot answer them. Never charge braced pikes; keep out of woods and bogs, which slow horses to a walk. **Wedge** is their default. They fight best in the open (+3%).
 :::
@@ -68,7 +68,7 @@ Riders in leather on fast horses, with sabres: among the quickest armies on the 
 ::: unit Heavy Cavalry | heavy_cavalry
 Knights in plate on barded horses, with lances: the hammer of the Throne and the Riders. A charge of heavy cavalry over thirty metres of flat ground nearly doubles their lance's blow and throws men off their feet.
 
-**Conquest.** 8 knights. 5.5 m/s on open ground. Trained in plain towns, at Kingshold and Sunreach: 6 days, 36 gold, 9 a day.
+**Conquest.** 8 knights. 5.5 m/s on open ground. Trained in plain towns, at Kingshold and Sunreach: 6 days, 20 gold, 5 a day.
 
 **On the field.** Give them room to gather speed, flat or downhill, and a target that is not facing them. A slope does not slow them or blunt the charge; into braced pikes it is a disaster. Once in a melee they are strong but not special; pull them out with a force march, wheel, and charge again. Best in the open (+5%).
 :::
@@ -76,7 +76,7 @@ Knights in plate on barded horses, with lances: the hammer of the Throne and the
 ::: unit Wolf Riders | wolf_riders
 Goblins on great wolves, quick, vicious and at home among the trees, where horses falter.
 
-**Conquest.** 8 riders. 7.5 m/s on open ground, the quickest on the map, and quick in a wood. Trained in woodland towns, at Grathmaw and Dreadspire: 5 days, 28 gold, 7 a day.
+**Conquest.** 8 riders. 7.5 m/s on open ground, the quickest on the map, and quick in a wood. Trained in woodland towns, at Grathmaw and Dreadspire: 5 days, 15 gold, 4 a day.
 
 **On the field.** Cavalry for the woods: they keep most of their speed under the trees and charge out of them. Lighter than horse, they throw men less, but they come in fast and from the side.
 :::
@@ -162,7 +162,7 @@ A named champion: a lord of the realm, or a sword for hire. A hero leads, explor
 
 **Conquest.** 1 hero. 2.8 m/s on open ground; he walks, so with fliers he keeps them on the ground. Every lord starts with one; others are hired (chapter [](#hire)). No upkeep. Strength 3 + his level, plus his battle artifacts.
 
-**On the field.** Strength grows with his level (+6% damage and +8% hit points a level). He steadies everyone within 30 m, and calls the broken back. If he falls, those near him may break at once. Lead from the second rank.
+**On the field.** Strength grows with his level (+13% damage and +16% hit points a level). He steadies everyone within 30 m, and calls the broken back. If he falls, those near him may break at once. Lead from the second rank.
 :::
 
 ::: unit Dwarven Grenadiers | dwarf_grenadier
@@ -192,7 +192,7 @@ Healers of the Moonward Order, with staves and a few precious charges of healing
 ::: unit Warriors | warrior
 Plain soldiers with sword and shield, the orcs' foot and the woodland towns' militia. Their shields are big and turn blows from the front, never from behind.
 
-**Conquest.** 12 men. 2.2 m/s on open ground. Trained in woodland towns and at Grathmaw: 4 days, 24 gold, 6 a day.
+**Conquest.** 12 men. 2.2 m/s on open ground. Trained in woodland towns and at Grathmaw: 4 days, 25 gold, 7 a day.
 
 **On the field.** Better than heavy infantry at strength (5), with the biggest shields of the common foot (65%). Face them at the enemy.
 :::

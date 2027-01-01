@@ -65,7 +65,7 @@ const char* landName(uint8_t land) {
     }
 }
 
-int32_t heroLeadPct(int32_t s) { return s >= 9 ? 6 : s >= 7 ? 4 : s >= 4 ? 2 : 0; }
+int32_t heroLeadPct(int32_t s) { return s >= 4 ? 10 + 2 * (std::min(s, 9) - 4) : 0; }
 
 bool familiarGround(Gait gait, Ground ground) {
     if (gait == Gait::Foot || ground == Ground::Plains || ground == Ground::Road || ground == Ground::Bridge || ground == Ground::DeepWater)

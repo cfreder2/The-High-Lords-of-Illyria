@@ -56,19 +56,31 @@ set(ILLYRIA_APP_SOURCES
     input.cpp
     overlay.cpp
     widgets.cpp
+    ui_art.cpp
+    ui_banner.cpp
     store.cpp
     hud.cpp
     hud_menu.cpp
     hud_war.cpp
     hud_horde.cpp
+    hud_road.cpp
     hud_koth.cpp
     hud_sandbox.cpp
     hud_roll.cpp
     hud_controls.cpp
+    hud_film.cpp
     keymap.cpp
     audio.cpp
     assets.cpp
 )
+
+# The intro film (film.h): macOS plays it; elsewhere there is none yet.
+if(APPLE)
+    list(APPEND ILLYRIA_APP_SOURCES film_mac.mm)
+    set_source_files_properties(film_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+else()
+    list(APPEND ILLYRIA_APP_SOURCES film_none.cpp)
+endif()
 
 if(APPLE)
     add_executable(illyria_app MACOSX_BUNDLE ${ILLYRIA_APP_SOURCES})
@@ -79,7 +91,7 @@ if(APPLE)
         MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.cfreder2.illyria"
         MACOSX_BUNDLE_BUNDLE_VERSION "${ILLYRIA_VERSION}"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${ILLYRIA_VERSION}")
-    target_link_libraries(illyria_app PRIVATE "-framework OpenGL")
+    target_link_libraries(illyria_app PRIVATE "-framework OpenGL" "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo" "-framework QuartzCore" "-framework Foundation")
 else()
     add_executable(illyria_app ${ILLYRIA_APP_SOURCES})
     set(ILLYRIA_ASSET_DIR "$<TARGET_FILE_DIR:illyria_app>/assets")
@@ -103,4 +115,8 @@ add_custom_target(illyria_app_assets
     COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../web/sfx" "${ILLYRIA_ASSET_DIR}/sfx"
     COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../web/voice" "${ILLYRIA_ASSET_DIR}/voice"
 )
+if(APPLE)
+    add_custom_command(TARGET illyria_app_assets POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../web/film" "${ILLYRIA_ASSET_DIR}/film")
+endif()
 add_dependencies(illyria_app illyria_app_assets)

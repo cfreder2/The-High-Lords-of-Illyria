@@ -5,6 +5,7 @@
 // - Its own bowmen, if there are as many of them, come to where they can shoot back.
 // - Everybody else gets behind a wall or a house, out of the arrows' way, or out of bowshot where there is neither, and stays
 //   there till nobody has shot for a while, or a foe comes on with a blade: that is the ordinary defence of the town again.
+// (Men standing in the field: backOff, below.)
 // Neutral towns and the computer lords' alike; the player's men are the player's to move. Deterministic: integers and Fixed.
 #include <algorithm>
 #include <climits>
@@ -211,6 +212,84 @@ bool Conquest::underFire(Stack& s, std::vector<Command>& commands) {
         if (apart(p, home) < int64_t{110000} * 110000 && w.standable(p) && !isWaterAt(mmOf(p.x + origin.x), mmOf(p.y + origin.y))) send(*u, p);
     }
     return true;
+}
+
+// A computer lord's men standing in the field, shot at by those they cannot get at (bowmen in a town's towers, or a band too
+// strong for them): they go back out of bowshot, or behind something nearer, and do not stand there till they are dead. Men
+// enough for the bowmen, who can be reached, go at them instead; bowmen of their own who can shoot back do.
+void Conquest::backOff(Stack& s, std::vector<Command>& commands) {
+    if (s.owner >= kNeutral || sides_[s.owner].human || s.boat || s.garrison || s.field || s.wild != Stack::Wild::None || s.commanded || !s.path.empty() || holdsTown(s)) return;
+    World& w = *world_;
+    const Vec3 origin = region_->origin();
+    const uint32_t now = static_cast<uint32_t>(w.tick());
+    const auto apart = [&](const Vec3& a, const Vec3& b) { return sq(mmOf(a.x - b.x), mmOf(a.y - b.y)); };
+    const auto weight = [](const Unit& u) { return int64_t{weightOf(static_cast<UnitType>(u.stats.type))} * 10 * u.hp / std::max(1, u.stats.maxHp); };
+    std::vector<const Unit*> men;
+    const Unit* shooter = nullptr;
+    int64_t ours = 0, theirs = 0;
+    for (const Army& a : s.armies)
+        for (const Man& m : a.men) {
+            const Unit* u = m.alive() && m.unit ? w.findUnit(m.unit) : nullptr;
+            if (!u || !u->alive() || u->routed) continue;
+            men.push_back(u);
+            if (u->stats.melee.damage > 0 && !missileTroop(u->stats) && !healer(*u)) ours += weight(*u);
+            if (u->shotTick == 0 || now + 1 - u->shotTick > kLately || u->struckBy == kNoEntity) continue;
+            const Unit* by = w.findUnit(u->struckBy);
+            if (by && by->alive() && by->owner != s.owner && missileTroop(by->stats) && (!shooter || by->id < shooter->id)) shooter = by;
+        }
+    if (!shooter) return;
+    for (const Unit& u : w.units())
+        if (u.alive() && !u.routed && u.owner == shooter->owner && apart(u.pos, shooter->pos) < kGroupMm * kGroupMm) theirs += weight(u);
+    // Up a tower, on a wall, or among a town's works: not to be got at by a few men with swords.
+    bool reachable = shooter->perch < 0 && shooter->pos.z - region_->terrain().heightAt(shooter->pos.x, shooter->pos.y) < Fixed::fromInt(2);
+    for (size_t i = 0; i < cities_.size() && reachable; ++i) {
+        int32_t ax, ay;
+        anchorOf(cities_[i].cx, cities_[i].cy, ax, ay);
+        const int64_t r = mmOf(continent_.cities()[i].radius) + 25000;
+        reachable = cities_[i].owner == s.owner || sq(mmOf(shooter->pos.x + origin.x) - ax, mmOf(shooter->pos.y + origin.y) - ay) > r * r;
+    }
+    const bool attack = reachable && ours * 100 >= theirs * kGoPct;
+    const Vec3 from = shooter->pos;
+    const int64_t reach = mmOf(max(shooter->stats.ranged.autoRange, shooter->stats.ranged.maxRange)) + 6000;
+    const auto dry = [&](const Vec3& p) { return w.standable(p) && !isWaterAt(mmOf(p.x + origin.x), mmOf(p.y + origin.y)); };
+    for (const Unit* u : men) {
+        if (u->engaged || u->inAir()) continue;
+        if (missileTroop(u->stats) && !healer(*u) && apart(u->pos, from) < sq(mmOf(u->stats.ranged.autoRange), 0)) continue;  // (shooting back)
+        Command c;
+        c.player = u->owner;
+        c.unit = u->id;
+        if (attack && blade(*u)) {
+            if (u->targetUnit != kNoEntity) continue;
+            c.type = Command::Type::AttackUnit;
+            c.targetUnit = shooter->id;
+            commands.push_back(c);
+            continue;
+        }
+        if (apart(u->pos, from) > reach * reach) continue;
+        w.shelter(u->id, 4 * kThinkTicks);
+        // (On his way out already.)
+        if (u->hasMoveTarget && (apart(u->moveTarget, from) > reach * reach || w.sheltered(u->moveTarget, from))) continue;
+        const Vec3 off = (u->pos - from).flat();
+        const Vec3 back = off / max(Fixed::one(), off.length()), side{-back.y, back.x, Fixed::zero()};
+        // Straight back out of it, or aslant if the ground bars that.
+        for (const int32_t slant : {0, 4, -4, 8, -8, 14, -14}) {
+            Vec3 way = back + side * Fixed::fromRatio(slant, 10);
+            way = way / way.length();
+            Vec3 p = u->pos;
+            const Fixed step = Fixed::fromInt(4);
+            for (int32_t k = 0; k < 40 && apart(p, from) <= (reach + 4000) * (reach + 4000); ++k) {
+                p += way * step;
+                p.z = region_->terrain().heightAt(p.x, p.y);
+                if (k >= 1 && dry(p) && w.sheltered(p, from)) break;
+            }
+            if (!dry(p)) continue;
+            c.type = Command::Type::Move;
+            c.target = p;
+            c.force = true;
+            commands.push_back(c);
+            break;
+        }
+    }
 }
 
 }  // namespace illyria::sim

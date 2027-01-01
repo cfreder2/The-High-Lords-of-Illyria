@@ -30,7 +30,7 @@ These remarks assume you are playing against Hard computer lords; Easy ones, and
 
 **Rare troops are irreplaceable.** Every giant, every unicorn, every journeyman you lose is gone for the whole war. Use them where they matter most: a special army in a stack is worth a point to every army in it.
 
-**Garrison lightly, and think about upkeep.** Every trained army costs a quarter of its price every day. Four light infantry cost 12 gold a day: about half of what a walled town pays you, and more than any village does. A village in the interior needs one army (3 gold of its 8 to 12) or none; a walled town on the frontier is worth two or three, bowmen among them for the embrasures. *Warlords*' rule of thumb still holds: a small garrison will not stop a determined attack, but it guards against cheap ones, and a single army inside the wall is enough to keep a passing enemy's banner from going up.
+**Garrison lightly, and think about upkeep.** Every trained army costs a quarter of its price every day. Four light infantry cost 20 gold a day: nearly all that a walled town pays you, and about twice what a village does. A village in the interior needs one army (5 gold of its 8 to 12) or none; a walled town on the frontier is worth two or three, bowmen among them for the embrasures. *Warlords*' rule of thumb still holds: a small garrison will not stop a determined attack, but it guards against cheap ones, and a single army inside the wall is enough to keep a passing enemy's banner from going up.
 
 **Walls and gates.** A walled town's stone does not break, but its gate does, and nobody hangs a new one: a gate broken in the Conquest lies open for the rest of the war, and a gate hacked half through keeps its wounds. Break a gate and you inherit the hole: a town you stormed needs more men behind its gateway than one you took by drawing the garrison out, and going over on wings, or catching the doors open, leaves you a town with its gate whole. Each capture also lowers the town's *walls number* by one (never below 1). Only the computer lords read it, when they reckon whether to attack: a town that has changed hands often looks an easier prize to them. A village has no walls to count on at all: hold it with men, or expect to take it back.
 
@@ -60,7 +60,7 @@ These remarks assume you are playing against Hard computer lords; Easy ones, and
 
 **Flank them.** The cheapest victory is a charge into the back of a line already locked in melee. Light cavalry ridden round a flank are worth twice their charge into the front.
 
-**Break them.** A soldier killed is one man; a soldier broken takes his squad with him. Kill their hero, and green troops near him break where they stand. Keep yours alive, behind the first line, within 30 m of as many of your own as you can.
+**Break them.** A soldier killed is one man; a soldier broken takes his squad with him. It takes a good deal: men hold, and most die before they run. Kill their hero and strike their backs together, and those already shaken may go. Keep yours alive, behind the first line, within 30 m of as many of your own as you can.
 
 **Mix your veterans in.** A green line holds half again as long beside one elite, and a veteran calls the line back when it wavers.
 

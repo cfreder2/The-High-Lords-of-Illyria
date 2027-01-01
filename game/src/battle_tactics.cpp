@@ -104,10 +104,10 @@ void Battle::aiAnswer(const sim::HelpCall& call) {
     aiAnswering_[static_cast<size_t>(best)] = world_->tick() + 20 * sim::kTicksPerSecond;
 }
 
-void Battle::aiFormation(size_t squad) {
-    if (squad >= squads_.size() || aiSkill_ == AiSkill::Easy) return;
+bool Battle::aiFormation(size_t squad) {
+    if (squad >= squads_.size() || aiSkill_ == AiSkill::Easy) return false;
     Squad& s = squads_[squad];
-    if (s.type == sim::UnitType::Hero || roleOf(s.type) == Role::Siege) return;
+    if (s.type == sim::UnitType::Hero || roleOf(s.type) == Role::Siege) return false;
     const sim::UnitStats stats = sim::unitStats(s.type);
     const V3 c = squadCentre(s, false);
     const uint32_t now = world_->tick();
@@ -120,7 +120,8 @@ void Battle::aiFormation(size_t squad) {
         shot += u.shotTick != 0 && now + 1 - u.shotTick <= 4 * sim::kTicksPerSecond;
         fighting += u.engaged || u.foe != sim::kNoEntity;
     }
-    if (alive.size() < 4) return;
+    if (alive.size() < 4) return false;
+    if (aiRing(squad, alive, c, fighting > 0)) return true;
     // Horse coming at foot that has no pikes' answer: the square. Arrows falling on men with nobody at their throats: loose.
     bool horse = false;
     if (!stats.mounted && roleOf(s.type) == Role::Melee)
@@ -146,9 +147,76 @@ void Battle::aiFormation(size_t squad) {
     Formation want = defaultFormation(s.type);
     if (horse && fighting == 0) want = Formation::Box;
     else if (!wall && !bladeNear && shot * 4 >= static_cast<int>(alive.size()) && fighting == 0) want = Formation::Loose;
-    if (want == s.formation) return;
+    else if (!stats.mounted && roleOf(s.type) == Role::Melee && alive.size() >= 8 && fighting == 0 && !s.garrison && aiHornsServe(s, c, alive.size())) want = Formation::Crescent;
+    if (want == s.formation) return false;
     s.formation = want;
     tellFormation(s.owner, alive, want);
+    return false;
+}
+
+bool Battle::aiHornsServe(const Squad& s, const V3& c, size_t men) const {
+    // The crescent: going in at foot in a wedge or scattered, or at a body well under its own numbers, with nobody else of
+    // his about (a plain line wraps its horns). Read of the foes on foot within 60 m; horse near is the square's.
+    size_t foes = 0, open = 0;
+    for (const sim::Unit& u : world_->units()) {
+        if (!u.alive() || u.owner == s.owner || u.routed || u.inAir() || world_->concealed(u, s.owner)) continue;
+        if ((toV3(u.pos) - c).length() > 60.0f) continue;
+        if (u.stats.mounted) return false;
+        ++foes;
+        open += u.formation == sim::FormationKind::Wedge || (u.formation == sim::FormationKind::Loose && !sim::missileTroop(u.stats));
+    }
+    return foes >= 3 && (open * 4 >= foes * 3 ? foes * 2 <= men * 3 : foes * 5 <= men * 3);
+}
+
+bool Battle::aiRing(size_t squad, const std::vector<sim::EntityId>& alive, const V3& c, bool fighting) {
+    // Foot with foes coming at it from every side and no friends to cover its back: a ring, its bowmen near by inside it,
+    // standing until they are gone or have broken on it. (Measured: twelve foot between two sixes lose every fight in two
+    // ranks and win four of five in a ring; docs/BALANCE.md.)
+    const Squad& s = squads_[squad];
+    if (aiMemo_.size() < squads_.size()) aiMemo_.resize(squads_.size());
+    const uint32_t now = world_->tick();
+    int foes = 0, friends = 0;
+    V3 sum;
+    for (const sim::Unit& u : world_->units()) {
+        if (!u.alive() || u.routed || u.inAir() || u.stats.melee.damage <= 0 || sim::missileTroop(u.stats)) continue;
+        const V3 d = toV3(u.pos) - c;
+        const float len = V3{d.x, d.y, 0}.length();
+        if (u.owner == s.owner) {
+            friends += len < 30.0f && squadOfNumber(u.squad) != static_cast<int>(squad);
+        } else if (len < 45.0f && !world_->concealed(u, s.owner)) {
+            ++foes;
+            if (len > 0.1f) sum += V3{d.x / len, d.y / len, 0};
+        }
+    }
+    // (The mean of the ways they lie in: 1 all one way, 0 as many on one side as on the other.)
+    const float oneWay = foes > 0 ? sum.length() / static_cast<float>(foes) : 1.0f;
+    AiMemo& memo = aiMemo_[squad];
+    if (now < memo.ringUntil) {
+        if (foes == 0) memo.ringUntil = 0, memo.ringAgain = now;
+        else if (fighting) memo.ringUntil = std::max(memo.ringUntil, now + 6 * sim::kTicksPerSecond);  // (it stands while it is fought)
+        return now < memo.ringUntil;
+    }
+    if (now < memo.ringAgain || fighting || s.garrison || sim::unitStats(s.type).mounted || roleOf(s.type) != Role::Melee || alive.size() < 6) return false;
+    if (foes * 2 < static_cast<int>(alive.size()) || oneWay > 0.6f || friends * 2 > foes) return false;
+    std::vector<sim::EntityId> men = alive;
+    const auto stand = [&](size_t q) {
+        squads_[q].formation = Formation::Circle;
+        squads_[q].hasGoal = false;
+        aiMemo_[q].ringUntil = now + 20 * sim::kTicksPerSecond;
+        aiMemo_[q].ringAgain = now + 35 * sim::kTicksPerSecond;
+    };
+    stand(squad);
+    for (size_t q = 0; q < squads_.size(); ++q) {
+        const Squad& t = squads_[q];
+        if (t.owner != s.owner || t.garrison || roleOf(t.type) != Role::Ranged || sim::unitStats(t.type).mounted || aliveCount(t) == 0 || (squadCentre(t, false) - c).length() > 30.0f || now < aiMemo_[q].ringUntil) continue;
+        if (men.size() + static_cast<size_t>(aliveCount(t)) > alive.size() * 2) continue;  // (no more than the ring has room for)
+        for (sim::EntityId id : t.members)
+            if (world_->units()[id - 1].alive() && !world_->units()[id - 1].routed) men.push_back(id);
+        stand(q);
+    }
+    std::sort(men.begin(), men.end());
+    moveGroup(s.owner, std::move(men), Formation::Circle, c, nullptr, s.facing);
+    return true;
 }
 
 int Battle::answerSquad(sim::PlayerId owner, int callerSquad, const V3& at, sim::EntityId callerMan, sim::HelpCall::Why why, bool computer) const {
@@ -310,6 +378,7 @@ Battle::RallyState Battle::rallyState() const {
     if (lord == sim::kNoEntity) return r;
     const sim::Unit& u = world_->units()[lord - 1];
     r.lord = true;
+    r.chosen = isSelected(lord);
     r.cooldown = (u.rallyCooldown + sim::kTicksPerSecond - 1) / sim::kTicksPerSecond;
     // (What a press would turn back: nobody while he cannot call, a host that has quit the field included.)
     r.heard = world_->canRally(u) ? world_->rallyHeard(u) : 0;
@@ -329,10 +398,85 @@ Battle::RallyRing Battle::rallyRing() const {
     return ring;
 }
 
+bool Battle::selectionBlesses() const {
+    for (const sim::EntityId id : selectedAlive())
+        if (sim::Conquest::canBless(static_cast<sim::UnitType>(world_->units()[id - 1].stats.type))) return true;
+    return false;
+}
+
+bool Battle::selectionThrowsFire() const {
+    for (const sim::EntityId id : selectedAlive())
+        if (world_->units()[id - 1].stats.type == static_cast<uint8_t>(sim::UnitType::Wizards)) return true;
+    return false;
+}
+
+bool Battle::canOrderBanner() const {
+    if (!conquest_) return false;
+    for (const sim::EntityId id : selectedAlive())
+        if (const sim::Unit& u = world_->units()[id - 1]; !u.routed && u.stats.gait != sim::Gait::Wheeled) return true;
+    return false;
+}
+
+bool Battle::orderBanner(const V3& at) {
+    if (!conquest_) return false;
+    const V3 o = origin();
+    sim::Conquest::Order order;
+    order.kind = sim::Conquest::Order::Kind::RaiseBanner;
+    order.side = static_cast<uint8_t>(local_);
+    order.a = static_cast<int32_t>(std::lround((at.x + o.x) * 1000)), order.b = static_cast<int32_t>(std::lround((at.y + o.y) * 1000));
+    std::string why;
+    if (!conquest_->canRaiseBanner(order.side, order.a, order.b, &why)) {
+        refuse(why);
+        return false;
+    }
+    std::vector<sim::EntityId> men;
+    for (const sim::EntityId id : selectedAlive())
+        if (const sim::Unit& u = world_->units()[id - 1]; !u.routed && u.stats.gait != sim::Gait::Wheeled) men.push_back(id);
+    if (men.empty()) return false;
+    order.dead.assign(men.begin(), men.end());
+    conquest_->submit(order);
+    markOrdered(men);
+    const int seconds = std::max(1, static_cast<int>(sim::Conquest::kBannerWork / static_cast<int>(men.size()) / sim::kTicksPerSecond));
+    announce(men.size() == 1 ? "One man goes to raise our banner: a day's work alone" : std::to_string(men.size()) + " men go to raise our banner: " + std::to_string(seconds) + " s once they are there");
+    return true;
+}
+
+bool Battle::orderBless(size_t city) {
+    sim::Vec3 well;
+    if (!conquest_ || city >= conquest_->cities().size() || !conquest_->cities()[city].frozen || conquest_->cities()[city].owner != local_ || !conquest_->continent().wellOf(city, well)) return false;
+    const V3 at = flat(toV3(well) - origin());
+    const bool chosen = selectionBlesses();
+    sim::EntityId best = sim::kNoEntity;
+    float near = 400.0f;
+    for (const sim::Unit& u : world_->units()) {
+        if (!u.alive() || u.owner != local_ || u.routed || !controllable(u) || !sim::Conquest::canBless(static_cast<sim::UnitType>(u.stats.type)) || (chosen && !isSelected(u.id))) continue;
+        if (const float d = flat(toV3(u.pos) - at).length(); d < near) near = d, best = u.id;
+    }
+    if (best == sim::kNoEntity) {
+        refuse("Bring a priest or a hero here to bless the town");
+        return false;
+    }
+    // To the well's side he comes from, facing it.
+    V3 from = flat(toV3(world_->units()[best - 1].pos) - at);
+    from = from.length() > 0.5f ? from.normalized() : V3{0, -1, 0};
+    sim::Command c;
+    c.player = local_, c.unit = best, c.type = sim::Command::Type::Move;
+    c.target = toSim(at + from * 2.4f), c.face = toSim(from * -1.0f);
+    c.target.z = c.face.z = sim::Fixed::zero();
+    pending_.push_back(c);
+    markOrdered({best});
+    announce("To the well of " + conquest_->continent().cities()[city].name + ", to bless it");
+    return true;
+}
+
 bool Battle::orderRally() {
     const sim::EntityId lord = lordOf(local_, true);
     if (lord == sim::kNoEntity) {
         refuse("No lord is on the field to rally them");
+        return false;
+    }
+    if (!isSelected(lord)) {
+        refuse("Only your hero can rally them: pick your hero first (H)");
         return false;
     }
     const sim::Unit& u = world_->units()[lord - 1];

@@ -79,7 +79,8 @@ TEST(land_seen_once_is_remembered_and_saved) {
     C::Order go;
     go.side = 0, go.stack = id, go.a = c->cities()[static_cast<size_t>(best)].cx, go.b = c->cities()[static_cast<size_t>(best)].cy;
     c->submit(go);
-    for (int t = 0; t < 150 * C::kTicksPerSecond; ++t) c->step();
+    // (There, and no longer: eight riders alone at a held town fight its garrison and fall within two minutes.)
+    for (int t = 0; t < 60 * C::kTicksPerSecond; ++t) c->step();
     s = c->findStack(id);
     CHECK(s && known(*c, 0) > before);
     if (!s) return;

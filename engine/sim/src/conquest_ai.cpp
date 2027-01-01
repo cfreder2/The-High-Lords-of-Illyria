@@ -66,18 +66,23 @@ struct Temper {
 // the small edges made the odds finer and a town must be held while the
 // banner rises: at 35% it threw armies away at the walls.)
 constexpr Temper kHard{400, 450, 400, 20, 0, 45, 95, 0, 0, 0, true, true, true, true, 60, 850, 90, true};
+// The Captain, between them: he gathers his stacks and sends men to the front as the Warlord does, but asks for no more
+// than even-handed odds, sees an attack a day off, now and then lets a stack stand idle or takes the second-best prize,
+// trains on a whim one time in three, and never turns on the leader.
+constexpr Temper kNormal{350, 380, 500, 10, 5, 45, 95, 12, 15, 35, true, true, false, true, 30, 850, 60, true};
 // The Knight: attacks at poor odds, sees an attack coming only at the gates,
 // forgets a stack one day in four, picks a random target one time in three,
 // trains whatever takes its fancy (the quickest with an enemy at the gates),
 // never gathers, and wastes a fifth of its income (Conquest::income).
 constexpr Temper kEasy{300, 300, 650, 5, 10, 45, 95, 25, 35, 100, false, false, false, false, 0, 1000, 0, false};
+const Temper& temperOf(Difficulty d) { return d == Difficulty::Hard ? kHard : d == Difficulty::Normal ? kNormal : kEasy; }
 
 }  // namespace
 
 class ConquestAi {
 public:
     ConquestAi(Conquest& c, uint8_t side)
-        : c_(c), side_(side), t_(c.sides_[side].difficulty == Difficulty::Hard ? kHard : kEasy) {}
+        : c_(c), side_(side), t_(temperOf(c.sides_[side].difficulty)) {}
 
     void run() {
         survey();
@@ -943,21 +948,20 @@ void Conquest::council() {
         if (!sides_[s].human && (weakest < 0 || n < citiesOwned(static_cast<uint8_t>(weakest)))) weakest = static_cast<int32_t>(s);
     }
     if (weakest < 0 || weakest == strongest) return;
-    const Temper& t = sides_[static_cast<size_t>(weakest)].difficulty == Difficulty::Hard ? kHard : kEasy;
+    const Temper& t = temperOf(sides_[static_cast<size_t>(weakest)].difficulty);
     if (!t.yieldToLords && !sides_[static_cast<size_t>(strongest)].human) return;
     if (citiesOwned(static_cast<uint8_t>(strongest)) < kYieldTimes * citiesOwned(static_cast<uint8_t>(weakest))) return;
     const uint8_t loser = static_cast<uint8_t>(weakest), victor = static_cast<uint8_t>(strongest);
     deed(loser, "Outmatched, our lord bends the knee to " + sides_[victor].name);
     deed(victor, sides_[loser].name + " bend the knee to us: their towns and garrisons are ours");
-    for (size_t s = 0; s < sides_.size(); ++s)  // (a council is held before every lord: all of them know)
-        if (s != loser && s != victor && sides_[s].alive) deed(static_cast<uint8_t>(s), "At the council " + sides_[loser].name + " bend the knee to " + sides_[victor].name);
+    // (The other lords are not told: it is out of their men's sight.)
     fallOfRealm(loser, victor);
     syncLand();
 }
 
 void Conquest::bannerAlarm(int32_t city) {
     const uint8_t side = cities_[static_cast<size_t>(city)].owner;
-    if (side >= kNeutral || sides_[side].human || !sides_[side].alive || sides_[side].difficulty != Difficulty::Hard) return;
+    if (side >= kNeutral || sides_[side].human || !sides_[side].alive || sides_[side].difficulty == Difficulty::Easy) return;
     ConquestAi(*this, side).respond(city);
 }
 

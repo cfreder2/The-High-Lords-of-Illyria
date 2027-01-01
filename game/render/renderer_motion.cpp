@@ -90,6 +90,7 @@ void Renderer::showLiving(const Battle& battle, size_t i, const motion::Clips& c
     constexpr uint32_t kEngagedTicks = 6;
     const sim::Unit& u = battle.world().units()[i];
     const auto type = static_cast<sim::UnitType>(u.stats.type);
+    if (battle.world().units()[i].climb > 0) moved = std::max(moved, 1.3f * dt);  // on a ladder: he steps up it, rung by rung
     motion::ClipMemory& m = clipMemory_[i];
     const float tps = static_cast<float>(sim::kTicksPerSecond);
     const uint32_t tick = battle.world().tick();

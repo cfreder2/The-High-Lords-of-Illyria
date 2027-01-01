@@ -326,4 +326,17 @@ void Continent::planOutworks() {
     }
 }
 
+bool Continent::wellOf(size_t city, Vec3& at) const {
+    const Castle& k = cities_[city].castle;
+    if (k.houses.empty()) return false;
+    const Castle::House& house = k.houses.front();
+    const Vec3 way = (house.pos - k.keep).flat();
+    const Fixed len = way.length(), keep = k.keepHalf * Fixed::fromRatio(71, 50), reach = max(house.halfX, house.halfY);
+    if (len <= keep + reach + Fixed::fromInt(5)) return false;
+    const Vec3 dir = way / len;
+    at = k.keep + dir * (keep + (len - keep - reach) / 2) + Vec3{-dir.y, dir.x, Fixed::zero()} * Fixed::fromRatio(5, 2);
+    at.z = house.pos.z;
+    return true;
+}
+
 }  // namespace illyria::sim

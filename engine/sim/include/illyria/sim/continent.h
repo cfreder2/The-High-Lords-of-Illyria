@@ -362,6 +362,9 @@ public:
     const std::vector<River>& streams() const { return streams_; }
     const std::vector<Ridge>& ridges() const { return ridges_; }
     const std::vector<Crossing>& crossings() const { return crossings_; }
+    // The well of a town, between its keep and its first house and out of the straight way between them (z: the ground it
+    // stands on). False: no room for one there. Where it is drawn, and where men drink (Conquest::mendStep).
+    bool wellOf(size_t city, Vec3& at) const;
     const std::vector<Polyline>& roads() const { return roads_; }
     const std::vector<Area>& swamps() const { return swamps_; }
     const std::vector<Area>& forests() const { return forests_; }

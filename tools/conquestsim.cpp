@@ -1,6 +1,7 @@
 // All-computer Conquest, headless: how fast a war is won and whether any side snowballs or the war stalls.
-//   illyria_conquestsim [days] [hard|easy|mixed] [seed ...]
-// (mixed: side 0 a Hard lord among seven Easy ones, the nearest thing here to a person playing on Easy.)
+//   illyria_conquestsim [days] [hard|easy|mixed|trio] [seed ...]
+// (mixed: side 0 a Hard lord among seven Easy ones, the nearest thing here to a person playing on Easy; trio: side s
+// plays Easy, Normal, Hard as (s + seed) % 3 is 0, 1, 2.)
 // Every five days it prints each side's towns (a dot: the lord is out of the war), the men under arms and the towns that
 // have changed hands; at the end one line of the pacing docs/BALANCE.md tabulates: the day the first lord fell, the day
 // a lord first held more than half the towns, the day the war was decided, and the leader's towns every ten days.
@@ -12,6 +13,7 @@
 // quarter of a day and when the banner is up.
 // Integers and the seeded Rng only, like the game: the same seed gives the same war.
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -93,7 +95,8 @@ int main(int argc, char** argv) {
     }
     int days = argc > 1 ? std::atoi(argv[1]) : 30;
     const bool mixed = argc > 2 && std::strcmp(argv[2], "mixed") == 0;
-    const bool hard = argc > 2 && !mixed && std::strcmp(argv[2], "easy") != 0;
+    const bool trio = argc > 2 && std::strcmp(argv[2], "trio") == 0;
+    const bool hard = argc > 2 && !mixed && !trio && std::strcmp(argv[2], "easy") != 0;
     const bool realms = std::getenv("ILLYRIA_SIM_REALMS") != nullptr;
     std::vector<uint64_t> seeds;
     for (int i = 3; i < argc; ++i) seeds.push_back(std::strtoull(argv[i], nullptr, 10));
@@ -105,13 +108,13 @@ int main(int argc, char** argv) {
         setup.landless = setup.wild = landless;
         Conquest c(continent, seed, setup);
         size_t told = 0;
-        for (uint8_t s = 0; s < 8; ++s) c.setDifficulty(s, hard || (mixed && s == 0) ? Difficulty::Hard : Difficulty::Easy);
+        for (uint8_t s = 0; s < 8; ++s) c.setDifficulty(s, trio ? static_cast<Difficulty>(std::array<int, 3>{0, 2, 1}[(s + seed) % 3]) : hard || (mixed && s == 0) ? Difficulty::Hard : Difficulty::Easy);
         const auto start = std::chrono::steady_clock::now();
         int decided = -1, lead = 0, firstOut = -1, half = -1, out = 0, lastDay = 0, seats = 0;
         int fell[8];
         for (int& f : fell) f = -1;
         std::string curve;
-        std::printf("seed %llu (%s lords)\n day   towns by side                        men   fights\n", static_cast<unsigned long long>(seed), hard ? "hard" : mixed ? "one hard, seven easy" : "easy");
+        std::printf("seed %llu (%s lords)\n day   towns by side                        men   fights\n", static_cast<unsigned long long>(seed), hard ? "hard" : trio ? "easy, normal and hard" : mixed ? "one hard, seven easy" : "easy");
         for (int day = 1; day <= days && decided < 0; ++day) {
             for (int t = 0; t < Conquest::kTicksPerDay && !c.winner(); ++t) c.step();
             lastDay = day;

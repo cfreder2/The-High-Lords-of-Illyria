@@ -6,31 +6,38 @@
 — Lord Aldric, to the Grey Watch
 :::
 
-The main menu offers these things to play. All are fought on the same continent, with the same soldiers and the same rules of battle as the rest of this book: facing, charges, morale, the arrows that miss.
+The main menu offers the **Campaign**, and the rest under **Battle Mode**, **Horde Mode** and **Practice**. All are fought on the same continent, with the same soldiers and the same rules of battle as the rest of this book: facing, charges, morale, the arrows that miss.
 
 | On the menu | What it is | How it ends |
 |---|---|---|
-| **Conquest** (and **Continue**, when a war is saved) | The war for all Illyria: chapters [](#continent) to [](#lords). You choose which of the eight lords you are, which of the other seven are in the war (any, from none to all), and whether they play *Easy* or *Hard*; three save slots | By conquest (chapter [](#victory)). With no lord against you it is a free game with no end |
+| **Campaign** | The war for all Illyria: chapters [](#continent) to [](#lords). You choose which of the eight lords you are, which of the other seven are in the war (any, from none to all), and whether each plays as a *Peasant*, a *Soldier* or a *Lord*; three saved games | By conquest (chapter [](#victory)). With no lord against you it is a free game with no end |
 | **Skirmish** | One set battle, fought out in full: **Oakhaven Ford** or **The siege** | The enemy destroyed, or the courtyard taken; or your army destroyed |
-| **The March** | Five battles in a row with one army, bought once: [](#the-march) | All five won; or one lost |
-| **Horde** | Your hero and a small army hold a hilltop against wave after wave | The waves you chose survived; or the hill lost, or every holder dead |
+| **The Long Walk** | One army, bought once, walks the road from the shore to the castle of Grathmaw: six battles with the Darkness, [](#the-march) | All six won; or one lost |
+| **Hold Your Ground** | Your hero and a small army hold a hilltop against wave after wave | The waves you chose survived; or the hill lost, or every holder dead |
 | **King of the Hill** | Two to four armies go for one flag in the middle; holding its circle alone runs your clock | First to the hold time (2:00); or the longest hold at the time limit; or the last army with a man alive |
+| **Capture the Flag** | Two armies, a flag each. A flag falls when an enemy stands at it and none of its own men do, and the army whose flag falls breaks and runs. It begins at once, with an army chosen for you | The other flag down; or after 15 minutes, the stronger army whose flag still stands |
 | **Tactics Lab** | Short drills, six or twelve men a side, each showing one thing | Each drill's own end |
 | **Sandbox** | Any squads of any side set down on a field of your choosing, to watch, command and tune | It does not: nothing is won or lost |
 
-Everything outside the Conquest is played against the computer, on one device. Horde and King of the Hill are built to be played between people, by **seats** ([](#seats)), but **no play between people is in the game yet**: there is no network play of any kind (chapter [](#online)).
+Everything is played against the computer, on one device. Horde and King of the Hill are built to be played between people, by **seats** ([](#seats)), but **no play between people is in the game yet**: there is no network play of any kind (chapter [](#online)).
 
-## The March {#the-march}
+## The Long Walk {#the-march}
 
-*Five battles, one army.* Choose **The March** and buy an army with your gold, as for a skirmish. A lord and three magi march with it. Then you fight, in this order: the open field, a village you storm, the Ford, a village you hold, the capital. A town you storm must be taken in its time (eight minutes for the village, thirteen for the capital; the clock is beside the map), or the battle is lost.
+*Six battles, one army, one road.* Choose **Horde Mode**, then **The Long Walk**. The island opens before you from above: the landing on the west shore, and the road you will walk, from place to place, to the castle at its end.
+
+![The Long Walk, four places won: the road behind lies in the light, the road ahead is dark.](images/shots/long_walk.jpg)
+
+The Darkness holds all of it. You see the land you must cross, never who waits on it: every place not yet won is a question mark. Buy an army with your gold, as for a skirmish; a lord and a magus walk with it. Then, in this order: you **storm Brackenford**, **hold Ashcombe** when they come to take it back, and fight in the **open field** and at **the Ford**; you **storm Briarwick**, and last the castle of **Grathmaw**. A town you storm must be taken in its time (eight minutes, thirteen for the castle; the clock is beside the map), or the battle is lost.
+
+Each battle begins in the dark, and the Darkness's towns stand in frost. Win, and day breaks over the place, the frost goes, and its stretch of road is light on the map.
 
 - **The living go on.** After each battle the men left alive are your army for the next. Their wounds are half mended. They keep their kills and their rank: a soldier is a regular at 2 kills, a veteran at 5 and elite at 10, and living through two battles makes a regular, four a veteran. A rank is a few percent in a blow and a steadier man.
 - **The dead do not come back.** A squad with no man left is gone for the rest of the march.
 - **The purse.** Each battle won pays a little gold. In the camp between battles it fills the gaps in a squad with recruits (**Fill what the purse can** spends it on the most worn squads first). It never buys a new squad, and it is never enough to replace everything.
-- **Never replaced:** the lord, the magi, dwarves.
+- **Never replaced:** the lord, the magus, dwarves.
 - **The other side grows** with every battle.
-- **The results sheet** says who goes on, who was promoted and who is gone for good. **Next battle** opens the camp; **March on** sets out the next battle.
-- **Lose a battle and the march is over.** Win all five and the sheet lists who came through.
+- **The results sheet** says who goes on, who was promoted and who is gone for good. **Next battle** opens the road; **March On** sets out, **The Army** opens the camp.
+- **Lose a battle and the walk is over.** Win all six and the sheet lists who came through.
 
 The march is saved in the camp, between battles. A battle left half fought is fought again from its start.
 
@@ -75,11 +82,12 @@ You **win** when your flag reaches the top of the pole in the courtyard (chapter
 
 ## Starting a match {#starting-a-match}
 
-Choose **Horde** or **King of the Hill** on the main menu. A page opens:
+Choose **Battle Mode** on the main menu, then **King of the Hill**; or **Horde Mode**, then **Hold Your Ground**. A page opens:
 
 - **Where to fight.** Horde: a list of places read from the continent itself: its eight most prominent hills, each at least 400 m from the next ("Hill above Northgate"), and the hills, terraces and gorges made by hand; its fords and bridges; its passes; its ruins and temples. All stand at least 150 m clear of every town and village. The recommended ones, starred, come first: the two best hills, the best ford, the best pass and the best ruin. Horde starts on the best hill. King of the Hill has its own sites ([](#koth-sites)).
+- **Horde shows you the ground.** The land of the place you choose lies behind the page, the hill you will hold ringed, with an arrow up each way they can come; the first wave's is red. **What Is Coming** lists the first five waves: who, how many, and from how many sides.
 - **The match's choices**, below (each mode's own, in the sections that follow).
-- **Hold the Hill** or **To the Hill** starts the match; **Back** returns to the main menu.
+- **Start** or **To the Hill** starts the match; **Back** returns to the menu.
 
 At the end a panel tells how it went; you may fight the same match again or go back to the main menu. [[Esc]] opens the menu at any time.
 
@@ -87,7 +95,7 @@ At the end a panel tells how it went; you may fight the same match again or go b
 
 A match is fought inside a ring of **stakes**: in Horde 270 m out from the hill, in King of the Hill 135 m out from the flag (40 m beyond the starts), in the sandbox as far as you set it. The camera does not leave it. **A soldier beyond the stakes loses a twentieth of his full health every second**, whoever he is, and is knocked back toward the middle: nobody hides outside, and whoever runs from the field dies there.
 
-![Horde's setup, below the places: the difficulty, how many waves, the computer allies, and with allies, your seat on the hill.](images/shots/horde_setup.jpg)
+![Hold Your Ground: the hill you will hold, the ways up it, and the first five waves.](images/shots/horde_setup.jpg)
 
 ## Horde {#horde}
 
@@ -112,7 +120,7 @@ You start with your **hero** and a small army on your side of the top: **8 warri
 
 ### The waves {#waves}
 
-The horde forms up **150 m** out from the hill, on ground that leads up to it, and comes at it: from one side for the first two waves, then from two, three and (from wave 7) four at once. The side the first comes from is chance. The herald and the war horn announce each wave. The bar at the top says *Wave 3/10 · elite · 9 of the horde left*, and under it who stands on the hill, the horde slain, the time the hill has been held, and your hero's level.
+The horde forms up **150 m** out from the hill, on ground that leads up to it, and comes at it: from one side for the first two waves, then from two, three and (from wave 7) four at once. The side the first comes from is chance. The herald and the war horn announce each wave. The line at the top says *Wave 3/10 · elite · 9 of the horde left*, and under it who stands on the hill, the horde slain, the time the hill has been held, and your hero's level.
 
 - **Each wave is heavier than the last ordinary one:** a weight of 24 for the first and 12 more each wave, times 0.7 on *Easy* and 1.4 on *Hard*, and 60% more for each seat beyond the first. The dead, the raiders and the bowmen count 2 each; berserks, wolf riders, steppe riders and bombers 3; a spider 4; a witch-king 5; a minotaur 8; a giant 10; a devil 12; a demon 15; the Wyrm 40.
 - **New kinds join as it goes:** the dead alone in wave 1; raiders and bowmen from wave 2; wolf riders and spiders from 3; berserks and minotaurs from 4; steppe riders from 5; giants from 6; devils and bombers from 7; witch-kings from 8; demons from 9. Each wave has a theme (half its weight in one kind) and a few others beside it, more kinds as the waves go by.
@@ -127,7 +135,7 @@ Then comes a **break** of 45 seconds, and the panel of **reinforcements** rises:
 
 - **The wounded mend** half of what they have lost.
 - **Veterans keep their ranks**, earned by their kills, from wave to wave.
-- **Each hero still standing rises a level** (a hero's level is +6% damage and +8% hit points: chapter [](#veterans-in-battle)).
+- **Each hero still standing rises a level** (a hero's level is +13% damage and +16% hit points: chapter [](#veterans-in-battle)).
 - **Your points:** 10 a break, and one more every second wave (10, 11, 11, 12...), to every seat on the hill. Spend them on the six squads on offer; what you do not spend carries over. Each squad bought comes up behind your line at once, and is yours to order.
 
 Six of these eleven are offered at each break, a different six as the waves go by:
@@ -222,11 +230,9 @@ A team the computer plays plays the ring. Two squads of its foot stand in the ci
 The clock runs only while you are alone: one of theirs in the circle is worth as much as all of yours. Kill the one man, and the clock runs again. Bowmen on high ground beside the circle make it a hard place to stand in; horse sent at those bowmen frees it. A man in the water is a poor fighter: let them wade, and meet them as they come out.
 :::
 
-Capture the Flag, which was on the menu before, is not offered: King of the Hill has taken its place.
-
 ## The Sandbox {#sandbox}
 
-The sandbox is a field with nothing at stake: a place to set armies against each other and watch, to try an order, or to see what a number does. Choose **Sandbox** on the main menu.
+The sandbox is a field with nothing at stake: a place to set armies against each other and watch, to try an order, or to see what a number does. Choose **Practice** on the main menu, then **Sandbox**.
 
 It opens on one of its battlefields, with a panel down the left side. Take a thing in hand from it, then click the field, and there it happens, as often as you click; [[Esc]] or a right click puts it away.
 

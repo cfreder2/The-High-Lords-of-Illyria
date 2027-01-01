@@ -104,10 +104,14 @@ Every formation is a bargain. It counts only while its men stand together (two s
 | Wedge | its blows and charges 25% harder; its blow from the front breaks the order of a man in a single rank and shakes his squad | no edge against two ranks or a square; struck in the flank or back it takes 30% more, and half as much shock again |
 | Loose | half the arrows miss; a blast does half its hurt | no rank covers a man; its blows 20% weaker |
 | V | its blows into a flank or back 25% harder: it closes on a wedge | blows on its front only 15% weaker |
+| Crescent | its blows into a flank or back 50% harder; blows on its front 30% weaker | a line wraps its horns |
+| Circle | no flank and no back; shaken 25% less | its blows 40% weaker, 20% at its post; 30% more arrows strike it |
 
 Closed ranks cover each other. A man in a closed formation can be come at face to face, at his back, or from a side where none of his squad stands at his shoulder: so one man fights him at a time, and the second finds a place only at the end of the rank or at a gap. Keep the ranks closed; the ends and the gaps are where men die.
 
 What each is for: a line wraps two ranks; two ranks hold a wedge; a wedge goes through a line; a V closes on a wedge and loses to a line; a square of pikes stands when horse ride round it and is the arrows' best mark; loose order crosses a bowshot and loses a melee.
+
+**The computer** uses these too, on Normal and Hard. Foot with enemies on every side and no friends near stand in a circle, their archers inside it. Foot going at a wedge, at scattered men or at a much smaller body go in as a crescent. On Easy it keeps to its plain lines.
 
 A formed body turns as slowly as horse (120 degrees a second); loose order turns as a man does (270). So a line taken in the flank is struck before it can face about.
 
@@ -231,7 +235,7 @@ Journeymen carry a few **charges** of healing (six each). A journeyman looks for
 | | Recruit | Regular | Veteran | Elite |
 |---|---|---|---|---|
 | Kills needed | 0 | 2 | 5 | 10 |
-| **Damage** of his blows and missiles (one of the small edges, inside their cap of +20%) | | +3% | +6% | +9% |
+| **Damage** of his blows and missiles (one of the small edges, inside their cap of +30%) | | +3% | +6% | +9% |
 | **Speed of his blows** (the cooldown) | no change | no change | no change | no change |
 | **Reload and draw** of a bow | no change | no change | no change | no change |
 | **Accuracy**: his aiming circle (bows, and a hyena's throws) | full | 85% | 70% | 55% |
@@ -268,18 +272,18 @@ A hero's levels are his strength, not an edge. He gains one at **3, 7, 12, 18, 2
 
 | Each level above the first | |
 |---|---|
-| Damage | **+6%** (level 9: +48%, a blow of 44 for 30), outside the edges' cap |
-| Hit points | **+20** (8% of his 260; level 9: 420), and he is healed by as much at once |
+| Damage | **+13%** (level 9: +104%, a blow of 69 for 34), outside the edges' cap |
+| Hit points | **+67** (16% of his 420; level 9: 956), and he is healed by as much at once |
 | Shield | +3 points against missiles, +2 against blows (level 9: 79% and 55%) |
 | Speed of his blows, his pace | no change (a blow every 1.1 s) |
-| Leading the men within 30 m (their edge) | levels 1 to 3: +2%; levels 4 and 5: +4%; level 6 and up: +6% |
+| Leading the men within 30 m (their edge) | level 1: +10%, and 2% more a level; level 6 and up: +20% |
 | Up again after being thrown | as a regular at levels 2 to 4, a veteran at 5 to 7, an elite at 8 and 9 |
 
 He has no veterans' edge himself (his levels are instead of it) but every other edge counts for him. He never breaks (chapter [](#heroes-in-battle)).
 
 ## The small edges on the field {#battle-edges}
 
-Every soldier reckons his own edges, at every blow and every shot. Each is a few percent more **damage**; they are added together, and all of them together are worth **at most +20%**. They are the same as the lords reckon with on the map (chapter [](#edges)).
+Every soldier reckons his own edges, at every blow and every shot. Each is a few percent more **damage**; they are added together, and all of them together are worth **at most +30%**. They are the same as the lords reckon with on the map (chapter [](#edges)).
 
 | Edge | When | Worth |
 |---|---|---|
@@ -287,9 +291,9 @@ Every soldier reckons his own edges, at every blow and every shot. Each is a few
 | **Home land** | he stands on land his side holds (the Conquest's territory, chapter [](#territory); a set battle or a match is fought on nobody's land) | +3% |
 | **Familiar ground** | his kind knows the ground under his feet: archers, spiders, wolf riders and hyena-folk in the woods; giants, minotaurs, elephants, devils and demons in mud and fords; the dead in swamp, mud and fords; grenadiers on bare rock; hyena-folk in the fens and on rock too (+4%). Or his kind's liking for level open ground: pikemen and light cavalry +3%, heavy cavalry +5%. The better of the two | at most +6% |
 | **Veterans** | his rank: regular, veteran, elite (not heroes) | +3%, +6%, +9% |
-| **A hero leads** | the best living hero of his side within 30 m (not himself), by level: 1 to 3, 4 and 5, 6 and up | +2%, +4%, +6% |
+| **A hero leads** | the best living hero of his side within 30 m (not himself), by level: 1, 2, 3, 4, 5, 6 and up | +10%, +12%, +14%, +16%, +18%, +20% |
 | **High ground** | striking down at a foe below (blows only): +1% for each 0.05 of grade | at most +4% |
-| **All together** | | **at most +20%** |
+| **All together** | | **at most +30%** |
 
 | Realm | Its own country |
 |---|---|
@@ -302,7 +306,7 @@ Every soldier reckons his own edges, at every blow and every shot. Each is a few
 
 A soldier in the air has no country. The edge for **holding** a temple, a ruin or an outpost tower (+4%) is reckoned on the map only; no soldier on the field has it. With men selected, the line above the action row names the edges of the first of them: *home land +3% · veterans +6%*.
 
-A blessing's +10%, a hero's levels and a pike's bonus against riders are not edges: they are added on top, and the cap does not touch them. An elite pikeman of the Throne on his own open fields, a hero of level 6 beside him, has 8 + 3 + 9 + 6 = 26, counted as 20: his blow on a rider is 14 × (100 + 20 + 150)% = 38.
+A blessing's +10%, a hero's levels and a pike's bonus against riders are not edges: they are added on top, and the cap does not touch them. An elite pikeman of the Throne on his own open fields, a hero of level 6 beside him, has 8 + 3 + 9 + 20 = 40, counted as 30: his blow on a rider is 14 × (100 + 30 + 150)% = 39.
 
 ## Wind {#wind}
 

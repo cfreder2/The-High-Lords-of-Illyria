@@ -668,7 +668,10 @@ TEST(a_right_click_gives_the_tap_s_order_and_never_selects) {
     rightClick(px, py);
     CHECK(b.selectedAlive() == chosen);
     CHECK(!b.isSelected(pikeman));
-    CHECK(flatGap(meanTarget(), pp) < 4.0f);
+    // (Beside him, since 2026-12-31: they take ground of their own next to his squad, not places among its men.)
+    CHECK(flatGap(meanTarget(), pp) < 25.0f);
+    for (illyria::sim::EntityId id : chosen)
+        for (illyria::sim::EntityId m : b.squads()[static_cast<size_t>(pikes)].members) CHECK(flatGap(toV3(b.world().units()[id - 1].moveTarget), toV3(b.world().units()[m - 1].pos)) > 1.0f);
     // An enemy: they go after him, and still nobody else is selected.
     illyria::sim::EntityId foe = illyria::sim::kNoEntity;
     float best = 1e9f;

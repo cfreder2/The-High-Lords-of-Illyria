@@ -35,6 +35,8 @@ struct HordeOptions {
     int breakSeconds = 45;   // between waves (or until every person is ready)
 };
 
+const char* hordeName(sim::UnitType t);  // what the horde's squads of this kind are called
+
 class HordeMode : public SeatedMode {
 public:
     static constexpr int kHordeSeat = sim::kMaxSeats;  // the computer, playing the horde

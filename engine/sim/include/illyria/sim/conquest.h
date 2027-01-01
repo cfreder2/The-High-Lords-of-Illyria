@@ -96,7 +96,7 @@ enum class Lay : uint8_t { Road, Bridge, Water, Forest, Hill, Mountain, Plain, M
 // Warlords' Knight: it wastes money, forgets orders, reacts late and attacks
 // at poor odds. Hard is the Warlord: full strategy, and no secret bonuses
 // (the Warlords manual is firm that the computer plays by the same rules).
-enum class Difficulty : uint8_t { Easy, Hard };
+enum class Difficulty : uint8_t { Easy, Hard, Normal };  // (Normal came last: saves keep the number)
 class StateHasher;
 
 class Conquest {
@@ -181,6 +181,11 @@ public:
         int32_t boatDays = 0;       // days left on a boat being built, or 0
         uint8_t banner = kNeutral;  // the side raising its banner here (its armies in the city), or kNeutral
         int32_t bannerProgress = 0; // to kBannerFull
+        // The Darkness's frost (conquest_darkness.cpp): on every town that was ever nobody's, till a priest or a hero of its
+        // lord blesses it (`blessing`: ticks he has been at it); `thawed`: the tick it broke, for the picture of it, or 0.
+        bool frozen = false;
+        int32_t blessing = 0;
+        uint32_t thawed = 0;
     };
     // A conquest hex: who holds it and how firmly (0 to kClaimFull).
     struct Hex {
@@ -189,6 +194,21 @@ public:
         bool land = false;     // its centre is not open water (only land is claimed)
         int32_t outpost = -1;  // the outpost tower in it (outposts()), or -1
     };
+    // A banner men have raised on the open land, to hold it (conquest_banners.cpp): where (mm), whose, and how much of the work
+    // is done (kBannerWork, in one man's ticks: a day for a man alone, and each man more is as much quicker).
+    struct LandBanner {
+        uint32_t id = 0;
+        uint8_t owner = kNeutral;
+        int32_t x = 0, y = 0, up = 0;
+        int32_t hands = 0;  // at it now (not saved: counted every think)
+        bool flying() const { return up >= kBannerWork; }
+    };
+    static constexpr int32_t kBannerPrice = 40;  // gold, paid when one is begun (to lend a hand at one costs nothing)
+    static constexpr int32_t kBannerWork = kTicksPerDay;
+    static constexpr int32_t kSightBanner = 180, kLandRemembered = kTicksPerDay;  // metres it keeps in sight; how long land left behind stays on the map
+    const std::vector<LandBanner>& landBanners() const { return landBanners_; }
+    // Whether a side may raise one there, and if not why, for the player to read.
+    bool canRaiseBanner(uint8_t side, int32_t x, int32_t y, std::string* why = nullptr) const;
     // An outpost tower with a flag, after Warlords' towers: at the river
     // crossings, a stronger claim on the land around it.
     struct Outpost {
@@ -263,6 +283,33 @@ public:
         uint8_t opener = 0xFF;   // the side whose man is on his way to open it
     };
     static constexpr int32_t kPlaceKinds = 7;
+    // Where a landless war's lords came ashore (conquest_ports.cpp): a timber pier on the sea, the ship that brought them moored
+    // beside it, their stores on the beach. A place, not a holding: nobody owns, takes or loses it. One for every side in the
+    // war; none in a war begun before there were any (its lords camped inland).
+    struct Port {
+        uint8_t side = 0;
+        int32_t cx = 0, cy = 0;     // the cell its lord's band stands in on the first day ...
+        int32_t bx = 0, by = 0;     // ... and where in it (mm on the continent)
+        int32_t x = 0, y = 0;       // the pier's foot on the shore (mm on the continent) ...
+        int32_t ox = 0, oy = 1000;  // ... the way it runs out to sea (thousandths) ...
+        int32_t length = 0;         // ... and how far (metres)
+        bool left = true;           // the ship lies on its left hand, looking out to sea (else its right)
+        // The village its band would come to first, for the lord's speech as they land (a new war's only: not kept in a save).
+        int32_t village = -1;
+        // Which way a cell lies from the port, in words ("north", "southwest").
+        std::string way(int32_t toX, int32_t toY) const;
+    };
+    const std::vector<Port>& ports() const { return ports_; }
+    std::string portName(const Port& p) const;
+    // Its pier's deck, level from the shore out, in the region's coordinates (of `land`, the island's ground).
+    static Deck pierOf(const Port& p, const Region& land);
+    static constexpr int32_t kPierHalfWidthMm = 1700;
+    // What lies on the beach by a pier: how far out from its foot and how far to its left (centimetres), how wide and high.
+    struct Cargo {
+        int16_t out, left, r, h;
+        bool barrel;
+    };
+    static const std::vector<Cargo>& cargo();
     // The ruins of a wild war are fought for (conquest_wild.cpp): what is in them comes out, band after band, at an army
     // that halts there, and when all of it is down a hero who stands there takes the treasure. The place of a site, or null
     // (a temple, a sage, a war of the old rules, whose ruins are searched with dice).
@@ -387,8 +434,9 @@ public:
         bool open = false;
         int32_t city = -1, price = 0;
         std::string name;
-        UnitType companion = UnitType::Count;  // rare troops who ride with the hero, if any
-        int32_t companions = 0;
+        UnitType companion = UnitType::Count;  // the troops who come with the hero (none only in an old save)
+        int32_t companions = 0;                // how many squads of them
+        int32_t rank = 0;                      // the hero's level less one: 0 to 2
     };
     static const char* guardianName(int32_t guardian);
     static int32_t guardianStrength(int32_t guardian);
@@ -430,7 +478,7 @@ public:
     // tick, in the order they were submitted, so the same Orders over the same saved game give the same game on
     // every machine (the test in tests/test_conquest_save.cpp). The calls below are what an Order does.
     struct Order {
-        enum class Kind : uint8_t { Move, Produce, VectorProduction, Disband, Embark, Land, Search, Hire, BuildBoat, Command, Fire, Refit, Bury, OpenTomb };
+        enum class Kind : uint8_t { Move, Produce, VectorProduction, Disband, Embark, Land, Search, Hire, BuildBoat, Command, Fire, Refit, Bury, OpenTomb, RaiseBanner };
         Kind kind = Kind::Move;
         uint8_t side = 0;
         uint32_t tick = 0;     // the tick it takes effect at; 0: the next
@@ -440,7 +488,7 @@ public:
         int32_t a = 0, b = 0;
         // Move: only these squads of the stack (empty: all of it); the rest stay, a stack of their own.
         std::vector<uint32_t> armies;
-        std::vector<uint32_t> dead;  // Bury: whom (Fallen::man)
+        std::vector<uint32_t> dead;  // Bury: whom (Fallen::man); RaiseBanner: the men who raise it (their units), at a, b (mm)
         // Command: an order to a man of the world (his unit), as a skirmish's orders are: the stack he is of is the player's
         // to command, his men leave their march and stand to the orders they are given (Stack::commanded).
         sim::Command command;
@@ -729,6 +777,12 @@ public:
     // The armies of other sides than `raiser` that have men in the town: they
     // stop its banner rising while as many as the raisers, and pull it down while more.
     int32_t bannerContest(int32_t city, uint8_t raiser) const;
+    // Whether a man is one of the Darkness's: a soldier of a town nobody holds, corrupted and past fear. And who can bless a
+    // freed town (conquest_darkness.cpp).
+    static bool darkened(uint8_t owner, UnitType t);
+    static constexpr int32_t kBlessTicks = 8 * kTicksPerSecond;
+    static constexpr int64_t kHeartMm = 9000;  // of the well: at the town's heart
+    static bool canBless(UnitType t);
     uint64_t checksum() const;
     // Saved games (conquest_save.cpp): the whole state as printable text, and
     // a conquest rebuilt from it on the same continent, identical to the one
@@ -740,8 +794,9 @@ public:
     // fire option, 10 before a fallen tree's pose), written byte for byte as the build of that layout wrote it, of what
     // that layout kept ("" for any other). For the tests of loading old saves: they are made from today's game, so a
     // new layout does not leave them reading a stale picture of the old one.
-    static constexpr uint32_t kSaveLayout = 19;
+    static constexpr uint32_t kSaveLayout = 23;
     std::string save(uint32_t layout = 0);
+    static int32_t savedPlayer(const std::string& text);  // the faction a save is of, without loading it (-1: not a save)
     static std::unique_ptr<Conquest> load(const Continent& continent, const std::string& text, std::string* error = nullptr);
     uint64_t seed() const { return seed_; }
 
@@ -787,7 +842,11 @@ private:
     void initCities();
     static std::vector<UnitType> rareStart(uint8_t faction);  // conquest_rare.cpp: the rare troops a realm begins with
     void initRare();  // conquest_rare.cpp: the realms' rare troops and the levies
-    void initWarbands();  // conquest_wild.cpp: a landless war's lords, each camped in his homeland
+    void initWarbands();  // conquest_ports.cpp: a landless war's lords, each landed at his people's port
+    std::vector<Port> landings() const;  // the eight nations' ports, by faction: of the land alone, the same in every war
+    static std::shared_ptr<const Region> land(const Continent& continent);  // conquest_world.cpp: the whole island's ground
+    std::vector<Obstacle> wells() const;
+    std::vector<Obstacle> portStones() const;  // the crates and barrels on their shores, in the region's coordinates
     void startWarband(uint8_t side, uint8_t faction, int32_t cx, int32_t cy, const std::string& of);  // conquest.cpp
     void takeSeat(uint8_t side, int32_t city);  // conquest_capture.cpp: (a landless war) a town taken, and perhaps made his seat
     void newDay();
@@ -858,6 +917,7 @@ private:
     void bury(Stack& s, int32_t cx, int32_t cy);    // the fallen leave; heroes drop what they carry
     void pickUp(Stack& s);                          // a hero takes up artifacts lying here
     void hashQuests(StateHasher& h) const;
+    void endRealms();  // a lord with no town and no hero left is out of the war, there and then
     void deed(uint8_t side, std::string text);
     void templeGift(Stack& s, SiteState& site, const std::string& where);  // conquest_rare.cpp
     void offerCompanions(Offer& o);
@@ -945,6 +1005,10 @@ private:
     bool fog_ = false;
     std::array<std::vector<Sight>, 8> seen_;  // by side; empty: nobody plays it
     void fogStep();
+    std::array<std::vector<uint32_t>, 8> lastSeen_;  // the tick each square was last looked on (a loaded war remembers from its loading)
+    std::vector<LandBanner> landBanners_;
+    void raiseBanner(const Order& o);
+    void landBannerStep();
     void endFight(uint64_t seed);  // the world cleared of a fight (and the presentation told)
     std::vector<int32_t> gateHp_;  // the gates' wounds as saved, until the world exists to hold them
     void gateHps(std::vector<int32_t>& out) const;
@@ -966,6 +1030,9 @@ private:
     void fell(const Stack& s, const Army& a, const Man& m);
     void rise(Field& f);
     void lieDown(Field& f);
+    bool watchTown(Stack& s, std::vector<Command>& commands);  // the Darkness's men in a town nobody holds (conquest_darkness.cpp)
+    void blessStep();
+    void mendStep();  // men at rest in their own town, and at a town's well (conquest_mend.cpp)
     void deadStep();
     void followDead();
     void digGraves(std::vector<Command>& commands);
@@ -975,6 +1042,7 @@ private:
     static constexpr size_t kMoundsMost = 600;  // (past it the oldest has sunk into the grass)
     void haunt(const Stack& s, std::vector<Command>& commands);
     const Field* fieldBy(const Stack& s) const;
+    bool seesField(uint8_t side, const Field& f) const;
     void tellOf(const Field& f, const std::string& text);
     void hashDead(StateHasher& h) const;
     std::vector<Field> fields_;
@@ -984,6 +1052,7 @@ private:
     void wildStep();
     void encounter();
     void take(Place& p, uint8_t side);
+    void backOff(Stack& s, std::vector<Command>& commands);   // conquest_garrison.cpp
     bool underFire(Stack& s, std::vector<Command>& commands);  // conquest_garrison.cpp
     // conquest_ruins.cpp
     static int32_t weightOf(UnitType t);              // what a man of a kind weighs in a skirmish, in tenths of a plain footman
@@ -1001,6 +1070,7 @@ private:
     uint32_t spawnWild(Stack::Wild how, int32_t x, int32_t y, const std::vector<std::pair<UnitType, int32_t>>& what, const std::string& name);
     void refresh(Army& a);  // its men put back in the world as they are now kept (healed, filled, risen a rank)
     std::vector<Place> places_;
+    std::vector<Port> ports_;
     // conquest_territory.cpp
     void initTerritory();
     void territoryStep();

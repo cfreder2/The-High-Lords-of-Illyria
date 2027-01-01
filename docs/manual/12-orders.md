@@ -14,7 +14,8 @@ As in *Myth*, every soldier is worth commanding on his own: you may move one man
 |---|---|
 | March there as they stand (with initiative) | right-click the ground |
 | March there and face a way | hold the right button still where they should go for a moment (a third of a second), then drag the way to face. A right drag that starts moving at once turns the view instead |
-| Attack a soldier | right-click the enemy (a red sword cursor) |
+| Attack a squad (each man takes a foe of his own) | right-click any man of it (a red sword cursor) |
+| Kill that one man, whatever it costs | [[Z]] then click him; or [[Ctrl]] (or [[Cmd]]) + click |
 | Attack a friend (force attack) | [[Ctrl]] (or [[Cmd]]) + click him, or [[Z]] then click (or right-click) |
 | Shoot at, or march on, the ground | [[Z]], then click (a crosshair); or [[Ctrl]] + click the ground |
 | Roll a boulder through a formation | [[Z]]: an amber ring (where the stone will come down) and a line of dots (how it will roll, fading where it slows) follow the pointer; click. It rolls through your own men too |
@@ -22,20 +23,24 @@ As in *Myth*, every soldier is worth commanding on his own: you may move one man
 | Open or shut a gate of yours | click it (a gate cursor), or [[O]] |
 | Let a gate of yours go back to its habit | [[Shift]] + [[O]] |
 | Strike at a wall, a house or a tree | [[Z]] then click, or [[Ctrl]] + click |
-| March or attack at a run | right-click twice |
+| Go: run there, deaf to the enemy | right-click the ground twice |
+| Attack at a run | right-click the enemy twice |
 | Force march | [[Alt]] + click (a gold double chevron), or [[V]] then click |
-| Queue an order (after the one in hand) | [[Shift]] + right-click (or right-hold and drag, for a facing) |
+| Lay a route, point by point | hold [[Shift]] and right-click each point: the men wait, and the way they will walk is drawn as you lay it. Right-click the last point twice, or let go of [[Shift]], and they set off |
 | Plan: hold orders, then send them all at once | [[`]] to start, [[`]] to send, [[Backspace]] to drop them |
-| Formation | the keypad 1-6 (7: keep the arrangement), or shift + 1-7 |
+| Formation | its button, or shift + 1-8 (the keypad does it too; 9: keep the arrangement) |
 | Scatter | [[X]], or the keypad 0 |
-| No order at all | men with no order go to the help of friends fighting within 40 m (**support**); a card marked IDLE has no order and nothing to fight |
-| Where a march ends: Posted | they keep that ground: go out 20 m to meet a foe, help the squad beside them, and come back; the card says POSTED |
+| No order at all | men with no order go to the help of friends fighting within 40 m (**support**); an hourglass on a card says that squad has no order and nothing to fight |
+| Where a march or an attack ends: Posted | they defend that ground: go out 20 m to meet a foe, help the squad beside them, and come back |
 | Halt (stop the march, and the queue) | [[B]] |
 | Stance: Hold (stand fast, strike only what reaches them: two bodies coming at once are met together; again: back to Posted, or support) | [[K]] |
 | The next squad standing idle | [[J]] |
 | Send help to a call: the nearest squad with nothing in hand goes, horse by the flank (chapter [](#rules), Help, and answers) | [[.]] |
-| Rally (your lord calls back the broken within 60 m; with no order he keeps within that of your foot) | [[Y]], or the **Rally** button over the cards (desktop) |
+| Rally (your lord calls back the broken within 60 m; with no order he keeps within that of your foot) | [[Y]], or the horn over the cards. The call is your hero's: select your hero first, and the horn is there |
+| Raise a banner where your men stand, in the Campaign (40 gold: it keeps the fog off that ground) | [[[]] |
+| Do what the place is for: bury the dead, bless a town, search a ruin (the sign over the cards that wears it) | [[Enter]]; with nothing of the kind near, it takes the camera to the fighting |
 | The camera to the selection | [[C]] |
+| Split the selected into two groups | [[Shift]] + [[G]], or the forked road over the cards |
 | The next / previous group of units | [[Tab]] / [[Shift]] + [[Tab]] |
 | Raid (hyena-folk) | [[T]] |
 | Lay a satchel (a grenadier) | [[T]], then click where; [[Shift]] + click again for a line. Not in water |
@@ -58,6 +63,10 @@ What they keep is where each was last *sent*, not where the fighting or the road
 **To face a way**, press and hold where they should go. After a moment (0.3 s) a **gold ghost** of the selection appears there; drag the way they should face, and a dotted line follows your finger. The ghost turns with it, the whole arrangement at once, so the archers stay behind the knights. Let go, and they march; they arrive facing that way, whichever way their road took them.
 
 **Formations.** Pick one and the selection re-forms in it where it stands, and marches in it (closing the gaps its dead leave) until you select it afresh, or pick the picker's last cell, a face drawn in men, which keeps the arrangement they are in. Select them again later and they march as the formation left them.
+
+**They march as one body.** The men ahead shorten their stride and those behind lengthen theirs, so a squad that sets off untidy is in its ranks within a few strides. Round a tree, a rock or a house the ranks part, pass on both sides and close again beyond it. At a gap, a bridge or a ford they draw in only as they come to it and open out past it. A few men go straight through a narrow place; a big body looks whether there is a wider way close by that is as quick for so many, and takes that. (On a force march nobody waits for anybody.)
+
+**Each squad has ground of its own.** Send a squad where another of yours already stands, or is bound, and it takes the ground beside it: the ghost under the pointer shows where.
 
 **Groups keep their shape.** A group saved (Alt + its number, or the **+** card) remembers how it stood; recalled, it marches so, whatever its squads have done since.
 
@@ -111,7 +120,7 @@ A marching soldier is not deaf to the enemy.
 - **The mission comes first.** He follows no farther than **15 m** from the route he was on, lets a foe go once it is more than 10 m off, and lets a broken, fleeing foe go once it is 2 m beyond his reach. Then he marches on to his place.
 - **Breaking off.** A soldier ordered away out of a melee has **2 s** to break off before he answers blows again.
 
-The computer's squads march the same way, so its columns fight back too.
+The computer's squads march the same way, so its columns fight back too. They attack as yours do when you right-click a foe, a whole squad at a whole squad, and hold the ground they halt on; its riders keep off a squad with pikes beside it.
 
 ## Running and wind {#running}
 
@@ -123,11 +132,12 @@ A running man cannot keep his shield up: arrows hurt him half as much again. Run
 
 ## Force march {#force-march}
 
-A **force march** ignores the enemy altogether, as *Myth*'s moves did: the men march to their places and do not turn aside, whatever strikes them. Use it to pull a squad out of a fight, or to run it past one. Hold **⚔ Attack** until it turns gold and reads **» March**, then tap the ground; on a desktop, [[Alt]] + click, or [[V]] then click.
+A **force march** ignores the enemy altogether, as *Myth*'s moves did: the men march to their places and do not turn aside, whatever strikes them. Use it to get your archers up a hill before they stop to shoot, to pull a squad out of a fight, or to run it past one. **Right-click the ground twice** and they run there so; [[Alt]] + click, or [[V]] then click, does the same.
 
 ## Attacking {#attack}
 
-- **A soldier.** Tap an enemy with soldiers selected and all of them go after him. Missile troops close to 90% of their reach and shoot, leading a walking man by his pace times the arrow's flight; if no arc gets there (a wall, a house in the way) they move closer. The rest run him down, re-routing every half second as he moves. Zoomed far out, a tap on an enemy squad sends each attacker after the nearest man of it. To break two riders off to hit the archers, select just the two and tap an archer.
+- **A squad.** Right-click an enemy and the men you have selected **engage his whole squad**. On foot they go up to it together, in their formation; as each comes near he takes the nearest foe he can get at, and anyone of another squad who gets in between. Archers stop at a bowshot and loose. Riders go in at the gallop, each his own way. A man who runs out ahead waits for the rest. When none of that squad stands, your men close up and defend the ground they won.
+- **One man, at all costs.** [[Z]] then click him, or [[Ctrl]] + click: everyone goes after that man and nobody else, past whoever is in the way, taking the blows as they come. It is a gamble: a dead lord may be worth it. Missile troops close to 90% of their reach and shoot at him alone. Once he is down they go back to their squad.
 - **The ground.** With **⚔ Attack**, tap the ground: missile troops shoot at the spot; everyone else marches there with initiative, fighting what they meet (an attack-move).
 - **An enemy gate.** Tap the gate: missile troops shoot the doors, engines and grenadiers batter them, and the rest go up to the gate and hack at it (gates are the only thing on the field that breaks).
 - **A wall, a house or a tree.** Only what flies and bursts does any harm there: catapults, grenadiers and wizards bombard the wall-walk or the ground beside the house or tree, hitting whoever stands or shelters there. The stone and timber stand. Order anyone else at a wall and the game tells you: *Only engines, grenadiers and wizards can strike at a wall.*
@@ -137,11 +147,21 @@ An attack shows a **red ring** under the soldier your men are after; it follows 
 
 ## When the target falls {#target-down}
 
-When the man they were sent after falls, each of your attackers decides for himself what to do next. His choice is between the **nearest foe still standing** within 15 m (missile troops: within their reach) and **going back** to his place beside the squad-mate he left (or, with nobody to go back to, standing his ground).
+This is for men sent after **one man at all costs**, and for a man whose foe falls on the march. When the man they were sent after falls, each of your attackers decides for himself what to do next. His choice is between the **nearest foe still standing** within 15 m (missile troops: within their reach) and **going back** to his place beside the squad-mate he left (or, with nobody to go back to, standing his ground).
 
 He weighs his **odds** against that foe: his fighting power (hit points, blows a second, his rank and blessings) and half of each friend's near the foe, against every unbroken enemy near it. Going back is worth the odds of his own troop if it is fighting, or a safe 60 in 100 if it is not. Then the **dice**: he sees his odds only roughly, give or take 70 in 100 for a recruit, 55 for a regular, 40 for a veteran and 25 for an elite, and presses on if what he sees beats going back.
 
 So an **elite** always leaves a demon alone (his true odds about 8 in 100) and always finishes a lone wounded archer (94 in 100); a **recruit** goes at the demon about one time in six, and lets the archer go about one time in three. Veterans make the better choice; recruits get themselves killed. A soldier who presses on cries out (the charge). A fighter on the march makes the same choice when his foe falls, with only foes within his leash to choose from, and the march worth 70 in 100.
+
+## Keeping together {#together}
+
+The men of a squad who were sent together keep together. The middle of them, not counting anyone who has strayed, is the squad's **heart**, and a man judges by it how far to go after a foe:
+
+- Within about **15 m** of the heart (riders 25) he fights whoever is there.
+- Beyond that he is less and less willing, and past **30 m** (riders 50) nobody goes at all. A foe at his throat he fights anywhere.
+- With nobody to fight and his squad some way off, he **goes back to it**.
+
+Half a squad sent somewhere else is a band of its own, with its own heart, and does not go back to the other half. A single man you send alone stays where you sent him.
 
 ## Fire arrows {#fire-arrows}
 
@@ -178,7 +198,7 @@ The hyena-folk are soldiers like any others until you let them loose. Sent somew
 
 ## Formations {#formations}
 
-The **Formation** button opens a picker of seven formations, each sketched as it stands, and a face drawn in men last, which keeps the arrangement they are in. On a desktop the keypad's 1 to 7 (or shift and 1 to 7) choose one, 8 keeps the arrangement, and 0 scatters. A formation re-forms the selection where it stands. A line turned side on is a column: draw its facing along the road.
+Select two men or more and a row of **buttons** appears over the squad cards, one for each formation, drawn as it stands: nine men from above, the enemy up the screen. The one they are in is gold; rest the pointer on one to read its name and what it is for. Shift and 1 to 8 do the same (or the keypad's 1 to 8), 9 keeps the arrangement, and 0 scatters. A formation re-forms the selection where it stands. A line turned side on is a column: draw its facing along the road.
 
 ::: grid
 ![1 Line](images/formations/line.svg)
@@ -192,6 +212,10 @@ The **Formation** button opens a picker of seven formations, each sketched as it
 ![5 Loose](images/formations/loose.svg)
 
 ![6 V](images/formations/vee.svg)
+
+![7 Crescent](images/formations/crescent.svg)
+
+![8 Circle](images/formations/circle.svg)
 :::
 
 *Twelve men in each formation, seen from above, the front up (the gold chevron); the ticks show the way each man faces.*
@@ -200,10 +224,12 @@ The **Formation** button opens a picker of seven formations, each sketched as it
 |---|---|---|---|---|
 | 1 | **Line** | one rank, everyone abreast | 90% | the widest front; turned side on, the column of march |
 | 2 | **Double line** | two ranks | 90% | the shield wall; the default for foot |
-| 3 | **Box** | a hollow square, a man at each corner, every side facing out | 85% | all round: nothing takes it in the flank or the back; the slowest |
+| 3 | **Box** | a hollow square, a man at each corner, every side facing out, bowmen and the like inside | 70% | all round: nothing takes it in the flank or the back; the slowest |
 | 4 | **Wedge** | one at the point, two behind, three behind them | 90% | horse and wolf riders (their default) |
 | 5 | **Loose** | a wide, ragged skirmish line, nobody within 1.4 gaps of another | 100% | missile troops, grenadiers, wizards, healers, fliers and berserkers (their default): one stray bomb or fireball takes one man |
 | 6 | **V** | the point at the back, the arms reaching forward at 45 degrees | 90% | drawing a charge onto the point and closing on its flanks; a wide front from few men |
+| 7 | **Crescent** | a bow bent toward the enemy: the middle at the back, the horns forward; two deep from sixteen men; bowmen, wizards and engines behind it | 90% | taking a wedge between its horns; it loses to a plain line, which wraps the horns |
+| 8 | **Circle** | a ring, everyone facing out, two deep over twenty-four men; bowmen, wizards, healers and engines inside it | 70% | horse on every side, or when you do not know where they will come from; weak in attack, a mark for arrows; posted, each man keeps his place in it (the box too) |
 | 0 | **Scatter** | not a formation: everyone runs flat out 7-10 m directly away from the group's centre | full speed | the moment a bomb, stone or fireball is in the air |
 
 The gap between men is set by the biggest soldier selected (2.6 times his girth, at least 1.8 m); Loose opens it wider, so it is also the safe one against blasts. A squad marches at its slowest member's pace times the formation's pace: the box a little slower than the lines, and they than the loose. The computer forms its squads the same way: archers, grenadiers, wizards and healers loose, foot in a double line, horse in a wedge. Catapults default to a line, a hero to a box.

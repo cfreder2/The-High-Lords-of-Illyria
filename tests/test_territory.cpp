@@ -114,7 +114,8 @@ TEST(the_land_pays_a_little_gold) {
 // ---------------------------------------------------------------- the small edges
 
 TEST(each_edge_is_small_and_together_they_are_capped) {
-    for (const int32_t pct : {kEdgeHomePct, kEdgeGroundPct, kEdgeRankPct * 3, kEdgeHeightPct, kEdgeHoldPct, heroLeadPct(9)}) CHECK(pct > 0 && pct < 10);
+    for (const int32_t pct : {kEdgeHomePct, kEdgeGroundPct, kEdgeRankPct * 3, kEdgeHeightPct, kEdgeHoldPct}) CHECK(pct > 0 && pct < 10);
+    CHECK(heroLeadPct(3) == 0 && heroLeadPct(4) == 10 && heroLeadPct(9) == 20);  // (a lord is worth more than the rest: 2 to 6 until 2026-12-31)
     Edges all{kEdgeHomePct, kEdgeGroundMaxPct, kEdgeRankPct * 3, heroLeadPct(9), kEdgeHeightPct, kEdgeHoldPct};
     CHECK(all.total() == kEdgeCapPct);
     std::printf("  every edge: %s\n", all.describe().c_str());

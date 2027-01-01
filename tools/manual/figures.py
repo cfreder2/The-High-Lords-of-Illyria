@@ -114,6 +114,20 @@ def layout(kind, count, spacing=1.0):
             a = -arc / 2 + step * i
             slots.append([math.sin(a) * radius, math.cos(a) * radius, math.sin(a), math.cos(a)])
         return slots, True
+    elif kind == "crescent":
+        arc = min(2.5, 0.42 * (count - 1))
+        radius = spacing / (2 * math.sin(arc / (count - 1) / 2))
+        for i in range(count):
+            a = -arc / 2 + arc / (count - 1) * i
+            fx, fy = -math.sin(a), math.cos(a) + 1
+            n = math.hypot(fx, fy)
+            slots.append([math.sin(a) * radius, -math.cos(a) * radius, fx / n, fy / n])
+    elif kind == "circle":
+        radius = spacing / (2 * math.sin(math.pi / count))
+        for i in range(count):
+            a = 2 * math.pi * i / count
+            slots.append([math.sin(a) * radius, math.cos(a) * radius, math.sin(a), math.cos(a)])
+        return slots, False
     mx = sum(s[0] for s in slots) / len(slots)
     my = sum(s[1] for s in slots) / len(slots)
     for s in slots:
@@ -122,7 +136,7 @@ def layout(kind, count, spacing=1.0):
     return slots, False
 
 
-FORMATIONS = ["line", "doubleline", "box", "wedge", "loose", "encircle", "vee"]
+FORMATIONS = ["line", "doubleline", "box", "wedge", "loose", "encircle", "vee", "crescent", "circle"]
 
 
 def formation_svg(kind, count=12):

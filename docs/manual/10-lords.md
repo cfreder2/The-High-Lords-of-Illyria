@@ -8,23 +8,23 @@
 
 ## Choosing the war {#setup}
 
-A new Conquest (**Conquest**, on the main menu) settles three things before day 1.
+A new Conquest (**Campaign**, on the main menu) is settled on one page before day 1. Each of the eight banners has a list beside it that says who plays it: **Human**, **Peasant**, **Soldier**, **Lord** or **None**.
 
-- **Who will you be?** Any of the eight lords. You take that realm's capital, its hero, its treasury, the kinds it trains and its rare troops (chapter [](#realm-hints)).
-- **Which lords will you face?** Any of the other seven, from all of them to none; **All** and **None** set the lot. A lord you do not face is *not in the war*: no hero, no army, nobody playing him. His capital stands as a neutral walled place with a garrison of five armies, and the places of his country are neutral like any others.
-- **How well should they play?** **Easy** or **Hard**, for all of them alike. The menu offers Hard.
+- **Human** is you, and there is one: choose it for another banner and the two change places. You take that realm's capital, its hero, its treasury, the kinds it trains and its rare troops (chapter [](#realm-hints)).
+- **None** leaves a lord *out of the war*: no hero, no army, nobody playing him. His capital stands as a neutral walled place with a garrison of five armies, and the places of his country are neutral like any others.
+- **Peasant, Soldier and Lord** are how well the computer plays that lord, and each may be set apart from the others: one Lord among Peasants, if you like. The menu offers Soldier. This book calls the three Easy, Normal and Hard.
 
-**Begin the War** begins it. The choice is part of the saved game and cannot be changed afterwards. With no lord against you there is nobody to beat: the land and its neutral places are yours to take, and the game has no end.
+**Start** begins it. The choice is part of the saved game and cannot be changed afterwards. With no lord against you there is nobody to beat: the land and its neutral places are yours to take, and the game has no end.
 
 ## The computer lords {#computer-lords}
 
-The lords you face are played by the computer. As the *Warlords* manual promised of its computer players, there are **no secret bonuses**: they see the whole map, as you do, and play by exactly your rules and your prices, and their men fight as yours do, blow for blow. Each gives its orders **once a day, at dawn**; between dawns its stacks march and fight on what they were told. (One thing wakes a Hard lord at any hour: a banner going up over one of its towns.)
+The lords you face are played by the computer. As the *Warlords* manual promised of its computer players, there are **no secret bonuses**: they see the whole map, as you do, and play by exactly your rules and your prices, and their men fight as yours do, blow for blow. Each gives its orders **once a day, at dawn**; between dawns its stacks march and fight on what they were told. (One thing wakes a Normal or Hard lord at any hour: a banner going up over one of its towns.)
 
 Before a lord attacks, it works out its chance with the old dice rules (chapter [](#dice)). That sum decides whether it marches. It decides nothing about the fight.
 
 ### What every lord does
 
-On either difficulty a lord:
+At every level a lord:
 
 - leaves at least its weakest army in each of its places when the rest march, green common troops first; heroes and catapults do not stay behind as guards unless nobody else is there;
 - when an enemy is in reach, keeps home as many guards as its sums say will hold him off, and everything when that is not enough; pulls back stacks that can get there before the enemy, the richest place (and the capital above all) first; and does not throw armies after a place it reckons lost;
@@ -37,28 +37,32 @@ On either difficulty a lord:
 - of the armies standing in its **seat**, leaves a guard that grows with its realm when the rest march: one army, and one more for every four places it holds, five at the most (its seat is its realm: [](#seat)). It does not send armies there to make the number up, and an Easy lord's seat is sometimes found empty;
 - builds boats (three at most, one at a time) where a place it could take is out of reach on foot or reached in under three fifths of the time by sea, and sails stacks of three armies or more at it, leaving one army to hold the port.
 
-### Easy and Hard, in numbers
+### Easy, Normal and Hard, in numbers
 
-| | Easy: the Knights | Hard: the Warlords |
-|---|---|---|
-| Income | loses a fifth of it | all of it |
-| Attacks at reckoned odds of | 30 in 100 or better | 40 in 100 or better |
-| ... with a hero in the stack | 30 in 100 | 45 in 100 |
-| ... for each veteran, elite or rare army it would risk | nothing more | 6 more, to 85 in 100 at most |
-| Thinks a place of its own in danger when the enemy's chance of taking it is above | 65 in 100 | 40 in 100 |
-| Sees an enemy marching on it, or idle in the field, from | half a day's march | two days' march |
-| Minds an enemy sitting in his own town | within a day's march | not until he marches |
-| Forgets a stack for the day | one day in four | never |
-| Picks a target at random, not the best | 35 times in 100 | never |
-| Trains | whatever takes its fancy (the quickest, with an enemy at the gates) | what fights best for the days it takes |
-| Hears of a banner over one of its towns | at the next dawn | at once |
-| Bends the knee, at a council, to a lord with twice its places | only if that lord is you | whoever he is |
+| | Easy: Peasant | Normal: Soldier | Hard: Lord |
+|---|---|---|---|
+| Income | loses a fifth of it | all of it | all of it |
+| Attacks at reckoned odds of | 30 in 100 or better | 35 in 100 or better | 40 in 100 or better |
+| ... with a hero in the stack | 30 in 100 | 38 in 100 | 45 in 100 |
+| ... for each veteran, elite or rare army it would risk | nothing more | 3 more, to 85 in 100 at most | 6 more, to 85 in 100 at most |
+| Thinks a place of its own in danger when the enemy's chance of taking it is above | 65 in 100 | 50 in 100 | 40 in 100 |
+| Sees an enemy marching on it, or idle in the field, from | half a day's march | a day's march | two days' march |
+| Minds an enemy sitting in his own town | within a day's march | within half a day's march | not until he marches |
+| Forgets a stack for the day | one day in four | one day in eight | never |
+| Picks a target at random, not the best | 35 times in 100 | 15 times in 100 | never |
+| Trains | whatever takes its fancy (the quickest, with an enemy at the gates) | what fights best, but one time in three its fancy | what fights best for the days it takes |
+| Hears of a banner over one of its towns | at the next dawn | at once | at once |
+| Bends the knee, at a council, to a lord with twice its places | only if that lord is you | whoever he is | whoever he is |
 
-### Easy: the Knights
+### Easy: Peasant
 
-*Slow, careless, short of gold.* Like the *Warlords* Knight, which "deliberately wastes money and sometimes forgets what it is doing", an Easy lord has the numbers above and none of the Warlord's habits below: it never gathers its stacks for a purpose, never sends its recruits to the front, does not strike at stacks in the field and does not spare its veterans.
+*Slow, careless, short of gold.* Like the *Warlords* Knight, which "deliberately wastes money and sometimes forgets what it is doing", an Easy lord has the numbers above and none of a Hard lord's habits below: it never gathers its stacks for a purpose, never sends its recruits to the front, does not strike at stacks in the field and does not spare its veterans.
 
-### Hard: the Warlords
+### Normal: Soldier
+
+*Sound, but he slips.* A Normal lord has most of the habits listed below for a Hard lord: it gathers its stacks, goes as a host, sends its recruits forward and answers a banner at once. But it takes an even-handed chance, sees an attack a day off and not two, now and then lets a stack stand idle or goes for the second-best prize, and never turns on whoever leads.
+
+### Hard: Lord
 
 *Every trick, no mercy.* Besides its numbers, a Hard lord:
 
@@ -107,7 +111,7 @@ Walls are strong in Illyria. Three men to one are wanted at a gate (chapter [](#
 
 - One lord at a council, never more.
 - **You never bend the knee**: nobody plays your hand for you. But the strongest lord may be you, and then the realm is yours.
-- **On Easy the lords yield only to you.** The Knights are too proud to kneel to one another, so no computer lord is handed the war; get ahead and it is handed to you.
+- **On Easy the lords yield only to you.** Easy lords are too proud to kneel to one another, so no computer lord is handed the war; get ahead and it is handed to you.
 - **On Hard they yield to whoever is strongest.** If that is somebody else, he grows by a realm every ten days. His seat is still one place, and everything he was given comes with it.
 
 ## Saving the war {#saving}

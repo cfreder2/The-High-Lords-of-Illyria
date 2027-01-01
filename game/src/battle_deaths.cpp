@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "illyria/game/battle.h"
+#include "illyria/game/darkness.h"
 
 namespace illyria::game {
 
@@ -43,6 +44,7 @@ void Battle::presentDeaths() {
         const V3 pos = toV3(d.pos);
         const uint32_t seed = hashMix(d.unit, tick);
         const sim::UnitStats& s = world_->units()[d.unit - 1].stats;
+        darkBlood_ = darkMan(world_->units()[d.unit - 1]);
         const float height = static_cast<float>(s.height.toDouble());
         const V3 way = toV3(d.dir);
         if (s.bleeds && d.kind != sim::DeathKind::Charred) {
@@ -79,6 +81,7 @@ void Battle::presentDeaths() {
         const float t = static_cast<float>(age) / kSpurtTicks, fallen = std::min(1.0f, static_cast<float>(age) / (1.1f * sim::kTicksPerSecond));
         if (age % 9 > 4) continue;
         const sim::Unit& u = world_->units()[s.unit - 1];
+        darkBlood_ = darkMan(u);
         const float height = static_cast<float>(u.stats.height.toDouble());
         const float at = u.death.severed == sim::RemainKind::Head ? 0.88f : u.death.severed == sim::RemainKind::Arm ? 0.72f : 0.4f;
         const V3 way = toV3(u.death.dir);
@@ -95,6 +98,7 @@ void Battle::presentDeaths() {
         const uint32_t age = tick - s.since;
         const sim::Unit& u = world_->units()[s.unit - 1];
         const uint32_t h = hashMix(s.unit, tick);
+        darkBlood_ = darkMan(u);
         // The burned bleed too, from where the skin has split, once they are down: a pool wider than they are, and splats round it.
         if (age == 2 * sim::kTicksPerSecond && u.stats.bleeds) {
             const float height = static_cast<float>(u.stats.height.toDouble());
@@ -140,6 +144,7 @@ void Battle::presentDeaths() {
         sfx_.setStrikers(std::move(strikers));
     }
     sfx_.observe(*world_, outcome(), *continent_, origin(), scenario_ == Scenario::Siege || scenario_ == Scenario::Capital);
+    darkBlood_ = false;
 }
 
 }  // namespace illyria::game

@@ -26,6 +26,9 @@ constexpr int kBlockFrontMin = 20;      // blockFrontage: never fewer men than t
 constexpr float kBlockWiden = 1.6f;     // ... and the front is this many times the square root of the army
 constexpr float kBlockMetres = 2.2f;    // blockFrontage men abreast, of the usual size: the front's width in metres
 constexpr float kBlockStretch = 2.0f;   // an army as it stands this many times wider than the block is made into one
+constexpr float kCrescentArc = 2.5f, kCrescentStep = 0.42f;  // the Crescent: at most this much of a turn, no more than this between two men
+constexpr int kCrescentDeep = 16, kCircleDeep = 24;  // from this many men (over that many, a circle) they stand two deep
+constexpr float kFullTurn = 6.2831853f;
 constexpr float kVeeStep = 0.8f;        // V: each man this many gaps forward and out (1.13 gaps apart)
 
 uint32_t hash32(uint32_t x) {
@@ -37,6 +40,14 @@ uint32_t hash32(uint32_t x) {
     return x;
 }
 
+
+// The way out at an angle from straight ahead, clockwise; and the radius at which men `step` of a turn apart stand `spacing`
+// apart. (By the world's own sine: the library's differs in its last place from one machine to the next, and these are orders.)
+V3 bearing(float a) {
+    const sim::Fixed f = sim::Fixed::fromRatio(static_cast<int64_t>(a * 100000.0f), 100000);
+    return {static_cast<float>(sim::sin(f).toDouble()), static_cast<float>(sim::cos(f).toDouble()), 0};
+}
+float ringRadius(float step, float spacing) { return spacing / (2.0f * bearing(step / 2).x) * 1.002f; }
 
 // The least-cost matching of n rows to n columns (Kuhn-Munkres, n^3), `cost`
 // row-major: for each row, its column.
@@ -98,6 +109,8 @@ const char* formationName(Formation f) {
         case Formation::Loose: return "Loose";
         case Formation::Encircle: return "Encircle";
         case Formation::Vee: return "V";
+        case Formation::Crescent: return "Crescent";
+        case Formation::Circle: return "Circle";
     }
     return "?";
 }
@@ -111,6 +124,8 @@ const char* formationPurpose(Formation f) {
         case Formation::Loose: return "Spread out: arrows miss.";
         case Formation::Encircle: return "Rings a point; loses a melee.";  // (not offered: kPickerOrder)
         case Formation::Vee: return "Closes on a wedge.";
+        case Formation::Crescent: return "Takes a wedge between its horns.";
+        case Formation::Circle: return "All round: shields your bowmen.";
     }
     return "";
 }
@@ -163,7 +178,7 @@ std::vector<FormationSlot> formationLayout(Formation f, int count, float spacing
             // A wide skirmish line, each man a little out of true.
             rows(std::max(1, (count + 1) / 2), spacing * 2.2f, spacing * 2.2f, 0);
             for (size_t i = 0; i < slots.size(); ++i) {
-                const float h = static_cast<float>((i * 2654435761u) % 1000) / 1000.0f;
+                const float h = static_cast<float>((static_cast<uint64_t>(i) * 2654435761u) % 1000) / 1000.0f;  // (64 bits said outright: a size_t is 32 on the web, and the men stood elsewhere there)
                 slots[i].pos = slots[i].pos + V3{(h - 0.5f) * spacing * 0.6f, (std::fmod(h * 7.0f, 1.0f) - 0.5f) * spacing * 0.8f, 0};
             }
             break;
@@ -189,13 +204,42 @@ std::vector<FormationSlot> formationLayout(Formation f, int count, float spacing
             // to guard), bowed forward, everyone facing out. The radius gives
             // each man his gap along the arc, and never closes in on the centre.
             const float step = count > 1 ? kCrescent / static_cast<float>(count - 1) : 0;
-            const float radius = std::max(spacing * 2.5f, count > 1 ? spacing / (2.0f * std::sin(step / 2)) : 0);
+            const float radius = std::max(spacing * 2.5f, count > 1 ? ringRadius(step, spacing) : 0);
             for (int i = 0; i < count; ++i) {
                 const float a = count > 1 ? -kCrescent / 2 + step * static_cast<float>(i) : 0;
-                const V3 out{std::sin(a), std::cos(a), 0};
+                const V3 out = bearing(a);
                 slots.push_back({out * radius, out});
             }
             return slots;  // centred on the point, not on the men
+        }
+        case Formation::Crescent: {
+            // A bow, the middle at the back, the horns forward, each man turned half in toward what it closes on. Two ranks of
+            // a big body, the second in the first's gaps.
+            const int first = count >= kCrescentDeep ? (count + 1) / 2 : count;
+            const float arc = std::min(kCrescentArc, kCrescentStep * static_cast<float>(first - 1)), step = first > 1 ? arc / static_cast<float>(first - 1) : 0;
+            const float radius = first > 1 ? ringRadius(step, spacing) : 0;
+            for (int i = 0; i < count; ++i) {
+                const bool second = i >= first;
+                const float a = -arc / 2 + step * (static_cast<float>(second ? i - first : i) + (second ? 0.5f : 0.0f));
+                const V3 out = bearing(a);
+                slots.push_back({V3{out.x, -out.y, 0} * (radius + (second ? spacing : 0)), V3{-out.x, out.y + 1, 0}.normalized()});
+            }
+            break;
+        }
+        case Formation::Circle: {
+            // A ring, everyone facing out; a big body two, one inside the other. Under four there is no ring: abreast.
+            if (count < 4) {
+                rows(count, spacing, spacing, 0);
+                break;
+            }
+            const int outer = count > kCircleDeep ? (count + 8) / 2 : count;
+            for (int i = 0; i < count; ++i) {
+                const bool in = i >= outer;
+                const int n = in ? count - outer : outer, k = in ? i - outer : i;
+                const V3 out = bearing(kFullTurn * static_cast<float>(k) / static_cast<float>(n));
+                slots.push_back({out * ringRadius(kFullTurn / static_cast<float>(n), spacing), out});
+            }
+            return slots;  // centred on the ring
         }
     }
     // Centre the formation on its own centroid.
@@ -214,7 +258,9 @@ std::vector<V3> formationSlots(Formation f, int count, float spacing) {
 
 float formationPace(Formation f) {
     switch (f) {
-        case Formation::Box: return 0.7f;  // facing every way at once: slow
+        case Formation::Box:
+        case Formation::Circle: return 0.7f;  // facing every way at once: slow
+        case Formation::Crescent:
         case Formation::Line:
         case Formation::DoubleLine:
         case Formation::Wedge:
@@ -613,6 +659,55 @@ int Battle::ungroupSelection() {
     return gone;
 }
 
+std::pair<int, int> Battle::splitSelection() {
+    std::vector<sim::EntityId> all = selectedAlive();
+    if (all.size() < 2) return {-1, -1};
+    // Whole groups split in two give up their slots to the halves.
+    std::array<Group, kGroupSlots> before;
+    std::copy(std::begin(groups_), std::end(groups_), before.begin());
+    ungroupSelection();
+    int freeSlots = 0;
+    for (int k = 0; k < kGroupSlots; ++k) freeSlots += groupMen(k).alive() == 0;
+    if (freeSlots < 2) {
+        std::copy(before.begin(), before.end(), std::begin(groups_));
+        return {-1, -1};
+    }
+    // The longer way of the body: of the four ways across the ground, the one the men are spread farthest along.
+    const V3 mid = centreOf(all);
+    const V3 ways[4] = {{1, 0, 0}, {0, 1, 0}, {0.70710678f, 0.70710678f, 0}, {0.70710678f, -0.70710678f, 0}};
+    V3 along = ways[0];
+    float widest = -1;
+    for (const V3& w : ways) {
+        float spread = 0;
+        for (sim::EntityId id : all) spread += std::pow((toV3(world_->units()[id - 1].pos) - mid).dot(w), 2.0f);
+        if (spread > widest) widest = spread, along = w;
+    }
+    std::map<int, std::vector<sim::EntityId>> kinds;
+    for (sim::EntityId id : all) kinds[static_cast<int>(world_->units()[id - 1].stats.type)].push_back(id);
+    std::vector<sim::EntityId> halves[2];
+    for (auto& [kind, men] : kinds) {
+        std::sort(men.begin(), men.end(), [&](sim::EntityId a, sim::EntityId b) {
+            const float da = (toV3(world_->units()[a - 1].pos) - mid).dot(along), db = (toV3(world_->units()[b - 1].pos) - mid).dot(along);
+            return da != db ? da < db : a < b;
+        });
+        // (The odd man of a kind goes to the smaller half.)
+        const size_t first = men.size() / 2 + (men.size() % 2 != 0 && halves[0].size() <= halves[1].size() ? 1 : 0);
+        for (size_t i = 0; i < men.size(); ++i) halves[i < first ? 0 : 1].push_back(men[i]);
+    }
+    const Formation keep = selFormation_;
+    int slots[2] = {-1, -1};
+    for (const int h : {1, 0}) {  // (the second first: the first half is the one left selected)
+        select(halves[h]);
+        selFormation_ = keep;
+        slots[h] = saveGroup();
+    }
+    if (slots[0] > slots[1] && slots[1] != 0) {
+        std::swap(groups_[static_cast<size_t>(slots[0])], groups_[static_cast<size_t>(slots[1])]);
+        std::swap(slots[0], slots[1]);
+    }
+    return {slots[0], slots[1]};
+}
+
 bool Battle::cycleGroup(int dir) {
     struct Stop {
         std::vector<sim::EntityId> units;
@@ -673,7 +768,13 @@ V3 Battle::centreOf(const std::vector<sim::EntityId>& units) const {
 V3 Battle::selectionFacing() const {
     if (const int s = selectedSquad(); s >= 0) return squads_[static_cast<size_t>(s)].facing;
     V3 sum;
-    for (sim::EntityId id : selectedAlive()) sum += toV3(world_->units()[id - 1].facing);
+    // (The front each was given with his last order, else his squad's; not the way he looks: in a ring they look every way.)
+    for (sim::EntityId id : selectedAlive()) {
+        const int squad = squadOfUnit_[id - 1];
+        sum += id - 1 < slots_.size() && slots_[id - 1].order != 0 ? flat(slots_[id - 1].front).normalized()
+               : squad >= 0                                         ? flat(squads_[static_cast<size_t>(squad)].facing).normalized()
+                                                                    : toV3(world_->units()[id - 1].facing);
+    }
     sum = flat(sum).normalized();
     return sum.length() > 0 ? sum : V3{1, 0, 0};
 }
@@ -704,18 +805,26 @@ void Battle::moveSquad(const Squad& squad, const V3& to) {
     std::vector<sim::EntityId> alive;
     for (sim::EntityId id : squad.members)
         if (world_->units()[id - 1].alive()) alive.push_back(id);
-    moveGroup(squad.owner, std::move(alive), squad.formation, to, nullptr, squad.facing);
+    moveGroup(squad.owner, std::move(alive), squad.formation, to, nullptr, squad.facing, false, squad.owner != local_);
 }
 
 void Battle::moveGroup(sim::PlayerId owner, std::vector<sim::EntityId> alive, Formation formation, const V3& to,
-                       const V3* face, const V3& fallbackFacing, bool force) {
+                       const V3* face, const V3& fallbackFacing, bool force, bool besideOthers) {
     if (alive.empty()) return;
     if (owner == local_) markOrdered(alive);
     const V3 from = centreOf(alive);
     V3 facing = flat(face ? *face : to - from).normalized();
     if (facing.length() == 0) facing = fallbackFacing;
     tellFormation(owner, alive, formation);
-    sendMarch(owner, planFormation(alive, formation, to, facing), from, to, facing, formationPace(formation), force);
+    std::vector<MarchOrder> plan = planFormation(alive, formation, to, facing);
+    V3 goal = to;
+    if (besideOthers) {
+        // (As the player's own: a place where others of the side stand is taken beside them.)
+        const std::vector<MarchOrder> asked = plan;
+        ownGround(plan, facing, owner);
+        if (!plan.empty()) goal = to + (plan.front().target - asked.front().target);
+    }
+    sendMarch(owner, plan, from, goal, facing, formationPace(formation), force);
 }
 
 void Battle::tellFormation(sim::PlayerId owner, const std::vector<sim::EntityId>& men, Formation formation) {
@@ -802,9 +911,79 @@ std::vector<Battle::MarchOrder> Battle::planBlock(const std::vector<sim::EntityI
     return plan;
 }
 
+std::vector<Battle::MarchOrder> Battle::planBow(const std::vector<sim::EntityId>& units, Formation formation, const V3& to, const V3& facing) const {
+    // The crescent, the circle and the square: the foot, the horse and the heroes make the bow, the ring or the sides; bowmen, wizards, healers and
+    // engines stand behind the one and inside the other.
+    std::vector<sim::EntityId> edge, kept;
+    float gapEdge = kMinSpacing, gapKept = kMinSpacing;
+    for (sim::EntityId id : units) {
+        const UnitType type = static_cast<UnitType>(world_->units()[id - 1].stats.type);
+        const Post post = postOf(type);
+        const bool in = post == Post::Rear || post == Post::Siege;
+        (in ? kept : edge).push_back(id);
+        float& gap = in ? gapKept : gapEdge;
+        gap = std::max(gap, formationSpacing(type));
+    }
+    if (edge.size() < 4 || kept.empty()) edge = units, kept.clear(), gapEdge = std::max(gapEdge, gapKept);
+    const int n = static_cast<int>(edge.size()), m = static_cast<int>(kept.size());
+    std::vector<FormationSlot> ring = formationLayout(formation, n, gapEdge), inside;
+    if (m > 0 && formation == Formation::Crescent) {
+        // In ranks behind the bow's back, no wider than it.
+        float back = 1e9f, half = 0;
+        for (const FormationSlot& s : ring) back = std::min(back, s.pos.y), half = std::max(half, std::abs(s.pos.x));
+        const int abreast = std::clamp(static_cast<int>(half * 1.4f / gapKept) + 1, 1, m);
+        for (int i = 0; i < m; ++i) {
+            const int row = i / abreast, inRow = std::min(abreast, m - row * abreast);
+            inside.push_back({{(static_cast<float>(i % abreast) - static_cast<float>(inRow - 1) / 2) * gapKept, back - gapEdge - static_cast<float>(row) * gapKept, 0}});
+        }
+    } else if (m > 0) {
+        // Ring within ring from the middle out, and the outer one opened as wide as that needs.
+        float reach = 0;
+        for (int placed = 0; placed < m; reach += gapKept) {
+            const int fit = reach == 0 ? 1 : std::max(1, static_cast<int>(kFullTurn * reach / gapKept)), here = std::min(fit, m - placed);
+            for (int k = 0; k < here; ++k) {
+                const V3 out = bearing(kFullTurn * static_cast<float>(k) / static_cast<float>(here));
+                inside.push_back({out * reach, reach == 0 ? V3{0, 1, 0} : out});
+            }
+            placed += here;
+        }
+        float least = 1e9f;
+        for (const FormationSlot& s : ring) least = std::min(least, s.pos.length());
+        const float wide = (reach - gapKept + gapEdge) / least;
+        if (wide > 1)
+            for (FormationSlot& s : ring) s.pos = s.pos * wide;
+    }
+    // The least walking in all, so nobody crosses another.
+    const V3 right{facing.y, -facing.x, 0};
+    const V3 from = centreOf(units);
+    std::vector<MarchOrder> plan;
+    const auto fill = [&](const std::vector<sim::EntityId>& men, const std::vector<FormationSlot>& slots) {
+        const int count = static_cast<int>(men.size());
+        std::vector<float> cost(static_cast<size_t>(count) * static_cast<size_t>(count));
+        for (int i = 0; i < count; ++i) {
+            const V3 at = flat(toV3(world_->units()[men[static_cast<size_t>(i)] - 1].pos)) - flat(from);
+            for (int j = 0; j < count; ++j) {
+                const V3& p = slots[static_cast<size_t>(j)].pos;
+                const V3 d = right * p.x + facing * p.y - at;
+                cost[static_cast<size_t>(i * count + j)] = d.dot(d);
+            }
+        }
+        const std::vector<int> place = leastCostMatching(cost, count);
+        for (int i = 0; i < count; ++i) {
+            const FormationSlot& s = slots[static_cast<size_t>(place[static_cast<size_t>(i)])];
+            plan.push_back({men[static_cast<size_t>(i)], to + right * s.pos.x + facing * s.pos.y, right * s.face.x + facing * s.face.y});
+        }
+    };
+    fill(edge, ring);
+    if (m > 0) fill(kept, inside);
+    std::sort(plan.begin(), plan.end(), [](const MarchOrder& a, const MarchOrder& b) { return a.id < b.id; });
+    return plan;
+}
+
 std::vector<Battle::MarchOrder> Battle::planFormation(const std::vector<sim::EntityId>& units, Formation formation, const V3& to,
                                                      const V3& facing, int front) const {
     if (blockFits(formation, static_cast<int>(units.size()))) return planBlock(units, to, facing, front);
+    if (formation == Formation::Crescent || formation == Formation::Circle || formation == Formation::Box) return planBow(units, formation, to, facing);
     std::vector<sim::EntityId> alive = units;
     const V3 from = centreOf(alive);
     const V3 right{facing.y, -facing.x, 0};
@@ -954,8 +1133,57 @@ std::vector<Battle::MarchOrder> Battle::planSelection(const std::vector<sim::Ent
     const bool block = selKeep_ && (standsTooWide(units) || (front > 0 && blockFits(Formation::Line, static_cast<int>(units.size()))));
     std::vector<MarchOrder> plan = selKeep_ && !block ? planShape(selectionShape(), units, to, facing)
                                                       : planFormation(units, block ? Formation::Line : selFormation_, to, facing, front);
+    ownGround(plan, facing, local_);
     keepClear(plan);
     return plan;
+}
+
+void Battle::ownGround(std::vector<MarchOrder>& plan, const V3& facing, sim::PlayerId owner) const {
+    // Sent where others of ours stand (or are bound), they take the ground beside them: two squads told to hold one hill hold
+    // it side by side, not in one heap. A few men in the way are only stepped round; the click itself is kept to then.
+    constexpr float kRoom = 1.2f, kStep = 2.0f, kFarthest = 40.0f;
+    std::vector<V3> taken;
+    const auto& units = world_->units();
+    if (plan.empty()) return;
+    // (An order given this moment and not yet carried out counts: two squads sent together do not take one place.)
+    std::vector<const sim::Command*> bound(units.size(), nullptr);
+    for (const sim::Command& c : pending_)
+        if (c.type == sim::Command::Type::Move && c.unit != sim::kNoEntity && c.unit <= units.size()) bound[c.unit - 1] = &c;
+    V3 mid;
+    for (const MarchOrder& o : plan) mid += flat(o.target) * (1.0f / static_cast<float>(std::max<size_t>(1, plan.size())));
+    float span = 0;
+    for (const MarchOrder& o : plan) span = std::max(span, flat(o.target - mid).length());
+    for (const sim::Unit& u : units) {
+        if (u.owner != owner || !u.present() || !u.alive() || u.routed || u.inAir()) continue;
+        const V3 at = flat(toV3(bound[u.id - 1] != nullptr ? bound[u.id - 1]->target : u.hasMoveTarget ? u.moveTarget : u.pos));
+        if ((at - mid).length() > span + kFarthest + kRoom) continue;
+        if (std::none_of(plan.begin(), plan.end(), [&](const MarchOrder& o) { return o.id == u.id; })) taken.push_back(at);
+    }
+    if (taken.empty()) return;
+    const V3 right{facing.y, -facing.x, 0};
+    const auto crowded = [&](const V3& off) {
+        size_t n = 0;
+        for (const MarchOrder& o : plan)
+            n += std::any_of(taken.begin(), taken.end(), [&](const V3& t) { const V3 d = flat(o.target) + off - t; return d.dot(d) < kRoom * kRoom; });
+        return n;
+    };
+    const size_t here = crowded({});
+    if (here * 4 < plan.size() || here < 2) return;
+    // The nearest ground to either side with room for them all, toward the side they come from first.
+    const float first = (centreOf([&] {
+                             std::vector<sim::EntityId> ids;
+                             for (const MarchOrder& o : plan) ids.push_back(o.id);
+                             return ids;
+                         }()) - mid).dot(right) < 0 ? -1.0f : 1.0f;
+    for (float d = kStep; d <= kFarthest; d += kStep)
+        for (const float s : {first, -first}) {
+            const V3 off = right * (d * s);
+            if (crowded(off) != 0) continue;
+            const V3 there = mid + off;
+            if (region_ && worldRegion().groundAt(toSim(there).x, toSim(there).y) == sim::Ground::DeepWater) continue;
+            for (MarchOrder& o : plan) o.target = o.target + off;
+            return;
+        }
 }
 
 void Battle::keepClear(std::vector<MarchOrder>& plan) const {
@@ -1015,7 +1243,12 @@ void Battle::marchSelection(const std::vector<sim::EntityId>& units, const V3& t
             pace = std::min(pace, squad >= 0 ? formationPace(squads_[static_cast<size_t>(squad)].formation) : 0.9f);
         }
     }
-    sendMarch(local_, planSelection(units, to, front, abreast), centreOf(units), to, front, pace, force);
+    const std::vector<MarchOrder> plan = planSelection(units, to, front, abreast);
+    // (Given the ground beside the spot, the way is to there: ownGround.)
+    V3 goal = to, middle;
+    for (const MarchOrder& o : plan) middle += o.target * (1.0f / static_cast<float>(plan.size()));
+    if (flat(middle - to).length() > 6.0f) goal = middle;
+    sendMarch(local_, plan, centreOf(units), goal, front, pace, force);
 }
 
 void Battle::sendMarch(sim::PlayerId owner, const std::vector<MarchOrder>& plan, const V3& from, const V3& to, const V3& front,
@@ -1044,10 +1277,12 @@ void Battle::sendMarch(sim::PlayerId owner, const std::vector<MarchOrder>& plan,
         c.march = true;
         c.marchFrom = toSim(from);
         c.marchTo = toSim(to);
+        c.marchMen = static_cast<int32_t>(plan.size());
         c.speed = sim::Fixed::fromRatio(static_cast<int64_t>(slowest * share * pace * 1000.0f), 1000);
         // And turn to the front when there (outward, in an encirclement).
         c.face = toSim(o.face);
         c.force = force;
+        c.band = order;
         pending_.push_back(c);
         slots_[o.id - 1] = {o.stoodOff ? o.place : o.target, o.face, front, order};
     }
@@ -1258,7 +1493,7 @@ void Battle::keepShape() {
 }
 
 void Battle::cycleFormation() {
-    // (Through the picker's six; from a formation that is not among them, to the first.)
+    // (Through the picker's; from a formation that is not among them, to the first.)
     int k = 0;
     while (k < kPickerCount && kPickerOrder[k] != selFormation_) ++k;
     setFormation(kPickerOrder[(k + 1) % kPickerCount]);
@@ -1295,6 +1530,17 @@ void Battle::tap(const Camera& camera, float x, float y, float pixelScale, bool 
         swingGate(pick.index);
         return;
     }
+    // A banner of ours half raised: the selected go to it and lend a hand.
+    if (selecting && conquest_ && pick.kind == K::Ground && mode == OrderMode::Normal)
+        for (const auto& b : conquest_->landBanners())
+            if (b.owner == local_ && !b.flying() && flat(V3{static_cast<float>(b.x) / 1000, static_cast<float>(b.y) / 1000, 0} - origin() - pick.at).length() < 2.5f && orderBanner(pick.at)) return;
+    // The well of a frozen town of ours, with a priest or a hero selected: he goes to it and blesses the town.
+    if (selecting && conquest_ && pick.kind == K::Ground && mode == OrderMode::Normal && selectionBlesses())
+        for (size_t i = 0; i < conquest_->cities().size(); ++i) {
+            sim::Vec3 well;
+            if (conquest_->cities()[i].frozen && conquest_->cities()[i].owner == local_ && conquest_->continent().wellOf(i, well) &&
+                flat(toV3(well) - origin() - pick.at).length() < 3.0f && orderBless(i)) return;
+        }
     // A set piece standing ready, or a powder keg: a man goes to work it.
     if (selecting && (pick.kind == K::Piece || pick.kind == K::Keg) && (mode == OrderMode::Normal || mode == OrderMode::Attack)) {
         orderMode_ = OrderMode::Normal;
@@ -1327,6 +1573,11 @@ void Battle::tap(const Camera& camera, float x, float y, float pixelScale, bool 
         if (mode == OrderMode::TakeSatchel) {
             V3 ground;
             if (camera.pickGround(x, y, ground)) orderTakeSatchel(ground);
+            return;
+        }
+        if (mode == OrderMode::RaiseBanner) {
+            V3 ground;
+            if (camera.pickGround(x, y, ground)) orderBanner(ground);
             return;
         }
         if (mode == OrderMode::FireArrows) {
@@ -1390,26 +1641,20 @@ void Battle::tap(const Camera& camera, float x, float y, float pixelScale, bool 
     if (!selecting) return;
     switch (pick.kind) {
         case K::Enemy:
-            // Tapped an enemy: everyone selected goes after him (missile troops
-            // shoot him); zoomed far out, each after the nearest of that squad.
+            // Tapped an enemy: everyone selected engages his squad (missile troops
+            // shoot it); zoomed far out, the same.
             if (pick.index >= 0) {
                 // Horse at a foe's engine: a sortie (they ride back once it burns).
                 if (selectionRides() && isEngine(units[static_cast<size_t>(pick.index)].id)) orderSortie(units[static_cast<size_t>(pick.index)].id);
-                else orderAttackUnit(units[static_cast<size_t>(pick.index)].id);
+                else orderEngage(units[static_cast<size_t>(pick.index)].id);
             } else if (const sim::EntityId engine = selectionRides() ? engineNear(pick.at, 30.0f) : sim::kNoEntity;
                        engine != sim::kNoEntity && roleOf(squads_[static_cast<size_t>(pick.squad)].type) == Role::Siege) {
                 // (The engines' squad picked by its middle, between the engines: the sortie all the same.)
                 orderSortie(engine);
             } else {
-                const std::vector<sim::EntityId> all = selection_;
                 const std::vector<sim::EntityId>& foes = squads_[static_cast<size_t>(pick.squad)].members;
-                if (foes.empty()) orderAttackGround(pick.at);
-                else
-                    for (sim::EntityId id : mine) {
-                        selection_ = {id};
-                        orderAttackUnit(nearestOf(foes, toV3(units[id - 1].pos)));
-                    }
-                selection_ = all;
+                if (const sim::EntityId foe = nearestOf(foes, centreOf(mine)); foe != sim::kNoEntity) orderEngage(foe);
+                else orderAttackGround(pick.at);
             }
             return;
         case K::Gate:
@@ -1418,7 +1663,9 @@ void Battle::tap(const Camera& camera, float x, float y, float pixelScale, bool 
             return;
         case K::Work:
             // A foe's timber (or nobody's in the way): at it; one's own (a watchtower: bowmen climb it), a march there.
-            if (workIsFoes(pick.index)) orderAttackObject(pick);
+            // Its platform: up the ladder, whosever it is, while no foe stands on it.
+            if (pick.deck && canClimbTo(pick.index)) orderClimb(pick.index);
+            else if (workIsFoes(pick.index)) orderAttackObject(pick);
             else orderMove(toV3(world_->works()[static_cast<size_t>(pick.index)].def.a));
             return;
         case K::Piece:

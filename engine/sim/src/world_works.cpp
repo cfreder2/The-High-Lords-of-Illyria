@@ -56,6 +56,8 @@ constexpr Fixed kTopReach = Fixed::fromInt(4);
 // Forward bowmen fall back when a foe is this near, or across the ditch.
 constexpr Fixed kForwardDanger = Fixed::fromInt(25);
 
+bool bowman(const Unit& u) { return u.stats.ranged.kind == ProjectileKind::Arrow && u.stats.ranged.muzzleSpeed > Fixed::zero() && !u.stats.mounted; }
+
 bool isEngine(const Unit& u) { return u.stats.gait == Gait::Wheeled && u.stats.ranged.muzzleSpeed > Fixed::zero(); }
 
 // A work's box: middle, the axis along it, half lengths along and across, and its foot (z) and top.
@@ -413,7 +415,7 @@ void World::breakWork(size_t i, const Vec3& dir, Fixed strength) {
     if (!opened || !nav_) return;
     // A way in opened: whoever is bound through it goes on from where he stands. (Their route's old points were behind the men
     // spread along it, and two dozen shoved back to them, against one another, for twenty seconds.)
-    pathCache_.clear();
+    pathCache_.clear(), bodyRoutes_.clear();
     for (Unit& u : units_) {
         if (!u.alive() || u.inAir() || !u.hasMoveTarget || u.pathIndex >= u.path.size() || (u.pos - b.c).flat().lengthSq() > kReplanRange * kReplanRange) continue;
         bool through = false;
@@ -573,6 +575,34 @@ bool World::worksTick(Unit& u) {
     return false;
 }
 
+void World::mend(EntityId id, int32_t hp, int32_t mountHp) {
+    Unit* u = mutableUnit(id);
+    if (!u || !u->alive()) return;
+    u->hp = std::min(u->stats.maxHp, u->hp + hp);
+    if (!u->afoot && u->mountHp > 0) u->mountHp = std::min(u->stats.mountHp, u->mountHp + mountHp);
+}
+
+bool World::canClimb(const Unit& u) {
+    return !u.stats.mounted && u.stats.gait != Gait::Wheeled && u.stats.flyAltitude == Fixed::zero() && u.stats.radius <= Fixed::fromRatio(3, 5);
+}
+
+Vec3 World::ladderFoot(size_t tower, const Unit& u) const {
+    const Work& w = works_[tower].def;  // the ladder is up its back
+    Vec3 at = w.a - w.out * (w.halfThick + u.stats.radius + Fixed::fromRatio(1, 5));
+    at.z = standingHeight(at.x, at.y, w.a.z + Fixed::one());
+    return at;
+}
+
+void World::onLadder(Unit& u, size_t tower, int32_t up, int32_t of) const {
+    // Hand over hand: to the ladder in a few steps, then up with the climb (or down it).
+    const Work& w = works_[tower].def;
+    const Vec3 foot = ladderFoot(tower, u);
+    u.pos.x += (foot.x - u.pos.x) / 5;
+    u.pos.y += (foot.y - u.pos.y) / 5;
+    u.pos.z = foot.z + (w.a.z + w.height - foot.z) * Fixed::fromRatio(up, of);
+    u.facing = w.out;
+}
+
 bool World::climbTower(Unit& u) {
     const int32_t t = -2 - u.perch;
     if (t < 0 || static_cast<size_t>(t) >= works_.size() || !works_[static_cast<size_t>(t)].standing()) {
@@ -581,7 +611,9 @@ bool World::climbTower(Unit& u) {
     }
     const WorkState& w = works_[static_cast<size_t>(t)];
     const Fixed off = outside(boxOf(w.def), u.pos, Fixed::zero());
-    if (off > kFootReach) {
+    // (Told to take it for his place he walks right to its ladder, and begins there.)
+    const bool near = off <= kFootReach && (!u.hasMoveTarget || bowman(u) || (ladderFoot(static_cast<size_t>(t), u) - u.pos).flat().length() <= Fixed::one());
+    if (!near) {
         // On his way there (his move); stopped short of it with nowhere nearer to go, he gives it up.
         if (!u.hasMoveTarget) u.perch = -1;
         return false;
@@ -601,7 +633,13 @@ bool World::climbTower(Unit& u) {
 bool World::perched(Unit& u) {
     // Climbing: up (bound for a tower) or down (off it), standing at the ladder all the while.
     if (u.climb > 0) {
-        if (--u.climb > 0) return true;
+        const int32_t tower = u.perch >= 0 ? u.perch : -2 - u.perch;
+        if (--u.climb > 0) {
+            if (tower < 0 || static_cast<size_t>(tower) >= works_.size() || !works_[static_cast<size_t>(tower)].standing()) u.climb = 0, u.perch = -1;
+            else if (u.perch >= 0) onLadder(u, static_cast<size_t>(tower), u.climb, kClimbTicks * 2 / 3);
+            else onLadder(u, static_cast<size_t>(tower), kClimbTicks - u.climb, kClimbTicks);
+            return u.climb > 0;
+        }
         if (u.perch <= -2) {
             // Up: the free place of the two.
             u.perch = -2 - u.perch;
@@ -609,11 +647,8 @@ bool World::perched(Unit& u) {
             for (const Unit& o : units_)
                 if (o.id != u.id && o.alive() && o.perch == u.perch && o.perchSlot == 0) u.perchSlot = 1;
         } else if (u.perch >= 0) {
-            // Down at its foot, on the side he is going.
-            const WorkState& w = works_[static_cast<size_t>(u.perch)];
-            const Vec3 toward = u.hasMoveTarget ? unitFlat(u.moveTarget - w.def.a, -w.def.out) : -w.def.out;
-            u.pos = w.def.a + toward * (w.def.halfThick * 3 / 2 + u.stats.radius + Fixed::fromRatio(1, 2));
-            u.pos.z = standingHeight(u.pos.x, u.pos.y, w.def.a.z + Fixed::one());
+            // Down at its foot, behind it, where the ladder is.
+            u.pos = ladderFoot(static_cast<size_t>(u.perch), u);
             u.perch = -1;
             if (u.hasMoveTarget) planPath(u, u.moveTarget);
             return false;
@@ -635,6 +670,12 @@ bool World::perched(Unit& u) {
             u.moveTarget = w.def.a - w.def.out * Fixed::fromInt(4);
         }
         u.climb = kClimbTicks * 2 / 3;
+        return true;
+    }
+    // A man with no bow is up there to see and be safe: told to go for somebody, or at something, he comes down to do it.
+    if (!bowman(u)) {
+        u.facing = w.def.out;
+        if (u.targetUnit != kNoEntity || u.hasAttackTarget) u.climb = kClimbTicks * 2 / 3;
         return true;
     }
     // From up there he shoots: his mark if he was given one, else whoever is in his reach; nobody comes up to him.

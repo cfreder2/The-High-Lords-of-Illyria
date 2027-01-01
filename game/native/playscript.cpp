@@ -94,8 +94,9 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
             else if (w[i] == "teams" && i < n && number(w[i + 1], v[0]) && v[0] >= 2 && v[0] <= 4) c.teams = static_cast<int>(v[0]), ++i;
             else if (w[i] == "arena" && i < n && arenaNumber(w[i + 1])) c.arena = arenaNumber(w[i + 1]), ++i;
             else if (w[i] == "watch") c.watch = true;
+            else if (w[i] == "landing") c.landing = true;
             else if (w[i] == "seed" && i < n && number(w[i + 1], v[0]) && v[0] >= 1 && v[0] <= 1e9) c.seed = static_cast<int>(v[0]), ++i;
-            else return why = "start: what is '" + w[i] + "'? (lord 0-7, easy, budget 50-2000, defend, deploy, site N, teams 2-4, watch, seed N)", false;
+            else return why = "start: what is '" + w[i] + "'? (lord 0-7, easy, landing, budget 50-2000, defend, deploy, site N, teams 2-4, watch, seed N)", false;
         }
     } else if (verb == "lab") {
         c.op = Op::Lab;
@@ -168,7 +169,7 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
         if (n) return usage("stats");
     } else if (verb == "deaths") {
         c.op = Op::Deaths;
-        static const char* kUsage = "deaths spawn X Y | foes X Y | one TYPE X Y | melee X Y | satchel X Y | charge X Y | bottle X Y | fire X Y | tree X Y [DEG] | trees X Y | blast | fell | burn | cut | shot";
+        static const char* kUsage = "deaths spawn X Y | foes X Y | one TYPE X Y | melee X Y | satchel X Y | charge X Y | bottle X Y | fire X Y | tree X Y [DEG] | trees X Y | blast | fell | burn | cut | shot | dig | lean";
         if (n < 1) return usage(kUsage);
         c.text = w[1];
         if (c.text == "tree" || c.text == "trees") {
@@ -178,7 +179,7 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
             if (n != 4 || !number(w[2], c.c) || c.c < 0 || c.c > 27 || !number(w[3], c.a) || !number(w[4], c.b)) return usage(kUsage);
         } else if (c.text == "spawn" || c.text == "foes" || c.text == "melee" || c.text == "satchel" || c.text == "charge" || c.text == "bottle" || c.text == "fire") {
             if (n != 3 || !number(w[2], c.a) || !number(w[3], c.b)) return usage(kUsage);
-        } else if (n != 1 || (c.text != "blast" && c.text != "fell" && c.text != "burn" && c.text != "cut" && c.text != "shot")) {
+        } else if (n != 1 || (c.text != "blast" && c.text != "fell" && c.text != "burn" && c.text != "cut" && c.text != "shot" && c.text != "dig" && c.text != "lean")) {
             return usage(kUsage);
         }
     } else if (verb == "sandbox") {

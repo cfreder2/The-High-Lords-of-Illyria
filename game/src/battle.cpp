@@ -1,4 +1,5 @@
 #include "illyria/game/battle.h"
+#include "illyria/game/darkness.h"
 #include "illyria/game/arena.h"
 
 #include <algorithm>
@@ -116,6 +117,10 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     const bool siege = scenario_ == Scenario::Siege || scenario_ == Scenario::Capital;
     const sim::Continent::City* town = nullptr;
     if (scenario_ == Scenario::Siege) town = &siegeTown(*continent_);
+    if (town)
+        if (const sim::Continent::City* named = townNamed(*continent_, setup.town); named && named->walled) town = named;
+    darkFoe_ = setup.dark;
+    darkSide() = darkFoe_ ? kEnemy : 255;
     if (scenario_ == Scenario::Capital) town = &capitalTown(*continent_);
     if (town) centre = town->pos;
     if (scenario_ == Scenario::Field) centre = fieldCentre(*continent_);
@@ -284,7 +289,7 @@ void Battle::setUpFord(const SkirmishSetup& setup) {
         const size_t ours = squads_.size();
         muster(kEnemy, setup.foeRoster.empty() ? foeBuys(setup, false, kFieldEngines, setup.hard ? kOpenHardPursePct : 100) : std::vector<Buy>{}, {pole.x + kIsleCampM, pole.y, 0}, {-1, 0, 0}, true, false,
                &setup.foeRoster, false, 0, true);  // (Hard: the bigger purse it has in the open)
-        foeName_ = "other host";
+        foeName_ = darkFoe_ ? "Darkness" : "other host";
         comesAt_.assign(squads_.size(), 0);
         for (size_t q = ours; q < squads_.size(); ++q)
             for (const CarriedSquad& c : setup.foeRoster)
@@ -356,6 +361,12 @@ const sim::Continent::City& siegeTown(const sim::Continent& c) {
     return *best;
 }
 
+const sim::Continent::City* townNamed(const sim::Continent& c, const std::string& name) {
+    for (const sim::Continent::City& city : c.cities())
+        if (!name.empty() && city.name == name) return &city;
+    return nullptr;
+}
+
 const sim::Continent::City& capitalTown(const sim::Continent& c) {
     // The capital nearest Oakhaven Ford: a castle of two doors in its outer wall, and an inner bailey.
     const sim::Vec3 ford = c.crossings().front().pos;
@@ -380,6 +391,10 @@ int armyCost(const std::vector<Buy>& army) {
     for (const Buy& b : army) gold += b.squads * sim::Conquest::price(b.type, b.fire);
     return gold;
 }
+
+namespace {
+int darkPrice(UnitType t) { return t == UnitType::Undead ? sim::Conquest::price(UnitType::HeavyInfantry) : sim::Conquest::price(t); }
+}  // namespace
 
 std::vector<Buy> buyArmy(int budget, bool engines, int every, int most, sim::FireUse fire) {
     // A lord's mix: foot to hold, bowmen behind them, horse and bombers to finish, an engine to every eight squads when the
@@ -429,6 +444,30 @@ std::vector<Buy> buyArmy(int budget, bool engines, int every, int most, sim::Fir
     return army;
 }
 
+std::vector<Buy> darkArmy(int budget, bool engines, int every, int most) {
+    // (The dead have no price of their own: a squad costs what the same strength of corrupted foot does.)
+    static const UnitType order[] = {UnitType::LightInfantry, UnitType::Archers, UnitType::Undead, UnitType::Pikemen, UnitType::HeavyInfantry, UnitType::Archers, UnitType::Undead, UnitType::HeavyInfantry};
+    std::vector<Buy> army;
+    most = std::min(most, sim::Conquest::keepCap(UnitType::Catapult));
+    int left = budget, n = 0, trains = 0;
+    for (size_t k = 0; left >= darkPrice(UnitType::LightInfantry) && n < 60; ++k, ++n) {
+        UnitType t = order[k % (sizeof order / sizeof order[0])];
+        if (engines && n > 0 && n % every == 0 && trains < most && left >= darkPrice(UnitType::Catapult)) t = UnitType::Catapult, ++trains;
+        if (darkPrice(t) > left) t = UnitType::LightInfantry;
+        left -= darkPrice(t);
+        const auto it = std::find_if(army.begin(), army.end(), [&](const Buy& b) { return b.type == t; });
+        if (it != army.end()) ++it->squads;
+        else army.push_back({t, 1});
+    }
+    return army;
+}
+
+sim::UnitStats Battle::fielded(sim::PlayerId owner, UnitType type, bool fire) const {
+    sim::UnitStats s = sim::unitStats(type, fire);
+    if (darkFoe_ && owner == kEnemy && sim::Conquest::darkened(sim::Continent::kNeutral, type)) s.moraleShockPct = 0;  // (there is no fear left in them: conquest_world.cpp)
+    return s;
+}
+
 std::vector<Buy> Battle::playerBuys(const SkirmishSetup& setup, bool engines, int every) const {
     if (setup.army.empty()) return buyArmy(setup.budget > 0 ? setup.budget : kDefaultBudget, engines, every);
     // What the screen sent, within the caps it shows (Conquest::keepCap), whatever sent it.
@@ -446,6 +485,7 @@ std::vector<Buy> Battle::foeBuys(const SkirmishSetup& setup, bool engines, int e
     // whichever the player is.
     const int purse = setup.foePurse > 0 ? setup.foePurse : setup.army.empty() ? (setup.budget > 0 ? setup.budget : kDefaultBudget) : std::max(armyCost(setup.army), 1);
     const int easy = setup.easy ? std::max(purse * kEasyPursePct / 100, 1) : purse;
+    if (darkFoe_) return darkArmy(std::max(easy * pct / 100, 1), engines, every, every == kSiegeEngines ? 2 : 99);
     return buyArmy(std::max(easy * pct / 100, 1), engines, every, every == kSiegeEngines ? 2 : 99, fire);  // (a computer's siege: a train a camp)
 }
 
@@ -559,7 +599,7 @@ void Battle::setUpField(const SkirmishSetup& setup) {
     const float cx = kWorldSize / 2, cy = kWorldSize / 2, half = arena_ > 0 ? arenaInfo(arena_).halfGapM : kFieldGapM / 2;
     muster(kPlayer, playerBuys(setup, true), {cx - half, cy, 0}, {1, 0, 0}, true, false, &setup.roster, true);
     muster(kEnemy, foeBuys(setup, false, kFieldEngines, setup.hard ? kOpenHardPursePct : 100), {cx + half, cy, 0}, {-1, 0, 0}, false, false, nullptr, true);
-    foeName_ = "other host";
+    foeName_ = darkFoe_ ? "Darkness" : "other host";
 }
 
 void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& setup) {
@@ -571,6 +611,7 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
     const bool fair = !setup.defend && !setup.easy && setup.foePurse == 0;
     const int odds = fair ? kPlayerSiegeOddsPct : town.fortified() && !setup.bareWalls ? kFortifiedOddsPct : kSiegeOddsPct;
     foeName_ = (setup.defend ? "Besiegers of " : "Garrison of ") + town.name;
+    if (darkFoe_) foeName_ = setup.defend ? "Darkness outside " + town.name : "Darkness in " + town.name;
     const sim::Continent::Castle& k = town.castle;
     const V3 o = origin();
     const auto local = [&](const sim::Vec3& p) { return toV3(p) - V3{o.x, o.y, 0}; };
@@ -630,7 +671,7 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
             s.facing = out;
             s.garrison = true;
             s.fire = c.fire;
-            const sim::UnitStats stats = sim::unitStats(c.type, c.fire);
+            const sim::UnitStats stats = fielded(keeper, c.type, c.fire);
             for (int i = 0; i < c.count; ++i, ++next) {
                 if (next >= posts.size()) break;
                 const sim::EntityId id = world_->spawnUnit(keeper, posts[next].pos, posts[next].face, stats);
@@ -849,7 +890,7 @@ void Battle::spawnSquad(const std::string& name, sim::PlayerId owner, UnitType t
     s.formation = defaultFormation(type);
     s.facing = facing;
     s.fire = fire && sim::fireOption(type);
-    sim::UnitStats stats = sim::unitStats(type, s.fire);
+    sim::UnitStats stats = fielded(owner, type, s.fire);
     if (few_ && type == UnitType::Archers) stats.maxHp = kFewArcherHp;
     const float spacing = formationSpacing(type);
     const std::vector<V3> slots = formationSlots(s.formation, count, spacing);
@@ -1017,7 +1058,9 @@ void Battle::afterWorldStep() {
     collectTactics();
     collectCalls();
     voice_.observe(*world_, outcome());
+    darkBlood_ = false;
     presentDeaths();
+    presentThaw();
     observeSquads();
 }
 
@@ -1087,7 +1130,7 @@ void Battle::addMark(GroundMark::Kind kind, V3 pos, float yaw, float size, uint3
     if (g == sim::Ground::Shallows || g == sim::Ground::DeepWater) return;
     // On the ground, or on the deck it happened above (a wall-walk, a bridge).
     pos.z = floorAt(pos);
-    const GroundMark m{kind, pos, yaw, size, world_->tick(), seed};
+    const GroundMark m{kind, pos, yaw, size, world_->tick(), seed, darkBlood_ && kind == GroundMark::Kind::Blood};
     if (marks_.size() < kMaxGroundMarks) {
         marks_.push_back(m);
     } else {
@@ -1103,6 +1146,7 @@ void Battle::emit(Particle::Kind kind, V3 pos, V3 vel, float life, float size) {
     if (kind == Particle::Kind::Spray) life = std::max(0.15f, std::min(life * 3.0f, 2.0f * vel.z / kGravity));
     particleSeed_ = particleSeed_ * 1664525u + 1013904223u;
     particles_.push_back({kind, pos, vel, 0.0f, life, size, static_cast<float>(particleSeed_ >> 8 & 0xFFFF) / 65536.0f});
+    if (darkBlood_ && kind == Particle::Kind::Blood) particles_.back().seed += 2.0f;  // (the shader's sign for it)
 }
 
 void Battle::emitLater(Particle::Kind kind, float wait, V3 pos, V3 vel, float life, float size) {
@@ -1208,6 +1252,7 @@ void Battle::applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim
         }
         const V3 dir = toV3(e.dir).normalized();
         const uint32_t seed = mix(e.projectile ? e.projectile : e.hitUnit, tick);
+        darkBlood_ = e.hitUnit != sim::kNoEntity && e.hitUnit <= source.units().size() && darkMan(source.units()[e.hitUnit - 1]);
         using K = sim::ImpactEvent::Kind;
         switch (e.kind) {
             case K::Ground:
@@ -1432,7 +1477,10 @@ void Battle::updateParticles(float seconds) {
                 const float g = heightAt(p.pos.x, p.pos.y);
                 if (p.pos.z < g && p.age < p.life) {
                     // It leaves a drop where it comes down, the bigger ones a splash.
-                    if (p.seed < 0.45f) addMark(GroundMark::Kind::Blood, {p.pos.x, p.pos.y, g}, p.seed * 40.0f, 0.10f + p.size * (1.2f + 3.0f * p.seed), static_cast<uint32_t>(p.seed * 65536.0f));
+                    darkBlood_ = p.seed > 1.5f;
+                    const float own = darkBlood_ ? p.seed - 2.0f : p.seed;
+                    if (own < 0.45f) addMark(GroundMark::Kind::Blood, {p.pos.x, p.pos.y, g}, own * 40.0f, 0.10f + p.size * (1.2f + 3.0f * own), static_cast<uint32_t>(own * 65536.0f));
+                    darkBlood_ = false;
                     p.age = p.life;
                 }
                 break;
@@ -1577,8 +1625,9 @@ void Battle::runEnemyAi() {
         if (dist == 1e30f) return;
         const size_t q = static_cast<size_t>(&s - squads_.data());
         aiRally(q);
-        aiFormation(q);
+        const bool ringed = aiFormation(q);
         if (onGuard(s)) continue;  // on guard duty (world_guard.cpp): its own while its ward stands, as for every seat (aiFight)
+        if (ringed) continue;      // foes on every side of it: it stands in its ring (aiRing)
         // Gone to a friend's call (aiAnswer): left to it until it is there, or a while.
         if (q < aiAnswering_.size() && world_->tick() < aiAnswering_[q]) {
             bool going = false;
@@ -1674,11 +1723,22 @@ int Battle::outcome() const {
 }
 
 V3 Battle::unitPosition(size_t index) const {
+    if (!staged_.empty())
+        if (const auto s = staged_.find(world_->units()[index].id); s != staged_.end()) return s->second.at;
     if (index >= prevUnitPos_.size()) return toV3(world_->units()[index].pos);  // (raised since the last tick was booked)
     return lerp(prevUnitPos_[index], toV3(world_->units()[index].pos), alpha());
 }
 
+float Battle::unitYaw(size_t index) const {
+    const sim::Unit& u = world_->units()[index];
+    if (!staged_.empty())
+        if (const auto s = staged_.find(u.id); s != staged_.end()) return s->second.yaw;
+    return std::atan2(static_cast<float>(u.facing.y.toDouble()), static_cast<float>(u.facing.x.toDouble()));
+}
+
 bool Battle::unitMoving(size_t index) const {
+    if (!staged_.empty())
+        if (const auto s = staged_.find(world_->units()[index].id); s != staged_.end()) return s->second.moving;
     if (index >= prevUnitPos_.size()) return false;
     const V3 d = toV3(world_->units()[index].pos) - prevUnitPos_[index];
     return d.x * d.x + d.y * d.y > 1e-6f;

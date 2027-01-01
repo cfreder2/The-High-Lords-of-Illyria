@@ -88,24 +88,80 @@ void Hud::hordeClick(int what) {
 }
 
 void Hud::drawHordePage(Overlay& o, float w, float h) {
-    constexpr float pw = 660, ph = 378, kRow = 27, kPad = 28, inner = pw - 2 * kPad;
-    const Rect p = page(o, w, h, pw, ph, "Horde");
-    float y = paragraph(o, p.x + kPad, p.y + 60, inner,
-                        "Your hero and a small army hold the high ground. Waves come from the edges of the field, each worse than the last. Between them the wounded mend and you buy more men. Lose the hill, or every man, and it is over.", kInk, 14, 20);
-    y += 12;
-    const float x = p.x + kPad;
-    ui::section(o, x, y, inner, kRow * 5 + 20);
-    ui::well(o, x + 10, y + 10, inner - 20, kRow * 5);
+    constexpr float pw = 430, kRow = 27, kPad = 26, inner = pw - 2 * kPad;
     const bool any = !places_.empty();
     const Place none{0, "", "", false};
     const Place& at = any ? places_[static_cast<size_t>(hordePlace_)] : none;
-    const std::string names[5] = {"The ground", "Difficulty", "Waves", "Allies on the hill", "Your side of it"};
-    const std::string values[5] = {at.name + (at.kind.empty() ? "" : " (" + at.kind + ")"), kSkills[hordeSkill_], kWaveCounts[hordeWaves_] ? std::to_string(kWaveCounts[hordeWaves_]) : "Without end", kAllyWords[hordeAllies_],
-                                   hordeAllies_ > 0 ? kSeats[hordeSeat_] : "All of it"};
-    for (int r = 0; r < 5; ++r) dialRow(o, x + 10, y + 10 + kRow * static_cast<float>(r), inner - 20, kRow, x + 220, names[r], values[r], hordeRow_ == r, kHordeRow + r, kHordeLess + r, kHordeMore + r);
-    const float by = p.y + ph - 48;
-    pageButton(o, p.x + pw - kPad - 150, by, 150, "Hold the Hill", kHordeRow + kBegin, hordeRow_ == kBegin);
-    pageButton(o, p.x + pw - kPad - 256, by, 92, "Back", kHordeRow + kBack, hordeRow_ == kBack);
+    const Json ground = [&] {
+        landPage(o, w, h, 2, at.i);
+        return read(illyria_horde_ground(at.i, hordeSkill_, 1 + hordeAllies_, kWaveCounts[hordeWaves_]));
+    }();
+    // On the land itself: the ground to hold, and the ways they will come up to it.
+    const auto spots = [&](const Json& list) {
+        std::vector<std::pair<float, float>> out;
+        for (const Json& p : list.items)
+            if (p.items.size() == 2) out.push_back({static_cast<float>(p.items[0].number) / menuZoom_, static_cast<float>(p.items[1].number) / menuZoom_});
+        return out;
+    };
+    const auto stroke = [&](const std::vector<std::pair<float, float>>& l, float thick, Colour c) {
+        for (size_t i = 1; i < l.size(); ++i) o.line(l[i - 1].first, l[i - 1].second, l[i].first, l[i].second, thick, c);
+    };
+    if (const Json* ring = ground.find("ring")) {
+        const auto l = spots(*ring);
+        stroke(l, 6, rgba(0x000000, 150)), stroke(l, 3, kGold);
+    }
+    for (const Json& way : ground.list("ways")) {
+        const auto l = spots(way.find("line") ? *way.find("line") : Json{});
+        if (l.size() < 2) continue;
+        const Colour c = way.flag("first") ? kRed : rgba(0xB46A5A, 200);
+        stroke(l, 7, rgba(0x000000, 130)), stroke(l, way.flag("first") ? 4.0f : 2.5f, c);
+        const auto [ax, ay] = l[l.size() - 2];
+        const auto [bx, by] = l.back();
+        const float len = std::max(1.0f, std::hypot(bx - ax, by - ay)), ux = (bx - ax) / len, uy = (by - ay) / len;
+        o.triangle(bx + ux * 12, by + uy * 12, c, bx - uy * 8, by + ux * 8, c, bx + uy * 8, by - ux * 8, c);
+    }
+    o.shadeAcross(0, 0, pw + 120, h, rgba(0x000000, 150), rgba(0x000000, 0));
+
+    const std::vector<Json>& waves = ground.list("waves");
+    std::vector<std::vector<std::string>> bands;  // who is in each wave, in lines
+    float tall = 0;
+    for (const Json& v : waves) {
+        std::string who;
+        for (const Json& g : v.list("groups")) who += (who.empty() ? "" : ", ") + std::to_string(static_cast<int>(g.num("count"))) + " " + g.str("name");
+        bands.push_back(wrap(o, who, 12.5f, inner - 12));
+        tall += 26 + 15 * static_cast<float>(bands.back().size());
+    }
+    const float ph = 58 + kRow * 5 + 20 + 40 + tall + 88;
+    if (const float most = winH_ / (ph + 16); most < menuZoom_) zoomTo(o, most), w = winW_ / most, h = winH_ / most;
+    const float px = 16, py = std::max(8.0f, (h - ph) / 2), x = px + kPad;
+    ui::panel(o, px, py, pw, ph);
+    o.title(x, py + 22, "Hold Your Ground", kOrange, 23);
+    float y = py + 58;
+    ui::section(o, x, y, inner, kRow * 5 + 20);
+    ui::well(o, x + 10, y + 10, inner - 20, kRow * 5);
+    const std::string names[5] = {"The ground", "Difficulty", "Waves", "Allies", "Your side"};
+    const std::string values[5] = {at.name, kSkills[hordeSkill_], kWaveCounts[hordeWaves_] ? std::to_string(kWaveCounts[hordeWaves_]) : "Without end", kAllyWords[hordeAllies_], hordeAllies_ > 0 ? kSeats[hordeSeat_] : "All of it"};
+    for (int r = 0; r < 5; ++r) dialRow(o, x + 10, y + 10 + kRow * static_cast<float>(r), inner - 20, kRow, x + 132, names[r], values[r], hordeRow_ == r, kHordeRow + r, kHordeLess + r, kHordeMore + r);
+    y += kRow * 5 + 20 + 14;
+    // What is coming: the very waves the match will send.
+    o.title(x, y, "What Is Coming", kOrange, 17);
+    y += 26;
+    for (size_t k = 0; k < waves.size(); ++k) {
+        const Json& v = waves[k];
+        const bool boss = v.flag("boss"), hard = v.flag("elite");
+        const int sides = static_cast<int>(v.num("sides"));
+        const std::string name = "Wave " + std::to_string(static_cast<int>(v.num("n"))) + (boss ? ", led by a champion" : hard ? ", hardened" : "");
+        const std::string from = std::to_string(static_cast<int>(v.num("men"))) + " from " + (sides == 1 ? "one side" : std::to_string(sides) + " sides");
+        o.text(x, y, name, boss ? kRed : hard ? kGold : kInk, 14);
+        o.text(x + inner - o.width(from, 13), y + 1, from, kDim, 13);
+        y += 18;
+        for (const std::string& l : bands[k]) o.text(x + 12, y, l, kDim, 12.5f), y += 15;
+        y += 8;
+    }
+    o.text(x, y, "Lose the hill, or your men, and it ends.", kInk, 13);
+    const float by = py + ph - 48;
+    pageButton(o, px + pw - kPad - 150, by, 150, "Start", kHordeRow + kBegin, hordeRow_ == kBegin);
+    pageButton(o, px + pw - kPad - 256, by, 92, "Back", kHordeRow + kBack, hordeRow_ == kBack);
 }
 
 void Hud::drawHordePlay(Overlay& o, const Json& m, float w, float h) {
@@ -198,6 +254,15 @@ void Hud::drawModeEnd(Overlay& o, const Json& m, float w, float h) {
             const std::string deeds = "level " + std::to_string(static_cast<int>(hero->num("level"))) + ", " + std::to_string(static_cast<int>(hero->num("kills"))) + " slain by his own hand";
             lines.push_back(hero->str("name") + (hero->flag("alive") ? ": " + deeds : " fell: " + deeds));
         }
+    } else if (m.str("mode") == "ctf") {
+        title = outcome == 1 ? "Victory" : m.flag("draw") ? "A Draw" : "Defeat";
+        for (const Json& t : m.list("teams")) {
+            std::string by;
+            for (const Json& f : m.list("teams"))
+                if (f.num("team") == t.num("takenBy", -1)) by = f.str("name");
+            lines.push_back(t.str("name") + (t.flag("flag") ? " kept its flag" : by.empty() ? " lost its flag" : " lost its flag to " + by));
+        }
+        lines.push_back(clockText(static_cast<int>(m.num("time"))) + " of battle");
     } else {
         const std::vector<Json>& teams = m.list("teams");
         const int target = static_cast<int>(m.num("target"));

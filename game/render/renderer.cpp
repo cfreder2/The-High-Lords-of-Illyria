@@ -94,6 +94,15 @@ void yprQuat(float yaw, float pitch, float roll, float q[4]) {
     q[2] = cr * cp * sy - sr * sp * cy;
     q[3] = cr * cp * cy + sr * sp * sy;
 }
+// The turn that takes x, y and z to these three.
+void axesQuat(const V3& x, const V3& y, const V3& z, float q[4]) {
+    const float w = std::sqrt(std::max(0.0f, 1 + x.x + y.y + z.z)) / 2, a = std::sqrt(std::max(0.0f, 1 + x.x - y.y - z.z)) / 2;
+    const float b = std::sqrt(std::max(0.0f, 1 - x.x + y.y - z.z)) / 2, c = std::sqrt(std::max(0.0f, 1 - x.x - y.y + z.z)) / 2;
+    if (w >= a && w >= b && w >= c) q[3] = w, q[0] = (y.z - z.y) / (4 * w), q[1] = (z.x - x.z) / (4 * w), q[2] = (x.y - y.x) / (4 * w);
+    else if (a >= b && a >= c) q[0] = a, q[3] = (y.z - z.y) / (4 * a), q[1] = (y.x + x.y) / (4 * a), q[2] = (z.x + x.z) / (4 * a);
+    else if (b >= c) q[1] = b, q[3] = (z.x - x.z) / (4 * b), q[0] = (y.x + x.y) / (4 * b), q[2] = (z.y + y.z) / (4 * b);
+    else q[2] = c, q[3] = (x.y - y.x) / (4 * c), q[0] = (z.x + x.z) / (4 * c), q[1] = (z.y + y.z) / (4 * c);
+}
 float hash01(uint32_t v) {
     v ^= v >> 16;
     v *= 0x7feb352dU;
@@ -215,7 +224,8 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
         if (u->death.kind != sim::DeathKind::None) yaw = lieYaw(*u) + 3.14159265f + v.turn;
     } else {
         // On what he stands on (a wall-walk, a bridge), or under him when aloft.
-        const float floor = battle.floorAt(pos);
+        // (A watchtower's platform is no deck of the land's: up there it is where he stands.)
+        const float floor = u->perch >= 0 || u->climb > 0 ? pos.z : battle.floorAt(pos);
         // His contact shadow: a dark core at his feet, so that he stands on the ground even in the shade of a wall
         // (where his sun shadow is lost); long along a horse's or beast's body (extra.x).
         const float stretch = isLong(type) ? 0.8f : 0.0f;
@@ -228,7 +238,7 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
             // A rider has his mount's life between the two (from 1 up; 0: nobody under him). It never tires: its wind is whole.
             const float mount = u->mountHp > 0 ? 1 + std::clamp(static_cast<float>(u->mountHp) / static_cast<float>(std::max(1, u->stats.mountHp)), 0.0f, 1.0f) : 0.0f;
             const float up = std::atan2(p.camRight.y, p.camRight.x);
-            p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, up, radius * 1.1f + 0.45f, 0, kDecalMan, hp, wind, v.selected ? 0.0f : 1.0f, mount});
+            p.decals.insert(p.decals.end(), {pos.x, pos.y, floor, up, (radius * 1.1f + 0.45f) * 1.45f, v.index < led_.size() ? led_[v.index] : 0.0f, kDecalMan, hp, wind, v.selected ? 0.0f : 1.0f, mount});
         }
         showLiving(battle, v.index, s.clips, p.gameSeconds, v.moved, p.sinceLastDraw, p.won());
         showPlayed(s.clips, v.type, u->id, p.gameSeconds, down);  // (or what the sandbox has him do)
@@ -252,6 +262,34 @@ void Renderer::drawMan(const ManView& v, ManPass& p) {
         if (burnt > 0.02f) mark = mark > 0.5f ? 2.0f + burnt : -burnt;
     }
     pushSoldier(s, v, yaw, mark, down, p);
+}
+
+void Renderer::litByLords(const Battle& battle, float dt) {
+    const std::vector<sim::Unit>& units = battle.world().units();
+    constexpr float kReach = 30.0f;  // (as World::edgesOf has it)
+    struct Lord {
+        V3 pos;
+        uint8_t owner;
+        float glow;
+    };
+    std::vector<Lord> lords;
+    for (size_t i = 0; i < units.size(); ++i)
+        if (units[i].present() && units[i].alive() && units[i].stats.type == static_cast<uint8_t>(UnitType::Hero))
+            lords.push_back({battle.unitPosition(i), units[i].owner, 0.6f + 0.08f * static_cast<float>(std::clamp(units[i].rank, 0, 5))});
+    led_.resize(units.size(), 0.0f);
+    for (size_t i = 0; i < units.size(); ++i) {
+        float want = 0;
+        const sim::Unit& u = units[i];
+        if (!lords.empty() && u.present() && u.alive() && !u.routed && u.stats.type != static_cast<uint8_t>(UnitType::Hero)) {
+            const V3 at = battle.unitPosition(i);
+            for (const Lord& l : lords) {
+                const float dx = l.pos.x - at.x, dy = l.pos.y - at.y;
+                if (l.owner == u.owner && dx * dx + dy * dy <= kReach * kReach) want = std::max(want, l.glow);
+            }
+        }
+        const float step = std::min(dt, 0.1f) * (want > led_[i] ? 1.6f : 3.5f);
+        led_[i] += std::clamp(want - led_[i], -step, step);
+    }
 }
 
 bool Renderer::buildPrograms() {
@@ -337,6 +375,8 @@ bool Renderer::buildPrograms() {
         s.p.masonry = glGetUniformLocation(s.p.id, "uMasonry");
         s.p.grounded = glGetUniformLocation(s.p.id, "uGrounded");
         s.p.house = glGetUniformLocation(s.p.id, "uHouse");
+        s.p.glow = glGetUniformLocation(s.p.id, "uGlow");
+        s.p.glowK = glGetUniformLocation(s.p.id, "uGlowK");
         s.p.owned = glGetUniformLocation(s.p.id, "uOwned");
         s.p.rock = glGetUniformLocation(s.p.id, "uRock");
         s.p.camFwd = glGetUniformLocation(s.p.id, "uCamFwd");
@@ -378,6 +418,9 @@ bool Renderer::buildPrograms() {
         s.p.farFieldRect = glGetUniformLocation(s.p.id, "uFarFieldRect");
         s.p.mood = glGetUniformLocation(s.p.id, "uMood");
         s.p.climate = glGetUniformLocation(s.p.id, "uClimate");
+        s.p.frost = glGetUniformLocation(s.p.id, "uFrost");
+        s.p.frostCount = glGetUniformLocation(s.p.id, "uFrostCount");
+        s.p.dark = glGetUniformLocation(s.p.id, "uDark");
         s.p.climateRect = glGetUniformLocation(s.p.id, "uClimateRect");
         s.p.oaks = glGetUniformLocation(s.p.id, "uOaks");
         s.p.atlasCells = glGetUniformLocation(s.p.id, "uAtlasCells");
@@ -477,7 +520,7 @@ void Renderer::uploadMeshInstances(MeshBatch& b, const std::vector<float>& data)
 }
 
 std::vector<Renderer::MeshBatch*> Renderer::scenery(bool includeSmall) {
-    std::vector<MeshBatch*> out{&houses_, &pillars_, &capsules_, &spheres_, &boulders_, &satchels_, &fallenTrunks_, &tornRoots_, &kegs_, &trunks_, &columns_, &heather_[0], &heather_[1]};
+    std::vector<MeshBatch*> out{&houses_, &pillars_, &capsules_, &spheres_, &boulders_, &satchels_, &fallenTrunks_, &tornRoots_, &kegs_, &trunks_, &columns_, &spade_, &heather_[0], &heather_[1]};
     if (includeSmall) {
         for (auto* list : {&rocks_, &detailRocks_}) for (MeshBatch& b : *list) out.push_back(&b);
         for (MeshBatch* b : {&logs_, &stumps_, &detailLogs_, &detailStumps_}) out.push_back(b);
@@ -515,6 +558,16 @@ void Renderer::drawElements(GLenum mode, GLsizei count, GLenum type, GLsizei ins
 void Renderer::drawMeshes(const std::vector<MeshBatch*>& batches, const Camera& camera, double timeSeconds,
                           float gameSeconds) {
     setCommon(mesh_, camera, timeSeconds, gameSeconds);
+    {  // (a building picked shines, and breathes)
+        float box[12], k[3];
+        const float breath = 0.82f + 0.18f * static_cast<float>(std::sin(timeSeconds * 3.2));
+        for (int i = 0; i < 3; ++i) {
+            const Glow& g = townPick_.glow[i];
+            box[4 * i] = g.x, box[4 * i + 1] = g.y, box[4 * i + 2] = g.hx, box[4 * i + 3] = g.hy, k[i] = g.k * breath;
+        }
+        glUniform4fv(mesh_.glow, 3, box);
+        glUniform1fv(mesh_.glowK, 3, k);
+    }
     for (MeshBatch* b : batches) {
         if (b->count == 0) continue;
         glUniform1f(mesh_.sway, b->sway);
@@ -1499,8 +1552,9 @@ void Renderer::uploadSettlements(const Battle& battle) {
             if (len > keepHalf * 1.42f + reach + 5.0f) {
                 way = way * (1.0f / len);
                 const V3 across{-way.y, way.x, 0};
-                const float mid = keepHalf * 1.42f + (len - keepHalf * 1.42f - reach) / 2;
-                const V3 well = V3{from.x, from.y, to.z} + way * mid + across * 2.5f;
+                sim::Vec3 stands;
+                if (!cont.wellOf(ci, stands)) continue;
+                const V3 well = local(stands);
                 prop(kWell, well, yawOf(way));
                 wornAt(well, 3.2f, hash01(static_cast<uint32_t>(ci) * 613u));
                 if (c.walled && len > keepHalf * 1.42f + reach + 9.0f) prop(kStall, well - across * 5.5f, yawOf(way) + 1.5707963f);
@@ -1695,6 +1749,7 @@ bool Renderer::init(Battle& battle) {
     makeMeshBatch(boulders_, meshes::boulder(), 0);
     makeMeshBatch(satchels_, meshes::satchel(), 0);
     makeMeshBatch(kegs_, meshes::keg(), 0);
+    makeMeshBatch(spade_, meshes::spade(), 0);
     for (int k = 0; k < 2; ++k) makeMeshBatch(heather_[k], meshes::heather(k == 1), 0.06f), heather_[k].part = Part::Cover;
     makeMeshBatch(trunks_, meshes::trunk(), 0);
     makeMeshBatch(columns_, meshes::pillar(), 0);
@@ -1746,6 +1801,7 @@ bool Renderer::init(Battle& battle) {
     makeMeshBatch(ships_, meshes::ship(), 0);
     makeMeshBatch(sails_, meshes::sail(), 0.01f);
     makeMeshBatch(piers_, meshes::pier(), 0);
+    makePorts();
     // The flags that rise and fall: the castles' banner in two (no sway: the
     // cloth must stay on its pole), waving like it.
     makeMeshBatch(poles_, meshes::bannerPole(), 0);
@@ -1758,7 +1814,7 @@ bool Renderer::init(Battle& battle) {
     for (auto* list : {&rocks_, &detailRocks_})
         for (MeshBatch& b : *list) b.lod = 2, b.rock = true, b.part = Part::Clutter;
     for (MeshBatch* b : {&logs_, &stumps_, &detailLogs_, &detailStumps_}) b->lod = 2, b->part = Part::Clutter;
-    for (MeshBatch* b : {&capsules_, &spheres_, &boulders_, &satchels_, &kegs_, &trunks_, &columns_}) b->part = Part::Effects;
+    for (MeshBatch* b : {&capsules_, &spheres_, &boulders_, &satchels_, &kegs_, &trunks_, &columns_, &spade_}) b->part = Part::Effects;
     makeBatch(dynamicDecals_, {3, 4, 4}, 0);
     makeBatch(bigDecals_, {3, 4, 4}, 0);
     makeBatch(flyingArrows_, {3, 3, 2}, 0);
@@ -1881,7 +1937,7 @@ void Renderer::uploadMarks(const Battle& battle) {
                                                                 : kDecalDust;
         if (m.kind == GroundMark::Kind::Crater) stampBare(m.pos.x, m.pos.y, m.size * 0.4f);  // a blast's hole bears no plants
         const float data[kDecalFloats] = {m.pos.x, m.pos.y, m.pos.z, m.yaw, m.size, m.tick * tickSeconds, type,
-                                          0, 0, 0, static_cast<float>(m.seed % 1000) / 1000.0f};
+                                          m.dark ? 1.0f : 0.0f, 0, 0, static_cast<float>(m.seed % 1000) / 1000.0f};
         // A blast's scar is drawn by itself, finely cut, so that it lies in its hole; its place here is left empty.
         if (m.kind == GroundMark::Kind::Crater && m.size > 2.0f) {
             glBindBuffer(GL_ARRAY_BUFFER, craterMarks_.vbo);
@@ -2039,7 +2095,7 @@ void Renderer::renderShadowMap(const Camera& camera, double timeSeconds, float g
     if (holes) drawCraterLand(camera, timeSeconds, gameSeconds, true);
     setCommon(meshDepth_, camera, timeSeconds, gameSeconds);
     std::vector<MeshBatch*> casters = scenery(true);
-    for (MeshBatch* b : {&walls_, &parapets_, &towers_, &drums_, &keeps_, &stairs_, &galleries_, &banners_, &cityHouses_, &ruins_, &temples_, &sages_, &bridges_, &gates_, &brokenGates_, &leavesLeft_, &leavesRight_, &poles_, &cloths_}) casters.push_back(b);
+    for (MeshBatch* b : {&walls_, &parapets_, &towers_, &drums_, &keeps_, &stairs_, &galleries_, &banners_, &cityHouses_, &ruins_, &temples_, &sages_, &bridges_, &gates_, &brokenGates_, &leavesLeft_, &leavesRight_, &poles_, &cloths_, &portBays_, &portPlanks_, &portShips_, &portCloth_, &portCrates_, &portBarrels_}) casters.push_back(b);
     for (MeshBatch* b : timberWorks()) casters.push_back(b);
     for (MeshBatch& b : yard_) casters.push_back(&b);
     for (MeshBatch* b : casters) {
@@ -2219,6 +2275,10 @@ void Renderer::setCommon(const Program& p, const Camera& camera, double timeSeco
         glUniform1i(p.holed, holeCells_.empty() ? 0 : 1);
     }
     if (p.mood >= 0) glUniform4fv(p.mood, 11, moodUniform_);
+    if (p.frostCount >= 0) {
+        glUniform1i(p.frostCount, frostCount_);
+        if (p.frost >= 0 && frostCount_ > 0) glUniform4fv(p.frost, frostCount_, &frost_[0][0]);
+    }
     if (p.climate >= 0) {
         glActiveTexture(GL_TEXTURE17);
         glBindTexture(GL_TEXTURE_2D, climateTex_);
@@ -2314,6 +2374,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     beginSoldiers(camera, units.size());
     GoreLists gore{capsules, spheres};
     moveScraps(battle, gameSeconds, sinceLastDraw);
+    litByLords(battle, sinceLastDraw);
     ManPass pass{battle, decals, arrows, bars, boxes, gore, camRight, gameSeconds, sinceLastDraw, won};
     if (showUnits_) pushMounts(pass);  // (before the men: a mount falls from the pose it was last ridden in)
     for (size_t i = 0; i < (showUnits_ ? units.size() : 0); ++i) {
@@ -2334,7 +2395,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         v.index = i;
         v.id = u.id;
         v.pos = battle.unitPosition(i);
-        v.yaw = std::atan2(static_cast<float>(u.facing.y.toDouble()), static_cast<float>(u.facing.x.toDouble()));
+        v.yaw = battle.unitYaw(i);
         v.type = u.stats.type, v.body = bodyOf(u);
         v.owner = u.owner;
         v.alive = u.alive();
@@ -2510,7 +2571,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
             yawQuat(turn, q);
             pushInstance(spheres, g.pit + V3{0, 0, 0.02f}, q, {0.5f + 1.5f * hole, 0.3f + 0.65f * hole, 0.05f + 0.36f * fill}, kSoil * (0.3f + 0.7f * fill));
             if (const float heap = hole * (1 - fill); heap > 0.03f) {
-                V3 by = g.pit + across * 0.95f;
+                V3 by = heapOf(g);
                 by.z = battle.heightAt(by.x, by.y);
                 pushInstance(spheres, by, q, {1.5f * heap, 0.8f * heap, 0.62f * heap}, kSoil * 1.1f);
             }
@@ -2555,14 +2616,21 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         }
     }
 
-    // The spades of the men digging.
+    // The spades of the men digging, and the earth on them.
+    std::vector<float> spades;
     for (const Spade& s : spades_) {
-        const V3 d = s.top - s.blade;
-        const float len = std::max(0.2f, d.length()), yaw = std::atan2(d.y, d.x), pitch = -std::asin(std::clamp(d.z / len, -1.0f, 1.0f));
+        const V3 d = s.butt - s.edge;
+        const float len = std::max(0.2f, d.length());
+        const V3 x = d * (1 / len), y = s.face.cross(x).normalized(), z = x.cross(y);
         float q[4];
-        yprQuat(yaw, pitch, 0, q);
-        pushInstance(capsules, s.blade + d * 0.56f, q, {len * 0.9f, 0.05f, 0.05f}, V3{0.30f, 0.21f, 0.13f});
-        pushInstance(spheres, s.blade + d * 0.1f, q, {0.36f, 0.24f, 0.045f}, V3{0.33f, 0.33f, 0.35f});
+        axesQuat(x, y, z, q);
+        const float size = len / meshes::kSpadeLong;
+        pushInstance(spades, s.edge, q, {size, size, size}, {1, 1, 1});
+        if (s.load > 0.05f) {
+            const V3 kEarth{0.17f, 0.115f, 0.075f};
+            pushInstance(spheres, s.edge + x * (0.17f * size) + z * (0.035f * size), q, {0.27f * size, 0.20f * size, 0.13f * size * s.load}, kEarth);
+            pushInstance(spheres, s.edge + x * (0.21f * size) + y * (0.02f * size) + z * (0.07f * size * s.load), q, {0.15f * size, 0.13f * size, 0.10f * size * s.load}, kEarth * 1.2f);
+        }
     }
 
     // Where the player's soldiers are going, and what they are after.
@@ -2570,6 +2638,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     pushRangeRings(battle, static_cast<float>(timeSeconds), decals);
     pushRallyRing(battle, static_cast<float>(timeSeconds), decals);
     pushModeRing(battle, static_cast<float>(timeSeconds), decals);
+    pushTownPick(battle, townPick_, static_cast<float>(timeSeconds), decals);
     pushSatchelMarks(battle, static_cast<float>(timeSeconds), decals);
     pushStoneForecasts(battle, static_cast<float>(timeSeconds), decals);
     pushPathLines(battle, camera, static_cast<float>(timeSeconds), decals);
@@ -2652,6 +2721,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     uploadDynamic(bars_, bars);
     uploadMeshInstances(capsules_, capsules);
     uploadMeshInstances(spheres_, spheres);
+    uploadMeshInstances(spade_, spades);
     for (int k = 0; k < 2; ++k) uploadMeshInstances(heather_[k], heather[k]);
     uploadMeshInstances(boulders_, boulders);
     uploadMeshInstances(satchels_, satchels);
@@ -2661,6 +2731,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     gatherNearTrees(camera);
     renderShadowMap(camera, timeSeconds, gameSeconds);
     frameView_ = camera.viewProjection();
+    gatherBogs(camera);
     frameFbo_ = beginPost(static_cast<int>(camera.width()), static_cast<int>(camera.height()));
     glBindFramebuffer(GL_FRAMEBUFFER, frameFbo_);
     glViewport(0, 0, static_cast<GLsizei>(camera.width()), static_cast<GLsizei>(camera.height()));
@@ -2757,7 +2828,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
 
     // Solid 3D things: scenery, corpses and loose body parts.
     // From high up, undergrowth and small rocks are sub-pixel: skip them (phones).
-    std::vector<MeshBatch*> town{&walls_, &parapets_, &towers_, &drums_, &keeps_, &stairs_, &galleries_, &banners_, &cityHouses_, &ruins_, &temples_, &sages_, &bridges_, &gates_, &brokenGates_, &leavesLeft_, &leavesRight_, &poles_, &cloths_};
+    std::vector<MeshBatch*> town{&walls_, &parapets_, &towers_, &drums_, &keeps_, &stairs_, &galleries_, &banners_, &cityHouses_, &ruins_, &temples_, &sages_, &bridges_, &gates_, &brokenGates_, &leavesLeft_, &leavesRight_, &poles_, &cloths_, &portBays_, &portPlanks_, &portShips_, &portCloth_, &portCrates_, &portBarrels_};
     for (MeshBatch& b : yard_) town.push_back(&b);
     for (MeshBatch* b : timberWorks()) town.push_back(b);
     drawMeshes(town, camera, timeSeconds, gameSeconds);

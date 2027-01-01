@@ -68,5 +68,6 @@ bool storeRead(const std::string& path, std::string& out) {
 }
 bool storeWrite(const std::string& path, const std::string& text) { return js_store_write(path.c_str(), text.c_str()) != 0; }
 void storeRemove(const std::string& path) { js_store_write(path.c_str(), nullptr); }
+long long storeTime(const std::string&) { return 0; }  // (local storage does not say)
 
 }  // namespace illyria::native

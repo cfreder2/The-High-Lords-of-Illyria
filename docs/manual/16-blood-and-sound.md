@@ -55,7 +55,7 @@ Sounds fade with distance from the camera, and with its height.
 
 ## The settings {#settings}
 
-**Preferences**, on the main menu and on the menu [[Esc]] opens in play, holds the sound and the look of the game. None of it changes the battle: everyone sees and hears the same fight on any setting.
+**Sound and Picture**, under **Settings** on the main menu and on the menu [[Esc]] opens in play, holds the sound and the look of the game. None of it changes the battle: everyone sees and hears the same fight on any setting.
 
 ### Graphics {#settings-graphics}
 

@@ -230,7 +230,9 @@ TEST(the_player_is_offered_a_hero_for_gold) {
     if (!c.offer(0).open) return;
     const Conquest::Offer o = c.offer(0);
     std::printf("  day %u: %s offers their sword for %d gold\n", c.day() + 1, o.name.c_str(), o.price);
-    CHECK(o.price >= 250);  // dearer with a hero already on the payroll
+    CHECK(o.price >= 250 + 60 * o.rank);  // dearer with a hero already on the payroll, and for each level behind them
+    CHECK(o.rank >= 0 && o.rank <= 2);
+    CHECK(o.companions >= 1 && o.companion != UnitType::Count);  // nobody comes alone
     const auto heroes = [&] {
         int n = 0;
         for (const Conquest::Stack& s : c.stacks())
@@ -248,7 +250,51 @@ TEST(the_player_is_offered_a_hero_for_gold) {
     }
     CHECK(ConquestOrders::hire(c, 0, true));
     CHECK(heroes() == n + 1);
+    int found = 0, squads = 0;
+    for (const Conquest::Stack& s : c.stacks())
+        for (const Army& a : s.armies) {
+            if (s.owner != 0) continue;
+            if (a.hero() && a.name == o.name) {
+                ++found;
+                CHECK(a.rank == o.rank && a.kills == heroRankKills(o.rank));
+                for (const Man& m : a.men) CHECK(m.rank == o.rank && m.kills == a.kills);
+            }
+            squads += a.type == o.companion && a.ally && a.name.find(" of " + o.name) != std::string::npos;
+        }
+    CHECK(found == 1 && squads == o.companions);
     CHECK(c.sides()[0].gold == gold - o.price);
     CHECK(!c.offer(0).open);
     CHECK(!ConquestOrders::hire(c, 0, true));
+}
+
+TEST(a_lord_with_no_hero_left_is_offered_one_sooner_and_some_have_fought_before) {
+    // Dawns alone. With his one town and his hero living a lord is offered nobody; with no hero, one about one dawn in
+    // four. What is offered is of the first to third level, dearer for it, and never comes alone.
+    Conquest c(continent(), 3);
+    c.setHuman(0, true);
+    for (int k = 0; k < 100; ++k) {
+        ConquestOrders::questsDawn(c);
+        CHECK(!c.offer(0).open);
+    }
+    std::vector<std::pair<uint32_t, uint32_t>> lords;
+    for (const Conquest::Stack& s : c.stacks())
+        for (const Army& a : s.armies)
+            if (s.owner == 0 && a.hero()) lords.push_back({s.id, a.id});
+    CHECK(!lords.empty());
+    for (const auto& [stack, army] : lords) ConquestOrders::lose(c, stack, army);
+    int offers = 0, level[3] = {}, two = 0;
+    constexpr int kDawns = 800;
+    for (int k = 0; k < kDawns; ++k) {
+        ConquestOrders::questsDawn(c);
+        const Conquest::Offer& o = c.offer(0);
+        if (!o.open) continue;
+        ++offers;
+        CHECK(o.rank >= 0 && o.rank <= 2 && o.companions >= 1 && o.companion != UnitType::Count);
+        CHECK(o.price >= 150 + 60 * o.rank && o.price <= 250 + 60 * o.rank);
+        ++level[std::clamp(o.rank, 0, 2)];
+        two += o.companions == 2;
+    }
+    std::printf("  %d dawns with no hero: %d offers (level 1: %d, 2: %d, 3: %d; %d with two squads)\n", kDawns, offers, level[0], level[1], level[2], two);
+    CHECK(offers > kDawns / 5 && offers < kDawns * 3 / 10);
+    CHECK(level[0] > level[1] && level[1] > 0 && level[2] > 0 && two > 0);
 }

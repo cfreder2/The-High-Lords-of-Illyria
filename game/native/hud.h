@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "ui_pic.h"
 #include "json.h"
 #include "overlay.h"
 
@@ -18,6 +19,8 @@ enum class Key { Up, Down, Left, Right, Enter, Back };
 
 class Hud {
 public:
+    bool actHere();    // Enter in a Conquest: search, open, bury, bless or board, as the sign over the cards says; false: nothing to do here
+    void bannerKey();  // raise a banner (again: no)
     // Where the conquest is kept between runs (empty: not saved).
     void setSaveFile(std::string path) { savePath_ = std::move(path); }
     // Where the March's book is kept between its battles (empty: not saved).
@@ -27,6 +30,13 @@ public:
     // Where the choices kept on this device are (the player's colour, the minimap shown): read now, written when they change.
     void setSettingsFile(std::string path);
     void openMenu();
+    // The intro film (film.h; hud_film.cpp), over everything while it is up: shown by itself until it has once been seen (or
+    // skipped) on this device, and from the menu. A press on it ends it (or, held by the browser, begins it; `leave`: not even that).
+    void filmFirst();
+    void filmBegin();
+    bool filmUp() const { return film_; }
+    bool landingUp() const;  // the ship is coming in at the start of a conquest (landing.h), and any key ends it
+    void filmPress(bool leave);
     void closeMenu();
     bool start(const std::string& mode, const std::string& options);  // illyria_start_mode, with the busy notice
     void startSaved();  // carry on the saved conquest
@@ -53,8 +63,6 @@ public:
     enum class After { Again, ChangeArmy, Menu };
     void afterBattle(After what);
     void menuKey(Key k);
-    void menuDigit(int digit);  // 1-8 toggle a computer lord
-    void menuToggleDifficulty() { if (conquestPage_) hard_ = !hard_; }
     void menuCycleColour(int by);  // C in the menu: the next colour of the palette (Shift: the last)
     // The minimap (M): the map in the corner, from the engine's lines (minimap.h); a press on it takes the camera there.
     void toggleMinimap();
@@ -89,6 +97,7 @@ public:
     void toggleFullScreen();
     void toggleHud();  // the screen's text and cards away, for a clean picture; again: back
     bool hudHidden() const { return hidden_; }
+    void split();  // the selected into two groups
     void say(std::string line);  // a short line over the field, gone in two seconds: what a key just did
     // Whether a fight is under way that leaving would lose, and the question put before it is: true when it may close.
     bool mayQuit();
@@ -104,6 +113,10 @@ private:
         int what;  // a menu row, or a card (-1 - squad), or a banner (1000 + stack)
     };
     void drawMenu(Overlay& o, float w, float h);
+    void filmEnd();
+    void drawFilm(Overlay& o, float w, float h);
+    void drawLanding(Overlay& o, const Json& landing, float w, float h);
+    void drawAfterFilm(Overlay& o, float w, float h);
     // A page's frame: the backdrop, a panel of pw x ph in the middle of the sheet with its title (`above`: room kept over it).
     // One too big for the window is made smaller with everything on it. Returns where the panel is.
     Rect page(Overlay& o, float w, float h, float pw, float ph, const std::string& title, float above = 0);
@@ -119,16 +132,20 @@ private:
     void leavePages();
     void menuPress(Key k);
     int pageUp() const;
-    // The Conquest's page: who leads, who is against him, how hard, the colour, and the three wars kept here.
+    // The Campaign's page: who bears each of the eight banners, and the three saved games.
     void drawConquestPage(Overlay& o, float w, float h);
     void conquestOpen();
     void conquestKey(Key k);
     void conquestClick(int what);
     void conquestBegin(bool load);
-    void leadAs(int lord);
+    void setWho(int lord, int who);
+    int human() const;     // the banner that is the player's (-1: none)
+    bool canStart() const;
+    void readSlots();
+    int freeSlot() const;  // -1: all three are taken
+    bool slotLive(int slot) const;
+    bool overList(float x, float y, float w, float h) const;
     std::string slotPath(int slot, bool about = false) const;
-    bool slotUsed(int slot) const;
-    std::string slotAbout(int slot) const;
     // The Preferences: the volumes, the graphics; kept as they are changed, put back by Cancel.
     void drawSettings(Overlay& o, float w, float h);
     void settingsOpen();
@@ -155,13 +172,26 @@ private:
     void drawMarch(Overlay& o, float w, float h);
     void marchKey(Key k);
     void marchAct(int what);
+    void marchCamp();
     void saveMarch() const;
+    // The Long Walk's map (hud_road.cpp): the real land from the shore to the castle, over which the walk is shown.
+    void drawRoad(Overlay& o, float w, float h);
+    void roadKey(Key k);
+    void roadAct(int what);
+    bool landPage(Overlay& o, float w, float h, int kind, int n);  // the land itself behind this page (false: a war is in play)
     void skirmishStart();
     int skirmishSpent() const;
     int skirmishRows() const { return 4 + static_cast<int>(offers_.size()) + 2; }  // map, side, gold, difficulty, each squad, start, back
     void townAction(int what);  // a press on the open town's screen
     void drawTown(Overlay& o, const Json& city, int gold, float w, float h);  // the open town's sheet
     void drawMinimap(Overlay& o, float w, float h);
+    void act(Overlay& o, art::Pic pic, const std::string& key, const std::string& label, int hit, bool can, bool on = false, const std::string& badge = "", bool off = false);  // one order's sign in the row over the cards
+    void formations(Overlay& o, int now);  // the formations' buttons after them, `now` the one they are in
+    float actX_ = 8, actY_ = 0;            // where the next one goes
+    std::string actLabel_;                 // what the one under the pointer does
+    std::vector<std::string> actNotes_;    // what is to be said there with none under it
+    int hereHit_ = 0;                      // what Enter does where the armies selected stand (kWarSearch and the like; 0: nothing)
+    void drawSunAndPurse(Overlay& o, const Json& camp, float y);
     void drawResult(Overlay& o, const Json& hud, float w, float h);  // the results sheet, when the fight has stopped
     void lookAt(float x, float y);
     void saveSettings() const;
@@ -172,7 +202,7 @@ private:
     // The Tactics Lab: the list, and the card over a drill (its set-up, its count, its result).
     void labKey(Key k);
     void drawLabList(Overlay& o, float w, float h);
-    void drawLabPlay(Overlay& o, const Json& lab, const Json& hud, float w);
+    void drawLabPlay(Overlay& o, const Json& lab, const Json& hud, float w, float h);
     struct LabDrill {
         std::string name, shows, you, foe, men;
         int side = 0;
@@ -191,6 +221,7 @@ private:
     bool kothClick(int what);
     bool kothSiteTakes(int site) const;
     void drawKothPage(Overlay& o, float w, float h);
+    void drawCtfPlay(Overlay& o, const Json& m, float w, float h);
     void drawKothPlay(Overlay& o, const Json& mode, float w, float h);
     struct KothSite {
         std::string name, kind, ground;
@@ -225,17 +256,25 @@ private:
     // The Conquest's war over the island (hud_war.cpp): the news, a hero for hire, and what the armies selected can do.
     void drawWar(Overlay& o, const Json& camp, float w, float h, float floor);
     void warClick(int what);
-    std::string newsShown_, disband_;  // the news as it was put away; the armies Disband was pressed for once
+    std::string disband_;  // the armies Disband was pressed for once
     uint64_t disbandMs_ = 0;
 
     static constexpr int kSkShown = 14;  // rows of the Skirmish page's army on show
     int skScroll_ = 0;
     float skListX_ = 0, skListY_ = 0, skListW_ = 0, skListH_ = 0;
     bool conquestPage_ = false, settingsPage_ = false, fromSettings_ = false;
-    int cqRow_ = 0, slot_ = 0, slotPick_ = 0;
+    int cqRow_ = 0, slot_ = 0, slotPick_ = -1, slotDelete_ = -1;  // (the slot whose bin was pressed once)
+    int cqOpen_ = -1, cqPick_ = 0;  // the banner whose list is down, and the line of it under the bar
+    struct Slot {
+        bool used = false;
+        int lord = -1;
+        std::string date;  // last played
+    };
+    std::array<Slot, 3> slots_;
+    std::array<int, 8> who_{2, 2, 2, 2, 2, 2, 0, 2};  // (hud_parts.h Who: the Moonward Order yours, the rest Normal)
     int setRow_ = 0, slide_ = -1;  // slide_: the volume whose knob is held
     float slideX_ = 0, slideW_ = 1;
-    int gfx_ = 0x1FF;  // Renderer::kHigh, as the renderer starts
+    int gfx_ = 0x2FF;  // Renderer::kHigh, as the renderer starts
     bool gfxFull_ = true, gfxFollow_ = true;
     std::string settingsWere_;
     float menuZoom_ = 1, winW_ = 1, winH_ = 1;
@@ -279,6 +318,8 @@ private:
     std::vector<std::pair<int, std::string>> sbTypes_;
 
     std::string savePath_, marchPath_, perf_;
+    bool roadPage_ = false, viewed_ = false;
+    int roadRow_ = 0;
     bool marchPage_ = false, skMarch_ = false;  // the March's camp is up; the Skirmish screen is buying a march's army
     int mRow_ = 0, mRows_ = 1;
     std::vector<std::pair<int, int>> townRefits_;  // the open town's refit rows: stack, army (drawTown fills it)
@@ -286,9 +327,8 @@ private:
     bool showStats_ = false;
     bool menu_ = false, help_ = false, playing_ = false, heldByMenu_ = false;
     int row_ = 0;
+    int layer_ = 0;  // 0 the front, 1 Battle Mode, 2 Settings, 3 Horde Mode, 4 Practice (hud_parts.h: rowLayer)
     int lord_ = 6;      // the Moonward Order, the skirmish's blue
-    int foes_ = 0xFF & ~(1 << 6);
-    bool hard_ = true;
     int skSkill_ = 1;  // a skirmish: 0 Easy, 1 Normal, 2 Hard
     float pointerX_ = -1, pointerY_ = -1;  // where the mouse is (points), for the ground's word by the cursor
     std::string settingsPath_;
@@ -329,6 +369,10 @@ private:
     int lastDay_ = 0;
     // The first-order hint: shown until the first order is given (kept on the device), fading over the frames after.
     bool hintSeen_ = false;
+    static constexpr int kFilmCut = 2;  // raise it when the film is new enough that everyone should be shown it again
+    int filmSeen_ = 0;                  // the cut last seen on this device
+    bool film_ = false;
+    uint64_t filmAt_ = 0, filmDoneMs_ = 0;
     bool firstDone_ = false;  // the first battle has been won on this device (until then the menu opens on it)
     int hintFade_ = -1;
     bool townWas_ = false, resultWas_ = false;  // a sheet that was up last frame (its opening turns a page)

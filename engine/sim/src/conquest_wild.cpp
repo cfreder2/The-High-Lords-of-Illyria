@@ -1,5 +1,5 @@
-// Wild Illyria (docs/WILD_ILLYRIA.md): what lives, and what lies, between the towns. The camps a landless war's lords begin
-// in; the places to find (a bear's cave, a broken boat, a crumbling mill, a hoard, a soldier's cache, a well of life) with
+// Wild Illyria (docs/WILD_ILLYRIA.md): what lives, and what lies, between the towns:
+// the places to find (a bear's cave, a broken boat, a crumbling mill, a hoard, a soldier's cache, a well of life) with
 // what keeps them; and what is met on the march in open country, seldom by day and often by night. The creatures are
 // stacks of no side (Stack::wild) and men of the world like any others: they are fought in the one battle there is.
 // Deterministic: integers, the conquest's own Rng, places and stacks in the order they were made.
@@ -151,65 +151,30 @@ std::vector<Obstacle> Conquest::placeStones() const {
     return out;
 }
 
+// The towns' wells (drawn with the town): stone a man walks round.
+std::vector<Obstacle> Conquest::wells() const {
+    std::vector<Obstacle> out;
+    const Vec3 origin = region_->origin().flat();
+    for (size_t i = 0; i < continent_.cities().size(); ++i) {
+        Obstacle o;
+        if (!continent_.wellOf(i, o.pos)) continue;
+        o.kind = Obstacle::Kind::Pillar;
+        o.variant = Obstacle::kSiteStone;
+        o.pos = o.pos.flat() - origin;
+        o.pos.z = region_->terrain().heightAt(o.pos.x, o.pos.y);
+        o.radius = o.halfX = o.halfY = Fixed::one();
+        o.height = Fixed::fromRatio(17, 20);
+        out.push_back(o);
+    }
+    return out;
+}
+
 std::string Conquest::near(int32_t xMm, int32_t yMm) const {
     const Continent::City* best = nullptr;
     int64_t far = INT64_MAX;
     for (const Continent::City& c : continent_.cities())
         if (const int64_t d = sq(xMm - mmOf(c.pos.x), yMm - mmOf(c.pos.y)); d < far) far = d, best = &c;
     return best ? best->name : "";
-}
-
-// ---------------------------------------------------------------- the landless start
-
-// Each lord camps on level open ground a short march from an open village no other lord is by, clear of every town, as near
-// his own old country as he can be and still have the breadth of a country (kApart cells) between him and the next lord: the
-// first fights are with a village's few men and with what walks the wild, not with a rival at the same gate.
-void Conquest::initWarbands() {
-    constexpr int32_t kApart = 20;
-    const auto at = [&](int32_t cx, int32_t cy) { return static_cast<size_t>(cy) * nx_ + cx; };
-    // For every cell the village nearest by march, and how far.
-    std::vector<uint16_t> far(static_cast<size_t>(nx_) * ny_, UINT16_MAX);
-    std::vector<int16_t> whose(far.size(), -1);
-    for (size_t i = 0; i < cities_.size(); ++i) {
-        if (continent_.cities()[i].walled) continue;
-        const std::vector<uint16_t>& to = marchField(static_cast<int32_t>(i));
-        for (size_t k = 0; k < far.size(); ++k)
-            if (to[k] < far[k]) far[k] = to[k], whose[k] = static_cast<int16_t>(i);
-    }
-    std::vector<uint8_t> given(cities_.size(), 0);
-    for (uint8_t side = 0; side < sides_.size(); ++side) {
-        const int32_t home = homeOf(side);
-        if (home < 0) continue;
-        const std::vector<uint16_t>& toHome = marchField(home);
-        int32_t bx = cities_[static_cast<size_t>(home)].cx, by = cities_[static_cast<size_t>(home)].cy;
-        int64_t best = INT64_MIN;
-        for (int32_t cy = 2; cy < ny_ - 2; ++cy)
-            for (int32_t cx = 2; cx < nx_ - 2; ++cx) {
-                const size_t k = at(cx, cy);
-                if ((terrain_[k] != Lay::Plain && terrain_[k] != Lay::Road && terrain_[k] != Lay::Hill) || toHome[k] == UINT16_MAX) continue;
-                if (whose[k] < 0 || far[k] < 150 || far[k] > 1300) continue;
-                int32_t camp = kApart;
-                for (const Stack& s : stacks_)
-                    if (s.owner < kNeutral) camp = std::min(camp, std::max(std::abs(s.cx - cx), std::abs(s.cy - cy)));
-                const int64_t score = int64_t{camp} * 400 - (camp < 10 ? 100000 : 0) - (given[static_cast<size_t>(whose[k])] ? 50000 : 0) - far[k] - toHome[k] / 2;  // (never in sight of each other, nor with one village between two, if the land allows)
-                if (score <= best) continue;
-                // Out of sight and bowshot of every wall (six cells) and of every green (four), and no hillside.
-                bool clear = true;
-                for (size_t i = 0; i < cities_.size() && clear; ++i) {
-                    const int32_t dx = cities_[i].cx - cx, dy = cities_[i].cy - cy, off = continent_.cities()[i].walled ? 6 : 4;
-                    clear = dx * dx + dy * dy >= off * off;
-                }
-                if (clear && gentle(continent_, centre(cx), centre(cy), 4, 10, 8)) best = score, bx = cx, by = cy;
-            }
-        if (whose[at(bx, by)] >= 0) given[static_cast<size_t>(whose[at(bx, by)])] = 1;
-        startWarband(side, factionOf(side), bx, by, continent_.cities()[static_cast<size_t>(home)].name);
-        if (const int32_t v = whose[at(bx, by)]; v >= 0) {
-            const int32_t dx = cities_[static_cast<size_t>(v)].cx - bx, dy = cities_[static_cast<size_t>(v)].cy - by;
-            const char* ns = 2 * std::abs(dy) > std::abs(dx) ? (dy > 0 ? "north" : "south") : "";
-            const char* ew = 2 * std::abs(dx) > std::abs(dy) ? (dx > 0 ? "east" : "west") : "";
-            deed(side, "We have a lord, a band and no walls. The village of " + continent_.cities()[static_cast<size_t>(v)].name + " lies " + ns + ew + " of us: take it for a first home");
-        }
-    }
 }
 
 // ---------------------------------------------------------------- the places
@@ -574,6 +539,9 @@ void Conquest::encounter() {
                     const Lay l = terrain_[static_cast<size_t>(y) * nx_ + x];
                     wet = wet || l == Lay::Water || l == Lay::Marsh;
                 }
+        // (Not the sea by a lord's own port: a band that has only just landed is no likelier to be met than one inland.)
+        for (const Port& p : ports_)
+            if (p.side == side && sq(int64_t{s.px} - p.x, int64_t{s.py} - p.y) < int64_t{120000} * 120000) wet = false;
         const uint32_t odds = night ? 14 : wet || dusk ? 34 : 56;  // one in so many
         if (rng_.nextBelow(odds) != 0) continue;
         const uint32_t roll = rng_.nextBelow(100);

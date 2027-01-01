@@ -237,7 +237,7 @@ void World::markFireNav(int32_t x, int32_t y, bool on, bool replan) {
     if (on) {
         if (++fireNav_[cell] != 1) return;
         nav_->setFire(cell, true);
-        pathCache_.clear();  // (routes planned this tick did not know of it)
+        pathCache_.clear(), bodyRoutes_.clear();  // (routes planned this tick did not know of it)
         if (!replan) return;
         // Men on the march whose way runs through it think again (the planner prices it: NavGrid::kFireCost).
         const Vec3 c = nav_->cellCentre(cell);
@@ -272,7 +272,7 @@ void World::markFireNav(int32_t x, int32_t y, bool on, bool replan) {
     } else if (const auto it = fireNav_.find(cell); it != fireNav_.end() && --it->second <= 0) {
         fireNav_.erase(it);
         nav_->setFire(cell, false);
-        pathCache_.clear();
+        pathCache_.clear(), bodyRoutes_.clear();
     }
 }
 

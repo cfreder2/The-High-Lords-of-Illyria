@@ -582,3 +582,20 @@ void marchCarryOn(March& m, std::unique_ptr<Battle>& b, uint64_t seed) {
         play(*b, 1500, marchOrders, std::getenv("MARCH_BINS") != nullptr);
     }
 }
+
+// `illyria_balance walk [seed] [gold] [easy]`: the whole Long Walk by one script (marchOrders in every battle, the camp's purse
+// spent), from the first town to the castle. WALK_ONLY=N: battle N alone, with the army fresh.
+void longWalk(uint64_t seed, int gold, bool easy) {
+    March m = March::begin(buyArmy(gold, true, kSiegeEngines), easy);
+    const char* only = std::getenv("WALK_ONLY");
+    if (only) m.stage = std::clamp(std::atoi(only) - 1, 0, March::kBattles - 1);
+    auto b = std::make_unique<Battle>(kMenuSeed + seed * 100 + static_cast<uint64_t>(m.stage), m.scenario(), m.setup());
+    b->setAiSkill(easy ? Battle::AiSkill::Easy : Battle::AiSkill::Normal);
+    std::printf("walk: seed %d, %d men for %d gold\n", static_cast<int>(seed), m.men(), gold);
+    const Run r = play(*b, 1500, marchOrders, std::getenv("MARCH_BINS") != nullptr);
+    if (only) {
+        std::printf("  battle %d (%s) seed %d: %s at %d s, lost %d, killed %d\n", m.stage + 1, March::stageInfo(m.stage).name, static_cast<int>(seed), r.outcome == 1 ? "WON" : "LOST", r.seconds, r.lost, r.killed);
+        return;
+    }
+    marchCarryOn(m, b, kMenuSeed + seed * 100);
+}

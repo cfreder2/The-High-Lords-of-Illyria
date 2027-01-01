@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "illyria/game/battle.h"
+#include "illyria/game/darkness.h"
 
 namespace illyria::game {
 
@@ -220,8 +221,10 @@ void Battle::stepWater() {
         b.gap = 0.55f + unitOf(h) * 1.1f;
         // Fewer and smaller as the wound closes.
         const float left = static_cast<float>(b.until - tick) / static_cast<float>(kBleedTicks);
+        darkBlood_ = darkMan(u);
         addMark(GroundMark::Kind::Blood, pos + V3{(unitOf(h >> 8) - 0.5f) * 0.5f, (unitOf(h >> 16) - 0.5f) * 0.5f, 0}, unitOf(h >> 4) * 6.2832f,
                 (0.07f + unitOf(h >> 12) * 0.12f) * (0.6f + 0.4f * left), h);
+        darkBlood_ = false;
     }
 
     // The dye: carried by the current, spreading, thinning.

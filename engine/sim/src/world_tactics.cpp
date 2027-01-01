@@ -144,7 +144,7 @@ void World::chargeShock(Unit& enemy, HitSide side, bool busy) {
     int32_t shock = side == HitSide::Front ? kChargeFront : side == HitSide::Flank ? kChargeFlank : busy ? kChargeRearBusy : kChargeRear;
     const bool stood = !enemy.routed && enemy.morale >= kMoraleBreak;
     if (side != HitSide::Front) shock = shock * (100 + formFlankShockPct(enemy)) / 100;  // (a line and a wedge have weak flanks)
-    shakeMorale(enemy, shock);
+    shakeMorale(enemy, shock, side != HitSide::Front);
     if (side == HitSide::Front) return;
     enemy.flankTick = tick_ + 1;
     disorder(enemy, kFlankedDisorder);
@@ -153,7 +153,7 @@ void World::chargeShock(Unit& enemy, HitSide side, bool busy) {
         Unit& o = units_[i];
         if (o.owner != enemy.owner || o.id == enemy.id || !o.alive() || o.inAir()) return;
         if ((o.pos - enemy.pos).flat().lengthSq() >= kShoulder * kShoulder) return;
-        shakeMorale(o, shock * kShoulderPct / 100);
+        shakeMorale(o, shock * kShoulderPct / 100, true);
         disorder(o, kFlankedDisorder);
     });
     if (!enemy.alive()) return;
@@ -168,7 +168,7 @@ Unit* World::supportFoe(Unit& u) {
     // Not a man told to hold, a garrison at its station, a lord, a healer (seekWounded), a scavenger or an engine. A bowman
     // goes too: to where he can shoot the foe pressing his friend (support).
     const bool shooter = missileTroop(u.stats);
-    if (u.hold || u.stationed || u.guard != kNoEntity || isHero(u) || (u.stats.melee.damage <= 0 && !shooter) || u.stats.gait == Gait::Wheeled || u.stats.healing.amount > 0 ||
+    if (u.hold || keepsRing(u) || u.stationed || u.guard != kNoEntity || isHero(u) || (u.stats.melee.damage <= 0 && !shooter) || u.stats.gait == Gait::Wheeled || u.stats.healing.amount > 0 ||
         u.stats.scavenge.sight > Fixed::zero() || (shooter && u.stats.ranged.autoRange <= Fixed::zero()))
         return none();
     if ((tick_ + u.id) % kSupportLook == 0) {
@@ -294,6 +294,8 @@ bool World::takenAside(const Unit& struck, const Unit& by, const Vec3& dir, HitS
 }
 
 void World::flankedInMelee(Unit& struck, HitSide side, bool second) {
+    // (Men who face out all round, a square or a circle, are fighting on no one front that a second body could come in beside.)
+    if (allRound(struck)) return;
     if (!struck.alive() || struck.squad == 0 || (struck.flankShock != 0 && tick_ + 1 - struck.flankShock < kFlankedEvery)) return;
     // `second`: a second body come in at the flank or back of the front his squad is fighting on (takenAside): the flank
     // attack proper. Else it is the squad he is fighting, lapping round his end: the lesser thing.
@@ -306,7 +308,7 @@ void World::flankedInMelee(Unit& struck, HitSide side, bool second) {
         if (o.owner != struck.owner || o.squad != struck.squad || !o.alive() || (o.pos - struck.pos).flat().lengthSq() >= kFlankedReach * kFlankedReach) return;
         o.flankShock = tick_ + 1;
         o.flankTick = tick_ + 1;
-        shakeMorale(o, o.id == struck.id ? shock : shock * 3 / 4);
+        shakeMorale(o, o.id == struck.id ? shock : shock * 3 / 4, second);
         // Taken by a second body while it fights the first, the squad about the man struck is out of its order (no rank
         // covers a man, nor he his neighbour): a line is rolled up from where the flankers reach it.
         if (second) disorder(o, kFlankedDisorder);

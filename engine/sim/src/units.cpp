@@ -399,8 +399,8 @@ UnitStats unitStats(UnitType type, bool fire) {
             s.aggroRange = m(30);
             break;
         case T::Hero:
-            s = base(type, r(1, 2), m(2), r(14, 5), 260);
-            melee(s, 30, r(4, 5), sec(11, 10), m(3));
+            s = base(type, r(1, 2), m(2), r(14, 5), 420);  // (260, then 360 until 2026-12-31: an even match for a demon or a shade better now, docs/BALANCE.md, "The hero")
+            melee(s, 34, r(4, 5), sec(11, 10), m(3));
             shield(s, r(11, 20));
             s.mass = m(2);
             s.aggroRange = m(25);

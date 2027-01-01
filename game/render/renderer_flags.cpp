@@ -36,6 +36,45 @@ void Renderer::setFlags(const std::vector<Flag>& flags) {
     uploadMeshInstances(cloths_, cloths);
 }
 
+void Renderer::setFrost(const std::vector<Frost>& towns, const V3& view) {
+    std::vector<Frost> near = towns;
+    const auto far = [&](const Frost& f) { return std::hypot(f.x - view.x, f.y - view.y); };
+    const size_t n = std::min<size_t>(near.size(), 8);
+    std::partial_sort(near.begin(), near.begin() + static_cast<std::ptrdiff_t>(n), near.end(), [&](const Frost& a, const Frost& b) { return far(a) < far(b); });
+    frostCount_ = static_cast<int>(n);
+    for (size_t i = 0; i < n; ++i) frost_[i][0] = near[i].x, frost_[i][1] = near[i].y, frost_[i][2] = near[i].reach, frost_[i][3] = near[i].broken > 0 ? -near[i].broken : 1.0f;
+}
+
+void Renderer::layBogs(const Battle& battle) {
+    bogs_.clear();
+    const V3 o = battle.origin();
+    const auto add = [&](float x, float y, const auto& a) { bogs_.push_back({x - o.x, y - o.y, static_cast<float>(a.rx.toDouble()), static_cast<float>(a.ry.toDouble())}); };
+    for (const sim::Continent::Area& a : battle.continent().swamps()) add(static_cast<float>(a.centre.x.toDouble()), static_cast<float>(a.centre.y.toDouble()), a);
+    for (const sim::Continent::SetGround& g : battle.continent().setGround()) {
+        if (g.kind != sim::Continent::SetGround::Kind::Bog) continue;
+        const float axis = static_cast<float>(g.axis.toDouble()), off = static_cast<float>(g.off.toDouble()), y = static_cast<float>(g.y.toDouble());
+        add(axis + off, y, g);
+        if (off > 0) add(axis - off, y, g);
+    }
+}
+
+// The bogs the picture may show, the nearest first, and how thick their fog lies: thickest at dawn, by night and in the
+// rain, thin at noon, and thinning away as the camera rises (from there the ground itself is what the player reads).
+void Renderer::gatherBogs(const Camera& camera) {
+    bogsNear_.clear();
+    const float high = std::clamp((camera.distance() - 140.0f) / 260.0f, 0.0f, 1.0f);
+    const float night = moodUniform_[15], mist = moodUniform_[19], rain = moodUniform_[39];  // (shaders.h kNight, kMist, kRain)
+    bogThick_ = (1 - high) * (0.10f + 0.12f * std::max({night, mist, rain * 0.6f}));
+    if (!(features_ & kBogFog) || !(features_ & kFilm) || bogThick_ < 0.004f || underwater_[0] > 0) return;
+    const V3 t = camera.target();
+    bogFocus_[0] = t.x, bogFocus_[1] = t.y;
+    const auto off = [&](const std::array<float, 4>& b) { return std::hypot(b[0] - t.x, b[1] - t.y) - std::max(b[2], b[3]) * 1.3f; };
+    for (const auto& b : bogs_)
+        if (off(b) < 120 + camera.distance() * 3) bogsNear_.push_back(b);
+    std::sort(bogsNear_.begin(), bogsNear_.end(), [&](const auto& a, const auto& b) { return off(a) < off(b); });
+    if (bogsNear_.size() > 6) bogsNear_.resize(6);
+}
+
 void Renderer::retint(Owned& o, const std::vector<OwnerLook>& looks) {
     for (size_t k = 0; k < o.city.size() && (k + 1) * 13 <= o.data.size(); ++k) {
         if (o.city[k] >= looks.size()) continue;

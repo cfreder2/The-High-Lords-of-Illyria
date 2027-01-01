@@ -1,7 +1,8 @@
 // Formations and the ground under a formed body (docs/BALANCE.md, "Land, formations, calls").
 // - Each formation is a choice with a cost (kRules): the double line holds its nerve, the square has no flank and is
 //   slow, weak in attack and a fat mark for arrows, the wedge strikes hard and dies in the flank, loose order lets arrows
-//   by and fights poorly, the crescent and the V strike best into a flank and stand a shock worst.
+//   by and fights poorly, the V and the crescent strike best into a flank, the
+//   circle is a square with no corners: steadier still, as weak in attack (less so at its post: postBlow), a mark for arrows.
 // - A formation is its men together and in order: a man with no squad-mates by him, or disordered (after a charge,
 //   struck in the flank or back, in woods, mud or water), has none until he has re-formed.
 // - Woods: arrows are stopped among the trees, and a man in them is unseen by a side with nobody near him; the first
@@ -17,7 +18,7 @@ namespace illyria::sim {
 namespace {
 
 // (struckFront: closed ranks cover each other's front, two ranks best; an open order covers nobody.)
-//                                        blow aside shock flankShock struckAside struckFront shot spare allRound tight breaks thin
+//                                        blow aside shock flankShock struckAside struckFront shot spare allRound tight breaks thin postBlow
 constexpr World::FormationRule kRules[kFormationKinds] = {
     /* None       */ {0, 0, 0, 0, 0, 0, 0, 0, false, false, false, false},
     /* Line       */ {0, 0, 0, 25, 0, -25, 0, 0, false, true, false, true},
@@ -27,6 +28,8 @@ constexpr World::FormationRule kRules[kFormationKinds] = {
     /* Loose      */ {-20, 0, 0, 0, 0, 0, 0, 50, false, false, false, false},
     /* Encircle   */ {0, 25, 30, 0, 0, 0, 0, 20, false, false, false, false},
     /* Vee        */ {0, 25, 0, 0, 0, -15, 0, 0, false, true, false, false},
+    /* Crescent   */ {0, 50, -15, 0, 0, -30, 0, 0, false, true, false, false},
+    /* Circle     */ {-40, 0, -25, 0, 0, -20, 30, 0, true, true, false, false, -20},
 };
 // A man out of his formation: his blows this much weaker, shocks this much worse, for as long as it takes to re-form.
 constexpr int32_t kDisorderBlowPct = -20, kDisorderShockPct = 30;
@@ -41,6 +44,8 @@ constexpr Fixed kBackReach = Fixed::fromRatio(7, 2);
 constexpr int32_t kBackedMost = 2, kBackedShockPct = 15;
 // ... and the weight of the ranks behind is in his blows (the press), kBackedBlowPct a rank.
 constexpr int32_t kBackedBlowPct = 10;
+// A man within this of his post stands at it (the circle: FormationRule::postBlowPct).
+constexpr Fixed kAtHisPost = Fixed::fromInt(3);
 // Bad ground keeps a formation broken this long after he last stood on it.
 constexpr int32_t kGroundDisorder = 2 * kTicksPerSecond;
 // Among the trees: this share of the arrows meant for a man are stopped.
@@ -106,7 +111,8 @@ int32_t World::formBlowPct(const Unit& u, HitSide side) const {
     if (u.disorder > 0) return footing(u) == Footing::Firm || footing(u) == Footing::Woods ? kDisorderBlowPct : 0;  // (water and mud take their own)
     if (!formed(u)) return 0;
     const FormationRule& r = formationRule(u.formation);
-    return r.blowPct + (side == HitSide::Front ? 0 : r.asidePct) + kBackedBlowPct * u.backed;
+    const bool athome = r.postBlowPct != 0 && !u.hasMoveTarget && (u.hold || (u.posted && (u.pos - u.postAt).flat().lengthSq() < kAtHisPost * kAtHisPost));
+    return (athome ? r.postBlowPct : r.blowPct) + (side == HitSide::Front ? 0 : r.asidePct) + kBackedBlowPct * u.backed;
 }
 
 int32_t World::formStruckPct(const Unit& target, HitSide side, bool missile) const {

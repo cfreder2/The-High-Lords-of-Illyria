@@ -12,8 +12,10 @@
 #include <string_view>
 #include <unordered_map>
 #include <memory>
+#include <utility>
 #include <vector>
 
+#include "illyria/game/landing.h"
 #include "illyria/game/battle.h"
 #include "illyria/game/camera.h"
 #include "illyria/game/detail_land.h"
@@ -36,6 +38,7 @@ constexpr int kMapKeyBase = 1 << 20, kMapSides = 9;
 inline float arrowDie(uint32_t seed) { return 0.01f + 0.38f * static_cast<float>((seed * 2654435761u) >> 16) / 65535.0f; }
 float manPulse(uint32_t id, float seconds);  // how hard a man in a fight flashes as a dot (renderer_map.cpp)
 int manSide(uint8_t owner);
+constexpr int kDarkSide = kMapSides;  // the Darkness's men (sim::Conquest::darkened): drawn as no lord's are
 const float* sideColor(int owner);     // a side's colour, by manSide (renderer.cpp)
 bool hasExtension(const char* name);  // whether the GL context lists it (renderer_models.cpp)
 
@@ -54,6 +57,8 @@ public:
     // A Conquest's sky by the sun's round (sim::Conquest::kSunTicks): `t` of the way from the one mood to the other. A mood
     // chosen by hand (setMood) is shown before it.
     void setSunSky(int from, int to, float t);
+    // The same over a single battle (a march's, under the Darkness): on, the sky set by setSunSky is this battle's too.
+    void setBattleHour(bool on) { battleHour_ = on; }
     // The unburied dead of old battlefields (sim::Conquest::Field), a Conquest's: the bones where each lies, with his blade
     // in the ground by him; and, over a field that stirs, a pale light above each after dark.
     struct Grave {
@@ -69,8 +74,18 @@ public:
         float days = 0;        // since it was: grass and heather grow over it, and the heather flowers
     };
     void setGraves(std::vector<Grave> graves);
+    static V3 heapOf(const Grave& g);  // where the earth out of it lies
     // Who is digging, and at which grave: each bends to it with a spade.
-    void setDiggers(std::unordered_map<size_t, V3> diggers) { diggers_ = std::move(diggers); }
+    struct Digger {
+        V3 at, to;            // where he digs, and where the earth goes
+        bool resting = false;  // he stands by, leaning on it
+    };
+    void setDiggers(std::unordered_map<size_t, Digger> diggers) { diggers_ = std::move(diggers); }
+    // The earth that has left their spades since this was last asked: where from, and how fast.
+    struct Spill {
+        V3 at, speed;
+    };
+    std::vector<Spill> takeSpills() { return std::exchange(spills_, {}); }
     // Where the body of a man who fell by himself has come to rest, by his place in the world; false: where he died.
     bool bodyAt(size_t index, V3& at) const;
     static int moodCount();
@@ -86,9 +101,10 @@ public:
         kAtmosphere = 32,    // sky, haze and drifting cloud shadows
         kCoverDense = 64,    // denser, wider ground cover
         kFilm = 128,         // the film look: bloom, a grim grade, darkened corners, grain (renderer_post.cpp)
+        kBogFog = 512,       // drifting fog over the bogs (an experiment; drawn only near one, and only with the film look's picture to lay it on)
         // (256 was the soldiers as 3D models, now always: old settings files may still have it.)
     };
-    static constexpr int kHigh = kGroundDetail | kGroundCover | kShadows | kShadowsHigh | kFarDetail | kAtmosphere | kCoverDense | kFilm;
+    static constexpr int kHigh = kGroundDetail | kGroundCover | kShadows | kShadowsHigh | kFarDetail | kAtmosphere | kCoverDense | kFilm | kBogFog;
     static constexpr int kMedium = kGroundDetail | kGroundCover | kShadows | kFarDetail | kAtmosphere | kFilm;
     static constexpr int kLow = 0;
     void setFeatures(int features);
@@ -143,6 +159,22 @@ public:
     };
     void setBoats(const std::vector<Prop>& boats);
     void setPiers(const std::vector<Prop>& piers);
+    // The landing places of the eight nations (renderer_ports.cpp), in the view's coordinates: the pier's foot at its deck's
+    // height, the way it runs out to sea, how far, the sea's surface there, which hand the ship lies on, her colour, and the
+    // stores on the beach. None: nothing is drawn.
+    struct PortView {
+        Berth berth;
+        float out = 0;       // how far short of her berth the ship is, coming in (landing.h) ...
+        bool plank = false;  // ... and whether her gangplank is down
+        V3 colour;
+        struct Goods {
+            V3 at;
+            float scale = 1;
+            bool barrel = false;
+        };
+        std::vector<Goods> goods;
+    };
+    void setPorts(const std::vector<PortView>& ports, float gameSeconds);
     // Flags on poles (renderer_flags.cpp), in battle-local metres, drawn in
     // both views: the siege's capture point, the banners rising over the
     // conquest's towns. raised: how far up the pole the cloth is (0 to 1).
@@ -153,6 +185,14 @@ public:
         float girth = 1;  // the pole's thickness, over what its height gives it
     };
     void setFlags(const std::vector<Flag>& flags);
+    // The towns under the Darkness's frost: where, how far it reaches, and how far out it has broken (0: not at all). Those
+    // nearest the view are drawn.
+    struct Frost {
+        float x, y, reach, broken;
+    };
+    void setFrost(const std::vector<Frost>& towns, const V3& view);
+    // The bogs of the land, for their fog: the marshes of the continent and those set on a field (renderer_flags.cpp).
+    void layBogs(const Battle& battle);
     // The sandbox (mode_sandbox.h): these soldiers play the clip of that name (motion.h), or what stands in for it
     // (fallbackOf), from now, in game time (so pausing, slow motion and the frame step hold it too), once or over and over;
     // "" hands them back to what they are doing. A clip played once ends where it began, except a death, which stays as it left him.
@@ -179,7 +219,7 @@ private:
         GLint time = -1, gameSeconds = -1, camDist = -1, pxScale = -1, camRight = -1;
         GLint water = -1, sway = -1, ground = -1, road = -1, waterTex = -1, hole = -1, ruin = -1, graves = -1, gravesAll = -1;
         GLint features = -1, shadowMap = -1, lightViewProj = -1, shadowInfo = -1, shadowMore = -1, focus = -1, canopy = -1, cover = -1;
-        GLint ring = -1, sink = -1, patch = -1, patchSink = -1, siteHole = -1, masonry = -1, grounded = -1, house = -1, owned = -1, rock = -1, camFwd = -1, camUp = -1, proj = -1, flow = -1;
+        GLint ring = -1, sink = -1, patch = -1, patchSink = -1, siteHole = -1, masonry = -1, grounded = -1, house = -1, glow = -1, glowK = -1, owned = -1, rock = -1, camFwd = -1, camUp = -1, proj = -1, flow = -1;
         GLint cellTable = -1, cloth = -1, grime = -1, hair = -1, hairMid = -1, gear = -1, team = -1;
         GLint wrap = -1, detailMask = -1, detailRect = -1, detailFade = -1, lod = -1, decalGrid = -1, flag = -1;
         GLint territory = -1, territoryInfo = -1, uw = -1;
@@ -187,6 +227,7 @@ private:
         GLint albedo = -1, viewport = -1, dotPx = -1, rim = -1;
         GLint burn = -1, burnOn = -1, fireLights = -1, fireLightCount = -1;  // where fire has passed (the cover), the fires' light (the men)
         GLint holes = -1, holed = -1;  // renderer_craters.cpp
+        GLint frost = -1, frostCount = -1, dark = -1;
         GLint mood = -1, climate = -1, climateRect = -1, oaks = -1;  // renderer_sky.cpp
         GLint atlasCells = -1, leaves = -1, near = -1, kind = -1, bakeTurn = -1;  // renderer_trees.cpp
         GLint board = -1, boardNormal = -1, bakeBox = -1, forestMap = -1, forestRect = -1, farField = -1, farFieldRect = -1;
@@ -201,7 +242,7 @@ private:
         // Dressed stone (shaders.h kMeshFs uMasonry): Ashlar the castles' and bridges' coursed blocks; Building the same
         // under a tiled roof, with its woodwork grained (keep, temple, sage's tower, what stands in a yard).
         // Timber: the works' and flying timber's own surface (timberSurface): grain, knots, bark, weathering, nails.
-        enum class Masonry : uint8_t { None, Ashlar, Building, Timber };
+        enum class Masonry : uint8_t { None, Ashlar, Building, Timber, Afloat };  // Afloat: timber that moves (a ship)
         Masonry masonry = Masonry::None;
         bool grounded = false;  // stands on the ground at its own z = 0: its foot is damp and shaded (uGrounded)
         bool rock = false;   // a boulder (see rockSurface)
@@ -453,7 +494,12 @@ private:
     std::map<int, Asked> modelsRequested_;
     bool modelComing(int body) const;  // asked for, and not so long ago that it must be thought lost
     std::map<std::tuple<int, int, int>, int> crowdRows_;  // the poses men far off share: model, clip, tenths of a second
-    std::map<SoldierKey, std::vector<float>> soldierGroups_;
+    // One drawn man (or piece of one, or mount), as the card takes him: feet (3), facing, row, mark, dice, blood, a lord's light on
+    // him. Whole by its type: what is not given is nought. (It was loose floats, and a piece one float short put everyone after it
+    // out of the picture.)
+    static constexpr int kInstanceFloats = 9;
+    using SoldierInstance = std::array<float, kInstanceFloats>;
+    std::map<SoldierKey, std::vector<SoldierInstance>> soldierGroups_;
     std::vector<SoldierDraw> soldierDraws_;
     // The dead that fell by themselves (ragdoll.h), by their place in the world; how the living were going, for when they
     // die; and how many are still falling this frame.
@@ -473,10 +519,17 @@ private:
         float share = 0;
     };
     std::unordered_map<size_t, Laid> laid_;
-    std::unordered_map<size_t, V3> diggers_;
+    std::unordered_map<size_t, Digger> diggers_;
+    // A man at it, from frame to frame: how far into the work he is (0 .. 1), how far through a stroke, how far at rest, which way he faces and throws.
+    struct Delving {
+        Digger how;
+        float share = 0, beat = 0, rest = 0, yaw = 0, side = 1;
+    };
+    std::unordered_map<size_t, Delving> delving_;
+    std::vector<Spill> spills_;
     struct Spade {
-        V3 top, blade;
-        float yaw = 0;
+        V3 edge, butt, face;
+        float load = 0;
     };
     std::vector<Spade> spades_;
     static float laidShare(float dug) { return std::clamp((dug - 0.5f) / 0.22f, 0.0f, 1.0f); }
@@ -493,6 +546,7 @@ private:
     int falling_ = 0;
     const Battle* ground_ = nullptr;  // this frame's, for what lies on it
     bool pushDoll(const Soldier& s, const ManView& v, ManPass& pass, float* pose, V3& middle);
+    void delve(const Soldier& s, const ManView& v, const ManPass& pass, float* pose, const V3& at, float& facing);
     bool pushThrown(const Soldier& s, const ManView& v, ManPass& pass, float* pose, V3& middle);
     std::vector<skinned::Memory> soldierMemory_;  // by the man's place in the world, as clipMemory_
     std::vector<float> palette_, poseScratch_;    // a row of bones a man
@@ -607,7 +661,7 @@ private:
     static uint32_t partsOf(const Soldier& s, const GibLook& look);       // those a flying or lying part is; 0: a gobbet
     void pushStumps(const Soldier& s, uint32_t keep, const float* pose, const V3& pos, float yaw, bool dry, GoreLists& out) const;
     bool pushPiece(int type, uint8_t owner, uint32_t parts, const V3& pos, float heading, float tumble, float down, bool dry, GoreLists& out);
-    static void pushFlesh(uint32_t seed, float size, const V3& pos, float turn, GoreLists& out);
+    static void pushFlesh(uint32_t seed, float size, const V3& pos, float turn, bool black, GoreLists& out);  // (black: of the Darkness's men)
     bool pushGore(const GibLook& look, const V3& pos, float down, GoreLists& out);  // false: whose it was has no model here
     // The scraps of the blown apart the sim keeps no count of: seen to fly, fall and lie a while.
     struct Scrap {
@@ -679,6 +733,10 @@ private:
     };
     std::vector<Adrift> adrift_;
     V3 bodyInWater(const Battle& battle, size_t index, const sim::Unit& u, V3 pos, float dt, float gameSeconds, float& turn);
+    // Men who fight under a lord's eye (the edge "a hero leads"): how brightly each shows it, 0 to 1, coming and going over
+    // a moment, and quickly gone when he falls.
+    void litByLords(const Battle& battle, float dt);
+    std::vector<float> led_;
     std::vector<V3> lastSeen_;
     std::vector<motion::ClipMemory> clipMemory_;  // his pace, gait, stride and deeds as last seen
     std::vector<uint32_t> seenGen_;  // World::generation of each place, as last drawn
@@ -739,9 +797,21 @@ public:
     // The fog of war over the conquest's land, a byte a square of `cell` metres from (x, y), rows from the south: 0 never
     // seen (black) .. 255 in sight. Empty: none. It is laid over the finished picture (renderer_post.cpp), so whatever
     // stands on dark land is dark.
+    void liftFog(float share) { fogLift_ = share; }  // 1: the whole land shows, as if it had all been seen
+    // What is picked or pointed at in a town: up to three boxes on the ground whose buildings shine (x, y, half widths, how much),
+    // the last of them the one building, roped off with dots; and the town's own ring (`r` 0: none).
+    struct Glow {
+        float x = 0, y = 0, hx = 0, hy = 0, k = 0;
+    };
+    struct TownPick {
+        Glow glow[3];
+        float x = 0, y = 0, r = 0;
+    };
+    void setTownPick(const TownPick& p) { townPick_ = p; }
     void setFog(const std::vector<uint8_t>& squares, int cols, int rows, float cell, float x, float y);
 private:
     GLuint fogTex_ = 0, sceneDepth_ = 0;
+    float fogLift_ = 0;
     float fogRect_[4] = {};  // where it begins, one over its width and height; none: noughts
     M4 frameView_;           // this frame's view, for finding the place each pixel shows
     void endPost(double timeSeconds);
@@ -770,10 +840,12 @@ private:
     int cells_ = 0;
     float cellSize_ = 1;
 
+    TownPick townPick_;
     Batch ribbons_, waterfalls_, rockRings_, detailRockRings_, marks_, craterMarks_, remainArrows_, dynamicDecals_, bigDecals_, flyingArrows_, orbs_, particles_, sceneryShadows_;
     Batch ruinGround_;  // the bare earth about each ruin (kDecalFs type 17)
     Batch footShade_;  // the shade on the ground at the foot of every town structure (uploadSettlements; kDecalFs type 12)
     MeshBatch houses_, pillars_, capsules_, spheres_, boulders_, satchels_;
+    MeshBatch spade_;
     MeshBatch heather_[2];  // on the graves: green, and in flower
     MeshBatch kegs_, trunks_, columns_;  // the set pieces' (renderer_traps.cpp)
     void uploadTraps(const Battle& battle, float gameSeconds, std::vector<float>& boulders, std::vector<float>& decals);
@@ -844,6 +916,8 @@ private:
     std::vector<uint8_t> bannerIsKeep_;  // (per banner instance)
     GLuint territoryTex_ = 0;
     float territoryInfo_[4] = {0, 0, 0, 0};
+    void makePorts();
+    MeshBatch portBays_, portPlanks_, portShips_, portCloth_, portCrates_, portBarrels_;  // renderer_ports.cpp
     MeshBatch ships_, sails_, piers_;  // the conquest's boats and ports
     MeshBatch bridges_;  // every bridge on the continent, one world-space mesh
     // Every tree of the continent beyond the battlefield and the close-up land (far_forest.h), as cards: one
@@ -870,9 +944,16 @@ private:
     bool wholeLand_ = false;  // the battle shows a Conquest's world
     float moodUniform_[11 * 4] = {};      // uMood (shaders.h kCommon), laid out for the frame
     float climateRect_[4] = {0, 0, 0, 0};
-    GLuint climateTex_ = 0;
+    std::vector<std::array<float, 4>> bogs_;  // all of the land's, in the battle's metres: middle, half widths
+    std::vector<std::array<float, 4>> bogsNear_;  // this frame's
+    float bogThick_ = 0, bogFocus_[2] = {};
+    void gatherBogs(const Camera& camera);
+    float frost_[8][4] = {};
+    int frostCount_ = 0;
+    GLuint climateTex_ = 0, bogLandTex_ = 0;
     Program weather_;
     const SkyMood& skyMood() const;
+    bool battleHour_ = false;
     std::shared_ptr<SkyMood> hour_;  // the sky of the hour (setSunSky), or null
     std::vector<Grave> graves_;
     V3 sunDir() const;  // toward the sun, a unit
@@ -890,6 +971,7 @@ void pushRangeRings(const Battle& battle, float seconds, std::vector<float>& dec
 void pushRallyRing(const Battle& battle, float seconds, std::vector<float>& decals);
 // A match's circle on the ground (BattleMode::ring): the holder's colour, or contested, or empty.
 void pushModeRing(const Battle& battle, float seconds, std::vector<float>& decals);
+void pushTownPick(const Battle& battle, const Renderer::TownPick& pick, float seconds, std::vector<float>& decals);
 void pushSatchelMarks(const Battle& battle, float seconds, std::vector<float>& decals);
 // Where the selected catapults' boulders would come down (a ring) and roll (a line of dots fading out to where each
 // would lie): Battle::stoneForecasts (renderer_orders.cpp).

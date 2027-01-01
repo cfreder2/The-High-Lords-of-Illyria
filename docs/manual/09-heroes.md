@@ -13,8 +13,8 @@ Heroes are what make the war more than a contest of production. A hero leads a s
 Every lord begins with one hero, its lord, named for its capital (*Lord of Kingshold*), in one band with twelve light infantry, twelve archers and the realm's own rare troops. More heroes come by **hire** (below). A hero:
 
 - is an army of one man, strength **3 + his level** (and a point for each battle artifact and blessing, never past 9);
-- rises a level with kills, in any fight: 3 kills for level 2, then 7, 12, 18, 25, 33, 42 and 52 for level 9. Each level is 6% more damage and 20 more hit points (chapter [](#hero-levels-in-battle));
-- **leads**: in a fight every soldier of his side within 30 m of him has the *hero leads* edge (+2% at strength 4 to 6, +4% at 7 or 8, +6% at 9), and the computer lords reckon the same for every army of the best hero's stack (chapter [](#edges));
+- rises a level with kills, in any fight: 3 kills for level 2, then 7, 12, 18, 25, 33, 42 and 52 for level 9. Each level is 13% more damage and 67 more hit points (chapter [](#hero-levels-in-battle));
+- **leads**: in a fight every soldier of his side within 30 m of him has the *hero leads* edge (+10% at strength 4, 2% more a point, +20% at 9), and the computer lords reckon the same for every army of the best hero's stack (chapter [](#edges)). You can see who is under his eye: a thin edge of gold light lies on each man, and the ring under him, when he is picked, glows gold. It is brighter for a hero of higher level, and goes out when the man walks away, breaks, or the hero falls;
 - carries any number of **artifacts**, which go where he goes and fall where he falls;
 - draws no upkeep;
 - **never breaks** in battle (chapter [](#morale)).
@@ -105,9 +105,15 @@ Two sages live in Illyria, each in a strange place: the **Seer's Tower** on the 
 
 ## Heroes for hire {#hire}
 
-Now and then, at dawn, a hero offers his sword to a lord who holds **more than two places for each hero** it already has (one chance in twelve each day). He waits in one of your places, chosen at random, and asks **150 to 200 gold, and 100 more for every hero already in your service**, paid now. One time in three he brings a band of rare troops with him (minotaurs, unicorns, wizards, berserkers or journeymen; unicorns twice as often as the rest, where pegasi were), who serve for nothing, and asks 50 gold more.
+Now and then, at dawn, a hero offers his sword to a lord who holds **more than two places for each hero** it already has (one chance in twelve each day; **one in four if you have no hero left**). He waits in one of your places, chosen at random, and asks **150 to 200 gold, and 100 more for every hero already in your service**, paid now.
 
-The offer appears as a prompt: **Hire for 270 gold** or **Decline**. It stands until the next dawn. You cannot hire while an enemy is raising a banner over the town where he waits, nor if you have lost it. He joins a stack of yours standing there, or makes his own. A lord whose heroes have all fallen is offered another in time (with no hero, one place is enough). The computer lords hire when they can pay the price and keep 100 gold over. The heroes of Illyria are sixteen, Sir Aldric, Dame Isolde, Brannoc the Bold, Lady Mirelle, Torvald Ironhand, Elowen Swiftbow, Kaelan the Grey and Ulfric Bearsbane among them; when all sixteen have offered, the next are their namesakes, *the Younger*.
+Half of them are beginners. Three in ten have a level behind them (**level 2**, 60 gold more) and two in ten have two (**level 3**, 120 more). Nobody comes alone, and those who come with a hero serve for nothing:
+
+- a beginner brings a squad of light infantry, archers or pikemen;
+- a hero of level 2 brings a squad of heavy infantry, light cavalry or warriors, and one of level 3 **two** squads of them;
+- one time in three it is a band of rare troops instead (minotaurs, unicorns, wizards, berserkers or journeymen; unicorns twice as often as the rest), for 50 gold more.
+
+The offer appears as a prompt: **Hire for 270 gold** or **Decline**. It stands until the next dawn. You cannot hire while an enemy is raising a banner over the town where he waits, nor if you have lost it. He joins a stack of yours standing there, or makes his own. With no hero, one place is enough to be offered another. The computer lords hire when they can pay the price and keep 100 gold over. The heroes of Illyria are sixteen, Sir Aldric, Dame Isolde, Brannoc the Bold, Lady Mirelle, Torvald Ironhand, Elowen Swiftbow, Kaelan the Grey and Ulfric Bearsbane among them; when all sixteen have offered, the next are their namesakes, *the Younger*.
 
 
 ::: note "Not yet built"

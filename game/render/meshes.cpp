@@ -907,6 +907,28 @@ Mesh well() {
     return b.mesh;
 }
 
+Mesh spade() {
+    Builder b;
+    const V3 wood{0.36f, 0.25f, 0.15f}, iron{0.30f, 0.30f, 0.32f}, worn{0.52f, 0.52f, 0.54f};
+    // The blade, dished across and brought to a blunt point: strips from its edge back, its top and its under side.
+    constexpr float kAt[] = {0.0f, 0.05f, 0.13f, 0.30f, 0.325f}, kHalf[] = {0.018f, 0.075f, 0.108f, 0.112f, 0.100f};
+    for (int k = 0; k < 4; ++k)
+        for (int j = -2; j < 2; ++j) {
+            const auto on = [&](int i, int c, float under) {
+                const float y = 0.5f * static_cast<float>(c);
+                return V3{kAt[i], y * kHalf[i], 0.026f * y * y - under};
+            };
+            const V3 c = k == 0 ? worn : iron * (1.0f + 0.06f * static_cast<float>(j & 1));
+            b.quad(on(k, j, 0), on(k + 1, j, 0), on(k + 1, j + 1, 0), on(k, j + 1, 0), c);
+            b.quad(on(k, j + 1, 0.007f), on(k + 1, j + 1, 0.007f), on(k + 1, j, 0.007f), on(k, j, 0.007f), c * 0.8f);
+        }
+    // Its socket, the shaft, and the crosspiece his hand closes over.
+    b.limb({0.20f, 0, 0.004f}, {0.46f, 0, 0.010f}, 0.014f, 0.024f, 7, iron * 0.9f);
+    b.limb({0.44f, 0, 0.010f}, {kSpadeLong, 0, 0}, 0.018f, 0.017f, 7, wood);
+    b.limb({kSpadeLong, -0.065f, 0}, {kSpadeLong, 0.065f, 0}, 0.019f, 0.019f, 7, wood * 0.9f);
+    return b.mesh;
+}
+
 Mesh woodpile() {
     // Split logs stacked along y against a wall at x = 0, three high, between two stakes.
     Builder b;
@@ -1031,6 +1053,165 @@ Mesh pier() {
             b.box({x - 0.012f, y - 0.12f, -1}, {x + 0.012f, y + 0.12f, 0.15f}, pile);
         }
     }
+    return b.mesh;
+}
+
+Mesh pierBay() {
+    Builder b;
+    const V3 plank{0.50f, 0.39f, 0.27f}, beam{0.38f, 0.28f, 0.18f}, pile{0.33f, 0.28f, 0.22f}, rope{0.62f, 0.52f, 0.36f};
+    // Nine boards across it, no two cut alike, one of them lifted; two beams under them; a pile either side, roped at its head.
+    for (int i = 0; i < 9; ++i) {
+        const float w = kPierBay / 9, x = (static_cast<float>(i) + 0.5f) * w, off = 0.05f * static_cast<float>((i * 7) % 5 - 2), sag = 0.012f * static_cast<float>((i * 5) % 4);
+        b.block({x, off, -0.04f - sag}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {w * 0.46f, 1.7f, 0.04f}, plank * (0.84f + 0.06f * static_cast<float>((i * 3) % 5)));
+    }
+    for (float y : {-1.2f, 1.2f}) b.block({kPierBay / 2, y, -0.2f}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {kPierBay / 2, 0.1f, 0.12f}, beam);
+    b.block({0.35f, 0, -0.4f}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.09f, 1.85f, 0.1f}, beam * 0.9f);
+    for (float y : {-1.72f, 1.72f}) {
+        b.limb({0.35f, y * 1.03f, -7.0f}, {0.35f, y, 0.72f}, 0.17f, 0.14f, 8, pile);
+        b.disc({0.35f, y, 0.72f}, 0.14f, 8, V3{0.52f, 0.41f, 0.29f});
+        for (float z : {0.38f, 0.45f, 0.52f}) b.limb({0.35f, y, z - 0.035f}, {0.35f, y, z + 0.035f}, 0.18f, 0.18f, 8, rope);
+    }
+    return b.mesh;
+}
+
+namespace {
+// The longship's lines: how wide she is at x (-8 stern to 8 bow), how high her rail runs and how deep her keel.
+struct Lines {
+    static float t(float x) { return std::min(1.0f, std::fabs(x) / 8.0f); }
+    static float wide(float x) { return 2.05f * std::pow(1.0f - std::pow(t(x), 2.4f), 0.8f) + 0.05f; }
+    static float rail(float x) { return 1.15f + 1.75f * std::pow(t(x), 3.0f); }
+    static float keel(float x) { return -0.75f + 1.75f * std::pow(t(x), 5.0f); }
+    // A point of her side, u from the keel (0) to the rail (1).
+    static V3 side(float x, float u, float hand, float in = 0) {
+        const float a = u * 1.5707963f, w = std::max(0.0f, wide(x) - in);
+        return {x, hand * w * std::pow(std::sin(a), 0.75f), keel(x) + in + (rail(x) - keel(x) - in) * (0.25f * u + 0.75f * (1 - std::cos(a)))};
+    }
+};
+}  // namespace
+
+Mesh gangplank() {
+    Builder b;
+    const V3 plank{0.46f, 0.35f, 0.23f};
+    for (float x : {-0.24f, 0.24f}) b.block({x, 1.1f, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.22f, 1.1f, 0.025f}, plank * (x < 0 ? 1.0f : 0.9f));
+    for (int i = 0; i < 6; ++i) b.block({0, 0.25f + 0.34f * static_cast<float>(i), 0.035f}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.42f, 0.025f, 0.015f}, plank * 0.7f);
+    return b.mesh;
+}
+
+Mesh longship() {
+    Builder b;
+    const V3 wood{0.40f, 0.27f, 0.16f}, tar{0.21f, 0.125f, 0.075f}, pale{0.50f, 0.37f, 0.24f}, spar{0.42f, 0.30f, 0.19f}, rope{0.50f, 0.41f, 0.28f};
+    // Seven strakes a side, each lapped over the one below, tarred under the water; and the same from within.
+    constexpr int kStations = 24, kStrakes = 7;
+    size_t from = b.mesh.data.size();  // (her length's grain runs along her: Builder::turned)
+    for (int i = 0; i < kStations; ++i) {
+        const float x0 = -8.0f + 16.0f * static_cast<float>(i) / kStations, x1 = -8.0f + 16.0f * static_cast<float>(i + 1) / kStations;
+        for (float hand : {-1.0f, 1.0f})
+            for (int k = 0; k < kStrakes; ++k) {
+                const float u0 = static_cast<float>(k) / kStrakes, u1 = static_cast<float>(k + 1) / kStrakes;
+                const V3 lap{0, hand * 0.045f, 0};
+                const V3 a = Lines::side(x0, u0, hand) + lap, c = Lines::side(x1, u0, hand) + lap, d = Lines::side(x1, u1, hand), e = Lines::side(x0, u1, hand);
+                const V3 tone = (k < 4 ? tar : wood) * (0.88f + 0.05f * static_cast<float>((k * 5 + i / 5 * 3) % 5));
+                b.facing(a, c, d, e, {0, hand, -0.3f}, tone);
+                b.facing(a - lap, a, c, c - lap, {0, 0, -1}, tone * 0.5f);  // (the lap's own shadow)
+                b.facing(Lines::side(x0, u0, hand, 0.08f), Lines::side(x1, u0, hand, 0.08f), Lines::side(x1, u1, hand, 0.08f), Lines::side(x0, u1, hand, 0.08f), {0, -hand, 0.3f}, pale * 0.62f);
+            }
+        // The rail along the top, and the boards one walks on.
+        for (float hand : {-1.0f, 1.0f}) b.limb(Lines::side(x0, 1, hand, 0.03f), Lines::side(x1, 1, hand, 0.03f), 0.085f, 0.085f, 6, spar);
+        if (std::fabs(x0 + x1) < 13.0f) {
+            const float z = 0.28f, w0 = Lines::wide(x0) * 0.88f, w1 = Lines::wide(x1) * 0.88f;
+            b.facing({x0, -w0, z}, {x1, -w1, z}, {x1, w1, z}, {x0, w0, z}, {0, 0, 1}, pale * (0.86f + 0.07f * static_cast<float>(i % 3)));
+        }
+    }
+    b.turned(from);
+    // Benches; the stem and the stern post, curling up and over; the steering oar; oars laid along her.
+    for (int i = -4; i <= 4; ++i)
+        if (i != 0) {
+            const float x = 1.15f * static_cast<float>(i);
+            b.block({x, 0, 0.66f}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.14f, Lines::wide(x) * 0.93f, 0.04f}, pale);
+        }
+    for (float end : {-1.0f, 1.0f}) {
+        V3 last{end * 7.6f, 0, 0.35f};
+        for (int i = 1; i <= 14; ++i) {
+            const float u = static_cast<float>(i) / 14, r = 0.17f - 0.07f * u;
+            V3 next;
+            if (u < 0.6f) next = {end * (7.6f + 0.85f * std::sin(u * 2.6f)), 0, 0.35f + 5.2f * u};
+            else {
+                const float a = (u - 0.6f) / 0.4f * 4.4f, c = 0.42f * (1 - 0.13f * a);
+                next = {end * (8.03f + 0.42f + 0.0f - 0.42f + c * std::cos(a)), 0, 3.47f + c * std::sin(a)};
+            }
+            b.limb(last, next, r + 0.005f, r, 7, wood * 0.95f);
+            last = next;
+        }
+    }
+    b.limb({-6.4f, -1.55f, 2.0f}, {-7.0f, -1.75f, -0.9f}, 0.06f, 0.06f, 6, spar);
+    b.block({-6.95f, -1.74f, -0.45f}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.24f, 0.035f, 0.62f}, spar * 0.9f);
+    from = b.mesh.data.size();
+    for (int i = 0; i < 6; ++i) b.limb({-3.2f + 0.1f * static_cast<float>(i), 1.72f - 0.1f * static_cast<float>(i % 3), 0.78f + 0.09f * static_cast<float>(i / 3)}, {2.5f, 1.74f - 0.1f * static_cast<float>(i % 3), 0.8f + 0.09f * static_cast<float>(i / 3)}, 0.045f, 0.04f, 5, pale);
+    b.turned(from);
+    // Mast, yard and stays.
+    b.limb({0.3f, 0, -0.4f}, {0.3f, 0, 9.6f}, 0.17f, 0.09f, 9, spar);
+    b.limb({0.45f, -3.5f, 8.35f}, {0.45f, 0, 8.45f}, 0.06f, 0.1f, 7, spar);
+    b.limb({0.45f, 0, 8.45f}, {0.45f, 3.5f, 8.35f}, 0.1f, 0.06f, 7, spar);
+    b.limb({0.3f, 0, 9.4f}, {7.7f, 0, 2.7f}, 0.022f, 0.022f, 4, rope);
+    b.limb({0.3f, 0, 9.4f}, {-7.6f, 0, 2.6f}, 0.022f, 0.022f, 4, rope);
+    for (float hand : {-1.0f, 1.0f})
+        for (float x : {-0.8f, 0.3f, 1.4f}) b.limb({0.3f, 0, 9.0f}, Lines::side(x, 1, hand), 0.018f, 0.018f, 4, rope);
+    // Her lines to the pier's piles are the pier's own business; a chest and two casks amidships are hers.
+    b.block({-1.9f, -0.75f, 0.5f}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.42f, 0.28f, 0.22f}, wood * 0.9f);
+    return b.mesh;
+}
+
+Mesh longshipCloth() {
+    Builder b;
+    // The sail, half brailed up to its yard and bellied: broad stripes of the nation's colour and the same washed pale by salt.
+    const V3 white{1, 1, 1};
+    constexpr int kCols = 12, kRows = 6;
+    const auto at = [](int i, int k) {
+        const float y = -3.3f + 6.6f * static_cast<float>(i) / kCols, v = static_cast<float>(k) / kRows;
+        const float swag = 0.75f * std::fabs(std::sin(static_cast<float>(i) / kCols * 3.14159265f * 3));  // (caught up at four lines)
+        return V3{0.58f + 0.85f * std::sin(v * 2.4f) * (0.6f + 0.4f * std::cos(y * 0.45f)), y * (1.0f - 0.04f * v), 8.32f - (2.9f + swag) * v};
+    };
+    for (int i = 0; i < kCols; ++i)
+        for (int k = 0; k < kRows; ++k) {
+            const V3 tone = white * ((i / 2 % 2 ? 0.62f : 1.0f) * (1.0f - 0.03f * static_cast<float>(k)));
+            const V3 back{0.03f, 0, 0};
+            b.facing(at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1), {1, 0, 0}, tone);
+            b.facing(at(i, k) - back, at(i + 1, k) - back, at(i + 1, k + 1) - back, at(i, k + 1) - back, {-1, 0, 0}, tone * 0.8f);
+        }
+    // Shields along her rails, a streamer at the masthead.
+    for (float hand : {-1.0f, 1.0f})
+        for (int i = -5; i <= 5; ++i) {
+            const float x = 0.95f * static_cast<float>(i);
+            const V3 c = Lines::side(x, 0.93f, hand) + V3{0, hand * 0.11f, 0.05f};
+            for (int k = 0; k < 12; ++k) {
+                const float a0 = 2 * kPi * static_cast<float>(k) / 12, a1 = 2 * kPi * static_cast<float>(k + 1) / 12;
+                const V3 p0 = c + V3{0.4f * std::cos(a0), 0, 0.4f * std::sin(a0)}, p1 = c + V3{0.4f * std::cos(a1), 0, 0.4f * std::sin(a1)}, hub = c + V3{0, hand * 0.1f, 0};
+                const V3 tone = white * ((k / 3 + i + 10) % 2 ? 0.95f : 0.55f);
+                b.facing(hub, p0, p1, hub, {0, hand, 0}, tone);
+                b.facing(hub, p0, p1, hub, {0, -hand, 0}, white * 0.4f);
+            }
+        }
+    for (int k = 0; k < 6; ++k) {
+        const auto s = [](int j) { return V3{0.3f + 0.42f * static_cast<float>(j), 0.16f * std::sin(static_cast<float>(j) * 1.3f), 9.45f - 0.05f * static_cast<float>(j)}; };
+        const float h0 = 0.24f * (1 - static_cast<float>(k) / 7), h1 = 0.24f * (1 - static_cast<float>(k + 1) / 7);
+        b.facing(s(k) - V3{0, 0, h0}, s(k + 1) - V3{0, 0, h1}, s(k + 1) + V3{0, 0, h1}, s(k) + V3{0, 0, h0}, {0, 1, 0}, white);
+    }
+    return b.mesh;
+}
+
+Mesh crate() {
+    Builder b;
+    const V3 board{0.50f, 0.37f, 0.23f}, batten{0.40f, 0.28f, 0.17f}, rope{0.62f, 0.52f, 0.36f};
+    b.block({0, 0, 0.52f}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.56f, 0.56f, 0.52f}, board);
+    for (float x : {-0.52f, 0.52f})
+        for (float y : {-0.52f, 0.52f}) b.block({x, y, 0.53f}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.075f, 0.075f, 0.54f}, batten);
+    for (float z : {0.09f, 0.98f})
+        for (float s : {-0.56f, 0.56f}) {
+            b.block({0, s, z}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.56f, 0.04f, 0.075f}, batten);
+            b.block({s, 0, z}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.04f, 0.56f, 0.075f}, batten);
+        }
+    for (float s : {-0.62f, 0.62f}) b.limb({s, 0, 0.0f}, {s, 0, 1.07f}, 0.025f, 0.025f, 5, rope);
+    b.limb({-0.62f, 0, 1.07f}, {0.62f, 0, 1.07f}, 0.025f, 0.025f, 5, rope);
     return b.mesh;
 }
 

@@ -59,7 +59,7 @@ open build-app/game/native/Illyria.app            # macOS bundle, files in Conte
 build-app/game/native/Illyria.app/Contents/MacOS/Illyria --conquest   # or from a shell, with options
 ```
 
-With no option the program opens its main menu. `--conquest [--lord N --foes MASK --easy]`, `--continue`, `--skirmish`, `--siege`, `--stats`, `--size WxH`, `--no-sound`, `--shot FILE.tga:N`, `--help`. On Linux and Windows the build puts an `assets/` folder beside the program. The game loop, renderer and asset files are the web build's; `game/app/platform.h` is the one seam (`game/web/platform_web.cpp`, `game/native/`). In play, `/` lists the keys and `I` shows the frame rate line.
+With no option the program opens its main menu (the first time, the intro film before it; `--film` shows it again). `--conquest [--lord N --foes MASK --easy]`, `--continue`, `--skirmish`, `--siege`, `--stats`, `--size WxH`, `--no-sound`, `--shot FILE.tga:N`, `--help`. On Linux and Windows the build puts an `assets/` folder beside the program. The game loop, renderer and asset files are the web build's; `game/app/platform.h` is the one seam (`game/web/platform_web.cpp`, `game/native/`). In play, `/` lists the keys and `I` shows the frame rate line.
 
 Deploys: every push to `master` runs `.github/workflows/deploy.yml`, which builds the site and publishes it to GitHub Pages as version `VERSION.<run number>`.
 

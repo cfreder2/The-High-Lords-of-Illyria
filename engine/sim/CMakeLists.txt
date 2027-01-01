@@ -10,6 +10,8 @@ add_library(illyria_sim
     src/world_tactics.cpp
     src/world_formation.cpp
     src/world_help.cpp
+    src/world_band.cpp
+    src/world_skirt.cpp
     src/world_guard.cpp
     src/world_blast.cpp
     src/world_fire.cpp
@@ -55,8 +57,12 @@ add_library(illyria_sim
     src/conquest_territory.cpp
     src/conquest_save.cpp
     src/conquest_dead.cpp
+    src/conquest_darkness.cpp
+    src/conquest_mend.cpp
     src/conquest_wild.cpp
+    src/conquest_ports.cpp
   src/conquest_ruins.cpp
+  src/conquest_banners.cpp
   src/conquest_garrison.cpp
     src/conquest_fog.cpp
     src/edges.cpp

@@ -236,8 +236,8 @@ void Runner::execute(const Command& c) {
             char buf[200];
             if (c.text == "conquest") {
                 const int lord = c.lord >= 0 ? c.lord : setup_.lord;
-                std::snprintf(buf, sizeof buf, "{\"hard\":%d,\"player\":%d,\"enemies\":%d,\"speed\":1,\"seed\":20261027}", (c.easy ? false : setup_.hard) ? 1 : 0, lord,
-                              setup_.foes & ~(1 << lord) & 0xFF);
+                std::snprintf(buf, sizeof buf, "{\"hard\":%d,\"player\":%d,\"enemies\":%d,\"speed\":1,\"seed\":20261027,\"landing\":%d}", (c.easy ? false : setup_.hard) ? 1 : 0, lord,
+                              setup_.foes & ~(1 << lord) & 0xFF, c.landing ? 1 : 0);
                 hud_.start("conquest", buf);
             } else if (c.text.rfind("skirmish ", 0) == 0) {
                 const std::string map = c.text.substr(9);
@@ -334,8 +334,8 @@ void Runner::execute(const Command& c) {
                 std::printf("%s\n", illyria_death_demo(100 + static_cast<int>(c.c), static_cast<float>(c.a), static_cast<float>(c.b))), std::fflush(stdout);
                 break;
             }
-            const char* kinds[] = {"spawn", "blast", "fell", "burn", "cut", "shot", "melee", "foes", "satchel", "charge", "bottle", "fire"};
-            for (int k = 0; k < 12; ++k)
+            const char* kinds[] = {"spawn", "blast", "fell", "burn", "cut", "shot", "melee", "foes", "satchel", "charge", "bottle", "fire", "dig", "lean"};
+            for (int k = 0; k < 14; ++k)
                 if (c.text == kinds[k]) std::printf("%s\n", illyria_death_demo(k, static_cast<float>(c.a), static_cast<float>(c.b))), std::fflush(stdout);
             break;
         }

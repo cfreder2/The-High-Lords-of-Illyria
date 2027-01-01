@@ -17,7 +17,9 @@ namespace {
 // seconds is answered within the wider reach. Neither is followed farther
 // than the leash from the leg of the route he is on, and a foe that breaks
 // and runs is let go once it is this far beyond his reach.
-constexpr Fixed kInitiativeReach = Fixed::fromInt(5);
+constexpr Fixed kInitiativeReach = Fixed::fromInt(8);
+// (One beside him or behind him, only this near: a man ordered away does not turn back for them.)
+constexpr Fixed kInitiativeBehind = Fixed::fromInt(5);
 constexpr Fixed kRetaliateReach = Fixed::fromInt(10);
 // On the march, a foe this near who is fighting a man of his own squad is his to take (closesOn: a line's wings turn in).
 constexpr Fixed kCloseOn = Fixed::fromInt(12);
@@ -137,6 +139,8 @@ void World::applyOrder(Unit& u, const Command& cmd) {
     const bool inMelee = u.foe != kNoEntity || u.engaged;
     u.targetUnit = kNoEntity;
     u.targetChosen = false;
+    u.engaging = u.rejoining = u.settling = false;
+    u.behind = 0;
     u.rally = kNoEntity;
     u.rallyOffset = {};
     u.engageFoe = kNoEntity;
@@ -149,6 +153,7 @@ void World::applyOrder(Unit& u, const Command& cmd) {
     switch (cmd.type) {
         case Command::Type::Move:
             u.forceMarch = cmd.force;
+            if (cmd.band != 0) u.band = cmd.band;
             u.routeFrom = u.pos;
             if (inMelee) u.graceTicks = kGraceTicks;
             break;
@@ -165,6 +170,13 @@ void World::applyOrder(Unit& u, const Command& cmd) {
             if (t == nullptr || !t->alive() || t->id == u.id) return;
             if (u.stats.melee.damage == 0 && u.stats.ranged.muzzleSpeed == Fixed::zero()) return;
             u.targetUnit = t->id;
+            if (cmd.engage && t->owner != u.owner) {
+                u.engaging = true;
+                u.preyOwner = t->owner;
+                u.preySquad = t->squad;
+                u.preyMan = t->id;
+            }
+            if (cmd.band != 0) u.band = cmd.band;
             u.hasMoveTarget = false;
             u.hasAttackTarget = false;
             u.attackGate = -1;
@@ -259,7 +271,7 @@ void World::applyOrder(Unit& u, const Command& cmd) {
 }
 
 bool World::hasOrder(const Unit& u) {
-    return u.hasMoveTarget || u.hasAttackTarget || u.targetUnit != kNoEntity || u.scav.raiding;
+    return u.hasMoveTarget || u.hasAttackTarget || u.targetUnit != kNoEntity || u.scav.raiding || u.engaging;
 }
 
 World::Stance World::stanceOfOrder(const Command& c) {
@@ -303,6 +315,12 @@ void World::advanceQueue(Unit& u) {
             u.hasAttackTarget = false;
             u.attackGate = -1;
         }
+    }
+    if (engageNow(u)) {
+        u.hasMoveTarget = false;
+        u.engageFoe = kNoEntity;
+        u.path.clear();
+        u.pathIndex = 0;
     }
     while (!u.queue.empty() && !hasOrder(u)) {
         const Command next = u.queue.front();
@@ -384,6 +402,7 @@ Fixed World::offRoute(const Unit& u, const Vec3& p) const {
 Unit* World::crosser(Unit& u, Fixed reach) {
     const bool groundBound = u.stats.ranged.muzzleSpeed == Fixed::zero();
     const Fixed reachUp = u.stats.height + u.stats.melee.reach;
+    const Vec3 way = ((u.path.empty() ? u.moveTarget : u.path[std::min<size_t>(u.pathIndex, u.path.size() - 1)]) - u.pos).flat();
     Unit* best = nullptr;
     Fixed bestGap;
     // The nearest, and of those as near the lowest id (the soldiers come in any order).
@@ -394,6 +413,7 @@ Unit* World::crosser(Unit& u, Fixed reach) {
         if (groundBound && o.pos.z - u.pos.z > reachUp) return;
         const Fixed gap = gapBetween(u, o);
         if (gap > reach || (best != nullptr && (gap > bestGap || (gap == bestGap && i > bestIndex)))) return;
+        if (gap > kInitiativeBehind && way.dot((o.pos - u.pos).flat()) <= Fixed::zero()) return;
         if (offRoute(u, o.pos) > kLeash) return;
         best = &o;
         bestGap = gap;
@@ -409,7 +429,7 @@ Unit* World::closesOn(Unit& u) {
     uint32_t bestIndex = 0;
     nearbyNotOf(u.owner, u.pos.x, u.pos.y, kCloseOn + Fixed::fromInt(8), [&](uint32_t i) {
         Unit& o = units_[i];
-        if (!o.alive() || o.fleeing() || o.inAir() || o.foe == kNoEntity) return;
+        if (!o.alive() || o.fleeing() || o.inAir() || o.foe == kNoEntity || overhead(u, o)) return;
         const Unit* mate = findUnit(o.foe);
         if (mate == nullptr || mate->owner != u.owner || mate->squad != u.squad || mate->id == u.id) return;
         const Fixed gap = gapBetween(u, o);
@@ -432,7 +452,8 @@ bool World::marchInitiative(Unit& u) {
     if (foe != nullptr) {
         // Mission first: never beyond the leash, never after a foe that runs.
         const Fixed gap = gapBetween(u, *foe);
-        bool keep = foe->alive() && !foe->inAir() && gap <= kRetaliateReach && offRoute(u, u.pos) <= kLeash;
+        // (Nor a foe on the wall over him: a storming squad stood for ever in the gate under a bowman it could not reach.)
+        bool keep = foe->alive() && !foe->inAir() && !overhead(u, *foe) && gap <= kRetaliateReach && offRoute(u, u.pos) <= kLeash;
         if (keep && foe->fleeing() && gap > u.stats.melee.reach + kFleeChase) keep = false;
         if (!keep) {
             const bool fell = !foe->alive();
@@ -454,7 +475,7 @@ bool World::marchInitiative(Unit& u) {
         // Struck at: answer him. Else whoever crosses his path, if he is a fighter.
         if (u.lastAttacker != kNoEntity && tick_ - u.attackedTick <= kAttackedMemory) {
             Unit* a = mutableUnit(u.lastAttacker);
-            if (a != nullptr && a->alive() && !a->routed && !a->inAir() && gapBetween(u, *a) <= kRetaliateReach &&
+            if (a != nullptr && a->alive() && !a->routed && !a->inAir() && !overhead(u, *a) && gapBetween(u, *a) <= kRetaliateReach &&
                 offRoute(u, a->pos) <= kLeash)
                 foe = a;
         }
@@ -467,7 +488,7 @@ bool World::marchInitiative(Unit& u) {
     // not stand to be cut at while he looks past his attacker at someone else's fight).
     if (u.lastAttacker != kNoEntity && u.lastAttacker != foe->id && tick_ - u.attackedTick <= kAttackedMemory) {
         Unit* a = mutableUnit(u.lastAttacker);
-        if (a != nullptr && a->alive() && !a->routed && !a->inAir() && a->owner != u.owner && gapBetween(u, *a) <= kRetaliateReach &&
+        if (a != nullptr && a->alive() && !a->routed && !a->inAir() && a->owner != u.owner && !overhead(u, *a) && gapBetween(u, *a) <= kRetaliateReach &&
             noPlace(u, *foe, gapBetween(u, *foe)) && !noPlace(u, *a, gapBetween(u, *a))) {
             foe = a;
             u.engageFoe = a->id;
@@ -487,7 +508,7 @@ void World::targetDown(Unit& u, bool marching) {
         if (!o.alive() || o.owner == u.owner || o.fleeing() || o.inAir()) continue;
         const Fixed gap = gapBetween(u, o);
         if (gap > reach || (cand != nullptr && gap >= bestGap)) continue;
-        if (marching && offRoute(u, o.pos) > kLeash) continue;
+        if (marching ? offRoute(u, o.pos) > kLeash || overhead(u, o) : astray(u, o)) continue;
         cand = &o;
         bestGap = gap;
     }
@@ -532,6 +553,7 @@ void World::targetDown(Unit& u, bool marching) {
         return;
     }
     if (marching) return;  // marches on
+    u.settling = u.heart >= 0;
     u.path.clear();
     u.pathIndex = 0;
     if (rally != nullptr) {
@@ -564,7 +586,8 @@ void World::pursue(Unit& u) {
     const Fixed dist = delta.length();
     const Fixed gap = dist - u.stats.radius - t->stats.radius;
     // One he chose himself he lets go once it breaks and runs.
-    if (u.targetChosen && t->fleeing() && gap > u.stats.melee.reach + kFleeChase) {
+    // (Or once he is too far from his band to go after: world_band.cpp.)
+    if (u.targetChosen && ((t->fleeing() && gap > u.stats.melee.reach + kFleeChase) || astray(u, *t))) {
         u.targetUnit = kNoEntity;
         u.targetChosen = false;
         return;

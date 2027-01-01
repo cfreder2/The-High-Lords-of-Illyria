@@ -10,6 +10,7 @@
 #include <iterator>
 
 #include "model_files.h"
+#include "illyria/game/darkness.h"
 #include "renderer.h"
 
 namespace illyria::game {
@@ -21,12 +22,12 @@ constexpr int kRowTexels = skinned::kMaxBones * 3;  // three texels a bone
 constexpr int kMaxMen = 1536;                       // whoever is past them is of the crowd (skinned::kCrowd), sharing poses
 constexpr int kMaxCrowd = 2560;                     // ... which may take so many rows; the others are for pieces of men
 constexpr int kMaxFalling = 60;                     // bodies falling by themselves at once: the next play their clip
-constexpr int kInstanceFloats = 8;                  // feet (3), facing, row, mark, dice, blood
 // A side's colour as its cloth is dyed: a little duller than its banners.
 V3 clothOf(const float team[3]) {
     const float grey = (team[0] + team[1] + team[2]) / 3;
     return lerp(V3{team[0], team[1], team[2]}, V3{grey, grey, grey}, 0.25f);
 }
+// The side his model is drawn for: his lord's, or kDarkSide for the Darkness's men (Conquest::darkened).
 // A man's own number, 0 to 1, for how he is worn: the same all his life, and for what is cut from him.
 float diceOf(uint32_t id) { return static_cast<float>((id * 2654435761u) >> 12 & 0xFFFFF) / 1048576.0f; }
 
@@ -52,6 +53,15 @@ float grimeOf(Renderer::ModelKind kind) {
 }
 
 // How far the skins of a kind differ, from pale to dark brown: men by all of it; what is no man, by a shade.
+// Where a man's eyes are on his model at rest: before his middle, to either side and up (metres).
+void eyesOf(int kind, const auto& soldier, float out[4]) {
+    const auto head = soldier.pieces.find(skinned::bit(skinned::kHead));
+    if (head == soldier.pieces.end()) return void(out[3] = 2.0f);  // (none to be found: he is dark, and has no lights)
+    static const float kUp[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    using K = Renderer::ModelKind;
+    const int k = kind == static_cast<int>(K::LightInfantry) ? 0 : kind == static_cast<int>(K::Archers) ? 1 : kind == static_cast<int>(K::HeavyInfantry) ? 2 : 3;
+    out[0] = head->second.centre[0], out[1] = 0.034f, out[2] = head->second.centre[2] + kUp[k];
+}
 float tonesOf(Renderer::ModelKind kind) {
     using K = Renderer::ModelKind;
     switch (kind) {
@@ -156,13 +166,13 @@ bool Renderer::loadSoldier(ModelKind kind, const uint8_t* mesh, size_t meshBytes
         glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(l.vertices.size()), l.vertices.data(), GL_STATIC_DRAW);
         const auto at = [](int bytes) { return reinterpret_cast<void*>(static_cast<intptr_t>(bytes)); };
-        for (GLuint i = 0; i < 10; ++i) glEnableVertexAttribArray(i);
+        for (GLuint i = 0; i < 11; ++i) glEnableVertexAttribArray(i);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, skinned::kVertexBytes, at(0));
         glVertexAttribPointer(1, 4, GL_BYTE, GL_TRUE, skinned::kVertexBytes, at(12));
         glVertexAttribPointer(2, 2, GL_UNSIGNED_SHORT, GL_TRUE, skinned::kVertexBytes, at(16));
         glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_FALSE, skinned::kVertexBytes, at(20));
         glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, skinned::kVertexBytes, at(24));
-        for (GLuint i = 5; i < 10; ++i) glVertexAttribDivisor(i, 1);  // (pointed at each group as it is drawn)
+        for (GLuint i = 5; i < 11; ++i) glVertexAttribDivisor(i, 1);  // (pointed at each group as it is drawn)
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.ibo);
         glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(l.indices.size() * 2), l.indices.data(), GL_STATIC_DRAW);
         glBindVertexArray(0);
@@ -231,6 +241,11 @@ void Renderer::setGraves(std::vector<Grave> graves) {
         if (g.unit && g.dug > 0.5f) laid_[g.unit - 1] = {g.pit, laidShare(g.dug)};
 }
 
+V3 Renderer::heapOf(const Grave& g) {
+    const float turn = static_cast<float>(g.seed % 628u) * 0.01f;
+    return g.pit + V3{-std::sin(turn), std::cos(turn), 0} * 0.95f;
+}
+
 bool Renderer::bodyAt(size_t index, V3& at) const {
     const auto it = dolls_.find(index);
     if (it == dolls_.end() || !it->second.started()) return false;
@@ -256,6 +271,57 @@ void Renderer::beginSoldiers(const Camera& camera, size_t men) {
     soldierRows_ = soldierBones_ = 0;
     soldierEye_ = camera.eye();
     soldierPx_ = camera.height() / (2.0f * std::tan(Camera::kFovY / 2));
+}
+
+// A man with a spade (setDiggers): he takes it up, works or leans on it, and lays it by.
+void Renderer::delve(const Soldier& s, const ManView& v, const ManPass& pass, float* pose, const V3& at, float& facing) {
+    const auto told = diggers_.find(v.index);
+    auto is = delving_.find(v.index);
+    if (told == diggers_.end() && is == delving_.end()) return;
+    const float dt = std::clamp(pass.sinceLastDraw, 0.0f, 0.25f), own = diceOf(v.unit->id);
+    const auto nearer = [](float from, float to) { return std::remainder(to - from, 6.2831853f); };
+    const auto toward = [&](const Digger& d) { return std::atan2(d.at.y - at.y, d.at.x - at.x); };
+    if (is == delving_.end()) {
+        is = delving_.emplace(v.index, Delving{}).first;
+        is->second.beat = own * 0.9f, is->second.yaw = facing, is->second.rest = told->second.resting ? 1.0f : 0.0f;
+    }
+    Delving& d = is->second;
+    d.share += told != diggers_.end() ? dt / 0.45f : -dt / 0.3f;
+    if (d.share <= 0) {
+        delving_.erase(is);
+        return;
+    }
+    d.share = std::min(d.share, 1.0f);
+    if (told != diggers_.end()) d.how = told->second;
+    d.yaw += nearer(d.yaw, toward(d.how)) * (1 - std::exp(-dt * 6));
+    // (He finishes a stroke he has begun before he rests, or changes his hands over.)
+    const float before = d.beat;
+    if (d.rest < 0.02f || !d.how.resting) d.beat += dt * (1 - d.rest) * (0.36f + 0.06f * own);
+    const bool round = d.beat >= 1;
+    d.beat -= std::floor(d.beat);
+    if (round || d.share < 0.1f) {
+        const V3 to = d.how.to - at;
+        const float left = std::sin(std::atan2(to.y, to.x) - d.yaw);
+        d.side = std::fabs(left) > 0.12f ? (left > 0 ? 1.0f : -1.0f) : own < 0.5f ? 1.0f : -1.0f;
+    }
+    const bool may = !d.how.resting || d.rest > 0 || round || d.beat < 0.08f;
+    if (may) d.rest = std::clamp(d.rest + (d.how.resting ? dt : -dt) / 0.6f, 0.0f, 1.0f);
+    const auto ease = [](float t) { return t * t * (3 - 2 * t); };
+    skinned::Spade spade;
+    const float size = going_[v.index].own.size;
+    if (!skinned::delve(s.model, d.beat, ease(d.rest), d.side, ease(d.share), pose, spade)) return;
+    facing += nearer(facing, d.yaw) * ease(d.share);
+    const float c = std::cos(facing), n = std::sin(facing);
+    const auto turn = [&](const float* p) { return V3{c * p[0] - n * p[1], n * p[0] + c * p[1], p[2]}; };
+    const V3 edge = at + turn(spade.edge) * size;
+    if (d.share > 0.5f) spades_.push_back({edge, at + turn(spade.butt) * size, turn(spade.face), spade.load});
+    if (before < skinned::kThrown && d.beat >= skinned::kThrown && d.rest <= 0 && d.share >= 1) {
+        // To where it is to go: thrown so as to come down there.
+        const V3 way{d.how.to.x - edge.x, d.how.to.y - edge.y, 0};
+        spills_.push_back({edge, way * (1 / std::max(0.55f, way.length() / 3.2f)) + V3{0, 0, 1.3f}});
+    }
+    // (His own arms are laid by.)
+    skinned::carve(s.model, s.model.parts & ~(skinned::bit(skinned::kWeapon) | skinned::bit(skinned::kShield)), pose);
 }
 
 float* Renderer::newRow(int bones) {
@@ -413,8 +479,8 @@ void Renderer::pushSoldier(const Soldier& of, const ManView& v, float yaw, float
             skinned::advance(one, s->model, clip, static_cast<float>(tenth) * 0.1f, 0, 0);
             skinned::pose(s->model, one, pose, poseScratch_);
         }
-        std::vector<float>& g = soldierGroups_[{kind, manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
-        g.insert(g.end(), {v.pos.x, v.pos.y, v.pos.z, yaw, static_cast<float>(it->second), mark, diceOf(v.unit->id), v.unit->stats.bleeds ? (v.alive ? 0.1f : 0.6f) : -1.0f});
+        std::vector<SoldierInstance>& g = soldierGroups_[{kind, darkMan(*v.unit) ? kDarkSide : manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
+        g.push_back({v.pos.x, v.pos.y, v.pos.z, yaw, static_cast<float>(it->second), mark, diceOf(v.unit->id), v.unit->stats.bleeds ? (v.alive ? 0.1f : 0.6f) : -1.0f});
         return;
     }
     const int row = soldierRows_;
@@ -495,20 +561,7 @@ void Renderer::pushSoldier(const Soldier& of, const ManView& v, float yaw, float
             const V3 to = lerp(body.pos, pit, over);
             body.pos = {to.x, to.y, body.pos.z - under + pass.battle.heightAt(to.x, to.y) + 0.5f * std::sin(3.1416f * std::min(t * 1.4f, 1.0f)) - 0.8f * std::max(0.0f, t - 0.6f) / 0.4f};
         }
-    if (v.alive && !thrown)
-        if (const auto dig = diggers_.find(v.index); dig != diggers_.end()) {
-            float grip[3], blade[3];
-            const float beat = pass.gameSeconds * (0.5f + 0.1f * diceOf(v.unit->id)) + diceOf(v.unit->id) * 7;
-            skinned::delve(s->model, beat - std::floor(beat), pose, grip, blade);
-            const float toward = std::atan2(dig->second.y - body.pos.y, dig->second.x - body.pos.x);
-            facing = toward;
-            const float c = std::cos(facing), n = std::sin(facing);
-            const auto out = [&](const float* p) { return V3{body.pos.x + c * p[0] - n * p[1], body.pos.y + n * p[0] + c * p[1], body.pos.z + p[2]}; };
-            const V3 edge = out(blade), hand = out(grip);
-            spades_.push_back({edge + (hand - edge).normalized() * (0.72f * s->model.height), edge, facing});
-            // (His own arms are laid by.)
-            skinned::carve(s->model, s->model.parts & ~(skinned::bit(skinned::kWeapon) | skinned::bit(skinned::kShield)), pose);
-        }
+    if (v.alive && !thrown) delve(*s, v, pass, pose, body.pos, facing);
     // Bloodied as he is hurt; the dead by how they died; those that do not bleed (below nought) not at all.
     float blood = -1;
     if (const sim::Unit& u = *v.unit; u.stats.bleeds) {
@@ -528,8 +581,9 @@ void Renderer::pushSoldier(const Soldier& of, const ManView& v, float yaw, float
             skinned::carve(s->model, keep, pose);
         }
     }
-    std::vector<float>& g = soldierGroups_[{static_cast<int>(soldierModel(v.body)), manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
-    g.insert(g.end(), {body.pos.x, body.pos.y, body.pos.z, facing, static_cast<float>(row), mark, diceOf(v.unit->id), blood});
+    std::vector<SoldierInstance>& g = soldierGroups_[{static_cast<int>(soldierModel(v.body)), darkMan(*v.unit) ? kDarkSide : manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
+    g.push_back({body.pos.x, body.pos.y, body.pos.z, facing, static_cast<float>(row), mark, diceOf(v.unit->id), blood,
+                       v.alive && v.index < led_.size() && v.index < pass.battle.world().units().size() && v.unit == &pass.battle.world().units()[v.index] ? led_[v.index] : 0.0f});
 }
 
 // Mounts whose riders are gone: running from the field, or lying where they fell. The rider's part of the model is cut away.
@@ -588,22 +642,22 @@ void Renderer::pushMounts(ManPass& pass) {
         }
         m.seen = true;
         skinned::carve(s->model, keep, pose);
-        std::vector<float>& g = soldierGroups_[{static_cast<int>(soldierModel(l.type)), manSide(l.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
-        g.insert(g.end(), {middle.x, middle.y, middle.z, facing, static_cast<float>(row), 0, diceOf(l.rider), l.fallen ? 0.6f : 0.15f});
+        std::vector<SoldierInstance>& g = soldierGroups_[{static_cast<int>(soldierModel(l.type)), manSide(l.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
+        g.push_back({middle.x, middle.y, middle.z, facing, static_cast<float>(row), 0, diceOf(l.rider), l.fallen ? 0.6f : 0.15f, 0.0f});
         if (!l.fallen) pass.decals.insert(pass.decals.end(), {pos.x, pos.y, battle.floorAt(pos), yaw, 1.4f, 0, 1 /* (a shadow: renderer.cpp, kDecalShadow) */, 0.8f, 1, 0, 0});
     }
 }
 
 void Renderer::uploadSoldiers() {
     if (!soldierRows_) return;
-    std::vector<float> all;
+    std::vector<SoldierInstance> all;
     soldierDraws_.clear();
     for (const auto& [key, data] : soldierGroups_) {
-        soldierDraws_.push_back({key, all.size() / kInstanceFloats, data.size() / kInstanceFloats});
+        soldierDraws_.push_back({key, all.size(), data.size()});
         all.insert(all.end(), data.begin(), data.end());
     }
     glBindBuffer(GL_ARRAY_BUFFER, soldierInstances_);
-    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(all.size() * 4), all.data(), GL_DYNAMIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(all.size() * sizeof(SoldierInstance)), all.data(), GL_DYNAMIC_DRAW);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, paletteTex_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
@@ -641,11 +695,15 @@ void Renderer::drawSoldiers(const Camera& camera, double timeSeconds, float game
         glUniform4uiv(p.gear, 1, gear);
         if (!shadow) {
             const float* team = sideColor(std::get<1>(d.key));
-            const V3 cloth = clothOf(team);
+            const bool dark = std::get<1>(d.key) == kDarkSide;
+            const V3 cloth = dark ? V3{0.20f, 0.20f, 0.23f} : clothOf(team);
+            float eyes[4] = {0, 0, 0, dark ? 1.0f : 0.0f};
+            if (dark) eyesOf(static_cast<int>(kind), s, eyes);
+            glUniform4fv(p.dark, 1, eyes);
             glUniform3f(p.team, team[0], team[1], team[2]);
             glUniform3f(p.cloth, cloth.x, cloth.y, cloth.z);
             glUniform1f(p.lod, static_cast<float>(lod));
-            glUniform3f(p.grime, grimeOf(kind), 0.31f * std::min(s.model.height, 3.5f), tonesOf(kind));
+            glUniform3f(p.grime, dark ? 1.0f : grimeOf(kind), (dark ? 0.52f : 0.31f) * std::min(s.model.height, 3.5f), tonesOf(kind));
             glActiveTexture(GL_TEXTURE11);
             glBindTexture(GL_TEXTURE_2D, s.tex);
         }
@@ -659,6 +717,7 @@ void Renderer::drawSoldiers(const Camera& camera, double timeSeconds, float game
         glVertexAttribPointer(7, 1, GL_FLOAT, GL_FALSE, stride, at(5));
         glVertexAttribPointer(8, 1, GL_FLOAT, GL_FALSE, stride, at(6));
         glVertexAttribPointer(9, 1, GL_FLOAT, GL_FALSE, stride, at(7));
+        glVertexAttribPointer(10, 1, GL_FLOAT, GL_FALSE, stride, at(8));
         drawElements(GL_TRIANGLES, g.indices, GL_UNSIGNED_SHORT, static_cast<GLsizei>(d.count));
     }
     glDisable(GL_CULL_FACE);

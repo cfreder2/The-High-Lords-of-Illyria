@@ -9,6 +9,7 @@
 #include <cmath>
 
 #include "renderer.h"
+#include "illyria/game/darkness.h"
 
 namespace illyria::game {
 
@@ -20,6 +21,7 @@ constexpr float kTau = 6.2831853f;
 constexpr size_t kMaxScraps = 700;
 constexpr float kScrapSeconds = 150;  // and then it sinks into the ground
 
+const V3 kBlackMeat{0.055f, 0.008f, 0.012f}, kBlackGristle{0.14f, 0.05f, 0.07f};  // (of the Darkness's men)
 const V3 kMeat{0.36f, 0.025f, 0.02f}, kGristle{0.55f, 0.10f, 0.08f}, kBonePale{0.80f, 0.74f, 0.62f};
 
 uint32_t mixed(uint32_t v) {
@@ -157,12 +159,12 @@ bool Renderer::pushPiece(int type, uint8_t owner, uint32_t parts, const V3& pos,
     ragdoll::tilt(rigid.data(), s->model.bones, slope, 0);
     if (px > 14) pushStumps(*s, parts, rigid.data(), at, 0, dry, out);
     const int lod = std::min(std::max(lodFor(px) + 1, 1), static_cast<int>(s->lods.size()) - 1);
-    std::vector<float>& g = soldierGroups_[{static_cast<int>(soldierModel(type)), manSide(owner), lod}];
-    g.insert(g.end(), {at.x, at.y, at.z, 0, static_cast<float>(soldierRows_ - 1), 0, 0, dry ? -1.0f : 0.8f});
+    std::vector<SoldierInstance>& g = soldierGroups_[{static_cast<int>(soldierModel(type)), !dry && darkMan(owner, static_cast<sim::UnitType>(type)) ? kDarkSide : manSide(owner), lod}];
+    g.push_back({at.x, at.y, at.z, 0, static_cast<float>(soldierRows_ - 1), 0, 0, dry ? -1.0f : 0.8f});
     return true;
 }
 
-void Renderer::pushFlesh(uint32_t seed, float size, const V3& pos, float turn, GoreLists& out) {
+void Renderer::pushFlesh(uint32_t seed, float size, const V3& pos, float turn, bool black, GoreLists& out) {
     // A gobbet: two lumps grown into one, and now and then the bone they were on.
     const float a = unit(seed) * kTau + turn, b = unit(seed + 1) * kTau + turn * 0.7f;
     float q[4], p[4];
@@ -171,8 +173,8 @@ void Renderer::pushFlesh(uint32_t seed, float size, const V3& pos, float turn, G
     along(V3{-d.y, d.x, 0.3f}, p);
     const V3 at = pos + V3{0, 0, size * 0.28f};
     const float dark = 0.75f + 0.5f * unit(seed + 2);
-    put(out.spheres, at, q, {size, size * 0.62f, size * 0.55f}, kMeat * dark);
-    put(out.spheres, at + V3{d.y, -d.x, 0.1f} * (size * 0.3f), p, {size * 0.62f, size * 0.5f, size * 0.45f}, kGristle * dark);
+    put(out.spheres, at, q, {size, size * 0.62f, size * 0.55f}, (black ? kBlackMeat : kMeat) * dark);
+    put(out.spheres, at + V3{d.y, -d.x, 0.1f} * (size * 0.3f), p, {size * 0.62f, size * 0.5f, size * 0.45f}, (black ? kBlackGristle : kGristle) * dark);
     if (mixed(seed + 3) % 3 == 0) put(out.capsules, at + d * (size * 0.45f), q, {size * 0.9f, size * 0.16f, size * 0.16f}, kBonePale);
 }
 
@@ -184,7 +186,7 @@ bool Renderer::pushGore(const GibLook& look, const V3& pos, float down, GoreList
     const bool dry = look.kind == sim::RemainKind::Bone;
     if (const uint32_t parts = partsOf(*s, look)) return pushPiece(look.type, look.owner, parts, pos, look.heading, look.tumble, down, dry, out);
     if (dry) return false;
-    if ((pos - soldierEye_).length() < soldierPx_ * 0.05f) pushFlesh(look.pick + static_cast<uint32_t>(look.nth) * 97u, std::clamp(0.11f * s->model.height, 0.16f, 0.5f), pos, look.tumble, out);
+    if ((pos - soldierEye_).length() < soldierPx_ * 0.05f) pushFlesh(look.pick + static_cast<uint32_t>(look.nth) * 97u, std::clamp(0.11f * s->model.height, 0.16f, 0.5f), pos, look.tumble, darkMan(look.owner, static_cast<sim::UnitType>(look.type)), out);
     return true;
 }
 
@@ -243,7 +245,7 @@ void Renderer::pushScraps(float now, GoreLists& out) {
         if (!nearForMen(s.pos)) continue;
         const V3 at = s.pos - V3{0, 0, 0.5f * std::max(0.0f, now - s.born - kScrapSeconds + 4) / 4};
         if (s.parts) pushPiece(s.type, s.owner, s.parts, at, s.heading, s.tumble, s.still ? 1.0f : 0.0f, s.dry, out);
-        else if ((at - soldierEye_).length() < soldierPx_ * s.size / 5) pushFlesh(s.seed, s.size, at, s.tumble, out);
+        else if ((at - soldierEye_).length() < soldierPx_ * s.size / 5) pushFlesh(s.seed, s.size, at, s.tumble, darkMan(s.owner, static_cast<sim::UnitType>(s.type)), out);
     }
 }
 

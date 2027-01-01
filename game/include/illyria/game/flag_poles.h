@@ -46,6 +46,10 @@ public:
     // A full pole's climb or descent, seconds.
     static constexpr float kLowerSeconds = 1.5f, kRaiseSeconds = 1.5f;
 
+    // How closely a flag follows the hoist, per second: the sim reckons a capture twice a second, in steps, and the
+    // flag is to climb through them at one even pace, not hop from each to the next.
+    static constexpr float kFollow = 3.0f;
+
     // Advance `dt` seconds towards `want`. The first call shows it at once.
     PoleShown advance(float dt, const PoleTarget& want);
 
@@ -53,6 +57,7 @@ private:
     bool started_ = false;
     V3 colour_;
     float raised_ = 1;
+    float speed_ = 0;  // of its climb, poles a second
 };
 
 // The tweens of all of a scene's poles, by key (kind and index chosen by the

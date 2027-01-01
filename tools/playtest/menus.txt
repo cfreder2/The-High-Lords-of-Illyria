@@ -1,51 +1,86 @@
-# Every page of the menu, one picture of each, worked by the keys: the list, then the pages in the list's order, each left with
-# Esc. (Run it after a change to game/native/hud_menu.cpp or widgets.cpp, and look.)
+# Every page of the menu, one picture of each, worked by the keys: the front, what Battle opens, what Settings opens, and each
+# page, left with Esc. (Run it after a change to game/native/hud_menu.cpp or widgets.cpp, and look.)
 #
 #   Illyria --play tools/playtest/menus.txt --play-out out/menus
 
 size 1440 900
 lab menu
 wait 1
-shot menus-00-list
-# The Conquest's page (the first row of a menu with no war kept).
+shot menus-00-front
+# Campaign: the page, and a list open.
 key return
 wait 0.3
-shot menus-01-conquest
+shot menus-01-campaign
+key up
+key return
+wait 0.3
+shot menus-01b-campaign-list
 key escape
-key down
-key return
-wait 0.3
-shot menus-02-skirmish
+wait 0.2
 key escape
+wait 0.3
+# Battle Mode, and down its list. (Capture the Flag has no page: it begins at once, so it is not pressed.)
 key down
 key return
 wait 0.3
-shot menus-03-march
+shot menus-02-battle
+key return
+wait 0.3
+shot menus-03-skirmish
 key escape
+wait 0.3
 key down
 key return
 wait 0.3
-shot menus-04-horde
+shot menus-04-hill
 key escape
-key down
-key return
 wait 0.3
-shot menus-05-hill
 key escape
+wait 0.3
+# Horde Mode.
 key down
 key return
 wait 0.3
-shot menus-06-lab
+shot menus-05-horde
+key return
+wait 0.3
+shot menus-06-hold
 key escape
-key down
+wait 0.3
 key down
 key return
 wait 0.3
-shot menus-07-preferences
+shot menus-07-walk
 key escape
+wait 0.3
+key escape
+wait 0.3
+# Practice. (The Sandbox begins at once.)
 key down
 key return
 wait 0.3
-shot menus-08-controls
+shot menus-08-practice
+key return
+wait 0.3
+shot menus-09-lab
+key escape
+wait 0.3
+key escape
+wait 0.3
+# Settings.
+key down
+shot menus-10-front-settings
+key return
+wait 0.3
+shot menus-11-settings
+key return
+wait 0.3
+shot menus-12-sound
+key escape
+wait 0.3
+key down
+key return
+wait 0.3
+shot menus-13-controls
 key escape
 quit

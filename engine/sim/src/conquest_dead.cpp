@@ -124,10 +124,12 @@ std::string Conquest::fieldPlace(const Field& f) const {
     return best ? best->name : "";
 }
 
-// The news of a field, to every side with men lying in it.
+// The news of a field, to every side with men lying in it that can see it now (under the fog of war, what nobody of his sees he is not told).
+bool Conquest::seesField(uint8_t side, const Field& f) const { return canSee(side, kNeutral, static_cast<float>(f.x) / 1000.0f, static_cast<float>(f.y) / 1000.0f); }
+
 void Conquest::tellOf(const Field& f, const std::string& text) {
     for (uint8_t side = 0; side < sides_.size(); ++side)
-        if (std::any_of(f.lie.begin(), f.lie.end(), [&](const Fallen& d) { return d.owner == side; })) deed(side, text);
+        if (std::any_of(f.lie.begin(), f.lie.end(), [&](const Fallen& d) { return d.owner == side; }) && seesField(side, f)) deed(side, text);
 }
 
 void Conquest::rise(Field& f) {
@@ -247,7 +249,7 @@ void Conquest::deadStep() {
                 f.lord.clear();
                 if (f.lie.empty())
                     for (uint8_t side = 0; side < sides_.size(); ++side)
-                        if (f.sides >> side & 1) deed(side, "The dead near " + fieldPlace(f) + " lie quiet at last");
+                        if ((f.sides >> side & 1) && seesField(side, f)) deed(side, "The dead near " + fieldPlace(f) + " lie quiet at last");
             }
         } else if (night && !f.lie.empty() && (f.woke || (torment(f) >= kWakeLeast && tick_ >= wakesAt(f)))) {
             f.sides = 0;
@@ -370,7 +372,8 @@ void Conquest::digGraves(std::vector<Command>& commands) {
         if (fighting) continue;  // (they take the spades up again after)
         if (crew.empty()) crew = lords;  // (a lord alone digs like anybody)
         size_t left = 0;
-        bool foes = false;
+        bool foes = false, digging = false;
+        std::vector<uint32_t> late;  // those no man has come to in a minute
         std::vector<std::pair<int32_t, int32_t>> open;  // the graves being dug
         const auto watched = [&](int64_t x, int64_t y) {
             return std::any_of(world_->units().begin(), world_->units().end(), [&](const Unit& u) {
@@ -422,19 +425,33 @@ void Conquest::digGraves(std::vector<Command>& commands) {
                 }
                 d.dug += at * kThinkTicks;
                 d.wait = at ? 0 : d.wait + kThinkTicks;
+                digging = digging || at;
                 if (d.dug >= kGraveTicks) {
                     const bool own = d.owner == s.owner;
                     buried(f, k--);
                     --left;
                     if (own || sides_[s.owner].human) s.interred = true;
                 } else if (d.wait > 60 * kTicksPerSecond) {
-                    d.by = 0;  // nobody can get to him: in a thicket, or the river
-                    d.wait = 0;
-                    --left;
-                    deed(s.owner, "One of the dead near " + fieldPlace(f) + " lies where nobody can reach");
+                    late.push_back(d.man);
                 }
             }
         }
+        // While others are being dug he only waits his turn (the men were far off, or drawn to graves nearer them): he goes to the end
+        // of the line. With nobody else to dig for, nobody can get to him: he lies in a thicket, or the river.
+        for (const uint32_t man : late)
+            for (Field& f : fields_) {
+                const auto d = std::find_if(f.lie.begin(), f.lie.end(), [&](const Fallen& x) { return x.man == man; });
+                if (d == f.lie.end()) continue;
+                d->wait = 0;
+                if (digging) {
+                    std::rotate(d, d + 1, f.lie.end());
+                } else {
+                    d->by = 0;
+                    --left;
+                    deed(s.owner, "One of the dead near " + fieldPlace(f) + " lies where nobody can reach");
+                }
+                break;
+            }
         if (foes && sides_[s.owner].human) deed(s.owner, "Foes are too near for our men to bury all the dead");
         if (!left) {
             s.burying = 0;

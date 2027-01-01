@@ -96,6 +96,8 @@ const char* formationWord(Formation f) {
         case Formation::Loose: return "Loose";
         case Formation::Encircle: return "Encircle";
         case Formation::Vee: return "Vee";
+        case Formation::Crescent: return "Crescent";
+        case Formation::Circle: return "Circle";
     }
     return "?";
 }
@@ -210,6 +212,9 @@ void sendMarch(const World& w, std::vector<Command>& out, Fight::Squad& s, const
         c.speed = Fixed::fromRatio(static_cast<int64_t>(slowest * share * pace * 1000.0), 1000);
         c.face = v3(o.place.face);
         c.force = force;
+        // (One order's men, as Battle::sendMarch has it: they keep their ranks together.)
+        c.band = static_cast<uint32_t>(w.tick()) * 16 + plan.front().id % 16 + 1;
+        c.marchMen = static_cast<int32_t>(plan.size());
         out.push_back(c);
         for (size_t k = 0; k < s.men.size(); ++k)
             if (s.men[k] == o.id) s.offset[k] = {o.place.pos.x - to.x, o.place.pos.y - to.y};

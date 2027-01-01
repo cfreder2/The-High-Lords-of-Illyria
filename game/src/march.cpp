@@ -9,26 +9,18 @@ namespace illyria::game {
 using sim::UnitType;
 
 const March::Stage& March::stageInfo(int stage) {
-    // THE MARCH'S TUNING, all of it (with kPursePct, kHealShare and the two k...Battles in march.h). A field, a village
-    // stormed, the Ford, a village held, the capital, against an army that only shrinks. `foePct` is the purse the
-    // battle's odds are reckoned from, in parts of a hundred of the army's cost (in a siege the keepers raise two
-    // thirds of it and the besiegers half as much again: Battle::kSiegeOddsPct); `siegeSeconds` the time the player
-    // has to take a town he besieges. To try a curve without a build: ILLYRIA_MARCH_PCT (docs/PLAYTEST.md).
-    //
-    // Why this order: the village is second because it is the first battle that asks for an order. Measured by script
-    // (docs/GAME_DESIGN.md §3.7), a host that is given no order wins the open field against any purse a host that is
-    // given orders can also beat. Before a wall it only stands, and the siege's time runs out: a march without orders
-    // ends at battle two.
-    //
-    // The Ford is the flag on the isle (docs/GAME_DESIGN.md §4.1.4): fair ground, no bank to defend itself, and its
-    // own clock (a flag left alone a minute is the battle, so it has no siegeSeconds). A host given no order loses it
-    // in about 100 s. Its foe has 80 parts in a hundred of the army's cost, not the 100 it had behind a river: the
-    // army that comes to it has fought twice. NOT YET PLAYED THROUGH BY SCRIPT at this figure (s-none, s-plan).
-    static const Stage kStages[kBattles] = {{"The open field", Scenario::Field, false, 100, 0},
-                                            {"The village", Scenario::Siege, false, 45, 8 * 60},
-                                            {"The Ford", Scenario::Ford, false, 80, 0},
-                                            {"The defence", Scenario::Siege, true, 40, 0},
-                                            {"The capital", Scenario::Capital, false, 45, 13 * 60}};
+    // THE LONG WALK'S TUNING, all of it (with kPursePct, kHealShare and the two k...Battles in march.h). One real road across
+    // the island from west to east, in the order its places lie: two towns, the open field and the Ford between, a third town,
+    // and the castle at its end. The Darkness holds all of it. `foePct` is the purse the battle's odds are reckoned from, in
+    // parts of a hundred of the army's cost (in a siege the keepers raise two thirds of it and the besiegers half as much
+    // again, 175 parts before a place with outworks: Battle::kSiegeOddsPct, kFortifiedOddsPct); `siegeSeconds` the time the
+    // player has to take a town. To try a curve without a build: ILLYRIA_MARCH_PCT (docs/PLAYTEST.md).
+    static const Stage kStages[kBattles] = {{"Brackenford", Scenario::Siege, false, 40, 8 * 60, "Brackenford"},
+                                            {"Ashcombe", Scenario::Siege, true, 40, 0, "Ashcombe"},
+                                            {"The Open Field", Scenario::Field, false, 55, 0, ""},
+                                            {"The Ford", Scenario::Ford, false, 50, 0, ""},
+                                            {"Briarwick", Scenario::Siege, false, 45, 8 * 60, "Briarwick"},
+                                            {"Grathmaw", Scenario::Capital, false, 45, 13 * 60, "Grathmaw"}};
     return kStages[std::clamp(stage, 0, kBattles - 1)];
 }
 
@@ -80,6 +72,8 @@ SkirmishSetup March::setup() const {
     s.defend = st.defend;
     s.foePurse = std::max(1, budget * st.foePct / 100);
     s.siegeSeconds = st.siegeSeconds;
+    s.town = st.town;
+    s.dark = true;
     for (const Squad& q : squads) {
         CarriedSquad c{q.name, q.type, q.full, {}, q.fire};
         for (size_t i = 0; i < q.men.size(); ++i)
@@ -257,11 +251,11 @@ int March::reinforceAll() {
     }
 }
 
-// The save: "march2;budget;easy;stage;purse;lost" then a field a squad, "S|name|type|full|kills|battles|fire|hp.rank.kills.battles,..."
+// The save: "march3;budget;easy;stage;purse;lost" then a field a squad, "S|name|type|full|kills|battles|fire|hp.rank.kills.battles,..."
 // and a field a squad gone, "G|name (where)". Names hold letters, digits, spaces and brackets only. ("march1" is the line
 // before the fire option: a squad has no `fire` field, and its light cavalry and archers load with the option.)
 std::string March::save() const {
-    std::string s = "march2;" + std::to_string(budget) + ";" + std::to_string(easy ? 1 : 0) + ";" + std::to_string(stage) + ";" + std::to_string(purse) + ";" + std::to_string(lost ? 1 : 0);
+    std::string s = "march3;" + std::to_string(budget) + ";" + std::to_string(easy ? 1 : 0) + ";" + std::to_string(stage) + ";" + std::to_string(purse) + ";" + std::to_string(lost ? 1 : 0);
     for (const Squad& q : squads) {
         s += ";S|" + q.name + "|" + std::to_string(static_cast<int>(q.type)) + "|" + std::to_string(q.full) + "|" + std::to_string(q.kills) + "|" + std::to_string(q.battles) + "|" + (q.fire ? "1|" : "0|");
         for (size_t i = 0; i < q.men.size(); ++i) {
@@ -316,10 +310,11 @@ bool March::load(const std::string& text, March& out) {
     March m;
     int easy = 0, lost = 0;
     const bool old = !f.empty() && f[0] == "march1";  // (before the fire option)
-    if (f.size() < 6 || (f[0] != "march2" && !old) || !number(f[1], 1, 100000, m.budget) || !number(f[2], 0, 1, easy) || !number(f[3], 0, kBattles, m.stage) ||
+    if (f.size() < 6 || (f[0] != "march3" && f[0] != "march2" && !old) || !number(f[1], 1, 100000, m.budget) || !number(f[2], 0, 1, easy) || !number(f[3], 0, kBattles, m.stage) ||
         !number(f[4], 0, 100000, m.purse) || !number(f[5], 0, 1, lost))
         return false;
     m.easy = easy != 0;
+    if (f[0] != "march3" && m.stage >= 5) m.stage = kBattles;  // (the older march was five battles: won is won)
     m.lost = lost != 0;
     for (size_t i = 6; i < f.size(); ++i) {
         const std::vector<std::string> p = split(f[i], '|');

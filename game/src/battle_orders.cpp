@@ -156,6 +156,35 @@ sim::EntityId Battle::nearestOf(const std::vector<sim::EntityId>& ids, const V3&
     return best;
 }
 
+// Engage: at that man's whole squad, together, each man at whom he meets of it (World::engageStep). The plain click on a foe.
+void Battle::orderEngage(sim::EntityId target) {
+    const sim::Unit* t = world_->findUnit(target);
+    if (t == nullptr || !t->alive()) return;
+    if (t->owner == local_) return orderAttackUnit(target);
+    if (marchOrder(toV3(t->pos))) return answer(Situation::Attack, selection_);
+    const std::vector<sim::EntityId> mine = selectedAlive();
+    if (mine.empty()) return;
+    // Not at hands' reach yet: the men on foot go up together, in their formation, and the march gives way to the fight as
+    // each comes near (World::engageNow). Horse go in at the gallop, each his own way.
+    std::vector<sim::EntityId> together;
+    if ((toV3(world_->units()[nearestOf(mine, toV3(t->pos)) - 1].pos) - toV3(t->pos)).length() > kEngageMetres)
+        for (sim::EntityId id : mine)
+            if (!world_->units()[id - 1].stats.mounted) together.push_back(id);
+    if (!together.empty()) marchSelection(together, toV3(t->pos), nullptr, false);
+    else ++marches_;
+    for (sim::EntityId id : mine) {
+        sim::Command c{local_, id, sim::Command::Type::AttackUnit, t->pos};
+        c.targetUnit = target;
+        c.engage = true;
+        c.band = marches_;
+        c.queue = c.march = std::find(together.begin(), together.end(), id) != together.end();
+        pending_.push_back(c);
+    }
+    markOrdered(mine);
+    answer(Situation::Attack, mine);
+}
+
+// That one man, whatever it costs (Attack, then a click on him; Ctrl + click): deaf to everyone else on the way.
 void Battle::orderAttackUnit(sim::EntityId target) {
     const sim::Unit* t = world_->findUnit(target);
     if (t == nullptr || !t->alive()) return;
@@ -174,13 +203,13 @@ void Battle::orderAttackUnit(sim::EntityId target) {
         for (sim::EntityId id : mine)
             if (world_->units()[id - 1].stats.ranged.muzzleSpeed <= sim::Fixed::zero() && !world_->units()[id - 1].stats.mounted) together.push_back(id);
         std::erase_if(mine, [&](sim::EntityId id) { return std::find(together.begin(), together.end(), id) != together.end(); });
-        marchSelection(together, toV3(t->pos), nullptr, false);
+        marchSelection(together, toV3(t->pos), nullptr, t->owner != local_);
     }
     const auto attack = [&](sim::EntityId id, bool afterTheMarch) {
         const sim::Unit& u = world_->units()[id - 1];
         sim::Command c{local_, id, sim::Command::Type::AttackUnit, t->pos};
         c.targetUnit = target;
-        c.queue = afterTheMarch;
+        c.queue = c.march = afterTheMarch;
         // The squad-mate left behind (nearest him) is whom he goes back to.
         if (const int s = squadOfUnit_[id - 1]; s >= 0) {
             std::vector<sim::EntityId> stay;
@@ -376,6 +405,53 @@ bool Battle::workIsFoes(int index) const {
     const sim::PlayerId holder = world_->workHolder(static_cast<size_t>(index));
     if (holder == sim::GateState::kNoHolder) return world_->works()[static_cast<size_t>(index)].def.kind != sim::Work::Kind::Watchtower;
     return holder != local_;
+}
+
+bool Battle::onDeck(const Camera& camera, int index, float x, float y, float pixelScale) const {
+    const sim::WorkState& w = world_->works()[static_cast<size_t>(index)];
+    if (!w.standing() || w.def.kind != sim::Work::Kind::Watchtower) return false;
+    // Inside the platform and its railing as they stand on the screen, or (from far off) near its middle.
+    const V3 top = toV3(w.def.a) + V3{0, 0, static_cast<float>(w.def.height.toDouble())}, out = toV3(w.def.out), side{-out.y, out.x, 0};
+    const float half = static_cast<float>(w.def.halfThick.toDouble());
+    float px, py, x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    for (int k = 0; k < 8; ++k) {
+        if (!camera.project(top + out * (k & 1 ? half : -half) + side * (k & 2 ? half : -half) + V3{0, 0, k & 4 ? 1.1f : 0.0f}, px, py)) return false;
+        x0 = std::min(x0, px), x1 = std::max(x1, px), y0 = std::min(y0, py), y1 = std::max(y1, py);
+    }
+    if (x >= x0 && x <= x1 && y >= y0 && y <= y1) return true;
+    if (!camera.project(top + V3{0, 0, 0.5f}, px, py)) return false;
+    return (px - x) * (px - x) + (py - y) * (py - y) < kObstaclePickPx * pixelScale * kObstaclePickPx * pixelScale;
+}
+
+bool Battle::canClimbTo(int index) const {
+    if (index < 0 || static_cast<size_t>(index) >= world_->works().size()) return false;
+    const sim::WorkState& w = world_->works()[static_cast<size_t>(index)];
+    if (!w.standing() || w.def.kind != sim::Work::Kind::Watchtower || w.fire > 0 || world_->perchedOn(static_cast<size_t>(index)) >= sim::World::kPerchPlaces) return false;
+    for (const sim::Unit& u : world_->units())
+        if (u.alive() && u.owner != local_ && u.perch == index) return false;
+    for (sim::EntityId id : selectedAlive())
+        if (sim::World::canClimb(world_->units()[id - 1])) return true;
+    return false;
+}
+
+void Battle::orderClimb(int index) {
+    const V3 at = toV3(world_->works()[static_cast<size_t>(index)].def.a);
+    std::vector<sim::EntityId> able;
+    for (sim::EntityId id : selectedAlive())
+        if (const sim::Unit& u = world_->units()[id - 1]; sim::World::canClimb(u) && u.perch != index) able.push_back(id);
+    const auto bow = [&](sim::EntityId id) { return world_->units()[id - 1].stats.ranged.kind == sim::ProjectileKind::Arrow && world_->units()[id - 1].stats.ranged.muzzleSpeed > sim::Fixed::zero(); };
+    std::stable_sort(able.begin(), able.end(), [&](sim::EntityId a, sim::EntityId b) {
+        if (bow(a) != bow(b)) return bow(a);
+        return (toV3(world_->units()[a - 1].pos) - at).length() < (toV3(world_->units()[b - 1].pos) - at).length();
+    });
+    able.resize(std::min(able.size(), static_cast<size_t>(std::max(0, sim::World::kPerchPlaces - world_->perchedOn(static_cast<size_t>(index))))));
+    if (able.empty()) return;
+    for (sim::EntityId id : able) {
+        issue(local_, id, sim::Command::Type::Move, at);
+        pending_.back().occupy = true;
+    }
+    markOrdered(able);
+    answer(Situation::Move, able);
 }
 
 bool Battle::isEngine(sim::EntityId id) const {
@@ -588,19 +664,15 @@ Battle::Pick Battle::pickAt(const Camera& camera, float x, float y, float pixelS
     if (const int32_t w = world_->workAt(toSim(ground), sim::Fixed::fromRatio(3, 2)); w >= 0) {
         p.kind = Pick::Kind::Work;
         p.index = w;
+        p.deck = onDeck(camera, w, x, y, pixelScale);
         return p;
     }
     for (size_t i = 0; i < world_->works().size(); ++i) {
-        const sim::WorkState& w = world_->works()[i];
-        if (!w.standing() || w.def.kind != sim::Work::Kind::Watchtower) continue;
-        float px, py;
-        const V3 top = toV3(w.def.a) + V3{0, 0, static_cast<float>(w.def.height.toDouble()) + 0.5f};
-        if ((top - ground).length() > 40.0f || !camera.project(top, px, py)) continue;
-        if ((px - x) * (px - x) + (py - y) * (py - y) < kObstaclePickPx * pixelScale * kObstaclePickPx * pixelScale) {
-            p.kind = Pick::Kind::Work;
-            p.index = static_cast<int>(i);
-            return p;
-        }
+        if ((toV3(world_->works()[i].def.a) - ground).length() > 40.0f || !onDeck(camera, static_cast<int>(i), x, y, pixelScale)) continue;
+        p.kind = Pick::Kind::Work;
+        p.index = static_cast<int>(i);
+        p.deck = true;
+        return p;
     }
     // The castle walls: the tap lands on its walk (struck in the face or on top), or at its foot.
     const auto& rings = worldRegion().ramparts();
@@ -657,6 +729,7 @@ Battle::Intent Battle::intentAt(const Camera& camera, float x, float y, float pi
         if (p.kind == K::None) return Intent::None;
         return p.kind == K::Ground && world_->douses(toSim(p.at)) ? Intent::Cannot : Intent::AttackGround;  // (not in water)
     }
+    if (mode == OrderMode::RaiseBanner) return p.kind == K::Ground ? Intent::Move : p.kind == K::None ? Intent::None : Intent::Cannot;
     if (mode == OrderMode::Detonate || mode == OrderMode::TakeSatchel) return p.kind == K::None ? Intent::None : Intent::AttackGround;
     if (mode == OrderMode::LightRun) return p.kind == K::None ? Intent::None : p.kind == K::Own || p.kind == K::Enemy ? Intent::Attack : Intent::AttackGround;
     if (mode == OrderMode::Guard) return p.kind == K::Own ? Intent::Select : Intent::Cannot;
@@ -683,7 +756,7 @@ Battle::Intent Battle::intentAt(const Camera& camera, float x, float y, float pi
         case K::Gate: return Intent::AttackObject;
         case K::Piece:
         case K::Keg: return Intent::AttackObject;
-        case K::Work: return workIsFoes(p.index) ? Intent::AttackObject : Intent::Move;
+        case K::Work: return workIsFoes(p.index) && !(p.deck && canClimbTo(p.index)) ? Intent::AttackObject : Intent::Move;
         case K::Wall:
         case K::Obstacle:
         case K::Ground: return Intent::Move;
@@ -707,6 +780,20 @@ std::string Battle::intentWords(const Camera& camera, float x, float y, float pi
         cannot = true;
         return p.kind == K::Wall ? "Only engines, grenadiers and wizards can strike at a wall" : "Only engines, grenadiers and wizards can strike at that";
     }
+    if (mode == OrderMode::Normal && p.kind == K::Work && p.deck && canClimbTo(p.index)) return "Climb the watchtower";
+    if (mode == OrderMode::Normal && p.kind == K::Ground && conquest_)
+        for (size_t i = 0; i < conquest_->continent().cities().size(); ++i) {
+            sim::Vec3 well;
+            if (!conquest_->continent().wellOf(i, well) || std::hypot(toV3(well).x - origin().x - p.at.x, toV3(well).y - origin().y - p.at.y) > 2.5f) continue;
+            if (const auto& town = conquest_->cities()[i]; town.frozen) {
+                if (town.owner != local_) return "Its well is ice: the town is not free";
+                for (sim::EntityId id : mine)
+                    if (sim::Conquest::canBless(static_cast<sim::UnitType>(world_->units()[id - 1].stats.type))) return "Bless the town, and break its frost";
+                return "Its well is ice: a priest or a hero can bless the town";
+            }
+            for (sim::EntityId id : mine)
+                if (const sim::Unit& u = world_->units()[id - 1]; u.hp < u.stats.maxHp && u.stats.gait != sim::Gait::Wheeled) return "Drink at the well";
+        }
     if (p.kind != K::Work || p.index < 0 || static_cast<size_t>(p.index) >= world_->works().size()) return "";
     if (mode == OrderMode::Normal && !workIsFoes(p.index)) return "";  // (one's own: a march there)
     const sim::WorkState& w = world_->works()[static_cast<size_t>(p.index)];
@@ -893,9 +980,32 @@ std::vector<Battle::RangeRing> Battle::rangeRings() const {
     return out;
 }
 
+// From one point of a route to the next as he will walk it, round whatever is in the way: found when the point is set and kept
+// (the sim finds it again, the same, when he sets out on that leg).
+std::vector<V3> Battle::wayFor(const sim::Unit& u, const V3& from, const V3& to) const {
+    if (u.stats.flyAltitude > sim::Fixed::zero()) return {from, to};
+    const auto half = [](float v) { return static_cast<int32_t>(std::lround(v * 2.0f)); };
+    const std::array<int32_t, 5> key{half(from.x), half(from.y), half(to.x), half(to.y), static_cast<int32_t>(u.stats.gait)};
+    if (wayWorld_ != world_ || world_->tick() - wayTick_ > 10 * sim::kTicksPerSecond || ways_.size() > 600) ways_.clear(), wayWorld_ = world_, wayTick_ = world_->tick();
+    auto it = ways_.find(key);
+    if (it == ways_.end()) {
+        std::vector<V3> way{from};
+        for (const sim::Vec3& p : world_->wayBetween({toFixed(from.x), toFixed(from.y), sim::Fixed::zero()}, {toFixed(to.x), toFixed(to.y), sim::Fixed::zero()}, u.stats.gait)) {
+            V3 q = toV3(p);
+            q.z = floorAt(q);
+            way.push_back(q);
+        }
+        way.back() = to;
+        it = ways_.emplace(key, std::move(way)).first;
+    }
+    std::vector<V3> out = it->second;
+    out.front() = from, out.back() = to;
+    return out;
+}
+
 // The legs of the queues behind the orders in hand, one per queued order, each in the look of its own stance (sim::World::stanceOfOrder)
-// and numbered from 1. They start where the order before ends (the end of his route now, or where he stands), and run straight:
-// the way round something is found only when the order begins. The player's own men only; a leg after a quarry the player cannot see
+// and numbered from 1. They start where the order before ends (the end of his route now, or where he stands), and go the way he
+// will (wayFor). The player's own men only; a leg after a quarry the player cannot see
 // is not drawn (nor any after it), as the line to a hunted foe is not.
 void Battle::queuedRoutes(std::vector<RouteIn>& routes) const {
     const auto& units = world_->units();
@@ -928,7 +1038,7 @@ void Battle::queuedRoutes(std::vector<RouteIn>& routes) const {
                 to = toV3(c.target);
             }
             to.z = floorAt(to);
-            r.points = {from, to};
+            r.points = wayFor(u, from, to);
             from = to;
             routes.push_back(std::move(r));
         }
@@ -991,7 +1101,7 @@ void Battle::plannedRoutes(std::vector<RouteIn>& routes) const {
             to = toV3(p.cmd.target);
         }
         to.z = floorAt(to);
-        r.points = {end[id], to};
+        r.points = wayFor(u, end[id], to);
         end[id] = to;
         routes.push_back(std::move(r));
     }

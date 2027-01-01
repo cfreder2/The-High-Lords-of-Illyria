@@ -42,6 +42,8 @@ constexpr int32_t kStallTicks = 2 * kTicksPerSecond;
 constexpr Fixed kPersonalSpace = Fixed::fromRatio(1, 2);
 // A man running with a satchel's fuse lit goes this much faster than his run (World::lightAndRun).
 constexpr int32_t kSprintPct = 130;
+// The files' way has a point at least this often.
+constexpr Fixed kMarchStage = Fixed::fromInt(12);
 // ... and on open ground as far as this: a block's width, not a column's (planMarch).
 constexpr Fixed kMarchFileWide = Fixed::fromInt(40);
 // Bodies walking through loose remains kick them along.
@@ -81,7 +83,7 @@ constexpr int32_t kHeroLevels[] = {3, 7, 12, 18, 25, 33, 42, 52};
 // and hit points. (A rank's damage is a small edge: world_edges.cpp.)
 constexpr int32_t kBlessingDamagePct = 10;
 constexpr Fixed kMarchQuickest = Fixed::fromRatio(3, 2);
-constexpr int32_t kHeroLevelDamagePct = 6;
+constexpr int32_t kHeroLevelDamagePct = 13;
 constexpr Fixed kRankBlockBonus = Fixed::fromRatio(3, 100);
 
 // Largest obstacle extent, for grid queries (more where a region has larger:
@@ -417,6 +419,7 @@ void World::removeUnit(EntityId id) {
         forget(o.targetUnit);
         forget(o.rally);
         forget(o.engageFoe);
+        forget(o.preyMan);
         forget(o.lastAttacker);
         forget(o.thrower);
         forget(o.foe);
@@ -428,7 +431,7 @@ void World::removeUnit(EntityId id) {
     for (Projectile& p : spawned_) forget(p.shooter);
     freeSlots_.insert(std::lower_bound(freeSlots_.begin(), freeSlots_.end(), id, std::greater<EntityId>()), id);
     broadValid_ = false;
-    pathCache_.clear();
+    pathCache_.clear(), bodyRoutes_.clear();
 }
 
 void World::clearFight(uint64_t seed) {
@@ -465,7 +468,7 @@ void World::clearFight(uint64_t seed) {
     initWorks();  // (the garrisons mend their works between fights: docs/GAME_DESIGN.md, "Outworks and timber")
     unitGrid_.clear();
     broadValid_ = false;
-    pathCache_.clear();
+    pathCache_.clear(), bodyRoutes_.clear();
     mounts_.clear();
     nextMount_ = 1;
     remainsAdded_ = 0;
@@ -611,6 +614,8 @@ void World::step(std::span<const Command> commands) {
     // Those let loose together go as packs (world_scavenge.cpp).
     if (raids) formPacks();
     buildBroad();
+    updateHearts();
+    keepRanks();
     updateRanks();
     updateGates();
     keepGates();
@@ -642,7 +647,7 @@ void World::step(std::span<const Command> commands) {
     updateMorale();
     callForHelp();
     applyZone();
-    pathCache_.clear();
+    pathCache_.clear(), bodyRoutes_.clear();
     ++tick_;
 }
 
@@ -818,16 +823,26 @@ void World::startOrder(Unit& unit, const Command& cmd) {
             lightAndRun(*u, cmd);
             break;
         case Command::Type::Move: {
-            const Vec3 target = insideParapet(clearOfStone(cmd.target, u->stats), u->stats.radius);
+            Vec3 target = insideParapet(clearOfStone(cmd.target, u->stats), u->stats.radius);
+            if (nav_ && target.z <= groundHeight(target.x, target.y) + Fixed::one()) target = nav_->besideHouse(target, u->stats.radius + Fixed::fromRatio(1, 10));
             beginMove(*u, target, cmd.speed, cmd.face);
-            if (cmd.march) planMarch(*u, target, cmd.marchFrom, cmd.marchTo);
+            if (cmd.march) planMarch(*u, target, cmd.marchFrom, cmd.marchTo, cmd.marchMen);
             else planPath(*u, target);
-            u->occupying = cmd.occupy;
-            u->occupyAt = target;
-            // Sent onto a watchtower: a bowman climbs it when he gets there (world_works.cpp).
+            // Sent onto a watchtower: a bowman climbs it when he gets there (world_works.cpp), and any man on foot told to take
+            // it for his place (Command::occupy: a click on its platform).
             if (const int32_t t = workAt(cmd.target, Fixed::fromRatio(1, 2)); t >= 0 && works_[static_cast<size_t>(t)].def.kind == Work::Kind::Watchtower &&
-                                                                       u->stats.ranged.kind == ProjectileKind::Arrow && u->stats.ranged.muzzleSpeed > Fixed::zero() && !u->stats.mounted)
-                u->perch = u->perch >= 0 ? u->perch : -2 - t;
+                                                                       ((u->stats.ranged.kind == ProjectileKind::Arrow && u->stats.ranged.muzzleSpeed > Fixed::zero() && !u->stats.mounted) || (cmd.occupy && canClimb(*u)))) {
+                if (cmd.occupy && u->perch == t) {  // (up there already: he stays)
+                    u->hasMoveTarget = false;
+                    u->path.clear();
+                } else {
+                    u->perch = u->perch >= 0 ? u->perch : -2 - t;
+                    if (cmd.occupy && u->perch == -2 - t) planPath(*u, u->moveTarget = ladderFoot(static_cast<size_t>(t), *u));
+                }
+            } else {
+                u->occupying = cmd.occupy;
+                u->occupyAt = target;
+            }
             break;
         }
         case Command::Type::AttackGate:
@@ -904,6 +919,16 @@ void World::planPath(Unit& u, const Vec3& to) {
     u.pathIndex = 0;
     if (config_.region && !config_.region->ramparts().empty() && planRampartPath(u, to)) return;
     groundPath(u.pos, to, u.path, u.stats.gait);
+    if (nav_) nav_->roundHouses(u.pos, u.path, u.stats.gait);
+}
+
+// The way a man would go from one place to another, as planPath would have it: for showing the legs of a route before he walks them.
+std::vector<Vec3> World::wayBetween(const Vec3& from, const Vec3& to, Gait gait) const {
+    std::vector<Vec3> out;
+    if (!nav_ || !nav_->findPath(from, to, out, gait) || out.empty()) out = {to};
+    out.back() = to;
+    if (nav_) nav_->roundHouses(from, out, gait);
+    return out;
 }
 
 // Whether the way from a to b is clear of stone and water and runs over ground a man walks at his pace
@@ -921,7 +946,12 @@ bool World::openStraight(const Vec3& a, const Vec3& b, Gait gait) const {
     return true;
 }
 
-void World::planMarch(Unit& u, const Vec3& to, const Vec3& from, const Vec3& goal) {
+void World::planMarch(Unit& u, const Vec3& to, const Vec3& from, const Vec3& goal, int32_t men) {
+    marchPath(u, to, from, goal, men);
+    if (nav_) nav_->roundHouses(u.pos, u.path, u.stats.gait);
+}
+
+void World::marchPath(Unit& u, const Vec3& to, const Vec3& from, const Vec3& goal, int32_t men) {
     if (!nav_) {
         planPath(u, to);
         return;
@@ -946,8 +976,10 @@ void World::planMarch(Unit& u, const Vec3& to, const Vec3& from, const Vec3& goa
     u.path.clear();
     u.pathIndex = 0;
     // One route for the squad (planned once a tick for all of them).
-    std::vector<Vec3> route;
-    if (openStraight(from, goal, u.stats.gait)) {
+    std::vector<Vec3> route = bodyRoute(from, goal, u.stats.gait, men);
+    if (!route.empty()) {
+        // (Round a narrow place: chosen for them all.)
+    } else if (openStraight(from, goal, u.stats.gait)) {
         // Across open ground the group takes the straight line, not the road's: a marching
         // soldier is held to the group's pace (Command::speed), so a road saves him nothing,
         // and the cheapest way for everyone is one lane down it (a column of the whole army).
@@ -958,6 +990,22 @@ void World::planMarch(Unit& u, const Vec3& to, const Vec3& from, const Vec3& goa
     if (route.size() <= 1) {
         groundPath(u.pos, to, u.path, u.stats.gait);
         return;
+    }
+    // A point every so often along it: the files keep their width up to a narrow place, fold there, and open out again past
+    // it. (With only the route's own turns they drew together from the first stride, and were apart again only at the end.)
+    bool byStone = nav_->nearSite(from) || nav_->nearSite(to);
+    for (const Vec3& r : route) byStone = byStone || nav_->nearSite(r);
+    if (!byStone) {
+        std::vector<Vec3> close;
+        Vec3 last = from;
+        for (const Vec3& r : route) {
+            const Vec3 leg = (r - last).flat();
+            const int64_t n = r.z != Fixed::zero() || last.z != Fixed::zero() ? 1 : (leg.length() / kMarchStage).floorToInt() + 1;
+            for (int64_t i = 1; i < n; ++i) close.push_back(last.flat() + leg * Fixed::fromRatio(i, n));
+            close.push_back(r);
+            last = r;
+        }
+        route = std::move(close);
     }
     // Each soldier keeps his file, to the side of the route by his own place's
     // offset from the group's goal. On open ground the whole width of the
@@ -987,6 +1035,8 @@ void World::planMarch(Unit& u, const Vec3& to, const Vec3& from, const Vec3& goa
             bool ok = !nav_->blocked(p) && (g == onRoute || (wide && open(onRoute) && (open(g) || g == Ground::Road)));
             if (ok && wide && (nav_->nearSite(p) || !nav_->clearLine(p, route[k + 1], u.stats.gait) ||
                                 (!u.path.empty() && !nav_->clearLine(u.path.back(), p, u.stats.gait)))) ok = false;
+            // (His narrow file too must be there to be walked to: else the route's own point, which his last one was chosen in sight of.)
+            if (ok && !wide && !stoneNear && !u.path.empty() && !nav_->clearLine(u.path.back(), p, u.stats.gait)) ok = false;
             // By a site's stone his file's way must stay as clear of it as the
             // route's: from his last point and on to the route's next, else he
             // closes on the route there (a file on the inside of a corner).
@@ -1480,7 +1530,15 @@ bool World::breaksIntoRun(Unit& u, Fixed footing) {
     return u.running = true;
 }
 
-bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
+bool World::walk(Unit& u, const Vec3& bound, Fixed speedScale) {
+    // Going round a trunk he could not get by: the points of his way about it first (skirtTrunks).
+    Vec3 to = bound;
+    if (!u.skirt.empty()) {
+        if ((bound - u.skirtTo).flat().lengthSq() > Fixed::fromInt(36) || tick_ - u.trunkTick > 12 * kTicksPerSecond) u.skirt.clear();
+        while (!u.skirt.empty() && (u.skirt.front() - u.pos).flat().lengthSq() < Fixed::fromRatio(9, 100)) u.skirt.erase(u.skirt.begin());
+        if (!u.skirt.empty()) to = u.skirt.front();
+    }
+    const bool skirting = !u.skirt.empty();
     const Vec3 delta = (to - u.pos).flat();
     const Fixed dist = delta.length();
     const Ground under = groundAt(u.pos.x, u.pos.y);
@@ -1580,6 +1638,16 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
         };
         Vec3 c;
         if (inside(next, c)) {
+            // Slipping by it takes a man a second or so. One who has got nowhere by then stands in a notch between two of
+            // them, or goes to and fro between them: he looks for the way round them all. (A minotaur walked into a birch
+            // for good, an oak at his other shoulder.)
+            constexpr uint32_t kTry = 3 * kTicksPerSecond / 2;
+            if (u.trunkSince == 0 || tick_ - u.trunkTick > kTicksPerSecond) u.trunkSince = static_cast<uint32_t>(tick_) + 1, u.trunkAt = u.pos;
+            if (!skirting) u.trunkTick = static_cast<uint32_t>(tick_);
+            if (tick_ + 1 - u.trunkSince >= kTry) {
+                if ((u.pos - u.trunkAt).flat().lengthSq() < Fixed::fromRatio(9, 4)) u.skirt = skirtTrunks(u, bound), u.skirtTo = bound, u.trunkTick = static_cast<uint32_t>(tick_);
+                u.trunkSince = static_cast<uint32_t>(tick_) + 1, u.trunkAt = u.pos;
+            }
             Vec3 n = (u.pos - c).flat();
             const Fixed len = n.length();
             if (len > Fixed::zero()) {
@@ -1606,7 +1674,7 @@ bool World::walk(Unit& u, const Vec3& to, Fixed speedScale) {
     const Vec3 moved = (next - u.pos).flat();
     u.pos = next;
     if (moved.lengthSq() > Fixed::zero()) kickRemains(u, u.facing);
-    return dist <= stepLen && !aside;
+    return dist <= stepLen && !aside && !skirting;
 }
 
 void World::stickInShield(Unit& u, const Projectile& p, const Vec3& at) {
@@ -1810,6 +1878,8 @@ void World::updateUnit(Unit& u) {
     if (const int gate = gateToHack(u); gate >= 0) {
         // At a shut gate on the way in: hack at the timbers.
         hackGate(u, gate);
+    } else if (u.engaging && engageStep(u)) {
+        // At a foe's squad: the nearest of it, and whoever comes between (world_band.cpp).
     } else if (u.targetUnit != kNoEntity) {
         // Ordered at one soldier: after him, wherever he goes (a scavenger
         // with something in hand throws it at him instead). A flier goes over the walls and the miles as for a move.
@@ -1824,7 +1894,8 @@ void World::updateUnit(Unit& u) {
     } else if (u.hasMoveTarget) {
         // Marching with initiative: he answers whoever strikes him or
         // crosses his path, on a leash from his route (world_orders.cpp).
-        if (marchInitiative(u)) {
+        if (marchInitiative(u) || marchShot(u)) {
+            u.behind = std::min(u.behind + 1, 10 * static_cast<int32_t>(kTicksPerSecond));
             u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
             return;
         }
@@ -1868,7 +1939,10 @@ void World::updateUnit(Unit& u) {
         chargeOn(u);
         // A squad marches at its slowest member's pace, keeping its formation; and a march that is given quicker
         // than a man's own pace (a hero's Winged Sandals carry his whole stack) takes him with it, half as fast again at most.
-        const Fixed pace = u.marchSpeed > Fixed::zero() ? min(u.marchSpeed / u.stats.moveSpeed, kMarchQuickest) : Fixed::one();
+        Fixed pace = u.marchSpeed > Fixed::zero() ? min(u.marchSpeed / u.stats.moveSpeed, kMarchQuickest) : Fixed::one();
+        if (u.inStep > Fixed::zero()) pace = u.inStep;  // keeping rank with the rest (world_band.cpp, keepRanks)
+        // (Stopped to fight or to shoot on the way: he makes it up at his own pace.)
+        if (u.behind > 0) --u.behind, pace = max(pace, Fixed::one());
         if (followPath(u, pace)) {
             u.hasMoveTarget = false;
             u.path.clear();
@@ -1936,9 +2010,9 @@ void World::updateUnit(Unit& u) {
     } else if (kite(u)) {
         // Slower foot closing while he reloads: back a stride, to loose again (world_tactics.cpp).
     } else if (Unit* enemy = u.stats.melee.damage > 0 ? meleeTarget(u, lastFoe) : nullptr;
-               enemy != nullptr && !outruns(u, *enemy) && (!u.hold || withinHold(u, *enemy) || holdsBy(u, *enemy)) &&
+               enemy != nullptr && !outruns(u, *enemy) && (!(u.hold || keepsRing(u)) || withinHold(u, *enemy) || holdsBy(u, *enemy)) &&
                (!u.posted || withinPost(u, *enemy) || (outFromPost(u, *enemy) && !enemy->fleeing())) &&
-               !shootsInstead(u, *enemy)) {
+               (u.posted || !astray(u, *enemy)) && !shootsInstead(u, *enemy)) {
         // (Not one he cannot catch: shieldTarget, below. A man told to hold strikes only what comes to him.)
         u.support = kNoEntity;
         // (A bowman with a foe on him draws his knife: `support` would have him keep his distance, and he stood there and died.)
@@ -1972,6 +2046,8 @@ void World::updateUnit(Unit& u) {
         // Turned back from a rout: to his squad's place (world_tactics.cpp).
     } else if (returnToPost(u)) {
         // Back to the ground he was posted on (world_tactics.cpp).
+    } else if (rejoin(u)) {
+        // Parted from his band with nothing to fight: back to it (world_band.cpp).
     } else if (lordKeepsUp(u)) {
         // A lord with no order keeps within his call of his host's foot (world_tactics.cpp).
     } else if (seekWounded(u)) {
@@ -2125,7 +2201,7 @@ void World::separateBodies() {
     }
     for (uint32_t i = 0; i < units_.size(); ++i) {
         Unit& a = units_[i];
-        if (!a.alive() || a.inAir() || a.perch >= 0 || a.errand.aloft()) continue;  // (a man on a watchtower stands on its platform: world_works.cpp)
+        if (!a.alive() || a.inAir() || a.perch >= 0 || a.climb > 0 || a.errand.aloft()) continue;  // (a man on a watchtower stands on its platform: world_works.cpp)
         const Fixed radius = a.stats.radius;
         const bool aFiles = filing(a);
         unitGrid_.queryRuns(a.pos.x, a.pos.y, radius + maxRadius, [&](uint32_t first, uint32_t last) {
@@ -2142,7 +2218,9 @@ void World::separateBodies() {
                 // there was room between them. With the room, men who came to such a place together stood round it, each
                 // kept out of reach of it by the others for good (of four pikemen sent in through their own gate, one got in).
                 const bool file = friends && aFiles && filing(b) && a.path[a.pathIndex] == b.path[b.pathIndex];
-                const Fixed reach = radius + body.radius + (friends && !file ? kPersonalSpace : Fixed::zero());
+                // ... and a man on his way slips between two who stand in their places (into a ring or a square that has closed).
+                const bool slips = friends && ((a.hasMoveTarget && b.posted && !b.hasMoveTarget) || (b.hasMoveTarget && a.posted && !a.hasMoveTarget));
+                const Fixed reach = radius + body.radius + (friends && !file && !slips ? kPersonalSpace : Fixed::zero());
                 const Fixed distSq = d.lengthSq();
                 if (j <= i || distSq >= reach * reach) continue;  // each pair once, and only the touching
                 Fixed dist = sqrt(distSq);
@@ -2242,7 +2320,7 @@ void World::separateBodies() {
         if (u.present()) keepOnWalk(u);  // the thrown too
     }
     for (Unit& u : units_) {
-        if (u.present() && !u.inAir() && u.flight == Unit::Flight::Grounded && u.perch < 0 && !u.errand.aloft()) u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
+        if (u.present() && !u.inAir() && u.flight == Unit::Flight::Grounded && u.perch < 0 && u.climb == 0 && !u.errand.aloft()) u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
     }
 }
 
@@ -2573,6 +2651,8 @@ void World::setVeterancy(EntityId id, int32_t rank, int32_t blessings) {
         u->hp += gain;
     }
 }
+
+int32_t heroRankKills(int32_t rank) { return rank <= 0 ? 0 : kHeroLevels[std::min(rank, 8) - 1]; }
 
 void World::creditKill(Unit& killer) {
     ++killer.kills;
@@ -3168,7 +3248,12 @@ void World::updateProjectiles() {
                 impacts_.push_back({ImpactEvent::Kind::Ground, at, p.vel, p.id, kNoEntity, false, {}});
                 spawnDebris(RemainKind::Arrow, p.owner, at - normalized(seg) * Fixed::fromRatio(1, 20), -p.vel.flat() / Fixed::fromInt(kGlanceDivisor));
             } else {
-                placeRemain(RemainKind::Arrow, p.owner, at, normalized(p.vel));  // stuck in the wood
+                // Stuck in the wood; not in a tree's leaves, which it goes through to the ground beyond.
+                if (const Obstacle* o = what >= 0 ? &config_.region->obstacles()[static_cast<size_t>(what)] : nullptr;
+                    o && (o->kind == Obstacle::Kind::Pine || o->kind == Obstacle::Kind::Oak || o->kind == Obstacle::Kind::Bush) && (at - o->pos).flat().length() > o->radius + Fixed::fromRatio(1, 5))
+                    groundArrow(p, at);
+                else
+                    placeRemain(RemainKind::Arrow, p.owner, at, normalized(p.vel));
                 impacts_.push_back({ImpactEvent::Kind::Ground, at, p.vel, p.id, kNoEntity, false, {}});
                 arrowInWork(p, what);  // (a fire arrow in timber: world_works.cpp)
             }
@@ -3182,7 +3267,7 @@ void World::updateProjectiles() {
                 // Stopped by a trunk, stepped aside from in loose order, or past a man going too fast (world_formation.cpp):
                 // it sticks in the ground by him.
                 if (covered) tell(TacticEvent::Kind::Cover, *hit);
-                placeRemain(RemainKind::Arrow, p.owner, at, normalized(p.vel));
+                groundArrow(p, at);
                 impacts_.push_back({ImpactEvent::Kind::Ground, at, p.vel, p.id, kNoEntity, false, {}});
             } else if (shieldBlocks(*hit, p.vel, wading(*hit) || hit->running ? Fixed::fromRatio(1, 2) : Fixed::one())) {  // (a man wading or running cannot keep his shield up)
                 // Caught: the arrow stays in the shield.
@@ -3443,6 +3528,24 @@ EntityId World::placeSatchel(PlayerId owner, const Vec3& pos, const Explosive& e
     return p.id;
 }
 
+// An arrow past whom or what it might have struck at `at`: into the ground beyond, where it was coming down, or a few metres on if
+// it flew flat. (Left where it was, it hung in the air.)
+void World::groundArrow(const Projectile& p, const Vec3& at) {
+    const Vec3 flat = p.vel.flat();
+    const Fixed over = at.z - surfaceBelow(at.x, at.y, at.z), speed = flat.length();
+    Fixed on = Fixed::fromInt(5);
+    if (p.vel.z < Fixed::zero()) on = min(on, max(Fixed::zero(), over) * speed / -p.vel.z);
+    Vec3 to = speed > Fixed::zero() ? at + flat * (on / speed) : at;
+    if (config_.region) {
+        const Fixed edge = Fixed::fromInt(int64_t{config_.region->terrain().cells()}) * config_.region->terrain().cellSize() - Fixed::one();
+        to.x = clamp(to.x, Fixed::one(), edge), to.y = clamp(to.y, Fixed::one(), edge);
+    }
+    to.z = surfaceBelow(to.x, to.y, at.z);
+    Vec3 way = p.vel;
+    way.z = min(way.z, -speed / 3);
+    placeRemain(RemainKind::Arrow, p.owner, to, normalized(way));
+}
+
 void World::placeRemain(RemainKind kind, PlayerId owner, const Vec3& pos, const Vec3& dir, uint8_t source, uint32_t whose) {
     // In the water an arrow, a blade or a bone sinks out of sight; a part of a body stays, and floats if there is
     // water enough under it (world_drift.cpp).
@@ -3672,6 +3775,15 @@ uint64_t World::checksum() const {
             h.addU64(u.lastAttacker);
             h.addU64(u.attackedTick);
         }
+        if (u.band != 0 || u.rejoining || u.engaging || u.settling || u.behind != 0) {
+            h.addU64(u.band);
+            h.addU64((u.rejoining ? 1u : 0u) | (u.engaging ? 2u : 0u) | (u.settling ? 4u : 0u));
+            h.addU64(u.preyOwner);
+            h.addU64(u.preySquad);
+            h.addU64(u.preyMan);
+            h.addI64(u.behind);
+            h.addI64(u.inStep.raw);
+        }
         if (u.struckBy != kNoEntity) {
             h.addU64(u.struckBy);
             h.addU64(u.struckTick);
@@ -3688,6 +3800,11 @@ uint64_t World::checksum() const {
         // Where his leg of the route began, for the leash.
         if (u.hasMoveTarget) hashVec(h, u.routeFrom);
         if (u.hasMoveTarget) hashVec(h, u.stallAt);
+        // Only for one who has found himself against a trunk or a rock.
+        if (u.trunkSince != 0) {
+            h.addU64(u.trunkSince), h.addU64(u.trunkTick), hashVec(h, u.trunkAt);
+            for (const Vec3& p : u.skirt) hashVec(h, p);
+        }
         // The orders waiting (Command::queue): only while there are any, so battles without a queue hash as before.
         if (!u.queue.empty()) {
             h.addU64(u.queue.size());
@@ -3700,7 +3817,8 @@ uint64_t World::checksum() const {
                 hashVec(h, c.marchFrom);
                 hashVec(h, c.marchTo);
                 hashVec(h, c.face);
-                h.addU64((c.force ? 1u : 0u) | (c.occupy ? 2u : 0u) | (c.run ? 4u : 0u));
+                h.addU64((c.force ? 1u : 0u) | (c.occupy ? 2u : 0u) | (c.run ? 4u : 0u) | (c.engage ? 8u : 0u));
+                h.addU64(c.band), h.addI64(c.marchMen);
                 h.addU64(c.targetUnit);
                 h.addU64(c.rally);
                 h.addU64(static_cast<uint64_t>(c.object));

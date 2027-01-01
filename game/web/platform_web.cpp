@@ -335,9 +335,14 @@ void frame() {
     Shell& s = *shell;
     s.input.frame(SDL_GL_GetCurrentWindow());
     s.hud.tick();
-    if (!run::frame()) return;
-    platform::present();
     const platform::Canvas cv = platform::canvas();
+    if (s.hud.filmUp()) {  // it covers the canvas: nothing is drawn under it, and it is shown every frame
+        platform::resizeCanvas(std::max(1, static_cast<int>(cv.cssW * cv.pixelRatio)), std::max(1, static_cast<int>(cv.cssH * cv.pixelRatio)));
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    } else {
+        if (!run::frame()) return;
+        platform::present();
+    }
     s.hud.setPerf(illyria_perf());
     s.overlay.begin(platform::canvasW, platform::canvasH, static_cast<float>(cv.pixelRatio));
     s.hud.draw(s.overlay, static_cast<float>(cv.cssW), static_cast<float>(cv.cssH));
@@ -433,6 +438,7 @@ int main() {
     shell->hud.setSaveFile("campaign.save");
     shell->hud.setSettingsFile("settings.ini");
     illyria_start_mode("title", "{}");
+    if (!EM_ASM_INT({ return navigator.webdriver ? 1 : 0; })) shell->hud.filmFirst();  // (not for a browser a script drives)
     shell->hud.openMenu();
     emscripten_set_mousedown_callback("#canvas", nullptr, true, onMouse);
     emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, onMouse);

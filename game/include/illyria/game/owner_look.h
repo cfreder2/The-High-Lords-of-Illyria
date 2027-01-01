@@ -18,21 +18,21 @@ namespace illyria::game {
 
 struct OwnerLook {
     V3 roof;  // the house tiles' base colour (the shader keeps their texture and shading on it)
-    V3 flag;  // the flag cloth: the lord's colour; undyed linen, with the red cross, for nobody's
+    V3 flag;  // the flag cloth: the lord's colour; the black sun's, for a town of the Darkness
     V3 cone;  // the conical roofs of towers and keep turrets (the cone's shade is already in it)
 };
 
 // A side (or sim::Continent::kNeutral) to its look. A side's pure colour is for
 // cloth and shields (docs/ART_DIRECTION.md), so a lord's roofs are clay and slate
 // with only a cast of his colour, at the brightness of the clay and the slate
-// themselves: his flags say whose the town is. Nobody's town: plain dull clay
-// under the original slate.
+// themselves: his flags say whose the town is. A town of the Darkness: ash and
+// soot (and the frost over it: Renderer::setFrost).
 inline OwnerLook ownerLook(uint8_t owner) {
     OwnerLook look;
     look.flag = bannerColor(owner);
     if (owner >= sim::Continent::kFactionCount) {
-        look.roof = {0.55f, 0.45f, 0.40f};
-        look.cone = {0.30f, 0.32f, 0.38f};
+        look.roof = {0.27f, 0.27f, 0.29f};
+        look.cone = {0.16f, 0.17f, 0.20f};
         return look;
     }
     const V3 c = factionColor(owner);

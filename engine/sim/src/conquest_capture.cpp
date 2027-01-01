@@ -193,8 +193,37 @@ void Conquest::transfer(int32_t city, uint8_t side) {
         // (To the others it is a town changing hands: news to those who can see the town, as the page tells any such.)
         fallOfRealm(loser, side, true);
     }
+    // His last town, and he is not dead: he is told how he stands. (With no lord left it is the end: endRealms.)
+    if (!seat && loser != kNeutral && citiesOwned(loser) == 0) deed(loser, "Our last town has fallen: while our lord lives, take another");
     takeSeat(side, city);
     syncLand();
+}
+
+// A realm is its towns and its lord. With no town and no hero left there is nothing to train men in and nobody to follow: the
+// war is over for that side at once (it used to be looked at each dawn, and a few stragglers in a field kept a war going that
+// nobody could win). What men it has go home.
+void Conquest::endRealms() {
+    for (size_t s = 0; s < sides_.size(); ++s) {
+        const uint8_t side = static_cast<uint8_t>(s);
+        if (!sides_[s].alive || citiesOwned(side) > 0) continue;
+        bool led = false, any = false;
+        for (const Stack& st : stacks_)
+            if (st.owner == side)
+                for (const Army& a : st.armies) led = led || (a.hero() && a.soldiers > 0), any = true;
+        if (led) continue;
+        if (any) {
+            for (Stack& st : stacks_) {
+                if (st.owner != side) continue;
+                for (Army& a : st.armies) release(a);
+                st.armies.clear();
+            }
+            std::erase_if(stacks_, [](const Stack& st) { return st.armies.empty(); });
+        }
+        std::erase_if(transits_, [&](const Transit& t) { return t.owner == side; });
+        sides_[s].alive = false;
+        offers_[s].open = false;
+        deed(side, "Our last town is lost and our lord is dead: the war is over for us");
+    }
 }
 
 int32_t Conquest::bannerSlow(int32_t city) const {

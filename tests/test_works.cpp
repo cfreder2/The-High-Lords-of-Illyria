@@ -131,6 +131,38 @@ TEST(bowmen_climb_a_watchtower_and_shoot_from_its_platform_out_of_reach_of_sword
     CHECK(w.findUnit(up1)->pos.x < m(192));
 }
 
+TEST(any_man_on_foot_told_to_goes_up_the_ladder_step_by_step_and_a_rider_does_not) {
+    World w = field();
+    const size_t t = w.placeWork(tower(at(200, 192)));
+    const EntityId man = w.spawnUnit(0, at(212, 192), -kEast, unitStats(UnitType::HeavyInfantry));
+    const EntityId passer = w.spawnUnit(0, at(188, 180), kEast, unitStats(UnitType::HeavyInfantry));
+    const EntityId rider = w.spawnUnit(0, at(180, 200), kEast, unitStats(UnitType::LightCavalry));
+    std::vector<Command> orders{{0, man, Command::Type::Move, at(200, 192)}, {0, passer, Command::Type::Move, at(200, 192)}, {0, rider, Command::Type::Move, at(200, 192)}};
+    orders[0].occupy = orders[2].occupy = true;
+    Fixed last, highest;
+    Fixed leap;  // the most he rises in a tick
+    for (int k = 0; k < 25 * kTicksPerSecond; ++k) {
+        w.step(k == 0 ? orders : std::vector<Command>{});
+        const Fixed z = w.findUnit(man)->pos.z;
+        leap = max(leap, z - last);
+        last = z;
+        highest = max(highest, z);
+    }
+    std::printf("  up at %.1f m, at most %.2f m a tick\n", last.toDouble(), leap.toDouble());
+    CHECK(w.findUnit(man)->perch == static_cast<int32_t>(t));
+    CHECK(last >= m(6));
+    CHECK(leap < Fixed::fromRatio(1, 4));
+    CHECK(w.findUnit(passer)->perch == -1);  // (sent past it, not up it)
+    CHECK(w.findUnit(rider)->perch == -1);
+    // Told again, he stays; told to go, he comes down and goes.
+    run(w, 5, {orders[0]});
+    CHECK(w.findUnit(man)->perch == static_cast<int32_t>(t));
+    run(w, 12, {{0, man, Command::Type::Move, at(170, 192)}});
+    CHECK(w.findUnit(man)->perch == -1);
+    CHECK(w.findUnit(man)->pos.z < m(1));
+    CHECK(w.findUnit(man)->pos.x < m(192));
+}
+
 TEST(a_boulder_smashes_a_watchtower_its_men_fall_and_its_flying_timber_kills) {
     World w = field(3);
     const size_t t = w.placeWork(tower(at(200, 192)));

@@ -217,6 +217,10 @@ Whether he is the worst of the eight or the best is for the player to decide. Ma
 
 # PART THREE: HOW THE PLAYER HEARS IT
 
+## The landing *(built)*
+
+A Conquest opens on the ship: she comes in to her pier with the men aboard, the lord speaks to them in the bow, and they go ashore. Each of the eight has words of their own (`game/src/landing.cpp`), and none of them says what they are hiding. Malvoren is not aboard. He is standing on the pier, waiting. The first day's news is then: *We have landed. The darkness has corrupted portions of this land. We must secure shelter before the night.* The speeches are words on the screen; no voices are recorded for them yet.
+
 ## VIII. Maren's voice through a war
 
 *Each is spoken once, over the map, when the thing first happens. A war is never the same twice, so each stands on its own, and they grow closer to her as they go.*
@@ -285,13 +289,16 @@ One is the other turned inside out, so a purge can be *seen*: the rays unbend.
 - **While yours flies the fog stays lifted.** Lose it, and the dark comes back over that land.
 - **Any men can do it.** A hero or a priest does it much faster, and only they leave the ground *hallowed*: the dead do not rise there.
 
-## XIII. Towns of darkness
+## XIII. Towns of darkness *(built)*
 
 - Every neutral town and village stands under the black sun, its colours gone to ash.
 - **Its men's eyes glow** with the cold light of the dead, seen from far off at night. A wall at midnight is a row of eyes.
 - **A lord's own old capital** is the hardest of them, and the men on its wall know his name.
-- They fight as they do now: they hold, sally, shoot back or take cover. They are living men, so they can still be frightened.
-- When your banner reaches the top, the light goes out of the eyes of any who still live there, and the town takes your colours.
+- They were living men. The Lich has taken pain and feeling out of them, so they know no fear: they never scatter, and they always mean to kill. They are filthy and in tatters, their skin blackened by frost, and what they bleed is nearly black.
+- They walk the rounds of their town. They still think as men do, which the dead cannot: outnumbered, they form a line on the best ground and make you come to them, and then go in together.
+- Leave them unburied and they rise like anybody else.
+- **The town itself is frozen**: ash, black ice, and a cold light in the cracks. It stays so when they are dead and your banner is up, and its well is ice.
+- **A priest or a hero blesses it** at its well. The dark frost shatters outward from there, the colour comes back, and the well runs.
 
 ## XIV. The buried *(built)*
 

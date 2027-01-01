@@ -108,6 +108,76 @@ void study(Model& m) {
             }
         }
     }
+    // His hands and feet. (Every man has the same bones in the same order, less those that carry nothing: from the elbow a forearm, a
+    // hand and its fingers; from the knee a shin, a foot and its toes. A beast has others, and a man seen only from afar has no hands.)
+    m.handed = !m.above.empty();
+    m.mate.assign(static_cast<size_t>(m.bones), -1);
+    std::vector<float> middle(static_cast<size_t>(m.bones) * 4, 0.0f);
+    const std::vector<uint8_t>& all = m.lods[0].vertices;
+    for (size_t i = 0; m.handed && i + kVertexBytes <= all.size(); i += kVertexBytes) {
+        const uint8_t* v = &all[i];
+        float p[3];
+        std::memcpy(p, v, sizeof p);
+        for (int k = 0; k < 4; ++k) {
+            float* to = &middle[size_t{v[20 + k]} * 4];
+            for (int j = 0; j < 3; ++j) to[j] += p[j] * v[24 + k];
+            to[3] += v[24 + k];
+        }
+    }
+    for (int s = 0; s < 2 && m.handed; ++s) {
+        const int part = s ? kForearmL : kForearmR, fore = m.rootOf[part], hand = fore + 1, shin = m.rootOf[s ? kShinL : kShinR];
+        int last = hand;
+        while (last + 1 < m.bones && m.cuts[static_cast<size_t>(last) + 1].part == part) ++last;
+        m.handed = last - hand >= 12 && shin + 2 < m.bones && m.cuts[static_cast<size_t>(shin) + 2].part == m.cuts[static_cast<size_t>(shin)].part;
+        if (!m.handed) break;
+        Model::Limb& l = m.limbs[s];
+        l.fingersTo = last;
+        // Where one bone goes into the next: the skin both of them carry.
+        const auto seam = [&](int a, int b, float* out) {
+            float weight = 0, sumOf[3] = {};
+            for (size_t i = 0; i + kVertexBytes <= all.size(); i += kVertexBytes) {
+                const uint8_t* v = &all[i];
+                float wa = 0, wb = 0, p[3];
+                for (int k = 0; k < 4; ++k) wa += v[20 + k] == a ? v[24 + k] : 0.0f, wb += v[20 + k] == b ? v[24 + k] : 0.0f;
+                if (wa * wb <= 0) continue;
+                std::memcpy(p, v, sizeof p);
+                for (int k = 0; k < 3; ++k) sumOf[k] += p[k] * wa * wb;
+                weight += wa * wb;
+            }
+            for (int k = 0; k < 3; ++k) out[k] = weight > 0 ? sumOf[k] / weight : 0;
+            return weight > 0;
+        };
+        float palm[3], tips[3] = {}, weight = 0;
+        for (int k = 0; k < 3; ++k) palm[k] = middle[static_cast<size_t>(hand) * 4 + k] / std::max(middle[static_cast<size_t>(hand) * 4 + 3], 1.0f);
+        for (int b = hand + 1; b <= last; ++b) {
+            const float* at = &middle[static_cast<size_t>(b) * 4];
+            for (int k = 0; k < 3; ++k) tips[k] += at[k];
+            weight += at[3];
+        }
+        m.handed = weight > 0 && seam(fore, hand, l.wrist) && seam(shin, shin + 1, l.ankle);
+        if (!m.handed) break;
+        // His arms hang at his sides, his thumbs before him: a shaft goes through his fist fore and aft, in the palm, under the roots of his fingers.
+        float f = 0, x = 0;
+        for (int k = 0; k < 3; ++k) tips[k] /= weight, l.fingers[k] = tips[k] - l.wrist[k], f += l.fingers[k] * l.fingers[k];
+        f = std::sqrt(f);
+        for (int k = 0; k < 3; ++k) l.fingers[k] /= std::max(f, 1e-5f), l.along[k] = (k == 0 ? 1.0f : 0.0f) - l.fingers[0] * l.fingers[k], x += l.along[k] * l.along[k];
+        for (int k = 0; k < 3; ++k) l.along[k] /= std::sqrt(std::max(x, 1e-5f));
+        const float* a = l.along, *g = l.fingers;
+        const float in[3] = {a[1] * g[2] - a[2] * g[1], a[2] * g[0] - a[0] * g[2], a[0] * g[1] - a[1] * g[0]};
+        const float toward = in[1] * (s == 0 ? 1.0f : -1.0f) > 0 ? 1.0f : -1.0f;
+        for (int k = 0; k < 3; ++k) l.grip[k] = 0.4f * palm[k] + 0.6f * tips[k] + toward * in[k] * 0.16f * f;
+        // Each of his left fingers' bones, and the one of his right it answers to.
+        if (s == 1)
+            for (int b = hand + 1; b <= last; ++b) {
+                float least = 1e9f;
+                for (int r = m.rootOf[kForearmR] + 2; r <= m.limbs[0].fingersTo; ++r) {
+                    const float* p = &middle[static_cast<size_t>(b) * 4], *q = &middle[static_cast<size_t>(r) * 4];
+                    if (p[3] <= 0 || q[3] <= 0) continue;
+                    const float dx = p[0] / p[3] - q[0] / q[3], dy = p[1] / p[3] + q[1] / q[3], dz = p[2] / p[3] - q[2] / q[3], d = dx * dx + dy * dy + dz * dz;
+                    if (d < least) least = d, m.mate[static_cast<size_t>(b)] = r;
+                }
+            }
+    }
     for (int k = 0; k < kParts; ++k) m.girth[k] = std::min(count[k] ? sum[k] / static_cast<float>(count[k]) : 0.04f * m.height, 0.12f * m.height);
 }
 
@@ -558,32 +628,201 @@ void carry(const Model& m, const Manner& own, const Bearing& b, float* pose) {
     for (int k = 0, n = m.bones * kPoseFloats; k < n; ++k) pose[k] *= own.size;
 }
 
-void delve(const Model& m, float beat, float* pose, float grip[3], float blade[3]) {
-    grip[0] = blade[0] = 0.5f, grip[1] = blade[1] = 0, grip[2] = 0.8f, blade[2] = 0;
-    if (m.above.empty()) return;
-    // 0 .. 0.35 driven in, .. 0.7 heaved up and round, .. 1 thrown and back.
-    const auto ease = [](float x) { return x = std::clamp(x, 0.0f, 1.0f), x * x * (3 - 2 * x); };
-    const float in = ease(beat / 0.25f) * (1 - ease((beat - 0.35f) / 0.3f)), up = ease((beat - 0.4f) / 0.3f) * (1 - ease((beat - 0.8f) / 0.2f));
-    const auto joint = [&](int part) { return posed(pose, m.rootOf[part], m.cuts[m.rootOf[part]].joint); };
-    const auto limbTurn = [&](uint32_t parts, const Turn& t, const P3& at) {
-        for (int k = 0; k < m.bones; ++k)
-            if (parts & bit(m.cuts[k].part)) about(pose + k * kPoseFloats, t, at);
+namespace {
+P3 operator+(const P3& a, const P3& b) { return {{a.x[0] + b.x[0], a.x[1] + b.x[1], a.x[2] + b.x[2]}}; }
+P3 operator-(const P3& a, const P3& b) { return {{a.x[0] - b.x[0], a.x[1] - b.x[1], a.x[2] - b.x[2]}}; }
+P3 operator*(const P3& a, float s) { return {{a.x[0] * s, a.x[1] * s, a.x[2] * s}}; }
+float dot(const P3& a, const P3& b) { return a.x[0] * b.x[0] + a.x[1] * b.x[1] + a.x[2] * b.x[2]; }
+P3 cross(const P3& a, const P3& b) { return {{a.x[1] * b.x[2] - a.x[2] * b.x[1], a.x[2] * b.x[0] - a.x[0] * b.x[2], a.x[0] * b.x[1] - a.x[1] * b.x[0]}}; }
+float length(const P3& a) { return std::sqrt(dot(a, a)); }
+P3 unit(const P3& a) { return a * (1 / std::max(length(a), 1e-6f)); }
+P3 at3(const float* p) { return {{p[0], p[1], p[2]}}; }
+P3 mix(const P3& a, const P3& b, float t) { return a + (b - a) * t; }
+// Round `axis` (a unit) by an angle; the least turn that takes one way into another; and the turn that takes one pair of ways, square to each other, into another.
+Turn round(const P3& a, float angle) {
+    const float c = std::cos(angle), s = std::sin(angle), v = 1 - c, *u = a.x;
+    return {{{c + u[0] * u[0] * v, u[0] * u[1] * v - u[2] * s, u[0] * u[2] * v + u[1] * s},
+             {u[1] * u[0] * v + u[2] * s, c + u[1] * u[1] * v, u[1] * u[2] * v - u[0] * s},
+             {u[2] * u[0] * v - u[1] * s, u[2] * u[1] * v + u[0] * s, c + u[2] * u[2] * v}}};
+}
+Turn least(const P3& from, const P3& to) {
+    const P3 a = unit(from), b = unit(to), n = cross(a, b);
+    const float s = length(n);
+    return round(s > 1e-5f ? n * (1 / s) : P3{{0, 0, 1}}, std::atan2(s, dot(a, b)));
+}
+Turn into(const P3& a, const P3& b, const P3& toA, const P3& toB) {
+    const P3 c = cross(a, b), toC = cross(toA, toB);
+    Turn t;
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) t.r[i][j] = toA.x[i] * a.x[j] + toB.x[i] * b.x[j] + toC.x[i] * c.x[j];
+    return t;
+}
+P3 turnedBy(const Turn& t, const P3& p) {
+    P3 o;
+    for (int i = 0; i < 3; ++i) o.x[i] = t.r[i][0] * p.x[0] + t.r[i][1] * p.x[1] + t.r[i][2] * p.x[2];
+    return o;
+}
+
+// A stroke, moment by moment. Lengths are for a man whose shoulders are a metre and a half up; y is to the side he throws to.
+struct Stroke {
+    float at;
+    P3 edge, shaft;                    // the spade's edge, and the way from it up the shaft
+    float low;                         // how far up the shaft his forward hand has it (the other keeps to the butt)
+    float tilt;                        // the blade tipped to spill, degrees
+    float lean, turn, sink, on, over;  // his trunk forward and round; his hips down, forward, and to the side he throws to
+    float load;
+};
+constexpr float kShaft = 1.36f, kButt = 1.29f;  // the spade's length, and where his hinder hand has it
+#include "dig_strokes.h"
+constexpr Stroke kResting = {0, {{0.42f, -0.02f, -0.06f}}, {{-0.13f, 0.04f, 0.99f}}, 1.16f, 0, 7, 0, 0.02f, 0, -0.05f, 0};  // both hands on the butt
+}  // namespace
+
+bool delve(const Model& m, float beat, float rest, float side, float share, float* pose, Spade& spade) {
+    if (!m.handed) return false;
+    // This moment of the stroke, on a smooth line through those above.
+    constexpr int kCount = static_cast<int>(std::size(kStrokes));
+    int k1 = kCount - 1;
+    for (int k = 0; k + 1 < kCount; ++k)
+        if (beat >= kStrokes[k].at && beat < kStrokes[k + 1].at) k1 = k;
+    const auto key = [&](int k) -> const Stroke& { return kStrokes[(k + kCount) % kCount]; };
+    const auto when = [&](int k) { return key(k).at + (k < 0 ? -1.0f : k >= kCount ? 1.0f : 0.0f); };
+    const float t1 = when(k1), t2 = when(k1 + 1), u = (beat - t1) / (t2 - t1);
+    const auto along = [&](auto of) {
+        const float a = of(key(k1 - 1)), b = of(key(k1)), c = of(key(k1 + 1)), d = of(key(k1 + 2));
+        const auto slope = [](float lo, float mid, float hi, float before, float after) {  // (level at a turning point: it does not overshoot)
+            const float s0 = (mid - lo) / before, s1 = (hi - mid) / after;
+            return s0 * s1 <= 0 ? 0.0f : 2 * s0 * s1 / (s0 + s1);
+        };
+        const float h = t2 - t1, m1 = slope(a, b, c, t1 - when(k1 - 1), h) * h, m2 = slope(b, c, d, h, when(k1 + 2) - t2) * h, uu = u * u, u3 = uu * u;
+        return (2 * u3 - 3 * uu + 1) * b + (u3 - 2 * uu + u) * m1 + (3 * uu - 2 * u3) * c + (u3 - uu) * m2;
     };
-    P3 hips;
-    const P3 l = joint(kThighL), r = joint(kThighR);
-    for (int k = 0; k < 3; ++k) hips.x[k] = 0.5f * (l.x[k] + r.x[k]);
-    for (int k = 0; k < m.bones; ++k)
-        if (const float w = m.above[static_cast<size_t>(k)]; w > 0) about(pose + k * kPoseFloats, turned((26 + 22 * in - 6 * up) * w, 0, 34 * up * w), hips);
-    const float reach = -34 + 16 * in - 14 * up;  // (his arms out before him)
-    limbTurn(limb(m, kUpperArmR), turned(reach, 0, 0), joint(kUpperArmR));
-    limbTurn(limb(m, kUpperArmL), turned(reach, 0, 0), joint(kUpperArmL));
-    // The spade: through his right hand (or where it would be), its edge in the hole, or up with the earth on it.
-    const P3 elbow = joint(kForearmR);
-    P3 hand = elbow;
-    if (m.parts & bit(kWeapon)) hand = joint(kWeapon);
-    for (int k = 0; k < 3; ++k) grip[k] = hand.x[k];
-    const float round = 0.9f * up, far = 0.78f + 0.1f * up, h = m.height / 1.8f;
-    blade[0] = far * h * std::cos(round), blade[1] = far * h * std::sin(round), blade[2] = (0.12f - 0.27f * in + 0.5f * up) * h;
+    const auto now = [&](auto of) { return along(of) * (1 - rest) + of(kResting) * rest; };
+    P3 edge, shaft;
+    for (int k = 0; k < 3; ++k) edge.x[k] = now([k](const Stroke& s) { return s.edge.x[k]; }), shaft.x[k] = now([k](const Stroke& s) { return s.shaft.x[k]; });
+    const float low = now([](const Stroke& s) { return s.low; }), tilt = now([](const Stroke& s) { return s.tilt; }), lean = now([](const Stroke& s) { return s.lean; });
+    const float turn = now([](const Stroke& s) { return s.turn; }), sink = now([](const Stroke& s) { return s.sink; }), on = now([](const Stroke& s) { return s.on; });
+    const float over = now([](const Stroke& s) { return s.over; });
+    spade.load = std::clamp(now([](const Stroke& s) { return s.load; }), 0.0f, 1.0f);
+
+    // He begins as he was modelled: upright, his arms at his sides.
+    static thread_local std::vector<float> made;
+    made.assign(static_cast<size_t>(m.bones) * kPoseFloats, 0.0f);
+    float* own = made.data();
+    for (int k = 0; k < m.bones; ++k) own[k * kPoseFloats] = own[k * kPoseFloats + 5] = own[k * kPoseFloats + 10] = 1;
+    const auto jointOf = [&](int part) { return posed(own, m.rootOf[part], m.cuts[m.rootOf[part]].joint); };
+    const auto swing = [&](uint32_t parts, const Turn& t, const P3& at) {
+        for (int k = 0; k < m.bones; ++k)
+            if (parts & bit(m.cuts[k].part)) about(own + k * kPoseFloats, t, at);
+    };
+    const float h = 0.5f * (m.cuts[m.rootOf[kUpperArmL]].joint[2] + m.cuts[m.rootOf[kUpperArmR]].joint[2]) / 1.5f;
+    shaft = unit(shaft);
+    edge = edge * h;
+    edge.x[1] *= side, shaft.x[1] *= side;
+
+    // His feet: the one on the side he throws to forward, both turned out a little, and there they stay.
+    const int fore = side > 0 ? 1 : 0;  // (his left)
+    constexpr int kThigh[2] = {kThighR, kThighL}, kShin[2] = {kShinR, kShinL}, kUpper[2] = {kUpperArmR, kUpperArmL}, kFore[2] = {kForearmR, kForearmL};
+    P3 stands[2];
+    for (int s = 0; s < 2; ++s) {
+        const float out = s == 1 ? 1.0f : -1.0f;
+        stands[s] = at3(m.limbs[s].ankle) + P3{{(s == fore ? 0.24f : -0.20f) * h, out * 0.07f * h, 0}};
+    }
+    // His hips go down and over, and he bends and turns from them.
+    for (int k = 0; k < m.bones; ++k) own[k * kPoseFloats + 3] += (on - 0.0022f * lean) * h, own[k * kPoseFloats + 7] += over * side * h, own[k * kPoseFloats + 11] -= sink * h;
+    const P3 hips = mix(jointOf(kThighL), jointOf(kThighR), 0.5f);
+    for (int k = 0; k < m.bones; ++k) {
+        const float w = std::max(m.above[static_cast<size_t>(k)], m.cuts[k].part == kTrunk ? 0.18f : 0.0f);
+        if (w > 0) about(own + k * kPoseFloats, turned(lean * w, 0, turn * side * w), hips);
+    }
+    // He looks at his work.
+    swing(limb(m, kHead), turned(12 - 0.62f * lean + 10 * rest, 0, -0.30f * turn * side), jointOf(kHead));
+
+    // A limb of two bones to where it must be, its joint bent toward `bend`.
+    const auto reach = [&](int upper, int lower, int endBone, const float* end, const P3& to, const P3& bend) {
+        const P3 root = jointOf(upper), knee = jointOf(lower), tip = posed(own, endBone, end);
+        const float a = length(knee - root), b = length(tip - knee);
+        P3 way = to - root;
+        const float d = std::clamp(length(way), std::fabs(a - b) + 0.02f * a, (a + b) * 0.998f);
+        way = unit(way);
+        const float x = (d * d + a * a - b * b) / (2 * d), y = std::sqrt(std::max(0.0f, a * a - x * x));
+        const P3 joint = root + way * x + unit(bend - way * dot(bend, way)) * y;
+        swing(limb(m, upper), least(knee - root, joint - root), root);
+        swing(limb(m, lower), least(posed(own, endBone, end) - joint, root + way * d - joint), joint);
+    };
+    for (int s = 0; s < 2; ++s) {
+        const float out = s == 1 ? 1.0f : -1.0f;
+        const int shin = m.rootOf[kShin[s]], foot = shin + 1;
+        reach(kThigh[s], kShin[s], shin, m.limbs[s].ankle, stands[s], P3{{1, out * 0.28f, 0}});
+        // (His foot flat, whatever his shin does.)
+        const P3 now3 = posed(own, shin, m.limbs[s].ankle);
+        const Turn flat = turned(0, 0, out * (s == fore ? 6.0f : 26.0f));
+        for (int k = foot; k < foot + 2; ++k) {
+            const P3 at = now3 - turnedBy(flat, at3(m.limbs[s].ankle));
+            for (int i = 0; i < 3; ++i) {
+                for (int j = 0; j < 3; ++j) own[k * kPoseFloats + i * 4 + j] = flat.r[i][j];
+                own[k * kPoseFloats + i * 4 + 3] = at.x[i];
+            }
+        }
+    }
+
+    // His hands: the forward one on the shaft, thumb toward the blade; the other at the butt, over it. Each fist is set square to the
+    // shaft, and his arm brought to it. (His fingers close as his right hand's do on what he fights with.)
+    static thread_local std::vector<float> closed;
+    closed.resize(made.size());
+    const int fights = m.find("idle");
+    if (fights >= 0) m.sample(fights, 0, closed.data());
+    for (int s = 0; s < 2; ++s) {
+        const Model::Limb& l = m.limbs[s];
+        const bool hinder = s != fore;
+        const float out = s == 1 ? 1.0f : -1.0f;
+        // (The forward hand slides up the shaft as far as he must to have it.)
+        const P3 shoulder = jointOf(kUpper[s]), elbow = jointOf(kFore[s]);
+        const float most = 0.97f * (length(elbow - shoulder) + length(at3(l.wrist) - at3(m.cuts[m.rootOf[kFore[s]]].joint))) + 0.55f * length(at3(l.grip) - at3(l.wrist));
+        float held = hinder ? kButt : low;
+        while (!hinder && held < 1.12f && length(edge + shaft * (held * h) - shoulder) > most) held += 0.01f;
+        const P3 on3 = edge + shaft * (held * h), thumb = shaft * -1.0f;
+        const int hand = m.rootOf[kFore[s]] + 1;
+        const P3 bend{{-0.45f, out * (hinder ? 0.9f : 0.7f), -0.55f}};
+        P3 knuckles = unit(on3 - jointOf(kFore[s]));
+        for (int pass = 0; pass < 3; ++pass) {
+            knuckles = unit(knuckles - thumb * dot(knuckles, thumb));
+            const Turn t = into(at3(l.along), at3(l.fingers), thumb, knuckles);
+            const P3 wrist = on3 - turnedBy(t, at3(l.grip) - at3(l.wrist));
+            reach(kUpper[s], kFore[s], hand - 1, l.wrist, wrist, bend);
+            const P3 there = posed(own, hand - 1, l.wrist), base = there - turnedBy(t, at3(l.wrist));
+            for (int i = 0; i < 3; ++i) {
+                for (int j = 0; j < 3; ++j) own[hand * kPoseFloats + i * 4 + j] = t.r[i][j];
+                own[hand * kPoseFloats + i * 4 + 3] = base.x[i];
+            }
+            knuckles = unit(there - jointOf(kFore[s]));
+        }
+        // His fingers, as they lie about his right hand in his idle (for his left, the same seen in a glass).
+        const float* palm = closed.data() + (m.rootOf[kForearmR] + 1) * kPoseFloats;
+        const float* h0 = own + hand * kPoseFloats;
+        for (int k = hand + 1; k <= l.fingersTo; ++k) {
+            float* to = own + k * kPoseFloats;
+            const int like = s == 0 ? k : m.mate[static_cast<size_t>(k)];
+            if (fights < 0 || like < 0) {
+                std::memcpy(to, h0, sizeof(float) * kPoseFloats);
+                continue;
+            }
+            const float* f = closed.data() + like * kPoseFloats;
+            float rel[kPoseFloats];
+            for (int i = 0; i < 3; ++i)
+                for (int j = 0; j < 4; ++j) rel[i * 4 + j] = palm[i] * (f[j] - (j == 3 ? palm[3] : 0)) + palm[4 + i] * (f[4 + j] - (j == 3 ? palm[7] : 0)) + palm[8 + i] * (f[8 + j] - (j == 3 ? palm[11] : 0));
+            if (s == 1) rel[1] = -rel[1], rel[4] = -rel[4], rel[6] = -rel[6], rel[7] = -rel[7], rel[9] = -rel[9];
+            for (int i = 0; i < 3; ++i)
+                for (int j = 0; j < 4; ++j) to[i * 4 + j] = h0[i * 4] * rel[j] + h0[i * 4 + 1] * rel[4 + j] + h0[i * 4 + 2] * rel[8 + j] + (j == 3 ? h0[i * 4 + 3] : 0);
+        }
+    }
+
+    // The spade, its hollow up and toward him, tipped as it spills.
+    const P3 across = unit(cross(shaft, P3{{0, 0, 1}}));
+    const P3 face = turnedBy(round(shaft, -tilt * side * kTau / 360), unit(cross(across, shaft)));
+    const P3 butt = edge + shaft * (kShaft * h);
+    for (int k = 0; k < 3; ++k) spade.edge[k] = edge.x[k], spade.butt[k] = butt.x[k], spade.face[k] = face.x[k];
+    for (size_t k = 0; k < made.size(); ++k) pose[k] += (own[k] - pose[k]) * share;
+    return true;
 }
 
 int lodFor(float pixels) { return pixels >= 170 ? 0 : pixels >= 70 ? 1 : pixels >= 16 ? 2 : kCrowd; }

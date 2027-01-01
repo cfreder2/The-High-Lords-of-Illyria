@@ -2321,3 +2321,228 @@ themselves), two to four ruins of each kind, up to ten minutes. Losses are the m
 - **Computer lords alone**, seeds 1 to 4, day 10, the released rules and then these: ruins emptied 2, 1, 1, 1 and then 4, 2, 2, 4; heroes alive of
   eight 2, 3, 1, 0 and then 2, 1, 1, 3 (at day 5: 6, 3, 3, 2 and then 7, 5, 7, 6); towns held by the lords 24, 26, 20, 22 and then 17, 18, 16, 23. The
   ruins do not cost them their heroes, who fall early either way; but the towns go more slowly for the men and days spent.
+
+## A hero's health (2026-12-31)
+
+A level 1 hero, alone, walked down by foot from 12 m, or shot at from 45 m by bowmen until they or two minutes were spent; no orders; 40 fights
+each. "Lives" is the share of fights the hero survived.
+
+| Hit points | 3 light infantry: lives, or falls after | 4 light infantry | 2 heavy infantry | 1 minotaur | 12 archers | 24 archers |
+|---|---|---|---|---|---|---|
+| 260 (before) | 0%, 10 s | 0%, 9 s | 80% | 60% | falls after 55 s | 29 s |
+| 320 | 25%, 12 s | 0%, 11 s | 92% | 60% | 64 s | 36 s |
+| **360 (now)** | 57%, 14 s | 2%, 12 s | 95% | 80% | 73 s | 40 s |
+| 400 | 80%, 15 s | 5%, 13 s | 97% | 100% | 79 s | 45 s |
+| 460 | 95%, 18 s | 17%, 14 s | 100% | 100% | 88 s | 50 s |
+
+- At 360 a hero is worth about three light infantry. A squad still brings one down in about 10 seconds.
+- Each level still adds 8%, so 28 hit points (20 before): 584 at level 9 (420 before).
+
+## The spectrum: every unit against every other, and what each is worth (2026-12-31)
+
+The owner: "for each unit, we need to know where the other units fall on the spectrum, and in 1v1, 2v1, 3v3, 3v1"; "same for a hero". Recruits, on level open ground, 50 m apart, each kind under its own order (foot march on, horse are sent at the foe, archers stand and shoot), 40 fights a cell for the small sizes and 20 for twelve a side and the break-even.
+
+**Break-even: how many of the row it takes to beat six of the column.** Six is an even match; fewer, and the row has the upper hand; "never": not with twenty-four.
+
+| | Light foot | Heavy foot | Pikes | Warriors | Berserkers | Dwarves | Archers | Light horse | Heavy horse | Wolf riders |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Light foot** | 6 | 8 | 6 | 8 | 9 | 8 | 6 | 7 | 10 | 6 |
+| **Heavy foot** | 5 | 7 | 5 | 7 | 7 | 6 | 3 | 7 | 8 | 6 |
+| **Pikes** | 6 | 8 | 7 | 9 | 8 | 8 | 8 | 1 | 1 | 1 |
+| **Warriors** | 5 | 6 | 5 | 6 | 6 | 6 | 3 | 6 | 8 | 5 |
+| **Berserkers** | 4 | 6 | 5 | 7 | 6 | 6 | 3 | 7 | 9 | 7 |
+| **Dwarves** | 5 | 7 | 5 | 7 | 7 | 7 | 3 | 7 | 8 | 7 |
+| **Archers** | 6 | 17 | 5 | 16 | 19 | 15 | 6 | 17 | 22 | 17 |
+| **Light horse** | 5 | 5 | never | 5 | 5 | 5 | 3 | 7 | 10 | 7 |
+| **Heavy horse** | 4 | 4 | never | 4 | 5 | 4 | 2 | 5 | 7 | 4 |
+| **Wolf riders** | 7 | 7 | never | 8 | 5 | 6 | 3 | 6 | 11 | 7 |
+
+**One against one: the row's wins, in percent.**
+
+| | Light foot | Heavy foot | Pikes | Warriors | Berserkers | Dwarves | Archers | Light horse | Heavy horse | Wolf riders |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Light foot** | 40 | 0 | 62 | 0 | 0 | 2 | 92 | 0 | 0 | 0 |
+| **Heavy foot** | 100 | 52 | 100 | 25 | 15 | 77 | 100 | 0 | 0 | 15 |
+| **Pikes** | 37 | 0 | 60 | 0 | 0 | 0 | 80 | 100 | 100 | 100 |
+| **Warriors** | 100 | 77 | 100 | 52 | 72 | 97 | 100 | 0 | 0 | 30 |
+| **Berserkers** | 100 | 92 | 100 | 27 | 42 | 100 | 100 | 0 | 0 | 37 |
+| **Dwarves** | 97 | 15 | 100 | 5 | 5 | 45 | 95 | 0 | 0 | 0 |
+| **Archers** | 5 | 0 | 27 | 0 | 0 | 2 | 57 | 0 | 0 | 0 |
+| **Light horse** | 100 | 100 | 0 | 100 | 100 | 100 | 100 | 47 | 22 | 92 |
+| **Heavy horse** | 100 | 100 | 0 | 100 | 100 | 100 | 100 | 67 | 45 | 100 |
+| **Wolf riders** | 100 | 85 | 0 | 67 | 82 | 100 | 100 | 12 | 0 | 55 |
+
+**Two of the row against one of the column: the row's wins, in percent.**
+
+| | Light foot | Heavy foot | Pikes | Warriors | Berserkers | Dwarves | Archers | Light horse | Heavy horse | Wolf riders |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Light foot** | 100 | 100 | 100 | 92 | 52 | 100 | 100 | 52 | 2 | 100 |
+| **Heavy foot** | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 20 | 100 |
+| **Pikes** | 100 | 90 | 100 | 40 | 25 | 100 | 100 | 100 | 100 | 100 |
+| **Warriors** | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 95 | 47 | 100 |
+| **Berserkers** | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 77 | 100 |
+| **Dwarves** | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 97 | 7 | 100 |
+| **Archers** | 97 | 25 | 100 | 7 | 2 | 75 | 92 | 0 | 0 | 0 |
+| **Light horse** | 100 | 100 | 0 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| **Heavy horse** | 100 | 100 | 0 | 100 | 100 | 100 | 100 | 100 | 95 | 100 |
+| **Wolf riders** | 100 | 100 | 0 | 100 | 100 | 100 | 100 | 100 | 20 | 100 |
+
+**Three of the row against one of the column: the row's wins, in percent.**
+
+| | Light foot | Heavy foot | Pikes | Warriors | Berserkers | Dwarves | Archers | Light horse | Heavy horse | Wolf riders |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Light foot** | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 70 | 100 |
+| **Heavy foot** | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| **Pikes** | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| **Warriors** | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 95 | 100 |
+| **Berserkers** | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| **Dwarves** | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| **Archers** | 100 | 70 | 100 | 77 | 57 | 100 | 100 | 65 | 0 | 95 |
+| **Light horse** | 100 | 100 | 0 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| **Heavy horse** | 100 | 100 | 0 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+| **Wolf riders** | 100 | 100 | 0 | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
+
+**Three against three: the row's wins, in percent.**
+
+| | Light foot | Heavy foot | Pikes | Warriors | Berserkers | Dwarves | Archers | Light horse | Heavy horse | Wolf riders |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Light foot** | 67 | 0 | 70 | 0 | 0 | 2 | 45 | 0 | 0 | 27 |
+| **Heavy foot** | 100 | 32 | 100 | 17 | 2 | 62 | 100 | 0 | 0 | 47 |
+| **Pikes** | 47 | 0 | 57 | 0 | 0 | 2 | 0 | 100 | 100 | 100 |
+| **Warriors** | 100 | 92 | 100 | 55 | 42 | 90 | 100 | 0 | 0 | 52 |
+| **Berserkers** | 100 | 97 | 100 | 50 | 57 | 95 | 100 | 10 | 0 | 37 |
+| **Dwarves** | 95 | 57 | 100 | 7 | 15 | 50 | 100 | 0 | 0 | 10 |
+| **Archers** | 55 | 0 | 92 | 0 | 0 | 0 | 55 | 0 | 0 | 0 |
+| **Light horse** | 97 | 97 | 0 | 100 | 90 | 97 | 100 | 47 | 0 | 0 |
+| **Heavy horse** | 100 | 97 | 0 | 100 | 100 | 100 | 100 | 100 | 55 | 100 |
+| **Wolf riders** | 57 | 65 | 0 | 35 | 52 | 92 | 100 | 100 | 0 | 50 |
+
+**Twelve against twelve: the row's wins, in percent.**
+
+| | Light foot | Heavy foot | Pikes | Warriors | Berserkers | Dwarves | Archers | Light horse | Heavy horse | Wolf riders |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Light foot** | 50 | 0 | 5 | 0 | 0 | 0 | 15 | 30 | 0 | 75 |
+| **Heavy foot** | 100 | 60 | 100 | 10 | 60 | 70 | 100 | 30 | 0 | 65 |
+| **Pikes** | 80 | 0 | 40 | 0 | 5 | 0 | 5 | 100 | 100 | 100 |
+| **Warriors** | 100 | 95 | 100 | 50 | 90 | 90 | 100 | 55 | 5 | 80 |
+| **Berserkers** | 100 | 70 | 90 | 15 | 35 | 70 | 100 | 25 | 0 | 45 |
+| **Dwarves** | 100 | 30 | 100 | 10 | 55 | 50 | 100 | 30 | 0 | 55 |
+| **Archers** | 70 | 0 | 95 | 0 | 0 | 0 | 65 | 0 | 0 | 0 |
+| **Light horse** | 75 | 85 | 0 | 35 | 80 | 60 | 100 | 60 | 0 | 20 |
+| **Heavy horse** | 100 | 100 | 0 | 100 | 100 | 100 | 100 | 100 | 70 | 100 |
+| **Wolf riders** | 25 | 35 | 0 | 5 | 45 | 35 | 100 | 85 | 0 | 40 |
+
+**A hero, at his first level** (his wins, in percent; and how many it takes to bring him down at least every other time).
+
+| Against | 1 | 2 | 3 | 6 | 12 | To bring him down |
+|---|---|---|---|---|---|---|
+| Light foot | 100 | 100 | 100 | 0 | 0 | 5 |
+| Heavy foot | 100 | 100 | 20 | 0 | 0 | 3 |
+| Pikes | 100 | 100 | 100 | 0 | 0 | 6 |
+| Warriors | 100 | 90 | 15 | 0 | 0 | 3 |
+| Berserkers | 100 | 100 | 5 | 0 | 0 | 3 |
+| Dwarves | 100 | 100 | 55 | 0 | 0 | 4 |
+| Archers | 100 | 100 | 100 | 100 | 100 | 16 |
+| Light horse | 100 | 100 | 5 | 0 | 0 | 3 |
+| Heavy horse | 100 | 45 | 0 | 0 | 0 | 2 |
+| Wolf riders | 100 | 100 | 100 | 0 | 0 | 4 |
+| Another hero | 60 | 0 | 0 | 0 | 0 | 2 |
+
+**Made stronger the same day, on the owner's word** (a hero should win six in ten against a demon or a minotaur, and be worth keeping). What was changed, and what it does:
+
+| | Before | Now |
+|---|---|---|
+| Health, and a blow | 360, 30 | 420, 34 |
+| Each level adds to his health, and his blow | 8%, 6% | 16%, 13% |
+| His men fight better within 30 m (`heroLeadPct`) | 10% | 10%, and 2% more a level from the fifth, to 20% |
+| A charge that reaches him | as any man | three quarters of it, and he keeps his feet (`kHeroChargePct`) |
+| The shock of his fall to mounted men | as to foot | a third (`kHeroFallRidersPct`) |
+
+One beast against him, his wins in percent: demon 60, giant 82, minotaur, devil, spider and unicorn 100, elephant none at any level. Heavy foot he beats, by level:
+
+| His level | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|
+| none | 100 | 33 | 0 | 0 | 0 | 0 |
+| 1 | 100 | 79 | 4 | 0 | 0 | 0 |
+| 3 | 100 | 100 | 91 | 12 | 4 | 0 |
+| 5 | 100 | 100 | 100 | 54 | 4 | 0 |
+| 8 | 100 | 100 | 100 | 100 | 100 | 75 |
+
+Twelve of a kind and he against twelve: foot win 97 to 100% (42 to 57% without him), light horse 70 to 76% (50%), wolf riders 75 to 87% (37%), heavy horse 65 to 86% (70%: he gives them little). Riders did badly with him before because his fall broke them (light horse won 10% then).
+
+**Reading it.** Pikes stop horse at any odds, standing, marching, struck in the side or from behind (every fight tried), are even with light foot and lose to every other sword. Horse ride down archers, and five or so beat six foot of any other kind. Heavy foot beat pikes, light foot and archers and are about even with warriors and berserkers, who have a shade the better of them; nothing on foot needs more than nine to beat six of another. Archers alone in the open lose to all but light foot and pikes: they are worth what stands before them.
+
+**Experience.** Twelve men of a rank against twelve recruits of their kind win 43 to 86%, elite 55 to 75% (archers 100%); recruits against recruits measured 42 to 70% in the same runs, so a rank is a small edge. It does not make up for numbers: ten elite against twelve recruits win from none to one in four (archers seven in ten), eight one in eight at best (archers one in five), and elite heavy horse still never get past recruit pikes.
+
+**Prices.** By gold it was not close. For the price of twelve heavy foot, heavy foot beat every other kind (81 to 100%) and horse beat only archers and each other: a heavy rider cost 2.3 times a heavy footman and is worth about 1.3 of him. Changed, a squad:
+
+| | Light foot | Heavy foot | Pikes | Warriors | Berserkers | Archers | Light horse | Heavy horse | Wolf riders |
+|---|---|---|---|---|---|---|---|---|---|
+| Before | 14 | 17 | 18 | 24 | 40 | 30 | 20 | 26 | 20 |
+| After | 17 | 21 | 18 | 25 | 26 | 26 | 15 | 20 | 15 |
+
+They follow the break-even: heavy foot worth 1.2 light, pikes a little more than light for what they do to horse, warriors 1.45, a light rider 1.3 and a heavy one 1.75, with nothing asked for a horse's pace over the map beyond their longer drill. Checked in squads of 6 to 11 bought for the same gold, no kind but the archers now loses to all the others and none wins against all: heavy foot win most (their men left less the foe's, averaged: +38%), then light foot (+34), pikes (+24), heavy horse (+3), light horse (-12), warriors (-14) and archers alone (-72). At these sizes one man more or less moves a kind by 30 or 40, so the order among the foot is not to be leaned on.
+
+**Archers want a front.** Forty-seven gold a side, 24 fights each, the foe coming on from 100 m: wins, in percent.
+
+| Standing | 33 light foot | 27 heavy foot | 31 pikes | 23 warriors | 25 light horse | 19 heavy horse |
+|---|---|---|---|---|---|---|
+| 12 heavy foot, 12 archers behind | 91 | 0 | 100 | 0 | 0 | 0 |
+| 14 pikes, 12 archers behind | 95 | 0 | 100 | 0 | 100 | 100 |
+| 12 heavy foot, 15 more behind | 37 | 2 | 12 | 45 | 33 | 45 |
+| 14 pikes, 17 more behind | 70 | 12 | 16 | 41 | 100 | 100 |
+
+So the circle closes: archers behind pikes beat light foot, pikes and all horse; heavy foot and warriors walk through them; horse ride down archers who have only swords before them.
+
+## The computer's new orders (2026-12-31)
+
+Its foot and horse go at a whole squad together (the player's Attack), but never horse at a squad with pikes beside it; its foot hold the ground they halt on, in their ranks; two squads sent to one place stand side by side; foot with foes on every side and no friends near stand in a ring, their archers inside it; and foot going at a wedge, at scattered men or at a body well under their number go in as a crescent. Old commanders against new, the same armies, 32 battles each: heavy and light foot with archers 22 to 10; heavy foot, pikes, heavy horse and archers 20 to 12; three squads of light foot 18 to 14; heavy foot with light horse on both wings 26 to 6. Easy keeps its plain formations.
+
+**The ring and the square.** A second body that came in on men facing out all round was counted a flank attack and broke their order at the first blow, so neither served for what it is for. It no longer is, and men posted in one keep their places instead of running out at whoever comes near. The ring's weaker blow is now 20% at its post (40% in attack). Twelve foot in a ring between two sixes: heavy foot win 21 of 24, light 18, where the other shapes hardly ever do. The crescent strikes half as hard again into a flank.
+
+**To watch.** A ring that stands also holds against a plain line or double line from the front about as well as a line does (light and heavy foot 20 to 23 of 24): its cost is its pace, its attack and the arrows it draws.
+
+**The levels.** A player who only marches everyone at the middle: at Oakhaven Ford he beats Easy 24 of 24, Normal 21, Hard 8; in the open Easy 22, Normal and Hard none.
+
+## How long a game takes (2026-12-31)
+
+What Battle Mode, Horde Mode and Practice say beside each game, and where it comes from: the computer on every side, no pauses, at normal speed.
+
+| Row | Says | Measured |
+|---|---|---|
+| King of the Hill | 5 min | 3:42 to 6:27, means by site (above) |
+| Capture the Flag | 15 min | 5:35, 13:56, 14:30 and 15:00, the limit |
+| Skirmish | 5 to 15 min | an open battle about 3, a capital's siege 12 to 17 |
+| Hold Your Ground | 30 min | ten waves: 19:31 and 23:49 on Easy, 29:58 on Normal |
+| The Long Walk | 45 min | an estimate: six battles (the walks below fought 1:41 to 4:49 each) and the camps between, never timed whole by a player |
+
+**Easy, Normal and Hard lords** in one war (`illyria_conquestsim 30 trio 1 2 3 4`, stopped at day 15): towns held, mean of the lords of each level, 2.4, 3.8 and 3.9 then. Normal is well over Easy and, so early, about level with Hard; a longer war is still to be run.
+
+## Men hold (2026-12-31)
+
+The owner: too much breaking, "just fight and die", and "flanked men have a greater probability of breaking". `WorldConfig::stout` (a shock at 40%, numbers alone break nobody) was the Conquest's alone; it is now the default, so every mode, the Tactics Lab and the measuring tools have it. **Figures in this file from before this date, outside the Conquest, were measured with the full shocks.** A flank attack counts in full (`kStoutFlankPct`).
+
+Of the losing side, alive and running at the end (the lab's drills, 20 seeds; the drill played by script):
+
+| Drill | Full shocks | All at 40% | Flank 70 | **Flank 100** | Flank 130 |
+|---|---|---|---|---|---|
+| Against a line (head on) | 43% | 0 | 0 | **0** | 0 |
+| Riders at bowmen | 51% | 3% | 5% | **6%** | 7% |
+| Front and flank | 51% | 2% | 9% | **27%** | 41% |
+| Round the end | 50% | 0 | 10% | **26%** | 31% |
+| Flank, twelve a side | 82% | 13% | 31% | **55%** | 79% |
+
+What it cost: a divided force that goes in piecemeal no longer wins by fright. Won of 80, before and now: Round the end 74 and 34, They come on 61 and 35, The reserve 62 and 23. Front and flank together still wins (68 and 64; twelve a side 79 and 68). Harder blows from the side (175/250, 200/300, 250/400 for 150/200) did not mend it: the men attacked turn on the flankers and have the same rule.
+
+## The Long Walk, six battles against the Darkness (2026-12-31)
+
+`illyria_balance walk SEED` walks the whole road by the same few plain orders in each battle (`marchOrders`; 450 gold, Normal), the purse spent in every camp. With the open field at 80 and the Ford at 75, no walk of four got past the Ford. At **55 and 50**:
+
+| Seed | Ended | Men left |
+|---|---|---|
+| 1 | lost at Grathmaw, the last | 21 |
+| 2 | **won** | 35 |
+| 3 | lost at the Ford, the fourth | 24 |
+| 4 | **won** | 83 |
+
+The hard part is the middle: the field took 72 of 133 men in the worst walk. Four walks show that it can be won and lost, no more than that.

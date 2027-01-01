@@ -16,6 +16,7 @@ add_library(illyria_game
     src/mode.cpp
     src/mode_places.cpp
     src/mode_horde.cpp
+    src/road_map.cpp
     src/mode_ctf.cpp
     src/mode_koth.cpp
     src/mode_koth_sites.cpp
@@ -25,6 +26,8 @@ add_library(illyria_game
     src/voice.cpp
     src/sfx.cpp
     src/battle_deaths.cpp
+    src/battle_thaw.cpp
+    src/landing.cpp
     src/battle_fire.cpp
     src/battle_water.cpp
     src/battle_end.cpp
@@ -70,6 +73,12 @@ const Lab& table() {
 }  // namespace illyria::game::lab
 " @ONLY)
 target_sources(illyria_game PRIVATE ${ILLYRIA_LAB_GROUPS} "${CMAKE_CURRENT_BINARY_DIR}/lab_table.cpp")
+# The computer's commanders and the ranks reckon in floats, and their orders go into the simulation: no multiply-and-add in one
+# rounding, which the desktop's processor has and the web has not (a squad was sent a hair's breadth elsewhere there, and the
+# battle was another battle: tests/test_isle.cpp, a_field_battle_is_the_same_on_the_web_as_on_the_desktop).
+if(NOT MSVC)
+    target_compile_options(illyria_game PRIVATE -ffp-contract=off)
+endif()
 target_include_directories(illyria_game PUBLIC include)
 target_link_libraries(illyria_game PUBLIC illyria_sim)
 
@@ -105,6 +114,7 @@ if(EMSCRIPTEN OR ILLYRIA_BUILD_APP)
         render/renderer_sky.cpp
         render/renderer_models.cpp
         render/renderer_tomb.cpp
+        render/renderer_ports.cpp
         render/renderer_soldiers.cpp
         render/renderer_gore.cpp
         render/renderer_arrows.cpp

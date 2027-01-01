@@ -72,6 +72,8 @@ constexpr Fixed kChargeThrowMost = Fixed::fromInt(12);
 constexpr int32_t kBracedPct = 150, kBracedShock = 250;
 // Any other foot standing formed (bracedFoot) and met head on: this share of the impact lands, and of the pike's shock on the rider.
 constexpr int32_t kBracedFootImpactPct = 25;
+// A lord on foot is not ridden down: this share of a charge lands on him, and it does not throw him off his feet.
+constexpr int32_t kHeroChargePct = 75;
 // ... and the rider whose charge broke on them is out of order this long (kChargeDisorder after any other charge).
 constexpr int32_t kStuckDisorder = 8 * kTicksPerSecond;
 // The front of closed ranks, to a charge: the way the man's squad-mates within this of him face together.
@@ -698,10 +700,11 @@ void World::charge(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) 
     // (A wedge strikes harder; a wedge struck in the flank takes more: world_formation.cpp. The rider's own disorder, just
     // set, is not counted against this blow.)
     const int32_t formPct = (formed(enemy) ? 100 + formStruckPct(enemy, side, false) : 100) * (100 + formationRule(u.formation).blowPct * (u.ranked >= 2 && u.formation != FormationKind::None)) / 100;
-    const int32_t amount = (blow + (blocked ? impact / 2 : impact)) * sidePct(side, false) / 100 * formPct / 100;
+    const bool lord = enemy.stats.type == static_cast<uint8_t>(UnitType::Hero);
+    const int32_t amount = (blow + (blocked ? impact / 2 : impact)) * sidePct(side, false) / 100 * formPct / 100 * (lord ? kHeroChargePct : 100) / 100;
     const bool killed = damage(enemy, amount, &u, {u.stats.melee.damageType, dir, at});
     chargeShock(enemy, side, busy && behind);
-    if (killed || enemy.down == 0)
+    if (killed || (enemy.down == 0 && !lord))
         knockOutOfFight(enemy, dir, min(weight * kChargeKnock * (blocked ? Fixed::fromRatio(1, 2) : Fixed::one()) + u.stats.melee.knockback, kChargeThrowMost * enemy.stats.mass));
     impacts_.push_back({blocked ? ImpactEvent::Kind::Blocked : ImpactEvent::Kind::Hit, at, dir, kNoEntity, enemy.id, killed, {}, -1,
                         u.stats.melee.damageType});

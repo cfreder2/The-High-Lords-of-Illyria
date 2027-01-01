@@ -80,6 +80,14 @@ struct Model {
     float hairMid[3] = {0, 0, 0};
     bool skinned = false;  // his skin is marked, for colouring it
     bool styled = false;
+    // A man's hands and feet, his right (0) and his left, as he was modelled (study); not `handed`: he has other bones than a man's.
+    struct Limb {
+        float wrist[3], grip[3], along[3], fingers[3];  // the middle of his fist, the way a shaft goes through it (out by the thumb), and his knuckles' way
+        float ankle[3];
+        int fingersTo;  // the last of the bones of his fingers, which follow his hand's
+    } limbs[2] = {};
+    std::vector<int> mate;  // a bone of his left hand's fingers: the same of his right's
+    bool handed = false;
     bool looseLeft = false;    // his left arm holds nothing his right does, so that it may swing as it likes
 
     bool empty() const { return lods.empty(); }
@@ -147,9 +155,17 @@ struct Bearing {
     float now = 0;                  // seconds, for looking about
 };
 void carry(const Model& model, const Manner& own, const Bearing& b, float* pose);
-// Bent to a spade, `beat` of the way through a stroke (0 .. 1): it is driven in, then heaved up and thrown to his left. `grip`
-// and `blade`: where his right hand has it and where its edge is, in his own axes.
-void delve(const Model& model, float beat, float* pose, float grip[3], float blade[3]);
+// Digging. His spade, in his own axes (x before him, y to his left, z up): its edge, the butt of its shaft, which way the
+// hollow of its blade faces, and how much earth is on it, 0 .. 1.
+struct Spade {
+    float edge[3] = {0.7f, 0, 0}, butt[3] = {0, 0, 1}, face[3] = {0, 0, 1};
+    float load = 0;
+};
+constexpr float kThrown = 0.70f;  // of a stroke: the earth leaves the blade
+// `beat` of the way through a stroke, 0 .. 1: he drives it in with his weight, bears down on the shaft, lifts with his legs
+// and throws to his left (`side` 1) or his right (-1), both hands on it and his feet where they were. `rest`: 0 at work ..
+// 1 standing by, leaning on it. Laid over `pose` by `share`. False, and nothing done, if he has not a man's bones.
+bool delve(const Model& model, float beat, float rest, float side, float share, float* pose, Spade& spade);
 // Where in his clip a man is who favours one leg, `share` of the way through its loop (0 .. 1).
 float limping(float share, float uneven);
 

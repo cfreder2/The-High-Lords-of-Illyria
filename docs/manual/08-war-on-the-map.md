@@ -26,8 +26,11 @@ There is no prompt, and no waking: every man on the land is a soldier of the bat
 
 - **Marching,** its men go on along their route with the battle's initiative: they fight whoever strikes them or crosses their path.
 - **Standing,** yours and the computer lords' alike, each man goes for the nearest enemy who comes within about **45 m** of where his stack stands. Foot close with him; missile troops close to a good bowshot (four fifths of their range) and shoot; healers tend their own.
-- **A garrison holds its post.** A neutral town's garrison never marches anywhere, and the men who keep a gate stay at their gate; they do not chase you across the fields.
-- **But it does not stand and be shot.** Shoot at a town's men from out of their reach and they answer. If they are clearly stronger than your bowmen and whoever guards them, their foot comes out at you, though not far, nor for long. If they have as many bows as you, those come up and shoot back. The rest get behind a wall or a house, or out of bowshot, until the arrows stop. So guard your bowmen. The computer lords' garrisons do the same; your own men in a town wait for your word.
+- **A town no lord holds is held by the Darkness.** It flies the black sun, and frost lies on it in any season. Its men were living men once: ragged, frostbitten, their eyes alight, their blood nearly black. They feel neither pain nor fear, so nothing you do will make them run.
+- **They walk their rounds and come for you.** The levy of a village goes for anyone who comes within about 110 metres. If you are the stronger they first form a line on the best ground on your side of the village and wait there a short while for you to come to it; then they attack together. Afterwards they go home. Men who have not left their landing place are let be, unless they shoot. In a walled town they keep to their walls, which are better ground than any.
+- **Bless a town you have freed.** Your banner alone does not lift the frost, and a frozen well heals nobody. Over the well of a frozen town of yours a sign says **Bless**: click it and the nearest hero or journeyman goes there. (Or select a **hero** or **journeymen** and right-click the well.) After eight quiet seconds beside it the frost shatters and the well runs.
+- **Bury them.** They rise as the dead do if you leave them lying.
+- **A walled garrison does not stand and be shot.** Shoot at its men from out of their reach and they answer. If they are clearly stronger than your bowmen and whoever guards them, their foot comes out at you, though not far, nor for long. If they have as many bows as you, those come up and shoot back. The rest get behind a wall or a house, or out of bowshot, until the arrows stop. So guard your bowmen. The computer lords' garrisons do the same; your own men in a town wait for your word.
 - **Under your orders,** a stack's men stand to those orders as men do in a skirmish, and the stack's own habits leave them alone until you march them again.
 
 **Fight!** appears while there is a fight anywhere, and brings the camera to the fiercest one on the island; the minimap glows where men are fighting.
@@ -93,7 +96,7 @@ The old rule gives +2 for walls of 7 or 8 and +3 for walls of 9, but no place in
 
 ## The small edges {#edges}
 
-Like the fittings on a good sword, each worth a few percent, the edges add up, and none decides a fight alone. A weaker army with every edge is still the weaker army. The lords reckon with them as a share more strength; in the fight itself a man who has an edge deals that share more damage with every blow and missile. The two do not count quite the same things:
+Like the fittings on a good sword, most worth a few percent and a hero at their head worth the most, the edges add up, and none decides a fight alone. A weaker army with every edge is still the weaker army. The lords reckon with them as a share more strength; in the fight itself a man who has an edge deals that share more damage with every blow and missile. The two do not count quite the same things:
 
 | Edge | Worth | In the lords' reckoning | In the fight itself |
 |---|---|---|---|
@@ -101,10 +104,10 @@ Like the fittings on a good sword, each worth a few percent, the edges add up, a
 | **Home land** | +3% | the fight would be in a hex of the side's land (chapter [](#territory)) | +3% to each man standing on land his side holds |
 | **Familiar ground** | +4% in the reckoning; to +6% in the fight | the army's kind likes the ground: archers in forest, dwarven grenadiers in hills, the dead in marsh | the ground under his feet suits his gait or his kind (see [](#battle-edges)) |
 | **Veterans** | regular +3%, veteran +6%, elite +9% | by the army's rank (soldiers; a hero's levels are his strength) | by the man's rank |
-| **A hero leads** | strength 4-6 +2%, 7-8 +4%, 9 +6% | the best hero in the stack | the best living hero of his side within 30 m of him |
+| **A hero leads** | strength 4 +10%, then +2% a point, 9 +20% | the best hero in the stack | the best living hero of his side within 30 m of him |
 | **High ground** | to +4% | not reckoned | striking down at a foe below: +1% for every 1 in 20 of slope between them |
 | **Holding** | +4% | a defender on a temple, a ruin's stones or an outpost tower's hex (not in a town) | not counted |
-| **All together** | **at most +20%** | | |
+| **All together** | **at most +30%** | | |
 
 Each realm's own country, where its men also march 15% quicker:
 
@@ -119,26 +122,26 @@ Each realm's own country, where its men also march 15% quicker:
 
 There are no minuses: bad ground already costs speed, and fighting away from home costs nothing but the edge you lack.
 
-What they are worth to a lord doing his sums: four strength-4 armies against four are a coin toss; home land alone (+3%) makes it 54 in 100; veterans (+6%) 58; the realm's own country (+8%) 60; every edge together (+20%) about 74. Four armies of strength 3 against four of strength 4, with every edge, are still reckoned to lose (37 in 100).
+What they are worth to a lord doing his sums: four strength-4 armies against four are a coin toss; home land alone (+3%) makes it 54 in 100; veterans (+6%) 58; the realm's own country (+8%) 60; a hero of level 1 (+10%) 63; every edge together (+30%) about 83. Four armies of strength 3 against four of strength 4, with every edge, are still reckoned a little likelier to lose (47 in 100).
 
 ## A lord's reckoning, round by round {#dice-example}
 
 Suppose a computer lord sat where you sit on day one, as the Aurelian Throne: the **Lord of Kingshold**, a hero of level 1 (strength 4), with his light infantry (3), the unicorns of the Throne (6) and the capital's guard of archers (4) and heavy infantry (4). Near by is a neutral walled town with walls 4, and so a garrison of four armies: archers (4), light infantry (3), archers (4) and heavy infantry (4).
 
-*The force modifiers.* Nothing of his flies or is a special army: no point for him. The town's walls give its defenders +1. *The edges.* His hero (strength 4) leads: +2%. A town's cell is nobody's country, and the land is not his.
+*The force modifiers.* Nothing of his flies or is a special army: no point for him. The town's walls give its defenders +1. *The edges.* His hero (strength 4) leads: +10%. A town's cell is nobody's country, and the land is not his.
 
-*The lines.* His: light infantry 3 × 1.02 = 3.06; archers and heavy infantry 4 × 1.02 = 4.08 each; unicorns 6 × 1.02 = 6.12; and the hero last, 4 × 1.02 = 4.08. Theirs: light infantry 4, then archers, archers and heavy infantry at 5.
+*The lines.* His: light infantry 3 × 1.10 = 3.30; archers and heavy infantry 4 × 1.10 = 4.40 each; unicorns 6 × 1.10 = 6.60; and the hero last, 4 × 1.10 = 4.40. Theirs: light infantry 4, then archers, archers and heavy infantry at 5.
 
-His light infantry are outmatched by theirs, 3.06 to 4: each round they are the likelier to take the hit. Say his fall after wounding theirs once. His archers step up at 4.08 against a wounded 4, and so down the line, each a little weaker than the 5 it meets. The unicorns, at 6.12, take a hit only two rounds in five that anything happens against a 5. The hero, last in line, may have to draw his sword.
+His light infantry are outmatched by theirs, 3.30 to 4: each round they are the likelier to take the hit. Say his fall after wounding theirs once. His archers step up at 4.40 against a wounded 4, and so down the line, each a little weaker than the 5 it meets. The unicorns, at 6.60, take a hit only one round in three that anything happens against a 5. The hero, last in line, may have to draw his sword.
 
-Worked out exactly, this attack is reckoned to succeed **58 times in a hundred**, and a Hard lord (who wants 45 in 100 with a hero, and 6 more for the unicorns he would risk) goes. The same sum for other hosts:
+Worked out exactly, this attack is reckoned to succeed **70 times in a hundred**, and a Hard lord (who wants 45 in 100 with a hero, and 6 more for the unicorns he would risk) goes. The same sum for other hosts:
 
 | He marches with | Reckoned chance |
 |---|---|
-| the whole stack: hero, light infantry, archers, heavy infantry, unicorns | 58 in 100 |
-| the same without the unicorns | 23 in 100 |
-| hero, light infantry and unicorns, the guard left at home | 28 in 100 |
-| the whole stack and a catapult (the walls' point gone) | 94 in 100 |
+| the whole stack: hero, light infantry, archers, heavy infantry, unicorns | 70 in 100 |
+| the same without the unicorns | 31 in 100 |
+| hero, light infantry and unicorns, the guard left at home | 39 in 100 |
+| the whole stack and a catapult (the walls' point gone) | 97 in 100 |
 | hero and light infantry alone | he does not go: 13 men against 48 is fewer than a third |
 
 That is the lord's sum, and only his sum. What happens when the host arrives is a siege (chapter [](#sieges)): the foot must get through a real gate under real arrows, the unicorns with them, and forty-one men fight forty-eight. It may go far better than 58 in 100 or far worse; the dice were never thrown.
@@ -176,9 +179,11 @@ A town defends with every man inside it, however many, and is attacked by every 
 
 Towns that were sending their new armies there stop sending them.
 
-The bar under the town's name says *Your banner rising · 45%*, *held up* (amber) or *coming down* (red); over the keep a tall pole carries the old colours down and the new ones up. A town wears its holder's colour all over: the banners on its towers and keep, the tiles of its houses and the cones of its tower roofs. They change when the town changes hands, not before: while a banner is still rising the town is its old holder's (or nobody's, plain clay roofs and linen flags), and only the pole shows the raiser. The courtyard's flagpole of the set siege battle is a different rule (chapter [](#capture-point)).
+There is no bar or number to watch: over the keep a tall pole carries the old colours down and the new ones up, and how high the flag flies is how near the town is to falling. If it stops, or sinks, enemies are inside the wall with you. A town wears its holder's colour all over: the banners on its towers and keep, the tiles of its houses and the cones of its tower roofs. They change when the town changes hands, not before: while a banner is still rising the town is its old holder's (or nobody's, plain clay roofs and linen flags), and only the pole shows the raiser. The courtyard's flagpole of the set siege battle is a different rule (chapter [](#capture-point)).
 
-![A banner going up over a newly won town, with its progress bar.](images/shots/camp_banner.jpg)
+![A banner going up over a newly won town.](images/shots/camp_banner.jpg)
+
+**Watchtowers.** Most towns and villages have one beside the road. With men selected, right-click its platform (*Climb the watchtower*): two of them, bowmen before the rest, go up the ladder and stand there until you send them elsewhere. Bowmen shoot from it; nobody can reach them with a blade, but the tower can be hacked, smashed or burned from under them. Right-click its legs to bring down one that is held against you.
 
 ::: tip "Hold the gates"
 A computer lord on Hard answers a banner going up over one of its towns at once, not at the next dawn: the nearest of its stacks that could be there before the banner is up, and that it reckons can beat the raisers, marches on them; failing that, the nearest goes in all the same, to hold the banner up for as long as its men last inside. Bring enough armies to raise the banner quickly, and something to guard the road. To hold up a banner yourself, remember that only men inside the wall count.
@@ -194,11 +199,11 @@ Boats carry armies; they do not fight (chapter [](#boats)).
 
 ## What your men can see {#fog}
 
-Land that none of your people has looked on is **black**, on the ground and on the small map; what stands there has no name until it is found. A soldier or a hero sees 180 metres by day and 110 by night, a town or watchtower of yours 260. When your men move on, the land they leave stays on the map, but dim: you remember the hills, and see nothing of who is crossing them now. What you have explored is kept with a saved game.
+Land that none of your people has looked on is **black**, on the ground and on the small map; what stands there has no name until it is found. A soldier or a hero sees 180 metres by day and 110 by night, a town or watchtower of yours 260. When your men move on, the land they leave stays on the map for **a day**, but dim: you remember the hills, and see nothing of who is crossing them now. Then it goes **black again**, unless it is yours: land your towns, towers and banners hold stays on the map (**Raise a banner**, chapter [](#territory)). What you have explored is kept with a saved game.
 
 ## Night, and the dead {#night}
 
-The sun goes round once in four of the calendar's days: at normal speed about five minutes of daylight and two and a half of night. The top bar tells you when it is dusk, night or dawn.
+The sun goes round once in four of the calendar's days: at normal speed about five minutes of daylight and two and a half of night. The round window in the top left corner is the sky: the sun crosses it from left to right by day, and the moon by night.
 
 Men who fall in open country lie where they fell. Leave ten or more unburied and, a week or two later, on some night, **they get up**: your men and the enemy's together, each under his own name, and nobody's soldiers now. They hunt anyone living within a bowshot or so, though never inside a town's walls, and a river does not stop them. At dawn they lie down again; the next night they rise again, until they are put down. They guard nothing. They are only dead.
 
@@ -235,11 +240,12 @@ Guards stir when you come within sixty metres and do not follow far. Those you p
 
 ## Territory and outposts {#territory}
 
-The land itself is held, hex by hex (the hexes are 89 m across). They are drawn faintly on the map, each washed in its holder's colour, stronger at the rim and the firmer the claim; the top bar shows ⚑ and how many you hold.
+The land itself is held, hex by hex (the hexes are 89 m across). They are drawn faintly on the map, each washed in its holder's colour, stronger at the rim and the firmer the claim.
 
 - **Claiming.** Ten times a day each hex of land is reckoned. Where one lord's armies stand and nobody else's, that lord's claim grows: 10 points, and 5 more for each army there (four at most, so 30 at best), to 100. Another lord's claim is worn away first, then the hex changes colour. Where two lords stand, nothing changes. Where nobody stands it fades a point at a time (a full claim in ten days) and is nobody's at nothing. A stack counts in the hex it stands in; armies aboard a boat and neutral garrisons claim nothing.
 - **Towns** claim their own hex and the six round it as two armies would (20 points a reckoning), so a town's land is its lord's unless an enemy stands on it. Nobody holds any land at the start; taking a town hands you its seven at once, at half a claim or better.
 - **Outposts.** A tower stands at the river crossings, the fords and the bridges, one to a hex. An outpost's hex is claimed twice as fast, and once held (half a claim or more) it claims the six hexes round it as one army would. On the map each shows as ♜ with its name, in its holder's colour.
 ![Hexes washed in their holders' colours: here Kingshold's land, gone orange after the town fell while its lord was away.](images/shots/camp_land.jpg)
 
+- **Raise a banner.** To keep land you have uncovered, plant your colours in it. Select soldiers, press **Raise a banner** (40 gold) and click the ground. One man alone is a whole day at it; twelve are twelve times as quick, and more men can be sent to help by right-clicking the half-raised pole. If they are called away it waits for them. Once it flies it sees 180 metres about it, day and night, and holds its hex and claims the six round it. One stands to a hex, on dry ground, away from the towns. An enemy who reaches it with none of your men near pulls it down.
 - **Worth.** Land pays: one gold a day for every five hexes you hold. And it fights for you: every soldier standing on land his side holds strikes 3% harder (**home land**, one of the small edges, chapter [](#battle-edges)), and the computer lords count it in their sums. They count **holding** too (+4%, for a defender standing in an outpost's hex), which no soldier feels in the fight itself.

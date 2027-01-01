@@ -118,10 +118,14 @@ void Battle::ruinShown(Ruin what, const V3& at, const V3& out) {
     }
 }
 
-void Battle::spadeful(const V3& at) {
+void Battle::spadeful(const V3& at, const V3& speed) {
     const auto rnd = [&] { return unitOf(fxSeed_ = hashMix(fxSeed_, world_->tick() + 131u)); };
     const auto srnd = [&] { return rnd() * 2.0f - 1.0f; };
-    for (int i = 0; i < 3; ++i) emit(Particle::Kind::Earth, at + V3{srnd() * 0.25f, srnd() * 0.25f, 0.2f}, {srnd() * 0.8f, srnd() * 0.8f, 1.0f + rnd() * 0.8f}, 0.6f + 0.3f * rnd(), 0.14f + 0.12f * rnd());
+    // Most of it goes together; crumbs of it go wide.
+    for (int i = 0; i < 9; ++i) {
+        const float wide = i < 5 ? 0.35f : 1.0f;
+        emit(Particle::Kind::Earth, at + V3{srnd() * 0.12f, srnd() * 0.12f, srnd() * 0.05f}, speed + V3{srnd() * wide, srnd() * wide, srnd() * wide * 0.7f}, 0.4f + 0.25f * rnd(), i < 5 ? 0.03f + 0.03f * rnd() : 0.02f + 0.02f * rnd());
+    }
 }
 
 void Battle::emitBlast(const V3& pos, const V3& vel, float life, float size, float bright, bool fiery) {

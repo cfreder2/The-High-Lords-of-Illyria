@@ -48,7 +48,7 @@ SkirmishSetup FirstBattle::setup() {
                 squad("Heavy Cavalry", UnitType::HeavyCavalry, 3), squad("Healer", UnitType::Journeyman, 1), squad("The Lord", UnitType::Hero, 1)};
     // Three waves on foot over the isle, a few bows behind them, and riders by a bridge.
     s.foeRoster = {squad("First Wave", UnitType::LightInfantry, 8), squad("Bowmen", UnitType::Archers, 3), squad("Second Wave", UnitType::LightInfantry, 7, 60),
-                   squad("Wolf Riders", UnitType::WolfRiders, 4, 90), squad("Third Wave", UnitType::LightInfantry, 8, 130)};
+                   squad("Wolf Riders", UnitType::WolfRiders, 4, 90), squad("Third Wave", UnitType::LightInfantry, 6, 130)};
     s.easy = true;
     return s;
 }

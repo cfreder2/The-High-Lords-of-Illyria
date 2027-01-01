@@ -1,36 +1,18 @@
 #pragma once
 
-// What a squad's card shows and where (game/native/hud.cpp draws it; card_layout.h places the cards). A card is three
-// lines, the same three on the full card (62 points) and the compact one (38), and each mark has ONE named slot, so a
-// new mark is a field in the state JSON's squad (illyria_hud, game/app/app.cpp) and nothing moves:
+// What a squad's card shows and where (game/native/hud.cpp draws it; card_layout.h places the cards). A card is a
+// soldier of the squad in its own colours, in an iron frame, and no words; the squad's name, count and history are in the
+// line over the cards while the pointer is on it. Each mark has ONE place:
 //
-//   +--------------------------------------+
-//   | NAME (1 line; 2 on the full card) [COUNTER] |   top:    name left, the counter slot right
-//   | 12/16 [tag]                [STATUS]  |   middle: count left, then the ground tag, the status slot right
-//   | ======== strength bar ====== [PIPS]  |   bottom: the bar, the pips row at its right end
-//   +--------------------------------------+
+//   +-------------+
+//   |*        [S] |   left:   rank, a gold stud a step (1-3; recruits none)
+//   |*  picture   |   right:  the state, one sign, the most urgent of (cardStatus): a white flag and the seconds to its
+//   |             |           rally, a fuse, a call for help, on its way to one, guard, hold, idle
+//   |c 3          |   foot:   what it has left to throw, a sign and a number ("sat", "ammo", "holdFire")
+//   |||||||||||   |   bar:    a notch for every man, dark where one has fallen; a man alone: his health
+//   +-------------+
 //
-//   STATUS slot  one word, the most urgent of (cardStatus):
-//                  broken     "rallyIn" != 0   a white flag and the seconds to its rally ("--" while a foe is on it)
-//                  lit        "lit"            FUSE LIT (a man of it runs with a satchel's fuse burning)
-//                  calling    "calling"        HELP   (it has called for help)
-//                  answering  "answering"      ANSWER (it is on its way to one that called)
-//                  hold       "hold"           HOLD
-//                  posted     "posted"         POSTED (it keeps the ground its march ended on: Battle::squadState)
-//                  idle       "idle"           IDLE
-//   COUNTER slot what it has left to throw, as a pip and a number each:
-//                  "sat" of "satMax"    satchels (dwarves; hyena-folk while one carries a satchel: an amber square)
-//                  "ammo" of "ammoMax"  Molotovs, fireballs, fire arrows, any counted store (a red bar); a store
-//                                       over 24 is not shown until it is down to a quarter, unless it was bought
-//                                       ("bought": the fire option's arrows, sixty to a squad, always shown)
-//                  "holdFire"           two gold bars before them (a pause mark): it is holding its fire
-//   PIPS row     "rank" 1-3 (regulars, veterans, elite): that many gold pips; recruits none
-//   ground tag   "ground" ("high ground", "in the ford", "in woods"): after the count, in words a new player reads
-//                at once (cardGroundWords: "on high ground", else "uphill"); the first thing to give way on a narrow
-//                card, and it never takes the status slot's room. A squad on plain ground shows nothing there.
-//
-// A field that is absent draws nothing and takes no room. The name is fitted (card_name.h) to the width the counter
-// slot leaves it (CardFace::nameW), so no mark is ever over the name.
+// A counted store over 24 is not shown until it is down to a quarter, unless it was bought (the fire option's arrows).
 
 #include <algorithm>
 #include <string>
@@ -78,34 +60,42 @@ inline std::string cardStatusWord(const CardFacts& f) {
     return "";
 }
 
+// The state in words, for the line over the cards.
+inline std::string cardStatusSays(const CardFacts& f) {
+    switch (cardStatus(f)) {
+        case CardStatus::Broken: return f.rallyIn > 0 ? "running: rallies in " + std::to_string(f.rallyIn) + " s" : "running from a foe";
+        case CardStatus::Lit: return "fuse lit";
+        case CardStatus::Calling: return "calls for help";
+        case CardStatus::Answering: return "on its way to help";
+        case CardStatus::Guarding: return "on guard";
+        case CardStatus::Hold: return "holds its ground";
+        case CardStatus::Posted: return "keeps its post";
+        case CardStatus::Guarded: return "guarded";
+        case CardStatus::Idle: return "idle";
+        case CardStatus::None: break;
+    }
+    return "";
+}
+
 // The counter slot's two numbers: shown at all, and what.
 inline bool cardShowsSatchels(const CardFacts& f) { return f.satMax > 0; }
 inline bool cardShowsAmmo(const CardFacts& f) { return f.ammoMax > 0 && (f.bought || f.ammoMax <= 24 || f.ammo * 4 <= f.ammoMax); }
 inline int cardRankPips(const CardFacts& f) { return std::clamp(f.rank, 0, 3); }
 
-// Where each slot is in a card `cw` by `ch`, from the card's top left. `counterW` and `pipsW` are the widths the
-// counter slot and the pips row need (0: nothing to show, and they take no room).
+// Where each thing is in a card `cw` by `ch`, from the card's top left.
 struct CardFace {
-    float pad = 6;
-    float nameX = 6, nameY = 4, nameW = 0, lineH = 12;
-    int nameLines = 1;
-    float counterX = 0, counterY = 0;  // the counter slot's left and top
-    float rowY = 0;                    // the count's line (below the name's lines: add lineH a line past the first on the full card)
-    float barX = 6, barY = 0, barW = 0, barH = 4;
-    float pipsX = 0;                   // the pips row, on the bar's line
+    float rim = 5;                       // the frame's width
+    float face = 0, faceX = 0, faceY = 0;  // the picture, a square
+    float barX = 0, barY = 0, barW = 0, barH = 8;
+    float mark = 20;                     // the state's sign, a side
 };
-inline CardFace cardFace(float cw, float ch, bool compact, float counterW, float pipsW) {
+inline CardFace cardFace(float cw, float ch) {
     CardFace f;
-    f.nameLines = compact ? 1 : 2;
-    f.nameY = compact ? 4 : 5;
-    f.nameW = cw - 2 * f.pad - (counterW > 0 ? counterW + 4 : 0);
-    f.counterX = cw - f.pad - counterW;
-    f.counterY = f.nameY + 1;
-    f.rowY = compact ? 16 : 21;
-    f.barH = compact ? 4 : 5;
-    f.barY = ch - (compact ? 8 : 14);
-    f.barW = cw - 2 * f.pad - (pipsW > 0 ? pipsW + 4 : 0);
-    f.pipsX = cw - f.pad - pipsW;
+    f.barX = f.rim + 1, f.barW = cw - 2 * f.barX;
+    f.barY = ch - f.rim - f.barH - 2;
+    f.face = std::min(cw - 2 * f.rim, f.barY - f.rim);
+    f.faceX = (cw - f.face) / 2, f.faceY = f.barY - f.face;
+    f.mark = ch < 70 ? 16.0f : 20.0f;
     return f;
 }
 

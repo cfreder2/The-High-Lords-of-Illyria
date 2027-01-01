@@ -59,8 +59,22 @@ std::unique_ptr<Battle> LabMode::make(const LabOptions& o, std::shared_ptr<const
     return b;
 }
 
-void LabMode::beforeStep(Battle&, std::vector<sim::Command>& orders) {
-    if (over_) return;
+void LabMode::beforeStep(Battle& b, std::vector<sim::Command>& orders) {
+    if (over_) {
+        // Called: those still standing stop where they are and keep their places, so that the field can be looked at.
+        // (They ran off after the broken, out of the picture.)
+        if (stood_) return;
+        stood_ = true;
+        for (const sim::Unit& u : b.world().units()) {
+            if (!u.alive() || u.routed) continue;
+            sim::Command c;
+            c.player = u.owner, c.unit = u.id, c.type = sim::Command::Type::Stop;
+            orders.push_back(c);
+            c.type = sim::Command::Type::SetStance, c.hold = true;
+            orders.push_back(c);
+        }
+        return;
+    }
     const std::vector<sim::Command> now = fight_->orders();
     orders.insert(orders.end(), now.begin(), now.end());
 }

@@ -179,6 +179,14 @@ void Battle::aiAttack(size_t squad, sim::EntityId target) {
     if (t == nullptr || !t->alive()) return;
     const Squad& s = squads_[squad];
     s.hasGoal = false;
+    // The foot go at a squad as the player's do, all of it at once; so do horse, unless his pikes stand by their mark (sent at
+    // a whole squad, each rider takes whom he meets, and that would be the pikes).
+    const auto pikesBy = [&] {
+        for (const sim::Unit& u : world_->units())
+            if (u.alive() && !u.routed && u.owner == t->owner && u.stats.melee.bonusVsMountedPct > 0 && (toV3(u.pos) - toV3(t->pos)).length() < 30.0f) return true;
+        return false;
+    };
+    if (t->owner != s.owner && roleOf(s.type) == Role::Melee && s.type != sim::UnitType::Hero && (!sim::unitStats(s.type).mounted || !pikesBy())) return aiEngage(s, *t);
     for (sim::EntityId id : s.members) {
         const sim::Unit& u = world_->units()[id - 1];
         if (!u.alive() || u.routed) continue;
@@ -200,10 +208,60 @@ void Battle::aiAttack(size_t squad, sim::EntityId target) {
     }
 }
 
+void Battle::aiEngage(const Squad& s, const sim::Unit& target) {
+    // The player's own Engage (orderEngage): the squad at his whole squad, each man at whom he meets of it, kept together by
+    // their heart. Once at a squad they stay at it while any of it stands near them: a look every two seconds that sent them
+    // at another each time would have them always walking.
+    const V3 c = squadCentre(s, false);
+    const sim::Unit* prey = &target;
+    uint32_t band = 0;
+    for (sim::EntityId id : s.members) {
+        const sim::Unit& u = world_->units()[id - 1];
+        if (!u.alive() || u.routed || !u.engaging || u.targetUnit == sim::kNoEntity) continue;
+        const sim::Unit* at = world_->findUnit(u.targetUnit);
+        if (at == nullptr || !at->alive() || at->fleeing() || (toV3(at->pos) - c).length() > 30.0f) continue;
+        prey = at, band = u.band;
+        break;
+    }
+    if (band == 0) band = ++marches_;
+    for (sim::EntityId id : s.members) {
+        const sim::Unit& u = world_->units()[id - 1];
+        if (!u.alive() || u.routed || u.helping != sim::kNoEntity) continue;
+        if (u.engaging && u.targetUnit != sim::kNoEntity && u.preyOwner == prey->owner && (prey->squad != 0 ? u.preySquad == prey->squad : u.preyMan == prey->id)) continue;
+        sim::Command cmd{s.owner, id, sim::Command::Type::AttackUnit, prey->pos};
+        cmd.targetUnit = prey->id;
+        cmd.engage = true;
+        cmd.band = band;
+        pending_.push_back(cmd);
+    }
+}
+
 void Battle::aiHalt(size_t squad) {
     if (squad >= squads_.size()) return;
     const Squad& s = squads_[squad];
     s.hasGoal = false;
+    if (!s.garrison && roleOf(s.type) == Role::Melee && !sim::unitStats(s.type).mounted && s.type != sim::UnitType::Hero) {
+        // Foot told to stand hold the ground they stand on, in their ranks and facing the foe: the order the player's own men
+        // end every march with (they fight what comes near and go back to their places; nobody is drawn off after it).
+        std::vector<sim::EntityId> alive;
+        size_t posted = 0;
+        bool busy = false;
+        for (sim::EntityId id : s.members) {
+            const sim::Unit& u = world_->units()[id - 1];
+            if (!u.alive() || u.routed) continue;
+            alive.push_back(id);
+            posted += u.posted && !u.hasMoveTarget;
+            busy = busy || u.engaged || u.helping != sim::kNoEntity;
+        }
+        if (alive.size() >= 4 && !busy) {
+            if (posted * 4 >= alive.size() * 3) return;
+            const V3 c = centreOf(alive);
+            const sim::EntityId foe = nearestFoe(s.owner, c, 1e4f);
+            const V3 face = foe != sim::kNoEntity ? flat(toV3(world_->units()[foe - 1].pos) - c).normalized() : s.facing;
+            moveGroup(s.owner, std::move(alive), s.formation, c, &face, s.facing);
+            return;
+        }
+    }
     for (sim::EntityId id : s.members) {
         const sim::Unit& u = world_->units()[id - 1];
         if (u.alive() && u.helping == sim::kNoEntity && (u.hasMoveTarget || u.targetUnit != sim::kNoEntity || u.posted)) issue(s.owner, id, sim::Command::Type::Stop, {});  // (not a man answering a call: that march is his own)
@@ -644,6 +702,7 @@ void Battle::aiFight(size_t squad, const V3& goal, const V3& around, float reach
     const int alive = aliveCount(s);
     if (alive == 0 || standing(s).broken == alive) return;  // routed: beyond orders
     if (onGuard(s)) return;                                 // on guard duty: its own (world_guard.cpp)
+    if (aiFormation(squad)) return;       // in a ring, foes on every side: it stands
     const V3 c = squadCentre(s, false);
     const Role role = roleOf(s.type);
     const auto go = [&](const V3& to) {

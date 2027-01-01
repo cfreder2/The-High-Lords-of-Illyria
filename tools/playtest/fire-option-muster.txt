@@ -9,11 +9,13 @@
 size 1600 900
 start skirmish ford
 wait 1
-# (Esc: the menu, on "Back to the game"; Skirmish is two below)
+# (Esc: the menu, on "Back to the game"; Battle is two below, and Skirmish the first thing in it)
 key escape
 wait 0.3
 key down
 key down
+key return
+wait 0.3
 key return
 wait 0.3
 shot muster-00-plain

@@ -7,7 +7,7 @@
 //   worn down first. Two sides there: nothing changes;
 // - a city claims its own hex and the six round it as two armies would, and
 //   an outpost tower its holder holds (half a claim or more) the six round it
-//   as one army; an outpost's own hex is claimed twice as fast;
+//   as one army, and so does a banner raised on the open land (conquest_banners.cpp); an outpost's own hex is claimed twice as fast;
 // - a hex nobody stands in loses a point (a full claim fades in ten days),
 //   and is nobody's at zero.
 // The land is worth a little gold (Conquest::income: one a day for every
@@ -123,6 +123,12 @@ void Conquest::territoryStep() {
         ring.clear();
         hexNeighbours(o.hex, ring);
         for (int32_t n : ring) add(n, h.owner, kOutpostPresence);
+    }
+    for (const LandBanner& b : landBanners_) {  // (a banner holds its hex as two armies would, and the ring as one)
+        if (!b.flying()) continue;
+        ring.assign(1, hexOfMetres(b.x / 1000, b.y / 1000));
+        hexNeighbours(ring.front(), ring);
+        for (size_t k = 0; k < ring.size(); ++k) add(ring[k], b.owner, k == 0 ? kCityPresence : kOutpostPresence);
     }
     for (size_t k = 0; k < hexes_.size(); ++k) {
         Hex& h = hexes_[k];

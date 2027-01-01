@@ -35,6 +35,8 @@ const std::vector<KeyAction>& KeyMap::actions() {
         {"light", "Light and run", 52},        // apostrophe
         {"plan", "Plan, then send", 53},       // grave
 
+        {"banner", "Raise a banner", 47},      // left bracket
+
         {"pause", "Pause", 44},                // Space
         {"pause_too", "Pause (second key)", 19},     // P
         {"slower", "Slower", 45},              // minus

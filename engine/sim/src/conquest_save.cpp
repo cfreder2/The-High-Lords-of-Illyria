@@ -50,7 +50,13 @@ constexpr const char* kMagic8 = "ILC8.";
 // 17: a ruin's tomb and its light, and who stands at which post there (conquest_ruins.cpp), last before the checksum. An older
 // save's ruins that had been roused have their tombs shut yet, with the last of their bands behind the door.
 // 18: when each grave was filled in, with it. An older save's graves are old ones, grown over.
+// 20: the ports the lords landed at (conquest_ports.cpp), last before the checksum. An older save's lords camped inland, and
+// their war has none.
 constexpr uint32_t kFormat = Conquest::kSaveLayout;
+constexpr uint32_t kFormatBanners = 22;  // banners raised on the open land (conquest_banners.cpp)
+constexpr uint32_t kFormatHire = 23;  // the level of a hero for hire
+constexpr uint32_t kFormatPorts = 20;
+constexpr uint32_t kFormatFrost = 21;  // which towns are frozen yet (conquest_darkness.cpp); in an older save, those nobody holds
 constexpr uint32_t kFormatSouls = 18;
 constexpr uint32_t kFormatHeads = 19;  // the dead blown apart, and those the water has
 constexpr uint32_t kFormatTombs = 17;
@@ -359,6 +365,16 @@ uint64_t mapPrint(const Conquest& c) {
 }
 
 }  // namespace
+
+int32_t Conquest::savedPlayer(const std::string& text) {
+    const std::string magic = kMagic;
+    std::vector<uint8_t> bytes;
+    if ((text.compare(0, magic.size(), magic) != 0 && text.compare(0, magic.size(), kMagic8) != 0) || !fromBase64(text, magic.size(), bytes) || bytes.size() < 8) return -1;
+    Reader r(std::move(bytes));
+    r.u(), r.u();  // (the layout, the seed)
+    const uint64_t player = r.u();
+    return r.ok() && player < 8 ? static_cast<int32_t>(player) : -1;
+}
 
 std::string Conquest::save(uint32_t layout) {
     if (layout == 0) layout = kFormat;
@@ -700,6 +716,21 @@ std::string Conquest::save(uint32_t layout) {
             if (const Stack& s = stacks_[i]; s.answer != Stack::Answer::None)
                 w.u(i), w.u(static_cast<uint64_t>(s.answer)), w.i(s.shotX), w.i(s.shotY), w.u(s.shotTick), w.u(s.answerTick);
     }
+    if (layout >= kFormatPorts) {
+        w.u(ports_.size());
+        for (const Port& p : ports_) w.u(p.side), w.i(p.cx), w.i(p.cy), w.i(p.bx), w.i(p.by), w.i(p.x), w.i(p.y), w.i(p.ox), w.i(p.oy), w.i(p.length), w.b(p.left);
+    }
+    if (layout >= kFormatFrost) {
+        for (const CityState& c : cities_) w.b(c.frozen), w.i(c.blessing), w.u(c.thawed);
+        for (const Stack& s : stacks_)  // (the town a garrison keeps, which it may be out of)
+            if (s.garrison) w.i(s.wx), w.i(s.wy);
+    }
+    if (layout >= kFormatBanners) {
+        w.u(landBanners_.size());
+        for (const LandBanner& b : landBanners_) w.u(b.id), w.u(b.owner), w.i(b.x), w.i(b.y), w.i(b.up);
+    }
+    if (layout >= kFormatHire)
+        for (const Offer& o : offers_) w.i(o.rank);
     w.u(checksum());
     // And the bytes' own hash, for damage to what the checksum does not cover (names, the news).
     std::vector<uint8_t> bytes = w.bytes();
@@ -763,7 +794,8 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
         s.gold = r.i32();
         s.alive = r.b();
         s.human = r.b();
-        s.difficulty = r.u() ? Difficulty::Hard : Difficulty::Easy;
+        const uint64_t d = r.u();
+        s.difficulty = d == 0 ? Difficulty::Easy : d == 2 ? Difficulty::Normal : Difficulty::Hard;
         s.deserted = r.i32();
     }
     if (r.count() != c->cities_.size()) return fail(redrawn ? otherMap : "damaged (cities)");
@@ -1141,6 +1173,42 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             if (last) p.open = 1, p.glow = p.stack ? 0 : std::max(1u, c->tick_);
         }
     }
+    c->ports_.clear();
+    if (format >= kFormatPorts) {
+        c->ports_.resize(r.count());
+        for (Port& p : c->ports_) {
+            p.side = r.u8();
+            p.cx = r.i32(), p.cy = r.i32();
+            p.bx = r.i32(), p.by = r.i32();
+            p.x = r.i32(), p.y = r.i32();
+            p.ox = r.i32(), p.oy = r.i32();
+            p.length = r.i32();
+            p.left = r.b();
+            if (p.side >= c->sides_.size() || p.x < 0 || p.y < 0 || p.x >= Continent::kWidth * 1000 || p.y >= Continent::kHeight * 1000 || std::abs(p.ox) > 1000 || std::abs(p.oy) > 1000 || p.length < 1 || p.length > 100)
+                return fail("damaged (the ports)");
+        }
+    }
+    for (CityState& cs : c->cities_) {
+        cs.frozen = format >= kFormatFrost ? r.b() : cs.owner == kNeutral;
+        cs.blessing = format >= kFormatFrost ? r.i32() : 0;
+        cs.thawed = format >= kFormatFrost ? r.u32() : 0;
+    }
+    if (format >= kFormatFrost)
+        for (Stack& s : c->stacks_)
+            if (s.garrison) s.wx = r.i32(), s.wy = r.i32();
+    c->landBanners_.clear();
+    if (format >= kFormatBanners) {
+        c->landBanners_.resize(r.count());
+        for (LandBanner& b : c->landBanners_) {
+            b.id = r.u32(), b.owner = r.u8(), b.x = r.i32(), b.y = r.i32(), b.up = r.i32();
+            if (b.owner >= c->sides_.size() || b.x < 0 || b.y < 0 || b.x >= Continent::kWidth * 1000 || b.y >= Continent::kHeight * 1000 || b.up < 0 || b.up > kBannerWork) return fail("damaged (the banners)");
+        }
+    }
+    if (format >= kFormatHire)
+        for (Offer& o : c->offers_) {
+            o.rank = r.i32();
+            if (o.rank < 0 || o.rank > 8) return fail("damaged (offers)");
+        }
     r.u();  // (the saving build's checksum of the Conquest: see below)
     if (!r.ok() || !r.done()) return fail("damaged (cut short)");
     if (redrawn) c->settleOnRedrawnLand();

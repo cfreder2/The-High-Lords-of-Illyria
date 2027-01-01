@@ -60,6 +60,8 @@ std::shared_ptr<const Region> islandRegion(const Continent& c) {
 
 }  // namespace
 
+std::shared_ptr<const Region> Conquest::land(const Continent& continent) { return islandRegion(continent); }
+
 // ---------------------------------------------------------------- where things are
 
 void Conquest::anchorOf(int32_t cx, int32_t cy, int32_t& x, int32_t& y) const {
@@ -228,7 +230,14 @@ int32_t Conquest::menInWorld() const {
 void Conquest::ensureWorld() {
     if (world_) return;
     region_ = islandRegion(continent_);
-    if (!places_.empty()) region_ = std::make_shared<const Region>(region_->with(placeStones()));
+    {
+        std::vector<Obstacle> more = placeStones();
+        for (const Obstacle& o : portStones()) more.push_back(o);
+        for (const Obstacle& o : wells()) more.push_back(o);
+        std::vector<Deck> piers;
+        for (const Port& p : ports_) piers.push_back(pierOf(p, *region_));
+        region_ = std::make_shared<const Region>(region_->with(more, piers));
+    }
     WorldConfig cfg;
     // Each side at home on its realm's kind of land (edges.h).
     for (uint8_t side = 0; side < 8; ++side) cfg.sideLand[side] = inGame(factionOf(side)) ? realmLand(factionOf(side)) : 0;
@@ -322,6 +331,9 @@ void Conquest::seat(Stack& s) {
     // Where it stands if it has no place yet: its cell's anchor, set beside the stacks already standing there.
     int32_t bx, by;
     anchorOf(s.cx, s.cy, bx, by);
+    if (tick_ == 0)  // (a lord fresh from his ship stands on the level ground by his port)
+        for (const Port& p : ports_)
+            if (p.side == s.owner && p.cx == s.cx && p.cy == s.cy) bx = p.bx, by = p.by;
     if (s.path.empty() && !s.boat) {
         int32_t rank = 0;
         for (const Stack& o : stacks_) {
@@ -415,7 +427,8 @@ void Conquest::seat(Stack& s) {
     for (Army& a : s.armies) {
         int32_t arms = 0;
         for (uint8_t art : a.artifacts) arms += artifacts()[art].battle;
-        const UnitStats stats = statsOf(a);
+        UnitStats stats = statsOf(a);
+        if (darkened(s.owner, a.type)) stats.moraleShockPct = 0;  // (there is no fear left in them)
         for (Man& m : a.men) {
             if (!m.alive()) continue;
             const std::pair<int32_t, int32_t> slot = slots[k++];
@@ -589,7 +602,7 @@ void Conquest::syncMen(Stack& s) {
             const int32_t before = m.hp < 0 ? u->stats.maxHp : m.hp;
             const int32_t mount = u->afoot ? 0 : u->mountHp == u->stats.mountHp ? -1 : u->mountHp;
             if (u->hp < before || (mount != m.mount && mount >= 0)) m.hurtTick = tick_;
-            m.hp = u->hp;
+            m.hp = u->hp == u->stats.maxHp ? -1 : u->hp;  // (whole is always told one way, as in release: a save reads the same after a load)
             m.mount = mount;
             if (u->meleeCooldown > m.lastCool || u->reloadRemaining > m.lastReload) m.struckTick = tick_;
             m.lastCool = u->meleeCooldown;
@@ -886,6 +899,19 @@ void Conquest::quitFields() {
             men = true;
             beaten = beaten && squadSpent(*world_, ids, a.fullStrength);
         }
+        // A computer's lord with hardly a man left about him, shot at: no host any more, whatever he is worth alone.
+        if (s.owner < kNeutral && !sides_[s.owner].human && !beaten) {
+            int32_t left = 0;
+            bool shot = false;
+            for (const Army& a : s.armies)
+                for (const Man& m : a.men) {
+                    if (!m.alive() || !m.unit) continue;
+                    ++left;
+                    const Unit* u = world_->findUnit(m.unit);
+                    shot = shot || (u && u->shotTick != 0 && world_->tick() - u->shotTick < 5 * kTicksPerSecond);
+                }
+            beaten = shot && left <= 2;
+        }
         if (!men || !beaten) continue;
         // The nearest town of its side it has a way to.
         std::vector<std::pair<int32_t, int32_t>> best, path;
@@ -947,6 +973,7 @@ void Conquest::stepWorld() {
     const bool think = tick_ % kThinkTicks == 0;
     if (think) {
         deadStep();  // conquest_dead.cpp
+        if (tick_ % kTicksPerSecond == 0) mendStep(), blessStep();
         if (setup_.wild) wildStep();
         seatNew();   // (those who rose)
     }
@@ -969,9 +996,12 @@ void Conquest::stepWorld() {
         }
         // Marching, men fight with the battle's initiative (whoever strikes them or crosses their path); standing, the
         // computer lords' men and the player's alike meet whoever comes near their post (fightAi).
-        if (think && s.path.empty() && !s.commanded && !((thinkerSides_ >> s.owner & 1) && !holdsTown(s)) && !underFire(s, commands_)) fightAi(s, commands_);
+        if (think && s.path.empty() && !s.commanded && !((thinkerSides_ >> s.owner & 1) && !holdsTown(s)) && !watchTown(s, commands_) && !underFire(s, commands_)) fightAi(s, commands_);
     }
     if (think && thinker_) thinker_(commands_);
+    if (think)
+        for (Stack& s : stacks_)
+            if (!s.armies.empty()) backOff(s, commands_);  // (after the thinker: getting out of the arrows comes first)
     // The player's orders to men of the world go in after the stacks' own, whose men they are given to (commandMen).
     commands_.insert(commands_.end(), playerCommands_.begin(), playerCommands_.end());
     playerCommands_.clear();

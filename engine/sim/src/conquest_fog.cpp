@@ -1,5 +1,6 @@
 // The fog of war: which of the land the men of a person's side see now, and which they ever saw (Conquest::sightAt). It is kept
-// with the war, so a saved one remembers what was explored, and it changes nothing in it.
+// with the war, so a saved one remembers what was explored, and it changes nothing in it. Land left behind is remembered for a
+// day and then is dark again, unless it is the side's own land: under a banner of its own, or held by a town or a tower.
 #include <algorithm>
 
 #include "illyria/sim/conquest.h"
@@ -59,8 +60,23 @@ void Conquest::fogStep() {
                 const Vec3& at = continent_.cities()[c].pos;
                 look(static_cast<int32_t>(at.x.raw >> Fixed::kFracBits), static_cast<int32_t>(at.y.raw >> Fixed::kFracBits), kSightPost);
             }
+        for (const LandBanner& b : landBanners_)
+            if (b.owner == side && b.flying()) look(b.x / 1000, b.y / 1000, kSightBanner);
         for (const Outpost& op : outposts_)
             if (hexes_[static_cast<size_t>(op.hex)].owner == side) look(centre(op.cx), centre(op.cy), kSightPost);
+        // What is out of sight fades from the map.
+        std::vector<uint32_t>& last = lastSeen_[side];
+        if (last.size() != seen.size()) last.assign(seen.size(), tick_);
+        static const std::vector<int32_t> hexUnder = [] {
+            std::vector<int32_t> h(static_cast<size_t>(kSightCols * kSightRows));
+            for (int32_t j = 0; j < kSightRows; ++j)
+                for (int32_t i = 0; i < kSightCols; ++i) h[static_cast<size_t>(j * kSightCols + i)] = hexOfMetres(i * kSightCell + kSightCell / 2, j * kSightCell + kSightCell / 2);
+            return h;
+        }();
+        for (size_t k = 0; k < seen.size(); ++k) {
+            if (seen[k] == Sight::Seen || (seen[k] == Sight::Known && hexes_[static_cast<size_t>(hexUnder[k])].owner == side)) last[k] = tick_;
+            else if (seen[k] == Sight::Known && tick_ - last[k] > static_cast<uint32_t>(kLandRemembered)) seen[k] = Sight::Dark;
+        }
     }
 }
 

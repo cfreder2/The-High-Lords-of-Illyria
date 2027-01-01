@@ -116,7 +116,7 @@ void Renderer::endPost(double timeSeconds) {
     // The samples down to one texture.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, postFbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneFbo_);
-    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT | (fogRect_[2] > 0 ? GL_DEPTH_BUFFER_BIT : 0), GL_NEAREST);
+    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT | (fogRect_[2] > 0 || !bogsNear_.empty() ? GL_DEPTH_BUFFER_BIT : 0), GL_NEAREST);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
     glDepthMask(GL_FALSE);
@@ -149,23 +149,44 @@ void Renderer::endPost(double timeSeconds) {
     glUniform1i(glGetUniformLocation(grade_.id, "uBloomNear"), 1);
     glUniform1i(glGetUniformLocation(grade_.id, "uBloomWide"), 2);
     glUniform1f(glGetUniformLocation(grade_.id, "uTime"), static_cast<float>(timeSeconds));
-    glUniform4f(glGetUniformLocation(grade_.id, "uPostInfo"), kBloomStrength, kVignette, kGrain, 0.0f);
+    glUniform4f(glGetUniformLocation(grade_.id, "uPostInfo"), kBloomStrength, kVignette, kGrain, fogLift_);
     glUniform4fv(grade_.mood, 11, moodUniform_);  // the mood's exposure, colour and tints
     glUniform4fv(glGetUniformLocation(grade_.id, "uFogRect"), 1, fogRect_);
+    const bool deep = fogRect_[2] > 0 || !bogsNear_.empty();  // (the depth is wanted)
     // (Without a fog both look at the picture itself: another unit may hold a texture of a kind they cannot read, and WebGL
     // then draws nothing.)
-    glUniform1i(glGetUniformLocation(grade_.id, "uFogDepth"), fogRect_[2] > 0 ? 3 : 0);
+    glUniform1i(glGetUniformLocation(grade_.id, "uFogDepth"), deep ? 3 : 0);
     glUniform1i(glGetUniformLocation(grade_.id, "uFogMap"), fogRect_[2] > 0 ? 4 : 0);
-    if (fogRect_[2] > 0) {
+    // The bogs' fog, and what it reads: the sun's map, the hollows' floors. (The two maps are given whether or not there is a
+    // bog: the program holds their samplers.)
+    glUniform1i(glGetUniformLocation(grade_.id, "uBogCount"), static_cast<int>(bogsNear_.size()));
+    if (!bogsNear_.empty()) glUniform4fv(glGetUniformLocation(grade_.id, "uBogs"), static_cast<GLsizei>(bogsNear_.size()), bogsNear_[0].data());
+    glUniform1f(glGetUniformLocation(grade_.id, "uBogThick"), bogThick_);
+    glUniform1i(grade_.features, features_);
+    glUniform1i(grade_.shadowMap, 5);
+    glActiveTexture(GL_TEXTURE5);
+    glBindTexture(GL_TEXTURE_2D, shadowTex_ ? shadowTex_ : blankShadowTex_);
+    glUniform1i(glGetUniformLocation(grade_.id, "uBogLand"), 6);
+    glActiveTexture(GL_TEXTURE6);
+    glBindTexture(GL_TEXTURE_2D, bogLandTex_);
+    glUniform4fv(grade_.climateRect, 1, climateRect_);
+    glUniformMatrix4fv(grade_.lightViewProj, 1, GL_FALSE, lightViewProj_.m);
+    glUniform4fv(grade_.shadowInfo, 1, shadowInfo_);
+    glUniform2f(grade_.focus, bogFocus_[0], bogFocus_[1]);
+    glUniform1i(glGetUniformLocation(grade_.id, "uFireLightCount"), 0);
+    if (deep) {
         float back[16];
         inverseOf(frameView_, back);
         glUniformMatrix4fv(glGetUniformLocation(grade_.id, "uFogBack"), 1, GL_FALSE, back);
         glActiveTexture(GL_TEXTURE3);
         glBindTexture(GL_TEXTURE_2D, sceneDepth_);
-        glActiveTexture(GL_TEXTURE4);
-        glBindTexture(GL_TEXTURE_2D, fogTex_);
+        if (fogRect_[2] > 0) {
+            glActiveTexture(GL_TEXTURE4);
+            glBindTexture(GL_TEXTURE_2D, fogTex_);
+        }
         glActiveTexture(GL_TEXTURE0);
     }
+    glActiveTexture(GL_TEXTURE0);  // (the maps above were laid on other units, bog or no bog)
     glBindTexture(GL_TEXTURE_2D, sceneTex_);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, bloomTex_[0][0]);

@@ -107,7 +107,7 @@ TEST(a_strong_garrison_goes_out_at_a_few_bowmen_who_shoot_at_it) {
 }
 
 TEST(a_towns_men_too_weak_to_go_out_get_out_of_the_arrows_way) {
-    Raid r(false, {T::Archers, T::Archers, T::HeavyInfantry, T::HeavyInfantry, T::HeavyInfantry, T::HeavyInfantry}, 60);
+    Raid r(true, {T::Archers, T::Archers, T::HeavyInfantry, T::HeavyInfantry, T::HeavyInfantry, T::HeavyInfantry}, 85);  // (a village's do not hide: test_conquest_darkness.cpp)
     CHECK(r.town >= 0);
     if (r.town < 0) return;
     bool cover = false;
@@ -127,7 +127,7 @@ TEST(a_towns_men_too_weak_to_go_out_get_out_of_the_arrows_way) {
 }
 
 TEST(when_nobody_shoots_any_more_a_towns_men_go_back_to_their_places) {
-    Raid r(false, {T::Archers, T::Archers, T::HeavyInfantry, T::HeavyInfantry, T::HeavyInfantry, T::HeavyInfantry}, 60);
+    Raid r(true, {T::Archers, T::Archers, T::HeavyInfantry, T::HeavyInfantry, T::HeavyInfantry, T::HeavyInfantry}, 85);  // (a village's do not hide: test_conquest_darkness.cpp)
     if (r.town < 0) return;
     r.shoot(600);
     ConquestOrders::begone(*r.c, r.band);

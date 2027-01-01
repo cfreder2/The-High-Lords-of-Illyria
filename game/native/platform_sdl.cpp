@@ -16,6 +16,7 @@
 #include "api.h"
 #include "assets.h"
 #include "audio.h"
+#include "film.h"
 #include "hud.h"
 #include "input.h"
 #include "json.h"
@@ -59,6 +60,7 @@ struct Options {
     std::string record;                  // --record FILE.wav: the played script's sound, as mixed (docs/PLAYTEST.md)
     std::string playSaves;               // --play-saves DIR: a played script keeps its saved games there (else it keeps none)
 #endif
+    bool film = false;         // --film: the intro film, seen before or not
     bool worldCamera = false;  // --world: --camera's x, y are continent metres
     int profile = 0;  // --profile N: after N frames, time what each kind of drawing costs
     int bench = 0, preset = -1, hide = 0;  // --bench N: average 300 frames from frame N, print, quit; --preset 0..2; --hide MASK (parts)
@@ -72,7 +74,8 @@ struct Options {
 void usage() {
     std::puts(
         "Illyria [options]\n"
-        "  (no option)           the start menu\n"
+        "  (no option)           the start menu (the first time, the intro film before it)\n"
+        "  --film                the intro film, then the menu\n"
         "  --conquest            start the conquest at once (also --campaign)\n"
         "    --lord N            the lord you lead, 0-7 (default 6, the Moonward Order)\n"
         "    --foes MASK         the computer lords in the war, a bit each (default all the others)\n"
@@ -124,6 +127,7 @@ bool parse(int argc, char** argv, Options& o) {
         else if (a == "--no-sound") o.sound = false;
         else if (a == "--log-cues") illyria::native::audio::setCueLog(true);
         else if (a == "--stats") o.stats = true;
+        else if (a == "--film") o.film = true;
         else if (a == "--novsync") o.vsync = false;
         else if (a == "--profile") o.profile = std::atoi(next()), o.stats = true;
         else if (a == "--bench") o.bench = std::atoi(next());
@@ -469,6 +473,15 @@ int runApp(int argc, char** argv) {
 
     if (opt.mode.empty()) {
         illyria_start_mode("title", "{}");
+        native::film::setMuted(!opt.sound);
+        // The film, the first time; not when the program runs by itself (a bench, a picture, a played script).
+        if (opt.film) hud.filmBegin();
+        else if (opt.bench <= 0 && opt.profile <= 0 && !opt.quitFrame && opt.shot.empty() && opt.clicks.empty() && opt.cycle.empty()
+#ifdef ILLYRIA_DEV_HOOKS
+                 && !playing
+#endif
+        )
+            hud.filmFirst();
         hud.openMenu();
     } else if (opt.mode == "conquest") {
         char buf[160];
@@ -567,8 +580,10 @@ int runApp(int argc, char** argv) {
         const double cpuStart = platform::nowMs();
         const int slot = frame % kRing;
         glBeginQuery(GL_TIME_ELAPSED, queries[slot]);
-        const bool drew = run::frame();
-        if (drew) platform::present();
+        const bool film = hud.filmUp();  // (it covers the window: nothing is drawn under it, and it is shown every frame)
+        const bool drew = film || run::frame();
+        if (film) glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        else if (drew) platform::present();
         const platform::Canvas cv = platform::canvas();
         if (drew) {
             int pw = 0, ph = 0;
@@ -677,6 +692,7 @@ int runApp(int argc, char** argv) {
 int main(int argc, char** argv) {
     const int code = runApp(argc, argv);
     illyria::native::stopAssets();
+    illyria::native::film::close();
     illyria::native::audio::close();
     if (context) SDL_GL_DestroyContext(context);
     if (window) SDL_DestroyWindow(window);

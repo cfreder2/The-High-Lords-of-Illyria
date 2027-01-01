@@ -18,6 +18,9 @@ endif()
 
 add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wno-sign-conversion)
 
+if(APPLE AND ILLYRIA_BUILD_APP)
+    enable_language(OBJCXX)  # (the intro film's player, game/native/film_mac.mm)
+endif()
 add_subdirectory(engine/sim)
 add_subdirectory(game)
 add_subdirectory(tools)

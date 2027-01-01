@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 176" width="150" height="176">
+<style>.m{fill:#3f6fe0;stroke:#141008;stroke-width:1.4}.f{stroke:#d6b46e;stroke-width:2.2;stroke-linecap:round}.a{fill:#b8941f;font:600 12px Georgia,serif;text-anchor:middle}</style>
+<path class="f" d="M61 14 L75 4 L89 14" fill="none"/>
+<text class="a" x="75" y="174" style="opacity:.0">.</text>
+<line class="f" x1="75.0" y1="51.5" x2="75.0" y2="37.7"/>
+<circle class="m" cx="75.0" cy="51.5" r="7.7"/>
+<line class="f" x1="96.7" y1="57.3" x2="103.6" y2="45.4"/>
+<circle class="m" cx="96.7" cy="57.3" r="7.7"/>
+<line class="f" x1="112.7" y1="73.3" x2="124.6" y2="66.4"/>
+<circle class="m" cx="112.7" cy="73.3" r="7.7"/>
+<line class="f" x1="118.5" y1="95.0" x2="132.3" y2="95.0"/>
+<circle class="m" cx="118.5" cy="95.0" r="7.7"/>
+<line class="f" x1="112.7" y1="116.7" x2="124.6" y2="123.6"/>
+<circle class="m" cx="112.7" cy="116.7" r="7.7"/>
+<line class="f" x1="96.7" y1="132.7" x2="103.6" y2="144.6"/>
+<circle class="m" cx="96.7" cy="132.7" r="7.7"/>
+<line class="f" x1="75.0" y1="138.5" x2="75.0" y2="152.3"/>
+<circle class="m" cx="75.0" cy="138.5" r="7.7"/>
+<line class="f" x1="53.3" y1="132.7" x2="46.4" y2="144.6"/>
+<circle class="m" cx="53.3" cy="132.7" r="7.7"/>
+<line class="f" x1="37.3" y1="116.7" x2="25.4" y2="123.6"/>
+<circle class="m" cx="37.3" cy="116.7" r="7.7"/>
+<line class="f" x1="31.5" y1="95.0" x2="17.7" y2="95.0"/>
+<circle class="m" cx="31.5" cy="95.0" r="7.7"/>
+<line class="f" x1="37.3" y1="73.3" x2="25.4" y2="66.4"/>
+<circle class="m" cx="37.3" cy="73.3" r="7.7"/>
+<line class="f" x1="53.3" y1="57.3" x2="46.4" y2="45.4"/>
+<circle class="m" cx="53.3" cy="57.3" r="7.7"/>
+</svg>

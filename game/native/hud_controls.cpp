@@ -57,9 +57,7 @@ void Hud::drawSaid(Overlay& o, float w, float h) {
         return;
     }
     const float alpha = age < kStay ? 1.0f : 1.0f - (age - kStay) / kFade;
-    const float tw = o.width(said_, 17), y = h * 0.17f;
-    o.rect((w - tw) / 2 - 14, y, tw + 28, 32, rgba(0x000000, static_cast<uint8_t>(180 * alpha)));
-    o.text((w - tw) / 2, y + 7, said_, rgba(0xF2E6B8, static_cast<uint8_t>(255 * alpha)), 17);
+    caption(o, w / 2, h * 0.23f, said_, 16, alpha);
 }
 
 void Hud::toggleHud() {

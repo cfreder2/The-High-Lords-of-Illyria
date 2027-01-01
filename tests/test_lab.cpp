@@ -8,7 +8,9 @@
 #include <string>
 
 #include "illyria/game/lab.h"
+#include "illyria/game/battle.h"
 #include "illyria/game/mode_lab.h"
+#include "illyria/sim/conquest.h"
 #include "test.h"
 
 using namespace illyria::game;
@@ -88,10 +90,10 @@ TEST(a_mirror_is_even_and_neither_seat_is_favoured) {
     }
 }
 
-TEST(the_picker_offers_the_six_formations_that_have_a_purpose) {
-    CHECK(kPickerCount == 6);
+TEST(the_picker_offers_the_eight_formations_that_have_a_purpose) {
+    CHECK(kPickerCount == 8);
     for (int k = 0; k < kPickerCount; ++k) CHECK(kPickerOrder[k] != Formation::Encircle);
-    CHECK(kPickerOrder[kPickerCount - 1] == Formation::Vee);
+    CHECK(kPickerOrder[5] == Formation::Vee && kPickerOrder[6] == Formation::Crescent && kPickerOrder[7] == Formation::Circle);  // (the first six keep their keys)
     CHECK(kKeepShapeId == kFormationCount);  // (As they stand keeps its id: no formation's)
 }
 
@@ -161,4 +163,48 @@ TEST(a_drill_is_played_in_a_battle_on_its_own_ground_and_called_by_the_labs_rule
         CHECK(m.finished());
         std::printf("  a line left standing before a wedge: winner %c, outcome %d\n", m.result().winner, b->outcome());
     }
+}
+
+// One set of rules: what a fight in the Campaign, a battle, a drill of the lab and the lab's own measuring runner go by.
+// (Men held in the Campaign only, for a while, and the lab measured a game nobody played.) When WorldConfig gains a
+// rule, compare it here.
+TEST(every_mode_fights_by_the_same_rules) {
+    const auto land = std::make_shared<const illyria::sim::Continent>(Battle::kRegionSeed);
+    illyria::sim::Conquest war(*land, 1);
+    war.prepareWorld();
+    const Battle battle(5);
+    LabOptions o;
+    const auto drill = LabMode::make(o, land);
+    const illyria::sim::WorldConfig runner = lab::Fight::config(*lab::table().find(lab::drills()[0].group, lab::drills()[0].scenario), 1);
+    const illyria::sim::WorldConfig& c = war.world()->config();
+    for (const illyria::sim::WorldConfig* r : {&battle.world().config(), &drill->world().config(), &runner}) {
+        CHECK(r->stout == c.stout);
+        CHECK(r->fewMen == c.fewMen);
+        CHECK(r->noWorks == c.noWorks);
+        CHECK(r->gravity == c.gravity);
+    }
+    CHECK(c.stout);
+}
+
+// Head on men die where they stand; taken in the flank some of them break.
+TEST(flanked_men_break_and_men_fought_head_on_do_not) {
+    const auto ran = [](const char* group, const char* name) {
+        const lab::Scenario* sc = lab::table().find(group, name);
+        int n = 0;
+        for (uint64_t seed = 1; seed <= 10; ++seed) {
+            World w(lab::Fight::config(*sc, seed));
+            lab::Fight f(*sc, w, seed, seed % 2 == 0);
+            while (!f.over()) {
+                const std::vector<Command> now = f.orders();
+                w.step(now);
+                f.stepped();
+            }
+            for (const illyria::sim::Unit& u : w.units()) n += u.alive() && u.routed && u.owner == f.player(1);
+        }
+        return n;
+    };
+    const int ahead = ran("forms-6-light-meet", "Line v DoubleLine"), aside = ran("flank-6", "front and flank together v line holds");
+    std::printf("  running at the end, of 60: head on %d, flanked %d\n", ahead, aside);
+    CHECK(ahead <= 2);
+    CHECK(aside >= ahead + 5);
 }

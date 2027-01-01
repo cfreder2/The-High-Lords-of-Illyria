@@ -40,6 +40,8 @@ add_executable(illyria_tests
     test_ballistics.cpp
     test_world.cpp
     test_tactics.cpp
+    test_band.cpp
+    test_ranks.cpp test_commander.cpp
     test_lab.cpp
     test_ground_tactics.cpp
     test_terrain_combat.cpp
@@ -53,12 +55,16 @@ add_executable(illyria_tests
     test_outworks.cpp
     test_works.cpp
     test_garrison.cpp
+    test_conquest_banners.cpp
+    test_houses.cpp
     test_garrison_fire.cpp
     test_garrison_keep.cpp
     test_two_gates.cpp
     test_battle_end.cpp
     test_koth.cpp
+    test_flag_poles.cpp
     test_march.cpp
+    test_road_map.cpp
     test_skirmish.cpp
     test_isle.cpp
     test_ramps.cpp
@@ -73,8 +79,12 @@ add_executable(illyria_tests
     test_conquest_rare.cpp
     test_conquest_save.cpp
     test_conquest_dead.cpp
+    test_conquest_mend.cpp
+    test_conquest_darkness.cpp
     test_conquest_fog.cpp
     test_conquest_wild.cpp
+    test_conquest_ports.cpp
+    test_landing.cpp
     test_conquest_soldiers.cpp
     test_conquest_nav.cpp
     test_audio_mix.cpp

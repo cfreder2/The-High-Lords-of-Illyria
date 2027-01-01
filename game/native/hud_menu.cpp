@@ -1,14 +1,18 @@
-// The menu and its pages, in iron and cloth (widgets.h): the title with its list, the Conquest's setup and its three saved
-// wars, the Skirmish's, and the Preferences. Every page is laid out on a sheet of points of its own (Hud::draw fits the
+// The menu and its pages, in iron and cloth (widgets.h): the title with its list, the Campaign's banners and its three saved
+// games, the Skirmish's, and the Preferences. Every page is laid out on a sheet of points of its own (Hud::draw fits the
 // sheet to the window), and is worked by the mouse or by the arrows, Enter and Esc. The other pages: hud_controls.cpp,
 // hud_koth.cpp, hud_horde.cpp, and hud.cpp (the March's camp, the Tactics Lab).
 
 #include <SDL3/SDL.h>
 
+#include <array>
 #include <cstdio>
+#include <ctime>
+#include <sstream>
 
 #include "api.h"
 #include "audio.h"
+#include "film.h"
 #include "hud.h"
 #include "hud_parts.h"
 #include "illyria/game/words.h"
@@ -22,26 +26,35 @@ namespace palette = illyria::game::palette;
 
 namespace {
 
+// A row: its name; for a game in Battle Mode, Horde Mode or Practice how long it takes (the front has no times: the owner's
+// word); and (two of them) a line of what it is.
+// (The times: docs/BALANCE.md, "How long a game takes".)
 struct Entry {
     const char* name;
-    const char* about;
+    const char* time = "";
+    const char* about = "";
 };
 constexpr Entry kEntries[kRows] = {
-    {"Back to the Game", "The fight waits as you left it."},
-    {"Continue", ""},
-    {"First Battle", "Start here. Two small armies, a river and a flag, and a word at each step: where to stand, when to shoot, when to cross. About four minutes."},
-    {"Conquest", "The war for all Illyria. Eight lords, one island. Hold towns, train armies, march them across the land, and fight every battle yourself, man by man."},
-    {"Skirmish", "One battle. Choose the field, the side and the gold, buy your army, and fight."},
-    {"The March", "Five battles, one army. The dead stay dead, the living learn their trade, and the purse is small."},
-    {"Horde", "Hold the hill. Wave after wave of the Red Hand comes at your line, each worse than the last. Between them, rest and buy more men."},
-    {"King of the Hill", "One flag in a ring. Hold the ring alone, longer than the others. Two to four teams."},
-    {"Tactics Lab", "Short drills, six or twelve men a side. Each shows one thing about winning a fight."},
-    {"Sandbox", "Boulders, powder, storms. Set armies down and break them."},
-    {"The Muster Roll", "Every kind of soldier and beast, one at a time and close up: standing, walking, fighting, dying."},
-    {"Preferences", "Sound, graphics and the screen."},
-    {"Controls", "The mouse, the camera, and which key does what."},
-    {"Manual", "The book of the game: every unit, every town, every trick. It opens beside this."},
-    {"Quit", "Leave Illyria."},
+    {"Back to the Game"},
+    {"Campaign", "", "Free all of Illyria from the Dark Lich, Eric, and unite the land under your banner."},
+    {"Battle Mode", "", "Play a single battle in Skirmish, King of the Hill, or Capture the Flag."},
+    {"Horde Mode"},
+    {"Practice"},
+    {"Settings"},
+    {"Skirmish", "5-15 m"},
+    {"King of the Hill", "5 m"},
+    {"Capture the Flag", "15 m"},
+    {"Hold Your Ground", "30 m"},
+    {"The Long Walk", "45 m"},
+    {"Tactics Lab", "1 m"},
+    {"Sandbox"},
+    {"Sound and Picture"},
+    {"Controls"},
+    {"The Story"},
+    {"Manual"},
+    {"The Muster Roll"},
+    {"Back"},
+    {"Quit"},
 };
 
 // The Skirmish's fields (the engine's scenario numbers) and purses.
@@ -75,22 +88,25 @@ struct Box {
     const char* name;
 };
 constexpr Box kBoxes[] = {{4, "Shadows"}, {8, "Sharp shadows"}, {1, "Detailed ground"}, {2, "Grass and flowers"}, {64, "Thick grass"}, {16, "Detail in the distance"}, {32, "Sky, haze and clouds"}, {128, "Film look"},
-                          {256, "Soldiers in 3D"}, {kFull, "Full resolution"}, {kFollow, "Resolution follows speed"}, {kScreen, "Full screen"}, {kStats, "Show the frame rate"}};
+                          {512, "Fog over bogs"}, {kFull, "Full resolution"}, {kFollow, "Resolution follows speed"}, {kScreen, "Full screen"}, {kStats, "Show the frame rate"}};
 constexpr int kBoxCount = sizeof kBoxes / sizeof kBoxes[0];
 constexpr const char* kDetailName[4] = {"Low", "Medium", "High", "Your own"};
 constexpr const char* kDetailLine[4] = {"For an old or a small computer.", "Shadows, grass and sky.", "Everything, for a computer with a good graphics card.", "The boxes as you have set them."};
 // The rows the keys step through: the volumes, the detail list, the boxes, then the buttons.
 constexpr int kSetDetail = kSoundRows, kSetBox = kSetDetail + 1, kSetControls = kSetBox + kBoxCount, kSetCancel = kSetControls + 1, kSetOk = kSetCancel + 1, kSetRows = kSetOk + 1;
 
-// The Conquest page's rows, for the keys.
-enum CqRow { kCqrLord, kCqrHard, kCqrSlot, kCqrColour, kCqrLoad, kCqrBegin, kCqrBack, kCqrRows };
+// The Campaign page's rows, for the keys.
+// (0 to 7: the banners.)
+enum CqRow { kCqrStart = 8, kCqrSlot, kCqrLoad = kCqrSlot + kSaveSlots, kCqrBack, kCqrRows };
 
 }  // namespace
 
-// The rows on show: with a game in play, the way back to it; without one, the war saved last, if there is one.
+// The rows on show: with a game in play, the way back to it.
 bool Hud::menuRowShown(int row) const {
+    if (row == kLayerBack) return layer_ != 0;
+    if (rowLayer(row) != layer_) return false;
     if (row == kResume) return playing_;
-    if (row == kContinue) return !playing_ && slotUsed(slot_);
+    if (row == kFilm) return film::available();
 #ifdef __EMSCRIPTEN__
     if (row == kQuit) return false;  // (a page is closed by the browser)
 #else
@@ -131,6 +147,10 @@ void Hud::pageButton(Overlay& o, float x, float y, float w, const std::string& l
 }
 
 bool Hud::over(float x, float y, float w, float h) const {
+    return !(conquestPage_ && cqOpen_ >= 0) && overList(x, y, w, h);  // (a list that is down covers the page)
+}
+
+bool Hud::overList(float x, float y, float w, float h) const {
     if (!pointerMoved_) return false;
     const float px = pointerX_ / menuZoom_, py = pointerY_ / menuZoom_;
     return px >= x && py >= y && px < x + w && py < y + h;
@@ -164,43 +184,49 @@ void Hud::drawMenu(Overlay& o, float w, float h) {
     if (hordePage_) return drawHordePage(o, w, h);
     if (marchPage_) return drawMarch(o, w, h);
     if (skirmishPage_) return drawSkirmish(o, w, h);
+    if (roadPage_) return drawRoad(o, w, h);
 
     std::vector<int> rows;
     for (int r = 0; r < kRows; ++r)
         if (menuRowShown(r)) rows.push_back(r);
     if (!menuRowShown(row_)) row_ = rows.front();
-    constexpr float kButton = 28, kStep = 33, pw = 690;
-    const float ph = 96 + kStep * static_cast<float>(rows.size());
-    // The name stands over the panel, as over a gate.
-    const std::string name = "The High Lords of Illyria";
+    constexpr float kButton = 30, kStep = 36, pw = 470, kPad = 32;
+    const float bw = layer_ == 0 || layer_ == 2 ? pw - 2 * kPad : 270;  // (the whole width where no row has a time)
+    // Under the list, room for two lines: what the row is, if it says (the front's only), or what went wrong.
+    const float head = layer_ ? 30.0f : 0.0f, list = kStep * static_cast<float>(rows.size()), ph = 34 + head + list + (layer_ && error_.empty() ? 24.0f : 70.0f);
+    const std::string name = "The High Lords of Illyria";  // over the panel, as over a gate
     const Rect p = page(o, w, h, pw, ph, "", 84);
     const float size = 37;
-    o.title(p.x + (pw - o.titleWidth(name, size)) / 2, p.y - 60, name, rgba(0xE08A2C), size);
-    float y = p.y + 34;
-    const float bx = p.x + 32, bw = 250;
+    if (layer_) o.title(p.x + kPad, p.y + 24, kEntries[layerRow(layer_)].name, kOrange, 21);
+    o.title(p.x + (pw - o.titleWidth(name, size)) / 2, p.y - 60, name, rgba(0xDCD1BA), size);  // bone, as the intro film ends
+    float y = p.y + 34 + head;
+    const float bx = p.x + kPad;
     for (const int r : rows) {
-        const bool lit = r == row_ || over(bx, y, bw, kButton);
+        const bool lit = r == row_ || over(bx, y, pw - 2 * kPad, kButton);
         ui::button(o, bx, y, bw, kButton, kEntries[r].name, lit, false, 16);
-        hits_.push_back({bx, y, bw, kStep, r});
-        if (over(bx, y, bw, kButton)) hoverRow_ = r;
+        const std::string time = kEntries[r].time;
+        if (!time.empty()) {  // a clock's face, and the minutes: the clocks in one column
+            const Colour c = lit ? kGold : kDim;
+            const float mx = bx + bw + 34, my = y + kButton / 2, rOut = 8, rIn = 6.3f;
+            for (int k = 0; k < 24; ++k) {
+                const float a = static_cast<float>(k) * 0.2617994f, b = a + 0.2617994f;
+                const float ax = std::cos(a), ay = std::sin(a), ex = std::cos(b), ey = std::sin(b);
+                o.triangle(mx + ax * rOut, my + ay * rOut, c, mx + ex * rOut, my + ey * rOut, c, mx + ax * rIn, my + ay * rIn, c);
+                o.triangle(mx + ex * rOut, my + ey * rOut, c, mx + ex * rIn, my + ey * rIn, c, mx + ax * rIn, my + ay * rIn, c);
+            }
+            o.rect(mx - 0.75f, my - 4.5f, 1.5f, 5.25f, c), o.rect(mx - 0.75f, my - 0.75f, 4.25f, 1.5f, c);
+            o.text(mx + 16, y + 7, time, c, 15);
+        }
+        hits_.push_back({bx, y, pw - 2 * kPad, kStep, r});
+        if (over(bx, y, pw - 2 * kPad, kButton)) hoverRow_ = r;
         y += kStep;
     }
-    // What the row is, beside the list.
     const int shown = hoverRow_ >= 0 ? hoverRow_ : row_;
-    const float sx = bx + bw + 26, sw = p.x + pw - 32 - sx, sy = p.y + 34, sh = kStep * static_cast<float>(rows.size()) - 5;
-    ui::section(o, sx, sy, sw, sh);
-    o.title(sx + 16, sy + 14, kEntries[shown].name, kOrange, 19);
-    std::string about = kEntries[shown].about;
-    if (shown == kContinue) about = "Your war goes on: " + slotAbout(slot_) + ".";
-    float ty = paragraph(o, sx + 16, sy + 46, sw - 32, about, kInk, 14, 20);
-    if (!error_.empty()) paragraph(o, sx + 16, ty + 12, sw - 32, error_, kRed, 14, 20);
-    const std::string keys = "Arrows and Enter, or the mouse";
-    o.text(p.x + 34, p.y + ph - 36, keys, kDim, 11);
-    const std::string help = "In a fight, " + keyNow(SDL_SCANCODE_SLASH) + " shows the keys";
-    o.text(p.x + pw - 34 - o.width(help, 11), p.y + ph - 36, help, kDim, 11);
+    if (!error_.empty()) paragraph(o, bx, y + 6, pw - 2 * kPad, error_, kRed, 14, 20);
+    else if (!layer_) paragraph(o, bx, y + 6, pw - 2 * kPad, kEntries[shown].about, kInk, 14, 20);
 }
 
-// --- The Conquest: who you are, who is against you, how hard, your colour, and which of the three wars kept here it is ---
+// --- The Campaign: who bears each banner (you, a computer lord and how good, or nobody), and the three saved games --------
 
 std::string Hud::slotPath(int slot, bool about) const {
     if (savePath_.empty()) return "";
@@ -210,93 +236,163 @@ std::string Hud::slotPath(int slot, bool about) const {
     return about ? path + ".about" : path;
 }
 
-bool Hud::slotUsed(int slot) const {
-    std::string text;
-    const std::string path = slotPath(slot);
-    return !path.empty() && storeRead(path, text) && text.size() > 2;
+// What the page says of each slot, read when it opens and when one changes (not every frame: a save is long).
+void Hud::readSlots() {
+    for (int k = 0; k < kSaveSlots; ++k) {
+        Slot& s = slots_[static_cast<size_t>(k)];
+        s = {};
+        std::string text, about;
+        if (!loadSave(k, text)) continue;
+        s.used = true;
+        long long when = 0;
+        if (storeRead(slotPath(k, true), about)) {
+            std::istringstream lines(about);
+            for (std::string line; std::getline(lines, line);) {
+                if (line.rfind("banner=", 0) == 0) s.lord = std::atoi(line.c_str() + 7);
+                if (line.rfind("played=", 0) == 0) when = std::atoll(line.c_str() + 7);
+            }
+        }
+        // (A save of an older build says neither: the war itself knows its lord, and the file its day.)
+        if (s.lord < 0 || s.lord > 7) s.lord = illyria_conquest_saved_lord(text.c_str());
+        if (when <= 0) when = storeTime(slotPath(k));
+        if (when > 0) {
+            const std::time_t t = static_cast<std::time_t>(when);
+            char buf[64] = "";
+            if (const std::tm* d = std::localtime(&t)) {
+                static constexpr const char* kMonths[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
+                std::snprintf(buf, sizeof buf, "%s %d, %d", kMonths[std::clamp(d->tm_mon, 0, 11)], d->tm_mday, d->tm_year + 1900);
+            }
+            s.date = buf;
+        }
+    }
 }
 
-std::string Hud::slotAbout(int slot) const {
-    if (!slotUsed(slot)) return "Empty";
-    std::string text;
-    if (!storeRead(slotPath(slot, true), text) || text.empty()) return "A war under way";
-    return text.substr(0, text.find('\n'));
+int Hud::freeSlot() const {
+    for (int k = 0; k < kSaveSlots; ++k)
+        if (!slots_[static_cast<size_t>(k)].used) return k;
+    return -1;
 }
+
+// A slot whose war is the one being played: it is not deleted from under him.
+bool Hud::slotLive(int slot) const { return slot == slot_ && playing_ && read(illyria_conquest_state()).find("day"); }
 
 void Hud::conquestOpen() {
+    if (playing_) saveConquest();  // (the war in hand is among those shown, as it stands)
     conquestPage_ = true;
-    cqRow_ = kCqrBegin;
-    sure_ = -1;
+    cqRow_ = kCqrStart;
+    cqOpen_ = slotPick_ = slotDelete_ = sure_ = -1;
     error_.clear();
-    // On a slot that is free, if there is one: a new war should not ask to bury an old one.
-    if (slotUsed(slot_))
-        for (int k = 0; k < kSaveSlots; ++k)
-            if (!slotUsed(k)) {
-                slotPick_ = k;
-                return;
-            }
-    slotPick_ = slot_;
+    readSlots();
 }
 
+int Hud::human() const {
+    for (int k = 0; k < 8; ++k)
+        if (who_[static_cast<size_t>(k)] == kHuman) return k;
+    return -1;
+}
+
+// One banner is yours: taking another gives the computer the one you had, played as the other was.
+void Hud::setWho(int lord, int who) {
+    int& it = who_[static_cast<size_t>(lord)];
+    if (who == kHuman && it != kHuman) {
+        if (const int was = human(); was >= 0) who_[static_cast<size_t>(was)] = it;
+        lord_ = lord;
+    }
+    it = who;
+    sure_ = -1;
+    error_.clear();
+    saveSettings();
+}
+
+bool Hud::canStart() const { return human() >= 0 && freeSlot() >= 0; }
+
 void Hud::conquestBegin(bool load) {
-    const bool live = fightLive(), over = !load && slotUsed(slotPick_);
-    if (load && !slotUsed(slotPick_)) return;
+    if (load ? slotPick_ < 0 || !slots_[static_cast<size_t>(slotPick_)].used : !canStart()) return;
     const int ask = load ? 1000 : 1001;
-    if ((live || over) && sure_ != ask) {
+    if (fightLive() && sure_ != ask) {
         sure_ = ask;
-        error_ = over ? "A new war takes the place of the one kept there. Press Begin again to go ahead." : "That ends the game you are in. Press it again to go ahead.";
+        error_ = load ? "That ends the game you are in. Press Continue again to go ahead." : "That ends the game you are in. Press Start again to go ahead.";
         return;
     }
     sure_ = -1;
-    char buf[160];
     std::string save;
     if (load && !loadSave(slotPick_, save)) return;
-    slot_ = slotPick_;
+    slot_ = load ? slotPick_ : freeSlot();
     saveSettings();
     conquestPage_ = false;
     if (load) {
         start("conquest", "{\"save\":\"" + save + "\",\"speed\":1}");
         return;
     }
-    std::snprintf(buf, sizeof buf, "{\"hard\":%d,\"player\":%d,\"enemies\":%d,\"speed\":1}", hard_ ? 1 : 0, lord_, foes_ & ~(1 << lord_) & 0xFF);
+    int foes = 0, levels = 0;
+    for (int k = 7; k >= 0; --k) {
+        const int who = who_[static_cast<size_t>(k)];
+        if (who != kHuman && who != kNobody) foes |= 1 << k;
+        levels = levels * 10 + (who == kEasyLord ? 0 : who == kHardLord ? 2 : 1);  // (a digit a lord, the first the last: app.cpp)
+    }
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "{\"levels\":%d,\"player\":%d,\"enemies\":%d,\"speed\":1,\"landing\":1}", levels, human(), foes);
     start("conquest", buf);
 }
 
 void Hud::conquestKey(Key k) {
-    const int by = k == Key::Left ? -1 : 1;
-    if (k == Key::Up || k == Key::Down) sure_ = -1, error_.clear();
+    if (cqOpen_ >= 0) {  // a list is down: the keys are its
+        switch (k) {
+            case Key::Up: cqPick_ = (cqPick_ + kWhos - 1) % kWhos; break;
+            case Key::Down: cqPick_ = (cqPick_ + 1) % kWhos; break;
+            case Key::Enter: setWho(cqOpen_, cqPick_); cqOpen_ = -1; break;
+            case Key::Back: cqOpen_ = -1; break;
+            default: break;
+        }
+        return;
+    }
+    const bool banner = cqRow_ < 8, slot = cqRow_ >= kCqrSlot && cqRow_ < kCqrSlot + kSaveSlots;
+    if (k != Key::Enter) sure_ = slotDelete_ = -1, error_.clear();
     switch (k) {
-        case Key::Up: cqRow_ = (cqRow_ + kCqrRows - 1) % kCqrRows; break;
-        case Key::Down: cqRow_ = (cqRow_ + 1) % kCqrRows; break;
+        // Two columns of four banners; then Start, the slots, Continue and Back.
+        case Key::Up: cqRow_ = cqRow_ == kCqrStart ? 7 : banner && cqRow_ % 4 == 0 ? (cqRow_ ? 3 : kCqrBack) : cqRow_ - 1; break;
+        case Key::Down: cqRow_ = cqRow_ == 3 ? 4 : (cqRow_ + 1) % kCqrRows; break;
         case Key::Left: case Key::Right:
-            if (cqRow_ == kCqrLord) leadAs((lord_ + 8 + by) % 8);
-            else if (cqRow_ == kCqrHard) hard_ = !hard_;
-            else if (cqRow_ == kCqrSlot) slotPick_ = (slotPick_ + kSaveSlots + by) % kSaveSlots, sure_ = -1;
-            else if (cqRow_ == kCqrColour) menuCycleColour(by);
-            else cqRow_ = std::clamp(cqRow_ + by, static_cast<int>(kCqrLoad), static_cast<int>(kCqrBack));
+            if (banner) cqRow_ = (cqRow_ + 4) % 8;
             break;
         case Key::Enter:
-            if (cqRow_ == kCqrBack) conquestPage_ = false, error_.clear();
+            if (banner) cqOpen_ = cqRow_, cqPick_ = who_[static_cast<size_t>(cqRow_)];
+            else if (slot) conquestClick(kCqSlot + cqRow_ - kCqrSlot);
+            else if (cqRow_ == kCqrBack) conquestPage_ = false, error_.clear();
             else conquestBegin(cqRow_ == kCqrLoad);
             break;
         case Key::Back: conquestPage_ = false, error_.clear(); break;
     }
 }
 
-void Hud::leadAs(int lord) {
-    lord_ = lord;
-    foes_ &= ~(1 << lord_);
-}
-
 void Hud::conquestClick(int what) {
-    if (what >= kCqLord && what < kCqLord + 8) cqRow_ = kCqrLord, leadAs(what - kCqLord);
-    else if (what >= kCqFoe && what < kCqFoe + 8) menuDigit(what - kCqFoe + 1);
-    else if (what == kCqAll) foes_ = 0xFF & ~(1 << lord_);
-    else if (what == kCqNone) foes_ = 0;
-    else if (what >= kCqHard && what < kCqHard + 2) cqRow_ = kCqrHard, hard_ = what > kCqHard;
-    else if (what >= kCqSlot && what < kCqSlot + kSaveSlots) cqRow_ = kCqrSlot, slotPick_ = what - kCqSlot, sure_ = -1, error_.clear();
-    else if (what >= kSwatchHit && what < kSwatchHit + palette::kSwatches) pickSwatch(what - kSwatchHit);
-    else if (what >= kCqRow && what < kCqRow + kCqrRows) cqRow_ = what - kCqRow, conquestKey(Key::Enter);
+    if (what == kTownSwallow) return;
+    if (what == kCqShut) {
+        cqOpen_ = -1;
+    } else if (what >= kCqPick && what < kCqPick + kWhos) {
+        if (cqOpen_ >= 0) setWho(cqOpen_, what - kCqPick);
+        cqOpen_ = -1;
+    } else if (what >= kCqLord && what < kCqLord + 8) {
+        cqRow_ = cqOpen_ = what - kCqLord, cqPick_ = who_[static_cast<size_t>(cqOpen_)];
+    } else if (what >= kCqSlot && what < kCqSlot + kSaveSlots) {
+        const int k = what - kCqSlot;
+        cqRow_ = kCqrSlot + k, sure_ = slotDelete_ = -1, error_.clear();
+        if (slots_[static_cast<size_t>(k)].used) slotPick_ = k;
+    } else if (what >= kCqDelete && what < kCqDelete + kSaveSlots) {  // once: is he sure; twice: gone
+        const int k = what - kCqDelete;
+        sure_ = -1, error_.clear();
+        if (slotDelete_ != k) {
+            slotDelete_ = k;
+            return;
+        }
+        slotDelete_ = -1;
+        if (slotPick_ == k) slotPick_ = -1;
+        storeRemove(slotPath(k));
+        storeRemove(slotPath(k, true));
+        readSlots();
+    } else if (what >= kCqRow && what < kCqRow + kCqrRows) {
+        cqRow_ = what - kCqRow, slotDelete_ = -1, conquestKey(Key::Enter);
+    }
 }
 
 // A row of a list: the pale bar when it is the one chosen.
@@ -309,64 +405,108 @@ void Hud::listRow(Overlay& o, float x, float y, float w, float h, const std::str
     if (!off && what >= 0) hits_.push_back({x, y, w, h, what});
 }
 
+// A small bin: a lid with its handle, and a ribbed pail.
+static void bin(Overlay& o, float x, float y, Colour c) {
+    o.rect(x + 5, y, 6, 1.5f, c);
+    o.rect(x + 1, y + 2, 14, 2, c);
+    o.frame(x + 2.5f, y + 5, 11, 12, 1.5f, c);
+    for (const float k : {5.5f, 7.5f, 9.5f}) o.rect(x + k, y + 7.5f, 1, 7, c);
+}
+
 void Hud::drawConquestPage(Overlay& o, float w, float h) {
-    constexpr float pw = 856, ph = 560, kRow = 23;
-    const Rect p = page(o, w, h, pw, ph, "Conquest of Illyria");
-    const float top = p.y + 62, c1 = p.x + 28, w1 = 262, c2 = c1 + w1 + 18, w2 = 258, c3 = c2 + w2 + 18, w3 = p.x + pw - 28 - c3;
-    const auto ring = [&](int row, float x, float y, float rw, float rh) {
-        if (cqRow_ == row) ui::focus(o, x - 4, y - 4, rw + 8, rh + 8);
+    constexpr float pw = 856, ph = 612, kCell = 54, kListW = 108, kListH = 24, kSlotH = 38;
+    const Rect p = page(o, w, h, pw, ph, "Campaign");
+    const float x = p.x + 28, wide = pw - 56, top = p.y + 60;
+    static constexpr const char* kWho[kWhos] = {"Human", "Peasant", "Soldier", "Lord", "None"};
+    const auto arrow = [&](float ax, float ay, Colour c) { o.triangle(ax - 5, ay - 3, c, ax + 5, ay - 3, c, ax, ay + 3.5f, c); };
+
+    // Who plays a banner: a computer (its screen on its stand) before the three it plays as, nothing before the others.
+    const auto whoText = [&](float lx, float ly, int who, Colour c) {
+        if (who != kHuman && who != kNobody) {
+            const float ix = lx + 8, iy = ly + 6;
+            o.rect(ix, iy, 14, 1.5f, c), o.rect(ix, iy + 7.5f, 14, 1.5f, c);
+            o.rect(ix, iy, 1.5f, 9, c), o.rect(ix + 12.5f, iy, 1.5f, 9, c);
+            o.rect(ix + 6, iy + 9, 2, 2, c), o.rect(ix + 3, iy + 11, 8, 1.5f, c);
+        }
+        o.text(lx + 28, ly + 5.5f, kWho[who], c, 13);
     };
-    // You lead.
-    o.title(c1, top, "You Lead", kOrange, 17);
-    ui::section(o, c1, top + 24, w1, kRow * 8 + 102);
-    ui::well(o, c1 + 10, top + 34, w1 - 20, kRow * 8);
-    for (int i = 0; i < 8; ++i) listRow(o, c1 + 10, top + 34 + kRow * static_cast<float>(i), w1 - 20, kRow, kLords[i].name, "", i == lord_, false, kCqLord + i);
-    ring(kCqrLord, c1 + 10, top + 34, w1 - 20, kRow * 8);
-    {
-        float y = top + 34 + kRow * 8 + 12;
-        o.text(c1 + 14, y, std::string("From ") + kLords[lord_].hero + ".", kDim, 13);
-        paragraph(o, c1 + 14, y + 20, w1 - 28, kLords[lord_].note, kInk, 13, 18);
-    }
-    // Against you.
-    o.title(c2, top, "Against You", kOrange, 17);
-    ui::section(o, c2, top + 24, w2, kRow * 8 + 102);
-    int foes = 0;
+
+    // New Game: the eight banners, two columns of four, and who bears each.
+    o.title(x, top, "New Game", kOrange, 17);
+    ui::section(o, x, top + 24, wide, kCell * 4 + 78);
+    o.text(x + 14, top + 36, "Select your banner", kInk, 14);
+    const float col = (wide - 28) / 2;
+    float openX = 0, openY = 0;
     for (int i = 0; i < 8; ++i) {
-        const float y = top + 36 + kRow * static_cast<float>(i);
-        const bool me = i == lord_, in = !me && (foes_ >> i & 1);
-        foes += in;
-        if (!me && over(c2 + 6, y - 3, w2 - 12, kRow)) ui::hover(o, c2 + 6, y - 3, w2 - 12, kRow);
-        ui::check(o, c2 + 12, y + 1, in, me);
-        o.text(c2 + 36, y + 2, kLords[i].name, me ? kOff : in ? kInk : kDim, 14);
-        if (!me) hits_.push_back({c2 + 6, y - 3, w2 - 12, kRow, kCqFoe + i});
+        const float cx = x + 14 + static_cast<float>(i / 4) * (col + 10), cy = top + 60 + static_cast<float>(i % 4) * kCell, cw = col - 10;
+        const int who = who_[static_cast<size_t>(i)];
+        const bool mine = who == kHuman, none = who == kNobody;
+        if (mine) o.shadeAcross(cx, cy, cw, kCell - 4, rgba(0xE8C25A, 60), rgba(0xE8C25A, 0));
+        ui::banner(o, i, cx + 6, cy + 1, 36, 48, none ? 90 : 255);
+        o.text(cx + 54, cy + 16, kLords[i].name, none ? kOff : mine ? kGold : kInk, fit(o, kLords[i].name, 15, cw - 54 - kListW - 14));
+        const float lx = cx + cw - kListW - 6, ly = cy + 13;
+        ui::well(o, lx, ly, kListW, kListH);
+        if (over(lx, ly, kListW, kListH)) ui::hover(o, lx, ly, kListW, kListH);
+        if (cqRow_ == i && !pointerMoved_) ui::focus(o, lx - 3, ly - 3, kListW + 6, kListH + 6);
+        whoText(lx, ly, who, none ? kOff : mine ? kGold : kInk);
+        arrow(lx + kListW - 11, ly + kListH / 2, kOrange);
+        hits_.push_back({lx, ly, kListW, kListH, kCqLord + i});
+        if (i == cqOpen_) openX = lx, openY = ly;
     }
-    o.text(c2 + 12, top + 34 + kRow * 8 + 14, foes == 0 ? "Nobody. The land is empty but for free towns." : ig::count(foes, "lord", "lords") + " in the war (keys 1 to 8).", foes ? kDim : kRed, foes ? 13.0f : 11.5f);
-    pageButton(o, c2 + 12, top + 34 + kRow * 8 + 40, 108, "All", kCqAll);
-    pageButton(o, c2 + w2 - 120, top + 34 + kRow * 8 + 40, 108, "None", kCqNone);
-    // How hard.
-    o.title(c3, top, "Difficulty Level", kOrange, 17);
-    ui::section(o, c3, top + 24, w3, 126);
-    ui::well(o, c3 + 10, top + 34, w3 - 20, kRow * 2);
-    for (int i = 0; i < 2; ++i) listRow(o, c3 + 10, top + 34 + kRow * static_cast<float>(i), w3 - 20, kRow, i ? "Hard" : "Easy", "", (hard_ ? 1 : 0) == i, false, kCqHard + i);
-    ring(kCqrHard, c3 + 10, top + 34, w3 - 20, kRow * 2);
-    paragraph(o, c3 + 14, top + 34 + kRow * 2 + 12, w3 - 28, hard_ ? "Warlords: every trick they know, and no mercy." : "Knights: slow, careless and short of gold.", kInk, 13, 18);
-    // Your colour.
-    o.title(c3, top + 164, "Your Colour", kOrange, 17);
-    ui::section(o, c3, top + 188, w3, kRow * 8 + 126 - 188 + 40 + 62 - 62);
-    drawSwatches(o, c3 + 14, top + 202, w3 - 21, 6);
-    ring(kCqrColour, c3 + 10, top + 198, w3 - 20, 54);
-    // Which war of the three.
-    const float by = top + 34 + kRow * 8 + 108;
-    o.title(c1, by, "Wars Kept Here", kOrange, 17);
-    ui::section(o, c1, by + 24, w1 + 18 + w2, kRow * kSaveSlots + 20);
-    ui::well(o, c1 + 10, by + 34, w1 + w2 - 2, kRow * kSaveSlots);
-    for (int k = 0; k < kSaveSlots; ++k) listRow(o, c1 + 10, by + 34 + kRow * static_cast<float>(k), w1 + w2 - 2, kRow, std::to_string(k + 1) + ".  " + slotAbout(k), k == slot_ && slotUsed(k) ? "played last" : "", k == slotPick_, false, kCqSlot + k);
-    ring(kCqrSlot, c1 + 10, by + 34, w1 + w2 - 2, kRow * kSaveSlots);
-    const bool used = slotUsed(slotPick_);
-    pageButton(o, c3, by + 24, w3, "Go On with This War", kCqRow + kCqrLoad, cqRow_ == kCqrLoad, !used);
-    pageButton(o, c3, by + 58, w3, used ? "Begin a New War Here" : "Begin the War", kCqRow + kCqrBegin, cqRow_ == kCqrBegin);
-    pageButton(o, c3 + w3 - 110, by + 92, 110, "Back", kCqRow + kCqrBack, cqRow_ == kCqrBack);
-    if (!error_.empty()) o.text(c1, p.y + ph - 32, error_, kRed, fit(o, error_, 13, pw - 56));
+    const float sy = top + 64 + kCell * 4;
+    const char* const why = human() < 0 ? "Pick Human for the banner you will lead." : freeSlot() < 0 ? "All three slots are full. Delete a saved game to start a new one." : nullptr;
+    if (why) o.text(x + 14, sy + 7, why, kDim, 13);
+    pageButton(o, x + wide - 14 - 150, sy, 150, "Start", kCqRow + kCqrStart, cqRow_ == kCqrStart && !pointerMoved_, why != nullptr);
+
+    // Saved Games.
+    const float gy = top + kCell * 4 + 116, listW = wide - 14 - 150 - 28;
+    o.title(x, gy, "Saved Games", kOrange, 17);
+    ui::section(o, x, gy + 24, wide, kSlotH * kSaveSlots + 20);
+    ui::well(o, x + 10, gy + 34, listW, kSlotH * kSaveSlots);
+    for (int k = 0; k < kSaveSlots; ++k) {
+        const Slot& s = slots_[static_cast<size_t>(k)];
+        const float ry = gy + 34 + kSlotH * static_cast<float>(k), rx = x + 10, mid = ry + kSlotH / 2;
+        const bool on = k == slotPick_, sure = k == slotDelete_;
+        if (!s.used) {
+            o.text(rx + 46, mid - 7, "Empty", kOff, 14);
+        } else {
+            if (on) ui::chosen(o, rx, ry, listW, kSlotH);
+            else if (over(rx, ry, listW - 40, kSlotH)) ui::hover(o, rx, ry, listW, kSlotH);
+            if (s.lord >= 0) ui::banner(o, s.lord, rx + 10, ry + 2, 25.5f, 34);
+            const std::string name = s.lord >= 0 ? kLords[s.lord].name : "A war under way";
+            o.text(rx + 46, mid - 8, name, on ? ui::kDark : kInk, 15);
+            const std::string right = sure ? "Press again to delete" : s.date;
+            o.text(rx + listW - 48 - o.width(right, 13.5f), mid - 7, right, sure ? (on ? rgba(0x8A1408) : kRed) : on ? ui::kDarkDim : kDim, 13.5f);
+            if (!slotLive(k)) {
+                const bool lit = sure || over(rx + listW - 38, ry, 38, kSlotH);
+                bin(o, rx + listW - 27, mid - 8.5f, lit ? (on ? rgba(0x8A1408) : kRed) : on ? ui::kDarkDim : kDim);
+                hits_.push_back({rx + listW - 38, ry, 38, kSlotH, kCqDelete + k});
+            }
+            hits_.push_back({rx, ry, listW, kSlotH, kCqSlot + k});
+        }
+        if (cqRow_ == kCqrSlot + k && !pointerMoved_) ui::focus(o, rx + 1, ry + 1, listW - 2, kSlotH - 2);
+    }
+    pageButton(o, x + wide - 14 - 150, gy + 34 + kSlotH * kSaveSlots - 26, 150, "Continue", kCqRow + kCqrLoad, cqRow_ == kCqrLoad && !pointerMoved_, slotPick_ < 0);
+
+    pageButton(o, x + wide - 14 - 150, p.y + ph - 50, 150, "Back", kCqRow + kCqrBack, cqRow_ == kCqrBack && !pointerMoved_);
+    if (!error_.empty()) o.text(x, p.y + ph - 44, error_, kRed, fit(o, error_, 13, wide - 190));
+
+    // The list that is down, over everything: a press off it puts it away.
+    if (cqOpen_ >= 0) {
+        const float ly = openY + kListH + 2, lh = kListH * kWhos;
+        o.rect(openX - 2, ly - 2, kListW + 4, lh + 4, rgba(0x6A6152));
+        o.rect(openX, ly, kListW, lh, rgba(0x0B0907));
+        std::vector<Rect> list;
+        for (int k = 0; k < kWhos; ++k) {
+            const float ry = ly + kListH * static_cast<float>(k);
+            if (overList(openX, ry, kListW, kListH)) cqPick_ = k;
+            if (k == cqPick_) ui::chosen(o, openX, ry, kListW, kListH);
+            whoText(openX, ry, k, k == cqPick_ ? ui::kDark : kInk);
+            list.push_back({openX, ry, kListW, kListH, kCqPick + k});
+        }
+        list.push_back({0, 0, w, h, kCqShut});
+        hits_.insert(hits_.begin(), list.begin(), list.end());
+    }
 }
 
 // --- The Skirmish: the field, the side, the gold, how hard, and the army bought ------------------------------------------
@@ -408,7 +548,7 @@ int Hud::skirmishSpent() const {
 
 void Hud::skirmishStep(int row, int by) {
     const int units = static_cast<int>(offers_.size());
-    if (skMarch_ && row < 2) return;  // (a march's five battles and their sides are the march's)
+    if (skMarch_ && row < 2) return;  // (a march's battles and their sides are the march's)
     if (row == 0) {
         skMap_ = (skMap_ + by + kMapCount) % kMapCount;
         if (!kMaps[skMap_].siege) skDefend_ = false;
@@ -499,7 +639,7 @@ void Hud::skirmishClick(int what) {
 
 void Hud::drawSkirmish(Overlay& o, float w, float h) {
     constexpr float pw = 856, ph = 580, kRow = 22;
-    const Rect p = page(o, w, h, pw, ph, skMarch_ ? "The March" : "Skirmish");
+    const Rect p = page(o, w, h, pw, ph, skMarch_ ? "The Long Walk" : "Skirmish");
     const int units = static_cast<int>(offers_.size());
     const SkirmishMap& map = kMaps[skMap_];
     const float top = p.y + 60, c1 = p.x + 28, w1 = 300, c2 = c1 + w1 + 20, w2 = p.x + pw - 28 - c2;
@@ -508,11 +648,11 @@ void Hud::drawSkirmish(Overlay& o, float w, float h) {
     };
     float y = top;
     if (skMarch_) {
-        o.title(c1, y, "Five Battles", kOrange, 17);
+        o.title(c1, y, "From The Shore To The Castle", kOrange, 17);
         ui::section(o, c1, y + 24, w1, 306);
         float ty = y + 38;
-        static const char* const kStage[5] = {"Open field", "A village's walls", "Oakhaven Ford", "A siege, from within", "The capital"};
-        for (int i = 0; i < 5; ++i, ty += 21) o.text(c1 + 16, ty, std::to_string(i + 1) + ".  " + kStage[i], kInk, 14);
+        const std::vector<Json>& stages = read(illyria_march_stages()).items;
+        for (size_t i = 0; i < stages.size(); ++i, ty += 21) o.text(c1 + 16, ty, std::to_string(i + 1) + ".  " + stages[i].string, kInk, 14);
         paragraph(o, c1 + 16, ty + 12, w1 - 32, "The army is bought once. The living go on to the next battle, wiser; the dead do not. A lord and three magi march with you. They, and dwarves, are never replaced.", kDim, 13, 18);
         y += 344;
     } else {
@@ -605,7 +745,7 @@ void Hud::drawSkirmish(Overlay& o, float w, float h) {
     o.title(c2, cy, "Your Colour", kOrange, 17);
     drawSwatches(o, c2 + 4, cy + 28, 156, 6);
     const float bx = p.x + pw - 28;
-    pageButton(o, bx - 200, p.y + ph - 48, 200, skMarch_ ? "Begin the March" : "To Battle", kSkRow + 4 + units, skRow_ == 4 + units);
+    pageButton(o, bx - 200, p.y + ph - 48, 200, skMarch_ ? "Start" : "To Battle", kSkRow + 4 + units, skRow_ == 4 + units);
     pageButton(o, bx - 308, p.y + ph - 48, 96, "Back", kSkRow + 5 + units, skRow_ == 5 + units);
     if (!error_.empty()) o.text(bx - o.width(error_, 14), p.y + ph - 74, error_, kRed, 14);
 }
@@ -714,7 +854,7 @@ void Hud::setVolume(int row, float v) {
 
 void Hud::drawSettings(Overlay& o, float w, float h) {
     constexpr float pw = 800, ph = 500, kRow = 23;
-    const Rect p = page(o, w, h, pw, ph, "Preferences");
+    const Rect p = page(o, w, h, pw, ph, "Sound and Picture");
     const float top = p.y + 60, c1 = p.x + 28, w1 = 340, c2 = c1 + w1 + 22, w2 = p.x + pw - 28 - c2;
     o.title(c1, top, "Sound", kOrange, 18);
     ui::section(o, c1, top + 25, w1, 136);

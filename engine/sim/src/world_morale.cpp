@@ -14,6 +14,9 @@ namespace {
 // Shocks, in morale points for a man of average resolve (of 1000).
 constexpr int32_t kHeroFallNear = 850;   // within kHeroFallReach of a hero who falls
 constexpr int32_t kHeroFallFar = 425;    // within twice that
+// Riders are away from his side, in and out of the fight: they take this share of it. (All of it, and twelve light horse
+// with a lord beside them lost to twelve without: he fell early, and they broke.)
+constexpr int32_t kHeroFallRidersPct = 33;
 constexpr Fixed kHeroFallReach = Fixed::fromInt(30);
 constexpr int32_t kFriendFalls = 70;     // a friend killed within kLossReach
 constexpr Fixed kLossReach = Fixed::fromInt(12);
@@ -31,6 +34,12 @@ constexpr Fixed kLeadReach = Fixed::fromInt(30);
 // Veterans are steadier: each step of veterancy takes 3% off a shock, and
 // they recover a quarter faster per step.
 constexpr int32_t kFewShockPct = 60;  // what a shock is worth in a battle of few men (WorldConfig::fewMen)
+constexpr int32_t kStoutShockPct = 40;  // ... and as the game is (WorldConfig::stout, the default)
+// ... but a flank attack's is worth all of it: taken in the side or back while he fights, a man is likelier to break (the owner's
+// word, 2026-12-31). Of the beaten in the lab's drills, head on none ran; flanked, 10 to 35 in 100 of six, half of twelve
+// (at 70: 10 and 30; at 130: 40 and 80; docs/BALANCE.md, "Men hold").
+constexpr int32_t kStoutFlankPct = 100;
+constexpr int32_t kStoutFloor = 300;     // numbers alone bring a man there no lower than this
 constexpr int32_t kVetSteadyPct = 3;  // (8% before the small edges: a rank is a slight edge, edges.h)
 // A broken unit rallies at this morale with no foe within kSafeReachM metres; each
 // veterancy step lowers the bar by kRallyPerStep and shortens the reach by
@@ -66,12 +75,12 @@ int32_t censusWeight(const Unit& u) {
 
 }  // namespace
 
-void World::shakeMorale(Unit& u, int32_t points) {
+void World::shakeMorale(Unit& u, int32_t points, bool flanked) {
     if (!u.alive() || u.stats.moraleShockPct == 0 || points <= 0) return;
     // (His formation steadies him or does not; out of order he is shaken worse: world_formation.cpp.)
     const int32_t shock =
         points * u.stats.moraleShockPct / 100 * (100 - kVetSteadyPct * veteranSteps(u)) / 100 * (100 - u.steady) / 100 * (100 + formShockPct(u)) / 100;
-    u.morale = std::max(0, u.morale - (config_.fewMen ? shock * kFewShockPct / 100 : shock));
+    u.morale = std::max(0, u.morale - (config_.stout ? shock * (flanked ? kStoutFlankPct : kStoutShockPct) / 100 : config_.fewMen ? shock * kFewShockPct / 100 : shock));
     u.calmTicks = 0;
 }
 
@@ -87,8 +96,9 @@ void World::updateMorale() {
             if (u.owner != d.owner || !u.alive()) continue;
             u.steady = 0;  // whatever steadied them, this undoes it (until the next census)
             const Fixed dist = (u.pos - d.pos).flat().length();
-            if (dist < kHeroFallReach) shakeMorale(u, kHeroFallNear);
-            else if (dist < kHeroFallReach * 2) shakeMorale(u, kHeroFallFar);
+            const int32_t share = u.stats.mounted ? kHeroFallRidersPct : 100;
+            if (dist < kHeroFallReach) shakeMorale(u, kHeroFallNear * share / 100);
+            else if (dist < kHeroFallReach * 2) shakeMorale(u, kHeroFallFar * share / 100);
         }
     // Friends cut down around them.
     for (const auto& [owner, at] : deaths_)
@@ -158,7 +168,9 @@ void World::updateMorale() {
             foes -= wetFoes / 2;
             u.steady = std::min(steady, kSteadyMax);
             if (foes > friends) {
+                const int32_t was = u.morale;
                 shakeMorale(u, (foes - friends) * kOutnumberedShock / kWeightOfAMan);
+                if (config_.stout) u.morale = std::max(u.morale, std::min(was, kStoutFloor));
             } else if (u.calmTicks >= kCalmTicks) {
                 u.morale = std::min(kMoraleFull, u.morale + recoveryGain(u, friends / kWeightOfAMan, hero, lordClose));
             }

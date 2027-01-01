@@ -12,6 +12,10 @@ const char* illyria_mode_error();
 const char* illyria_skirmish_offers();
 const char* illyria_skirmish_buy(int budget, int engines);
 const char* illyria_march_state();  // the March's book (march.h): {} with none
+const char* illyria_march_stages();       // its battles' names, in order
+int illyria_menu_view(int kind, int n);  // the land behind a page of the menu: 1 the Long Walk's road, n battles won; 2 a place to hold; 0 none
+const char* illyria_road();              // that road on the screen
+const char* illyria_horde_ground(int place, int difficulty, int holders, int waves);  // that hill on the screen, and what comes at it
 int illyria_march_load(const char* save);
 const char* illyria_march_save();
 int illyria_march_reinforce(int squad);
@@ -29,6 +33,8 @@ const char* illyria_sandbox_types();
 void illyria_roll_show(int type, int count);  // the Muster Roll (hud_roll.cpp)
 const char* illyria_roll_state();
 int illyria_waiting();
+const char* illyria_landing();
+void illyria_landing_end();
 void illyria_roll_fetch(int type);
 void illyria_roll_play(const char* clip);
 void illyria_roll_kill(int way);
@@ -96,6 +102,7 @@ void illyria_set_formation(int f);
 void illyria_scatter();
 int illyria_group(int op, int slot);
 int illyria_ungroup();
+int illyria_split();
 int illyria_cycle_group(int dir);
 int illyria_plan(int op);
 const char* illyria_formations();
@@ -118,7 +125,6 @@ void illyria_cycle_speed();
 void illyria_set_pace(float pace);
 void illyria_restart();
 void illyria_begin_battle();  // the deployment is done: the clock starts
-void illyria_result_dismiss();  // a Conquest fight's results sheet put away
 
 const char* illyria_hud();
 const char* illyria_labels();
@@ -136,6 +142,7 @@ void illyria_conquest_vector(int city, int choose);  // where a town sends its n
 void illyria_conquest_build_boat(int city);
 int illyria_conquest_search();       // the ruin, temple or sage the selected army stands on
 int illyria_conquest_open_tomb();  // ... sends a man to open the tomb of the ruin it is at, its guard down
+int illyria_conquest_bless(int town);
 int illyria_conquest_bury();  // ... buries the dead of the old battlefield it stands by
 int illyria_conquest_hire(int accept);  // the hero who offers his sword
 void illyria_conquest_disband(int army);
@@ -143,6 +150,7 @@ void illyria_conquest_embark();
 void illyria_conquest_land();
 const char* illyria_conquest_state();
 const char* illyria_conquest_save();
+int illyria_conquest_saved_lord(const char* save);
 void illyria_set_side_colour(const char* hex);
 int illyria_minimap_kind();
 void illyria_minimap_land();

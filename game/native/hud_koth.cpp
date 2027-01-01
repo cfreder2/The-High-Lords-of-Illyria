@@ -147,6 +147,25 @@ void Hud::drawKothPage(Overlay& o, float w, float h) {
     pageButton(o, p.x + pw - kPad - 236, by, 92, "Back", kKothRow + kRowBack, kothRow_ == kRowBack);
 }
 
+// Capture the flag: beside the minimap, every team's flag (standing, or whose it is now) and its men; the alarm when foes are at his.
+void Hud::drawCtfPlay(Overlay& o, const Json& m, float w, float h) {
+    const std::vector<Json>& teams = m.list("teams");
+    const float mh = std::clamp(h * 0.18f, 96.0f, 260.0f), pw = 210, ph = 26 * static_cast<float>(teams.size()) + 48, px = w - mh - 30 - pw, py = 42;
+    ui::board(o, px, py, pw, ph);
+    float y = py + 13;
+    for (const Json& t : teams) {
+        const bool me = t.flag("local"), up = t.flag("flag");
+        o.image(ui::picture(o, art::Pic::Flag), px + 12, y - 2, 20, 20, up ? hexColour(t.str("colour")) : rgba(0x5A544A));
+        o.text(px + 38, y, t.str("name") + (me ? " (you)" : ""), up ? (me ? kGold : kInk) : kOff, 14);
+        const std::string men = up ? std::to_string(static_cast<int>(t.num("alive"))) : "taken";
+        o.text(px + pw - 16 - o.width(men, 14), y, men, up ? kInk : kRed, 14);
+        y += 26;
+    }
+    const int limit = static_cast<int>(m.num("limit"));
+    if (limit > 0) o.text(px + 14, y + 2, clockText(limit - static_cast<int>(m.num("time"))) + " left", kDim, 13);
+    if (m.flag("alert") && m.num("outcome") == 0) caption(o, w / 2, h * 0.16f, "Foes at your flag", 24, 1, kRed);
+}
+
 void Hud::drawKothPlay(Overlay& o, const Json& m, float w, float h) {
     // Beside the minimap: every team's hold, a bar of the time held of the time to win in its colour, and its state;
     // under them the line for the player's own team. The alarm over the field when a foe comes into the circle he holds.
@@ -160,7 +179,7 @@ void Hud::drawKothPlay(Overlay& o, const Json& m, float w, float h) {
     for (const Json& t : teams) nameW = std::max(nameW, o.width(t.str("name") + " (you)", 14) + 16 + o.width("0:00 of 0:00  holds", 13) + 20);
     const float pw = std::max({kBarW + 2 * kPad, nameW + 2 * kPad, o.width(line, 15) + 2 * kPad});
     const float ph = kRowH * static_cast<float>(teams.size()) + 30 + kPad, px = w - mh - 30 - pw, py = 42;
-    ui::plate(o, px, py, pw, ph);
+    ui::board(o, px - 6, py - 4, pw + 12, ph + 8);
     float y = py + kPad;
     const int holder = static_cast<int>(m.num("holder", -1));
     for (const Json& t : teams) {
@@ -179,10 +198,7 @@ void Hud::drawKothPlay(Overlay& o, const Json& m, float w, float h) {
     }
     o.text(px + kPad, y + 4, line, contested ? kRed : kInk, 15);
     if (m.flag("alert") && m.num("outcome") == 0) {
-        const std::string t = "Contested: an enemy is in the circle";
-        const float bw = o.width(t, 20) + 28;
-        o.rect((w - bw) / 2, h * 0.16f - 8, bw, 38, rgba(0x701010, 200));
-        o.text((w - o.width(t, 20)) / 2, h * 0.16f, t, kInk, 20);
+        caption(o, w / 2, h * 0.16f, "An enemy is in the circle", 24, 1, kRed);
     }
 }
 

@@ -35,6 +35,9 @@ Mesh keg();
 Mesh satchel();
 // A tuft of heather, its root at the origin, about 1 high and 1 across: wiry stems, green only or in flower.
 Mesh heather(bool flower);
+// A digger's spade along x, its edge at the origin and its butt at kSpadeLong, the hollow of its blade up.
+constexpr float kSpadeLong = 1.36f;
+Mesh spade();
 // A felled trunk about its own middle: along x from -1 to 1, radius 1 (scaled to its length and girth), sawn ends.
 Mesh trunk();
 Mesh house();
@@ -118,6 +121,15 @@ Mesh sail();
 // A timber pier running along x from 0 (the shore) to 1, [-1, 1] across, its
 // deck top at z = 0 on piles reaching down to z = -1.
 Mesh pier();
+// A landing place's (renderer_ports.cpp), in metres. A length of its pier, kPierBay long from x = 0 out, 3.4 across, its boards'
+// top at z = 0 on piles that go deep; the ship that lies by it, 16 long about the origin, bow to +x, the waterline at z = 0;
+// what of her is in her nation's colours (sail, shields, streamer), in white to be tinted; a crate, corded, a pace and more wide.
+constexpr float kPierBay = 2.0f;
+Mesh pierBay();
+Mesh gangplank();  // two boards and their cleats, 2.2 m along y
+Mesh longship();
+Mesh longshipCloth();
+Mesh crate();
 // Ground cover, in metres (not scaled to unit size). All normals point up so
 // they light like the ground they lie on.
 Mesh pebbles();

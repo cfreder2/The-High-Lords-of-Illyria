@@ -448,6 +448,27 @@ Ground Region::groundAt(Fixed x, Fixed y) const {
     return cellGround(ix, iy);
 }
 
+Region Region::with(const std::vector<Obstacle>& more, const std::vector<Deck>& piers) const {
+    Region r = *this;
+    r.obstacles_.insert(r.obstacles_.end(), more.begin(), more.end());
+    if (piers.empty()) return r;
+    r.decks_.insert(r.decks_.end(), piers.begin(), piers.end());
+    r.deckGrid_ = r.wallGrid_ = r.rampGrid_ = r.gateGrid_ = r.floorBaseGrid_ = r.floorStairGrid_ = {};  // (built anew, with them in it)
+    r.deckReach_.clear();
+    const Fixed quarter = Fixed::one() / 4;
+    const int32_t n = terrain_.cells();
+    for (const Deck& d : piers)
+        for (Fixed along = -d.halfSpan; along <= d.halfSpan; along = along + quarter)
+            for (Fixed across = -d.halfWidth; across <= d.halfWidth; across = across + quarter) {
+                const Fixed x = d.centre.x + d.dir.x * along - d.dir.y * across, y = d.centre.y + d.dir.y * along + d.dir.x * across;
+                const int64_t ix = (x / terrain_.cellSize()).floorToInt(), iy = (y / terrain_.cellSize()).floorToInt();
+                if (ix < 0 || iy < 0 || ix >= n || iy >= n) continue;
+                Ground& g = r.ground_[static_cast<size_t>(iy) * static_cast<size_t>(n) + static_cast<size_t>(ix)];
+                if (g == Ground::DeepWater) g = Ground::Bridge;
+            }
+    return r;
+}
+
 Region Region::fromGround(int32_t cells, const std::vector<Ground>& ground, std::vector<Fixed> heights, std::vector<Obstacle> scenery) {
     Region rg;
     const size_t samples = static_cast<size_t>(cells + 1) * static_cast<size_t>(cells + 1);

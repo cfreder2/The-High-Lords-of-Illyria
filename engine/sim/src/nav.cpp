@@ -244,6 +244,7 @@ NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(reg
         for (const auto& c : cells) open_[static_cast<size_t>(c.first)] = deep_[static_cast<size_t>(c.first)] = 0;
         gateCells_.push_back(std::move(cells));
     }
+    firm_ = open_;
     for (const Obstacle& o : region.obstacles()) {
         // A site's standing stone is routed round exactly, not by the cell (below).
         if (o.kind != Obstacle::Kind::House || o.standingStone()) continue;
@@ -251,10 +252,25 @@ NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(reg
         bool onFloor = false;
         for (const Floor& f : region.floors()) onFloor = onFloor || region.decks()[f.deck].contains(o.pos.x, o.pos.y);
         if (onFloor) continue;
+        if (houses_.size() < 65535) houses_.push_back({o.pos.x - o.halfX, o.pos.y - o.halfY, o.pos.x + o.halfX, o.pos.y + o.halfY});
         const int32_t x0 = cellOf(o.pos.x - o.halfX), x1 = cellOf(o.pos.x + o.halfX);
         const int32_t y0 = cellOf(o.pos.y - o.halfY), y1 = cellOf(o.pos.y + o.halfY);
         for (int32_t y = y0; y <= y1; ++y)
             for (int32_t x = x0; x <= x1; ++x) open_[static_cast<size_t>(index(x, y))] = deep_[static_cast<size_t>(index(x, y))] = 0;
+    }
+    if (!houses_.empty()) {
+        houseN_ = n_ * cell_ / kHouseCell + 1;
+        const auto bucket = [&](Fixed v) { return std::clamp(static_cast<int32_t>(v.floorToInt()) / kHouseCell, 0, houseN_ - 1); };
+        std::vector<std::pair<int32_t, uint16_t>> marks;
+        for (size_t i = 0; i < houses_.size(); ++i) {
+            const Fixed near = Fixed::fromInt(4);
+            for (int32_t y = bucket(houses_[i].y0 - near); y <= bucket(houses_[i].y1 + near); ++y)
+                for (int32_t x = bucket(houses_[i].x0 - near); x <= bucket(houses_[i].x1 + near); ++x) marks.push_back({y * houseN_ + x, static_cast<uint16_t>(i)});
+        }
+        std::sort(marks.begin(), marks.end());
+        houseAt_.assign(static_cast<size_t>(houseN_) * houseN_ + 1, 0);
+        for (const auto& m : marks) ++houseAt_[static_cast<size_t>(m.first) + 1], houseIds_.push_back(m.second);
+        for (size_t k = 1; k < houseAt_.size(); ++k) houseAt_[k] += houseAt_[k - 1];
     }
     // A great boulder's cells: those whose middle it covers. (Routes ran straight through them, and a man slides round one but not
     // out of the notch between two: seven of a host stood in one for as long as the battle lasted.)
@@ -898,6 +914,13 @@ bool NavGrid::clearLine(const Vec3& from, const Vec3& to, Gait gait) const {
     return siteClear(g, entry, gaitClearance(gait), fa >= 0 ? fa : fb) && floorClear(f, entry, q);
 }
 
+bool NavGrid::findPathRound(const Vec3& from, const Vec3& to, const std::vector<int32_t>& shun, std::vector<Vec3>& out, Gait gait) const {
+    shun_ = &shun;
+    const bool found = findPath(from, to, out, gait);
+    shun_ = nullptr;
+    return found;
+}
+
 bool NavGrid::findPath(const Vec3& from, const Vec3& to, std::vector<Vec3>& out, Gait gait) const {
     if (floors_.empty()) return groundRoute(from, to, out, gait);
     const int fa = floorAt(from, true), fb = floorAt(to, false);
@@ -952,6 +975,7 @@ bool NavGrid::groundClear(const Vec3& from, const Vec3& to, Gait gait) const {
         const Vec3 p = from + d * Fixed::fromRatio(i, steps);
         const size_t k = static_cast<size_t>(index(cellOf(p.x), cellOf(p.y)));
         if (shut(k, gait)) return false;  // groundBlocked
+        if (shun_ != nullptr && std::binary_search(shun_->begin(), shun_->end(), static_cast<int32_t>(k))) return false;
         if (!bars_.empty() && bars_[k] != 0 && ((bars_[k] & (kBarAll | kBarSlow)) || mountedGait(gait))) return false;  // (a bar's way is the planner's: its cost)
         if (!fire_.empty() && fire_[k]) return false;  // (burning ground: likewise)
         site = site || (!siteAt_.empty() && siteAt_[k] != siteAt_[k + 1]);
@@ -1113,23 +1137,174 @@ Vec3 NavGrid::groundWaypoint(int32_t cell, Gait gait) const {
     return mid;
 }
 
+// --- The houses, exactly --------------------------------------------------------
+
+namespace {
+// How far outside the box a point is (0 or less: in it).
+template <class Box>
+Fixed outsideBox(const Box& b, const Vec3& p) {
+    return max(max(b.x0 - p.x, p.x - b.x1), max(b.y0 - p.y, p.y - b.y1));
+}
+// Whether the way from a to b comes nearer the box than `clear`: than its own ends stand, if they are nearer. A way that begins or
+// ends inside the box has no way round it.
+template <class Box>
+bool crossesBox(const Box& b, const Vec3& from, const Vec3& to, Fixed clear) {
+    const Fixed ends = min(outsideBox(b, from), outsideBox(b, to));
+    if (ends <= Fixed::zero()) return false;
+    const Fixed c = min(clear, ends - Fixed::fromRatio(1, 50));
+    const Vec3 d = to - from;
+    Fixed t0 = Fixed::zero(), t1 = Fixed::one();
+    const auto slab = [&](Fixed p, Fixed way, Fixed lo, Fixed hi) {
+        if (abs(way) < Fixed::fromRatio(1, 1000)) return p > lo && p < hi;
+        const Fixed u = (lo - p) / way, v = (hi - p) / way;
+        t0 = max(t0, min(u, v)), t1 = min(t1, max(u, v));
+        return t0 < t1;
+    };
+    return slab(from.x, d.x, b.x0 - c, b.x1 + c) && slab(from.y, d.y, b.y0 - c, b.y1 + c);
+}
+}  // namespace
+
+int32_t NavGrid::houseOn(const Vec3& a, const Vec3& b, Fixed clear) const {
+    if (houses_.empty()) return -1;
+    const Vec3 d = (b - a).flat();
+    const int64_t steps = (d.length() / (kHouseCell / 2)).floorToInt() + 1;
+    int32_t last = -1;
+    for (int64_t i = 0; i <= steps; ++i) {
+        const Vec3 p = a + d * Fixed::fromRatio(i, steps);
+        const int32_t px = std::clamp(static_cast<int32_t>(p.x.floorToInt()) / kHouseCell, 0, houseN_ - 1), py = std::clamp(static_cast<int32_t>(p.y.floorToInt()) / kHouseCell, 0, houseN_ - 1);
+        if (py * houseN_ + px == last) continue;
+        last = py * houseN_ + px;
+        for (int32_t y = std::max(0, py - 1); y <= std::min(houseN_ - 1, py + 1); ++y)
+            for (int32_t x = std::max(0, px - 1); x <= std::min(houseN_ - 1, px + 1); ++x) {
+                const size_t k = static_cast<size_t>(y) * houseN_ + x;
+                for (uint32_t j = houseAt_[k]; j < houseAt_[k + 1]; ++j)
+                    if (crossesBox(houses_[houseIds_[j]], a, b, clear)) return houseIds_[j];
+            }
+    }
+    return -1;
+}
+
+bool NavGrid::roundHouse(const Vec3& a, const Vec3& b, Fixed clear, std::vector<Vec3>& out) const {
+    // By the corners of the houses in the way, a little farther off than his clearance: the shortest way over them, and whatever
+    // house that runs into added to them, till it runs into none.
+    constexpr size_t kMost = 10;
+    std::vector<uint16_t> in;
+    const auto firm = [&](const Vec3& from, const Vec3& to) {
+        const Vec3 d = (to - from).flat();
+        const int64_t steps = (d.length() / 2).floorToInt() + 1;
+        for (int64_t i = 0; i <= steps; ++i) {
+            const Vec3 p = from + d * Fixed::fromRatio(i, steps);
+            if (!firm_[static_cast<size_t>(index(cellOf(p.x), cellOf(p.y)))]) return false;
+        }
+        return true;
+    };
+    const int32_t first = houseOn(a, b, clear);
+    if (first < 0) return false;
+    in.push_back(static_cast<uint16_t>(first));
+    while (in.size() <= kMost) {
+        std::vector<Vec3> at{a, b};
+        const Fixed off = clear + Fixed::fromRatio(1, 10);
+        for (const uint16_t h : in) {
+            const HouseBox& q = houses_[h];
+            for (const Vec3& c : {Vec3{q.x0 - off, q.y0 - off, Fixed::zero()}, Vec3{q.x1 + off, q.y0 - off, Fixed::zero()}, Vec3{q.x1 + off, q.y1 + off, Fixed::zero()}, Vec3{q.x0 - off, q.y1 + off, Fixed::zero()}})
+                if (houseOn(c, c, clear) < 0 && firm(c, c) && std::none_of(in.begin(), in.end(), [&](uint16_t o) { return outsideBox(houses_[o], c) < clear; })) at.push_back(c);
+        }
+        const size_t n = at.size();
+        std::vector<Fixed> far(n, Fixed::fromInt(1000000));
+        std::vector<size_t> by(n, 0);
+        std::vector<uint8_t> done(n, 0);
+        far[0] = Fixed::zero();
+        for (;;) {
+            size_t k = n;
+            for (size_t i = 0; i < n; ++i)
+                if (!done[i] && far[i] < Fixed::fromInt(1000000) && (k == n || far[i] < far[k])) k = i;
+            if (k == n || k == 1) break;
+            done[k] = 1;
+            for (size_t i = 1; i < n; ++i) {
+                if (done[i]) continue;
+                const Fixed to = far[k] + (at[i] - at[k]).flat().length();
+                if (to >= far[i]) continue;
+                if (std::any_of(in.begin(), in.end(), [&](uint16_t h) { return crossesBox(houses_[h], at[k], at[i], clear); }) || !firm(at[k], at[i])) continue;
+                far[i] = to, by[i] = k;
+            }
+        }
+        if (far[1] >= Fixed::fromInt(1000000)) return false;
+        std::vector<Vec3> way;
+        for (size_t k = by[1]; k != 0; k = by[k]) way.push_back(at[k]);
+        std::reverse(way.begin(), way.end());
+        int32_t more = -1;
+        for (size_t k = 0; k <= way.size() && more < 0; ++k) more = houseOn(k == 0 ? a : way[k - 1], k == way.size() ? b : way[k], clear);
+        if (more < 0) {
+            out.insert(out.end(), way.begin(), way.end());
+            return true;
+        }
+        if (std::find(in.begin(), in.end(), static_cast<uint16_t>(more)) != in.end()) return false;
+        in.push_back(static_cast<uint16_t>(more));
+    }
+    return false;
+}
+
+void NavGrid::roundHouses(const Vec3& from, std::vector<Vec3>& route, Gait gait) const {
+    if (houses_.empty() || route.empty()) return;
+    const Fixed clear = gaitClearance(gait);
+    bool any = false;
+    for (size_t k = 0; k < route.size() && !any; ++k) any = houseOn(k == 0 ? from : route[k - 1], route[k], clear) >= 0;
+    if (!any) return;
+    std::vector<Vec3> out;
+    Vec3 at = from;
+    for (const Vec3& p : route) {
+        roundHouse(at, p, clear, out);  // (no way found round it: he goes as he would have)
+        out.push_back(p);
+        at = p;
+    }
+    // A corner turned back upon: a point he need not go to, the way on from the one before it being clear.
+    for (size_t k = 0; k + 1 < out.size();) {
+        const Vec3& before = k == 0 ? from : out[k - 1];
+        const Fixed there = (out[k] - before).flat().length() + (out[k + 1] - out[k]).flat().length();
+        const bool idle = out[k].z == Fixed::zero() && there > (out[k + 1] - before).flat().length() * Fixed::fromRatio(5, 4) && houseOn(before, out[k + 1], clear) < 0 && clearLine(before, out[k + 1], gait);
+        if (idle) out.erase(out.begin() + static_cast<std::ptrdiff_t>(k));
+        else ++k;
+    }
+    route = std::move(out);
+}
+
+Vec3 NavGrid::besideHouse(const Vec3& p, Fixed clear) const {
+    Vec3 q = p;
+    for (int pass = 0; pass < 3; ++pass) {
+        const HouseBox* in = nullptr;
+        const int32_t px = std::clamp(static_cast<int32_t>(q.x.floorToInt()) / kHouseCell, 0, houseN_ - 1), py = std::clamp(static_cast<int32_t>(q.y.floorToInt()) / kHouseCell, 0, houseN_ - 1);
+        if (houses_.empty()) return p;
+        const size_t k = static_cast<size_t>(py) * houseN_ + px;
+        for (uint32_t j = houseAt_[k]; j < houseAt_[k + 1] && !in; ++j)
+            if (outsideBox(houses_[houseIds_[j]], q) < clear) in = &houses_[houseIds_[j]];
+        if (!in) return q;
+        const Fixed gaps[4] = {q.x - (in->x0 - clear), in->x1 + clear - q.x, q.y - (in->y0 - clear), in->y1 + clear - q.y};
+        const size_t side = static_cast<size_t>(std::min_element(gaps, gaps + 4) - gaps);
+        const Fixed hair = Fixed::fromRatio(1, 50);
+        if (side == 0) q.x = in->x0 - clear - hair;
+        else if (side == 1) q.x = in->x1 + clear + hair;
+        else if (side == 2) q.y = in->y0 - clear - hair;
+        else q.y = in->y1 + clear + hair;
+    }
+    return q;
+}
+
 int32_t NavGrid::nearestOpen(const Vec3& p) const {
     const int32_t px = cellOf(p.x), py = cellOf(p.y);
-    int32_t best = -1;
-    Fixed bestD;
+    int32_t best = -1, open = -1;
+    Fixed bestD, openD;
     const Fixed half = Fixed::fromInt(cell_) / 2;
     for (int32_t y = std::max(0, py - kSnapCells); y <= std::min(n_ - 1, py + kSnapCells); ++y) {
         for (int32_t x = std::max(0, px - kSnapCells); x <= std::min(n_ - 1, px + kSnapCells); ++x) {
             if (!open_[static_cast<size_t>(index(x, y))]) continue;
             const Vec3 c{Fixed::fromInt(x * cell_) + half, Fixed::fromInt(y * cell_) + half, Fixed::zero()};
             const Fixed d = (c - p).flat().lengthSq();
-            if (best < 0 || d < bestD) {
-                best = index(x, y);
-                bestD = d;
-            }
+            if (open < 0 || d < openD) open = index(x, y), openD = d;
+            // (On his own side of the house he stands by.)
+            if ((best < 0 || d < bestD) && houseOn(p, c, Fixed::fromRatio(3, 10)) < 0) best = index(x, y), bestD = d;
         }
     }
-    return best;
+    return best >= 0 ? best : open;
 }
 
 int32_t NavGrid::climbCost(int32_t from, int32_t to, int32_t step, bool diagonal, int32_t climbPct) const {
@@ -1275,7 +1450,7 @@ bool NavGrid::route(const Vec3& from, const Vec3& to, std::vector<Vec3>& out, Ga
                 if (nx < 0 || ny < 0 || nx >= n_ || ny >= n_) continue;
                 const int32_t ni = index(nx, ny);
                 const int32_t c = cost[static_cast<size_t>(ni)];
-                if (c == 0) continue;
+                if (c == 0 || (shun_ != nullptr && std::binary_search(shun_->begin(), shun_->end(), ni))) continue;
                 // No cutting corners past blocked cells.
                 const bool diagonal = dx != 0 && dy != 0;
                 if (diagonal && (cost[static_cast<size_t>(index(cx + dx, cy))] == 0 || cost[static_cast<size_t>(index(cx, cy + dy))] == 0)) continue;

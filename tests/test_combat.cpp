@@ -188,12 +188,20 @@ TEST(combat_is_deterministic) {
 }
 
 namespace {
+// The harsher rule of fear (WorldConfig::stout off): what breaking, running and rallying are is tried with men who do break.
+// In the game, where men hold, one shock such as this does not do it.
+WorldConfig fearful() {
+    WorldConfig c;
+    c.stout = false;
+    return c;
+}
+
 // A frail, shieldless hero standing 12 m from an archer who shoots only that
 // far, his men 20 m behind him: an arrow soon kills him in front of them.
 struct HeroFalls {
-    World w{WorldConfig{}};
+    World w;
     std::vector<EntityId> men;
-    explicit HeroFalls(UnitType type) {
+    explicit HeroFalls(UnitType type, const WorldConfig& rules = fearful()) : w(rules) {
         UnitStats hero = unitStats(UnitType::Hero);
         hero.maxHp = 1;
         hero.aggroRange = Fixed::zero();
@@ -242,6 +250,12 @@ TEST(undead_never_break) {
     CHECK(s.w.findUnit(s.men[0])->morale == kMoraleFull);
 }
 
+TEST(men_hold_when_their_hero_falls) {
+    HeroFalls s(UnitType::LightInfantry, WorldConfig{});  // (as every mode of the game is)
+    CHECK(s.untilHeroFalls());
+    CHECK(s.routed() == 0);
+}
+
 TEST(broken_troops_rally_when_safe_and_take_orders_again) {
     HeroFalls s(UnitType::LightInfantry);
     CHECK(s.untilHeroFalls());
@@ -260,7 +274,7 @@ TEST(broken_troops_rally_when_safe_and_take_orders_again) {
 
 TEST(broken_troops_flee_from_the_enemy) {
     // A green soldier sees his hero cut down by berserkers, and runs.
-    World w(WorldConfig{});
+    World w(fearful());
     const EntityId man = w.spawnUnit(0, {}, kEast, unitStats(UnitType::LightInfantry));
     UnitStats frail = unitStats(UnitType::Hero);
     frail.maxHp = 1;

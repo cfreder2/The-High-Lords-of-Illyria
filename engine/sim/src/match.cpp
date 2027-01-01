@@ -35,6 +35,7 @@ void hashInput(StateHasher& h, const SeatInput& in) {
         h.addU64(c.rally);
         h.addU64(static_cast<uint64_t>(c.object));
         h.addI64(c.objectIndex);
+        h.addU64(c.engage), h.addU64(c.band), h.addI64(c.marchMen);
     }
     h.addU64(in.actions.size());
     for (const MatchAction& a : in.actions) {

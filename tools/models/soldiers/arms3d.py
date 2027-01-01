@@ -9,6 +9,7 @@ And his skin, where an arm draws it out into a spike, is let go by the bones tha
 
 After clear3d.py and before lods3d.py. An arm a shield is strapped to is let be. --check: only says how
 far each unit's worst clips are wrung, and how far from his hands what he holds ever is.
+--forward, last of all (heavy_cavalry): the lance carried upright brought forward to where his hand was posed, and the hand with it.
 --reach, before grip3d.py: only brings the right hand of those asked for to a haft it misses (heavy_cavalry, pegasi)."""
 import glob
 import os
@@ -337,6 +338,39 @@ class Man:
                 M[hand, :, 3] += self.carry(M, arm, wrist, was + solid(M[h]) @ off) - was
         return went
 
+    def forward(self):
+        """--reach brought a knight's hand back to his lance, which stood a foot behind it: his elbow came out in front of the
+        shaft and his forearm folded back behind it. Here both go forward by as much, the hand to where it was posed (the first pose of
+        a death has it: no death was reached) and the lance with it. What he holds couched is let be."""
+        part, arm = self.table['part'], self.arm('right')
+        _, f, h, _, _, _, _ = arm
+        wrist = self.joint(f, h)
+        held = np.r_[np.flatnonzero(part == 5)[1:], np.flatnonzero(part == WEAPON)]
+        clips = {name: (first, n) for name, first, n, _ in self.clips}
+        at = lambda M: M[h][:, :3] @ wrist + M[h][:, 3]
+        posed, idle = self.P[clips['die_crumple'][0]].copy(), self.P[clips['idle'][0]].copy()
+        off = solid(idle[h]).T @ (at(posed) - at(idle))
+        if np.linalg.norm(off) < 0.05 * self.f.height:
+            return 0.0
+        still = solid(posed[h])
+        for name, (first, n) in clips.items():
+            if name == 'run':
+                continue
+            for k in range(n):
+                M = self.P[first + k]
+                if name.startswith('die'):                       # (his hand is there already: the lance, till it has left it)
+                    much = max(0.0, 1 - k / 10)
+                    M[part == WEAPON, :, 3] += much * (solid(M[h]) @ off)
+                    continue
+                much = 1.0
+                if name == 'attack':                             # (levelled, he has it under his arm)
+                    much = np.clip((60 - self.angle(still, solid(M[h]))) / 45, 0, 1)
+                    much = much * much * (3 - 2 * much)
+                was = at(M)
+                M[held, :, 3] += self.carry(M, arm, wrist, was + much * (solid(M[h]) @ off)) - was
+        self.unwring(arm)
+        return float(np.linalg.norm(off))
+
     # --- his skin -----------------------------------------------------------------------------------------------------------
     def drawn(self, p, E, rest, W, poses):
         """How much too long each edge of his skin is drawn, on the mean of those poses, in shares of his height."""
@@ -506,6 +540,10 @@ class Man:
 def work(path, check):
     name = os.path.basename(path)[:-4]
     man = Man(path)
+    if check == 'forward':
+        went = man.forward()
+        man.write(path)
+        return '%-16s lance and hand brought forward %.0f cm' % (name, 100 * went)
     if check == 'reach':
         went = man.reach()
         man.write(path)
@@ -534,5 +572,5 @@ if __name__ == '__main__':
     paths = [os.path.join(models, a + '.bin') for a in asked] or [p for p in sorted(glob.glob(os.path.join(models, '*.bin'))) if open(p, 'rb').read(4) == b'ISKN']
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(8) as pool:
-        for said in pool.map(work, paths, ['reach' if '--reach' in args else '--check' in args] * len(paths)):
+        for said in pool.map(work, paths, ['forward' if '--forward' in args else 'reach' if '--reach' in args else '--check' in args] * len(paths)):
             print(said, flush=True)

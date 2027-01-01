@@ -47,7 +47,7 @@ constexpr UnitType kWoodLevies[] = {T::Spiders, T::Unicorns, T::Berserker};
 constexpr UnitType kPlainLevies[] = {T::Elephants, fielded(T::Pegasi), T::Unicorns};
 constexpr int32_t kLevyOdds = 12;
 
-// Who rides with a hero for hire (one time in three), and the temples' guards.
+// The rare troops who come with a hero for hire (one time in three; else common ones, offerCompanions), and the temples' guards.
 constexpr UnitType kCompanions[] = {fielded(T::Griffins), fielded(T::Pegasi), T::Unicorns, T::Wizards, T::Berserker, T::Journeyman};
 constexpr int32_t kCompanionCount = static_cast<int32_t>(sizeof kCompanions / sizeof kCompanions[0]);
 struct Guard {
@@ -173,12 +173,17 @@ void Conquest::templeGift(Stack& s, SiteState& site, const std::string& where) {
 }
 
 void Conquest::offerCompanions(Offer& o) {
-    o.companion = UnitType::Count;
-    o.companions = 0;
-    if (rng_.nextBelow(3) != 0) return;
-    o.companion = kCompanions[rng_.nextBelow(static_cast<uint32_t>(kCompanionCount))];
+    // None comes alone: a beginner brings a squad of common foot, a hero of the second level better men, one of the third
+    // two squads of them. One time in three it is rare troops instead, for 50 gold more.
+    constexpr UnitType kFirst[] = {T::LightInfantry, T::Archers, T::Pikemen}, kBetter[] = {T::HeavyInfantry, T::LightCavalry, T::Warrior};
     o.companions = 1;
-    o.price += 50;
+    if (rng_.nextBelow(3) == 0) {
+        o.companion = kCompanions[rng_.nextBelow(static_cast<uint32_t>(kCompanionCount))];
+        o.price += 50;
+        return;
+    }
+    o.companion = (o.rank > 0 ? kBetter : kFirst)[rng_.nextBelow(3)];
+    if (o.rank >= 2) o.companions = 2;
 }
 
 void Conquest::hireCompanions(Stack*& home, uint8_t side, const Offer& o, int32_t city) {

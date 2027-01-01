@@ -12,7 +12,7 @@ Cities are everything. They pay you, they train your armies, they hold your real
 
 Tap one of your cities (its square on the map, or the ground in it with nothing selected) and its **panel** opens (it stays under the minimap and over the bottom bar, and shuts when you select something else): its name, its **walls**, the **gold** it pays you each day, and what it is training. Below that, every kind of army it can train, each with its strength, the days it takes (a town's days: a capital takes about half of them, see [](#training)), its price and its daily upkeep.
 
-![A city's panel: walls and income, the armies it can train (a levy in violet), the rare troops folded away below them, and sending new armies elsewhere.](images/shots/city_panel.jpg "tall")
+![A town's sheet: its walls and income, the armies it can train, and sending new armies elsewhere. The house you clicked glows, and a ring goes round the town.](images/shots/city_panel.jpg)
 
 | | Capital | Walled town | Village |
 |---|---|---|---|
@@ -20,7 +20,7 @@ Tap one of your cities (its square on the map, or the ground in it with nothing 
 | Gold a day | 50 | 21 to 30 (the stronger its walls, the more) | 8 to 12 |
 | Trains | light infantry and the realm's two or three specialties, at twice the pace | light infantry and one or two kinds the land raises | light infantry only |
 | A levy of rare troops | always (the realm's own) | about one town in twelve | about one in twelve |
-| Garrison at the start | the lord's stack, the capital's guard among it | 3 to 5 armies, bows on the walls | a levy of eight on the green, spears as often as not |
+| Garrison at the start | the lord's stack, the capital's guard among it | 3 to 5 armies of the Darkness, bows on the walls | a levy of eight of the Darkness, spears as often as not |
 
 Of the eighty places of Illyria only eight are capitals and about twenty are walled towns, and those stand where the land narrows: by the fords and bridges, and at the feet of the passes. The rest are open villages: a tower house, a green and a dozen roofs. A village falls to whoever stands on its green; a walled town must be entered, and its banner counts only the men **inside the wall**.
 
@@ -59,15 +59,15 @@ Cities train **common troops** only, and slowly. In *Warlords* light infantry to
 
 | Army | Men | Days in a town | Days in a capital | Gold | Upkeep a day | Where it is trained |
 |---|---|---|---|---|---|---|
-| Light Infantry | 12 | 2 | 1 | 12 | 3 | every capital, town and village |
-| Heavy Infantry | 12 | 4 | 2 | 20 | 5 | hill and plain towns; the Throne, Giants, Dwarves, Malvoren |
-| Archers | 12 | 4 | 2 | 30 (with fire arrows 90) | 8 | woodland towns; the Elves, the Order |
-| Pikemen | 12 | 4 | 2 | 20 | 5 | hill and plain towns; the Giants, the Order |
-| Dwarven Grenadiers | 1 | 6 | 3 | 60 | 15 | hill towns; the Dwarves (a realm keeps two at most) |
-| Warriors | 12 | 4 | 2 | 24 | 6 | woodland towns; the Orcs |
-| Light Cavalry | 8 | 5 | 3 | 20 (with Molotovs 60) | 5 | plain towns; the Elves, the Riders |
-| Wolf Riders | 8 | 5 | 3 | 28 | 7 | woodland towns; the Orcs, Malvoren |
-| Heavy Cavalry | 8 | 6 | 3 | 36 | 9 | plain towns; the Throne, the Riders |
+| Light Infantry | 12 | 2 | 1 | 17 | 5 | every capital, town and village |
+| Heavy Infantry | 12 | 4 | 2 | 21 | 6 | hill and plain towns; the Throne, Giants, Dwarves, Malvoren |
+| Archers | 12 | 4 | 2 | 26 (with fire arrows 86) | 7 | woodland towns; the Elves, the Order |
+| Pikemen | 12 | 4 | 2 | 18 | 5 | hill and plain towns; the Giants, the Order |
+| Dwarven Grenadiers | 2 | 6 | 3 | 60 | 15 | hill towns; the Dwarves (a realm keeps two at most) |
+| Warriors | 12 | 4 | 2 | 25 | 7 | woodland towns; the Orcs |
+| Light Cavalry | 8 | 5 | 3 | 15 (with Molotovs 55) | 4 | plain towns; the Elves, the Riders |
+| Wolf Riders | 8 | 5 | 3 | 15 | 4 | woodland towns; the Orcs, Malvoren |
+| Heavy Cavalry | 8 | 6 | 3 | 20 | 5 | plain towns; the Throne, the Riders |
 | Catapults | 2 | 6 | 3 | 40 | 10 | only the capitals of the Throne, the Dwarves and Malvoren |
 
 **Fire is bought.** Archers and Light Cavalry are trained plain. Under each on the town's sheet is one line: **Fire arrows: 5 each, +60 gold** and **Molotovs: 1 each, +40 gold**. Click it and the squad is trained with them, paid with the squad at the dawn its drill begins (click again before that for a plain squad). A squad already standing in one of your towns has the same line under its name: click it and the squad is given fire there. A squad with fire that has spent some shows what it has left and the price to make it up: 5 gold a bottle, 1 gold a fire arrow. Nothing else makes it up. Upkeep is the plain squad's. What fire is for is in chapter [](#sieges).
@@ -93,7 +93,7 @@ The beasts and monsters of Illyria, the allies of the old powers and the special
 
 The rare troops are the **heroes**; the beasts and monsters (**giants, minotaurs, giant spiders, elephants, unicorns**); the allies (**wizards, devils, demons, the undead**); and the specialists (**journeymen, berserkers**). (**Fliers are out of the game for now**: no griffins, pegasi, dragons or archons are raised or offered anywhere, and where one was, ground troops of the same strength are: chapter [](#realms). A Conquest saved before this keeps the fliers it has.) The grey card of one you look at says so, and disbanding one warns you that it cannot be replaced. A city's panel folds out the full list of rare kinds and where each can be had. They come from:
 
-- **The realms' own.** Each lord's hero camps in open country on the first day with twelve light infantry, twelve archers and rare troops of the realm, all in one band: the Throne a band of unicorns; the Giants two giants; the Dwarves two bands of minotaurs; the Orcs a minotaur and berserkers; the Elves two bands of unicorns; the Riders elephants; the Order wizards and journeymen; Malvoren giant spiders and a minotaur.
+- **The realms' own.** Each lord's hero comes ashore at the realm's port on the first day with twelve light infantry, twelve archers and rare troops of the realm, all in one band: the Throne a band of unicorns; the Giants two giants; the Dwarves two bands of minotaurs; the Orcs a minotaur and berserkers; the Elves two bands of unicorns; the Riders elephants; the Order wizards and journeymen; Malvoren giant spiders and a minotaur.
 - **Levies.** Every capital holds a **one-off levy** of its realm's rare troops, and so do a few towns and villages (about one in twelve: giants or minotaurs in the hills; spiders, unicorns or berserkers in the woods; elephants or unicorns on the plains). A levy is shown in violet in the city's panel with how many are left. Each army of it takes **3 days** to muster (2 in a capital) and **5 gold for every point of strength** (giants, strength 6: 30 gold), once; whoever holds the city may muster it. A town's or village's levy is two armies, or one of elephants.
 - **The temples.** The first hero to kneel at each temple is followed by its guard, blessed there and serving for no pay (chapter [](#temples)).
 - **Heroes for hire.** One hero in three who offers his sword brings a band of rare troops with him (chapter [](#hire)).
@@ -104,7 +104,7 @@ The rare troops are the **heroes**; the beasts and monsters (**giants, minotaurs
 | Kingshold | 1 unicorns | 30 |
 | Highcrag | 1 giants | 30 |
 | Deepforge | 1 minotaurs | 30 |
-| Grathmaw | 2 berserkers | 25 |
+| Grathmaw | 2 berserkers | 26 |
 | Sylvaris | 1 unicorns | 30 |
 | Sunreach | 1 elephants | 35 |
 | Moonhaven | 2 journeymen | 10 |

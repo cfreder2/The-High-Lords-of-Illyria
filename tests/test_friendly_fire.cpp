@@ -36,6 +36,7 @@ struct Scene {
     static WorldConfig config(uint64_t seed) {
         WorldConfig c;
         c.seed = seed;
+        c.stout = false;  // (the aim is what is measured: a friend in the pile who holds there keeps the engine waiting for him)
         return c;
     }
     int32_t hpOf(const std::vector<EntityId>& ids) const {

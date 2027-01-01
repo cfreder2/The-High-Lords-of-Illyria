@@ -10,5 +10,6 @@ namespace illyria::native {
 bool storeRead(const std::string& path, std::string& out);
 bool storeWrite(const std::string& path, const std::string& text);
 void storeRemove(const std::string& path);
+long long storeTime(const std::string& path);  // when it was last written (seconds since 1970); 0: not known
 
 }  // namespace illyria::native

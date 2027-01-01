@@ -23,7 +23,7 @@ inline constexpr int32_t kEdgeRankPct = 3;     // per rank: regular 3, veteran 6
 inline constexpr int32_t kEdgeHeightPct = 4;   // the high ground
 inline constexpr int32_t kEdgeHoldPct = 4;     // holding a temple, a ruin's stones or an outpost tower
 inline constexpr int32_t kEdgeRealmPct = 8;    // the kind of land your realm is at home on (realmLand)
-inline constexpr int32_t kEdgeCapPct = 20;     // all of them together, at most
+inline constexpr int32_t kEdgeCapPct = 30;     // all of them together, at most
 // A realm's men also march quicker over its own kind of land, by this many percent.
 inline constexpr int32_t kRealmPacePct = 15;
 

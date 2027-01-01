@@ -28,7 +28,9 @@ EntityId spawnRanked(World& w, PlayerId owner, int x, int y, UnitType type, int 
 }  // namespace
 
 TEST(a_rally_call_lifts_wavering_friends_once_per_cooldown) {
-    World w{WorldConfig{}};
+    WorldConfig fear;
+    fear.stout = false;  // (the calls are tried on men a given shock does shake: the plain figures, not the game's 40%)
+    World w{fear};
     std::vector<EntityId> men;
     for (int i = 0; i < 4; ++i) men.push_back(spawnRanked(w, 0, 0, i * 2, UnitType::LightInfantry, 0));
     const EntityId vet = spawnRanked(w, 0, -3, 3, UnitType::HeavyInfantry, 2);
@@ -62,7 +64,9 @@ TEST(a_rally_call_lifts_wavering_friends_once_per_cooldown) {
 }
 
 TEST(a_heros_rally_turns_back_the_broken) {
-    World w{WorldConfig{}};
+    WorldConfig fear;
+    fear.stout = false;  // (the calls are tried on men a given shock does shake: the plain figures, not the game's 40%)
+    World w{fear};
     const EntityId man = spawnRanked(w, 0, 0, 0, UnitType::LightInfantry, 0);
     const EntityId hero = w.spawnUnit(0, {m(-5), m(0), m(0)}, kEast, unitStats(UnitType::Hero));
     // A foe near enough that he could never rally on his own.

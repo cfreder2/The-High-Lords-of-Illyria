@@ -62,7 +62,7 @@ private:
     std::string group_, name_;  // the scenario fought (the drill's own; watching a choice of formation, the right one)
     V3 middle_{};
     float span_ = 60;
-    bool over_ = false;
+    bool over_ = false, stood_ = false;  // stood_: the men told to stand where they are, once it is over
     lab::Result result_;
 };
 

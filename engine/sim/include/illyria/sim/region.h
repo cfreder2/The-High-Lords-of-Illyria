@@ -209,11 +209,9 @@ public:
     static Region fromGround(int32_t cells, const std::vector<Ground>& ground, std::vector<Fixed> heights = {}, std::vector<Obstacle> scenery = {});
 
     // This ground with more standing on it (a war's own ruins: Conquest::places), after all it had: the others keep their numbers.
-    Region with(const std::vector<Obstacle>& more) const {
-        Region r = *this;
-        r.obstacles_.insert(r.obstacles_.end(), more.begin(), more.end());
-        return r;
-    }
+    // `piers`: decks that stand out over water (Conquest::ports): the deep water under them carries a man as a bridge's does; the
+    // shallows stay shallows (he wades there, and under it).
+    Region with(const std::vector<Obstacle>& more, const std::vector<Deck>& piers = {}) const;
 
     const Terrain& terrain() const { return terrain_; }
     Fixed waterLevel() const { return waterLevel_; }

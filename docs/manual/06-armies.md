@@ -21,7 +21,7 @@ An **army** is a company of soldiers of one kind, raised together, named togethe
 | 2 | elephants, demons, catapults |
 | 1 | a hero; a wizard; a dwarven grenadier (those who throw a blast come alone, and an army has few: chapter [](#blasts)) |
 
-Losses are real. An army that comes out of a battle with five men left is an army of five, until it is gone; nothing in the game refills it. Its card shows how many still stand, and a bar how many that is of its full number.
+Losses are real. An army that comes out of a battle with five men left is an army of five, until it is gone; nothing in a town refills it (only a well of life, out in the wild, does). Wounds are another matter: the men who are left mend in any town of yours, from death's door to whole in a day, and in ten seconds beside a town's well (right-click it: *Drink at the well*). Neither works within ten seconds of a blow. Its card shows how many still stand, and a bar how many that is of its full number.
 
 ## Strength: the one number {#strength}
 
@@ -53,21 +53,20 @@ A **hero** is an army of one: a named champion who fights, leads, and above all 
 
 - **Levels.** A hero rises from level 1 to level 9 by kills: level 2 at 3 kills, then 7, 12, 18, 25, 33, 42 and 52 for level 9.
 - **Strength.** A hero's strength is **3 + his level** (level 1: 4; level 6: 9), plus his battle artifacts, never past 9.
-- **Leadership.** The best hero in a stack leads every army beside him: strength 4 to 6, **+2%**; 7 or 8, **+4%**; 9, **+6%** (chapter [](#edges)). His command artifacts add whole points to every army in the stack (chapter [](#artifacts)).
+- **Leadership.** The best hero in a stack leads every army beside him: strength 4, **+10%**, and 2% more for each point above it, to **+20%** at 9 (chapter [](#edges)). His command artifacts add whole points to every army in the stack (chapter [](#artifacts)).
 - **In battle** a hero is a mighty fighter, worth a squad on his own, who never breaks and steadies everyone near him; when he falls, those near him may break at once (chapter [](#heroes-in-battle)).
 
 A hero goes where his stack goes, on foot (a hero among fliers, in a game saved while there were fliers, keeps them on the ground). A hero who dies is gone, with everything he carried dropped where he fell.
 
 ## The cards {#army-cards}
 
-![The Conquest's cards and action row: your hero (gold, with his level), the selection, and the battle's orders.](images/shots/camp_cards.jpg)
+![The Conquest's cards, your lord first, and over them the orders the chosen men can be given, each with its key.](images/shots/camp_cards.jpg)
 
-The cards are the battle's (chapter [](#orders)): your heroes in gold, and the groups you make. A card shows:
+The cards are the battle's (chapter [](#orders)). Each squad has one, and they stand together at the bottom left with your lord first. A card shows:
 
-- the army's **name** and how many **soldiers** it has, and a bar of its full number;
-- its **strength** badge, and under it the **rank** (◆◇◇) or the hero's **level** (Lv 3);
-- **✦** for each blessing, **✧** and the names of any artifacts a hero carries;
-- the tally of the army's **kills**;
-- a **violet border** for rare troops, which no city can train or replace (chapter [](#rare-troops)).
+- the **face** of the kind, in your colours;
+- a **notch** for each man left, or for a man alone a bar of his health;
+- a small **sign** when there is something to know: an hourglass for men with nothing to do, a white flag for men who have broken;
+- what they have left to throw or shoot, where that is counted.
 
-Rest the pointer on a hero's card to see what he carries. Select whole armies (box their soldiers) and tap **Disband** (under the bar at the top) twice: they go home and cost no more upkeep (once, if you have turned *Confirm before disbanding* off in the settings). A hero cannot be disbanded. The game warns you when an army is rare or a veteran, since nothing will replace it.
+Rest the pointer on a card and the line above the row says who they are and how many. Rest the pointer on a hero's card to see what he carries. Select whole armies (box their soldiers) and tap **Disband** (under the bar at the top) twice: they go home and cost no more upkeep (once, if you have turned *Confirm before disbanding* off in the settings). A hero cannot be disbanded. The game warns you when an army is rare or a veteran, since nothing will replace it.

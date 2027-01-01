@@ -77,6 +77,7 @@ int Renderer::mood() const { return moodAsked_ >= 0 ? moodAsked_ : wholeLand_ ? 
 // The climate's texture over the far land's grid: R winter, G autumn, B drought (each 0 to 1), A the height the mist
 // lies up to (the lowest ground within a hundred metres, and a few metres over it).
 void Renderer::uploadClimate(const Battle& battle) {
+    layBogs(battle);
     const FarGrid& g = battle.farGrid();
     const int nx = g.nx, ny = g.ny;
     if (nx < 3 || ny < 3) return;
@@ -121,6 +122,14 @@ void Renderer::uploadClimate(const Battle& battle) {
     climateRect_[2] = 1.0f / (g.cell * static_cast<float>(nx));
     climateRect_[3] = 1.0f / (g.cell * static_cast<float>(ny));
 
+    // The ground a bog's fog lies on.
+    const std::vector<float> near = sweep(sweep(g.height, 1, true), 1, false);
+    if (!bogLandTex_) glGenTextures(1, &bogLandTex_);
+    glBindTexture(GL_TEXTURE_2D, bogLandTex_);
+    for (const GLenum f : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, f, GL_LINEAR);
+    for (const GLenum f : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, f, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, nx, ny, 0, GL_RED, GL_FLOAT, near.data());
+
     moodOfPlace_ = static_cast<int>(moodAt(battle));
     layOutMood(0);
 }
@@ -153,7 +162,7 @@ Sky Renderer::moodAt(const Battle& battle) const {
     return pick({{Sky::Noon, 0.45f}, {Sky::Evening, 0.18f}, {Sky::Dawn, 0.17f}, {Sky::Storm, 0.12f}, {Sky::Night, 0.08f}});
 }
 
-const SkyMood& Renderer::skyMood() const { return hour_ && wholeLand_ && moodAsked_ < 0 ? *hour_ : kSkyMoods[mood()]; }
+const SkyMood& Renderer::skyMood() const { return hour_ && (wholeLand_ || battleHour_) && moodAsked_ < 0 ? *hour_ : kSkyMoods[mood()]; }
 
 void Renderer::setSunSky(int from, int to, float t) {
     const auto of = [](int k) { return kSkyMoods[std::clamp(k, 0, moodCount() - 1)]; };

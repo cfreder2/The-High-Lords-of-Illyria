@@ -41,18 +41,20 @@ const Realm& realm(uint8_t side) {
 // them takes three days and five gold a point of strength to muster.
 Conquest::Option trained(UnitType t) {
     switch (t) {
-        case T::LightInfantry: return {t, 2, 14};
-        case T::HeavyInfantry: return {t, 4, 17};
-        case T::Archers: return {t, 4, 30};
+        // Priced by what each is worth in a fight, man for man, and a little more for horse (their pace): docs/BALANCE.md,
+        // "The spectrum" (2026-12-31).
+        case T::LightInfantry: return {t, 2, 17};
+        case T::HeavyInfantry: return {t, 4, 21};
+        case T::Archers: return {t, 4, 26};
         case T::Pikemen: return {t, 4, 18};
-        case T::LightCavalry: return {t, 5, 20};
-        case T::HeavyCavalry: return {t, 6, 26};
+        case T::LightCavalry: return {t, 5, 15};
+        case T::HeavyCavalry: return {t, 6, 20};
         case T::DwarfGrenadier: return {t, 6, 60};  // a pair of dwarves and their charges: dear, slow, and few are kept (keepCap)
-        case T::WolfRiders: return {t, 5, 20};
-        case T::Warrior: return {t, 4, 24};
+        case T::WolfRiders: return {t, 5, 15};
+        case T::Warrior: return {t, 4, 25};
         case T::Catapult: return {t, 6, 40};  // dear and slow to build, as Warlords II's siege engines
         // The levies, dearer or cheaper than a point of strength is worth (docs/BALANCE.md).
-        case T::Berserker: return {t, 3, 40};
+        case T::Berserker: return {t, 3, 26};
         case T::Archons: return {t, 3, 60};
         case T::Wizards: return {t, 3, 70};  // one wizard
         case T::Elephants: return {t, 3, 25};
@@ -105,8 +107,8 @@ int32_t Conquest::squadSize(UnitType t) {
 int32_t Conquest::price(UnitType t) { return trained(t).cost; }
 
 // THE FIRE OPTION'S PRICE, all of it (docs/BALANCE.md, "Fire is bought", has the measurements): 5 gold a bottle, 1 gold
-// a fire arrow. Eight riders' bottles 40 gold (a squad of light cavalry 20: 60 with them); twelve archers' sixty fire
-// arrows 60 (a squad of archers 30: 90 with them). Each squad with fire costs three times the plain one.
+// a fire arrow. Eight riders' bottles 40 gold (a squad of light cavalry 15: 55 with them); twelve archers' sixty fire
+// arrows 60 (a squad of archers 26: 86 with them). Each squad with fire costs more than three times the plain one.
 int32_t Conquest::firePrice(UnitType t) {
     switch (t) {
         case T::LightCavalry: return 40;
@@ -368,6 +370,7 @@ void Conquest::initCities() {
         const Continent::City& c = continent_.cities()[i];
         CityState st;
         st.owner = c.owner == kNeutral || !inGame(c.owner) || setup_.landless ? kNeutral : factionOf(c.owner);  // (the faction's side)
+        st.frozen = st.owner == kNeutral;
         st.cx = cellOf(static_cast<int32_t>(c.pos.x.floorToInt()));
         st.cy = cellOf(static_cast<int32_t>(c.pos.y.floorToInt()));
         terrain_[static_cast<size_t>(st.cy) * nx_ + st.cx] = Lay::City;
@@ -658,6 +661,7 @@ void Conquest::applyPending() {
                             if (&q == p) q.opener = o.side, q.hold = 0;
                     }
                 break;
+            case Order::Kind::RaiseBanner: raiseBanner(o); break;
             case Order::Kind::Hire: hire(o.side, o.a != 0); break;
             case Order::Kind::BuildBoat:
                 if (ownCity(o.a)) buildBoat(o.a);
@@ -682,6 +686,8 @@ void Conquest::step() {
     moveStacks();
     stepWorld();  // every man on the land, as in any battle
     if (tick_ % kThinkTicks == 0) bannerStep();  // conquest_capture.cpp
+    if (tick_ % kThinkTicks == 0) endRealms();   // conquest_capture.cpp
+    if (tick_ % kThinkTicks == 0) landBannerStep();  // conquest_banners.cpp
     if (fog_ && tick_ % kThinkTicks == 0) fogStep();  // conquest_fog.cpp
     if (tick_ % kTerritoryTicks == 0) territoryStep();  // conquest_territory.cpp
 }
@@ -857,6 +863,11 @@ uint64_t Conquest::checksum() const {
         if (setup_.landless) h.addI64(s.seat);
         if (setup_.wild) h.addU64(s.peace);
     }
+    for (const Port& p : ports_) {  // (a war without them, and every war before them, sums as it did)
+        h.addU64(p.side);
+        for (const int32_t v : {p.x, p.y, p.ox, p.oy, p.length}) h.addI64(v);
+        h.addU64(p.left);
+    }
     for (const CityState& c : cities_) {
         h.addU64(c.owner);
         h.addI64(c.producing);
@@ -868,6 +879,8 @@ uint64_t Conquest::checksum() const {
         h.addI64(c.boatDays);
         h.addU64(c.banner);
         h.addI64(c.bannerProgress);
+        h.addU64(c.frozen);
+        h.addI64(c.blessing);
         h.addU64(c.options.size());
         for (const Option& o : c.options) h.addI64(o.left);
     }
@@ -906,7 +919,7 @@ uint64_t Conquest::checksum() const {
             for (const Man& m : a.men) {
                 h.addU64(m.id);
                 h.addI64(m.hp);
-                if (m.mount >= 0) h.addI64(m.mount + 0x40000);
+                if (m.mount >= 0 && m.hp != 0) h.addI64(m.mount + 0x40000);  // (a dead man's is nothing, and no save keeps it)
                 h.addI64(m.kills);
                 h.addI64(m.rank);
                 h.addU64(m.placed);
@@ -923,6 +936,7 @@ uint64_t Conquest::checksum() const {
     }
     hashQuests(h);
     hashTerritory(h);
+    for (const LandBanner& b : landBanners_) h.addU64(b.id), h.addU64(b.owner), h.addI64(b.x), h.addI64(b.y), h.addI64(b.up);  // (none: as before)
     hashDead(h);
     hashWild(h);
     for (const Boat& b : boats_) {

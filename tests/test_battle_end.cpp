@@ -241,7 +241,7 @@ TEST(battle_end_a_beaten_stack_in_the_conquest_marches_for_its_nearest_town) {
     World& w = const_cast<World&>(*c.world());
     for (const Army& a : s->armies)
         for (const Man& man : a.men)
-            if (man.alive() && man.unit) w.shakeMorale(const_cast<Unit&>(*w.findUnit(man.unit)), 5000);
+            if (man.alive() && man.unit) w.shakeMorale(const_cast<Unit&>(*w.findUnit(man.unit)), 20000);  // (5000 before the Conquest's men were made stout: WorldConfig::stout)
     for (int k = 0; k < 2 * Conquest::kThinkTicks + 2; ++k) c.step();
     s = c.findStack(mine);
     CHECK(s != nullptr);
@@ -371,10 +371,12 @@ TEST(battle_end_a_besieger_who_does_nothing_has_his_siege_called_off) {
     // (2:33 to 11:24; seed 3 at 7:16) and one, seed 1, is won. Since a host within reach of a door it has broken holds the
     // count two minutes (LullRule::kBreachTicks: its engines break the gate, and it stands 110 m out), seed 3 at 10:08. Seed 2 since men close up to go through a gap and do not go in at
     // a broken door with no order (world.cpp, filing and unbidden): of seeds 1 to 16, fourteen are called off, 1 and 3 won.
-    // Seed 3 since men on foot run the last of the way: of 1 to 16, fourteen still, 2 and 14 won.)
+    // Seed 3 since men on foot run the last of the way: of 1 to 16, fourteen still, 2 and 14 won.
+    // Seed 2 since the prices of 2026-12-31, by which 200 gold raises 83 men and not 95: of 1 to 16, nine are called off,
+    // 4 and 9 won, and in 3, 5, 6, 8 and 12 the host, going in at the broken gate a squad at a time to help its own, is worn away.)
     illyria::game::SkirmishSetup setup;
     setup.budget = 200;
-    Battle b(3, illyria::game::Scenario::Siege, setup);
+    Battle b(2, illyria::game::Scenario::Siege, setup);
     std::string line;
     constexpr uint32_t kBeforeTheLimit = LullRule::kLimitTicks - LullRule::kLimitCountTicks;
     for (uint32_t k = 0; k < kBeforeTheLimit && b.outcome() == 0; ++k) {

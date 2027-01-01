@@ -226,7 +226,7 @@ TEST(fire_option_in_a_conquest_town_is_paid_with_the_squad_and_plain_is_the_plai
     while (c.tick() % Conquest::kTicksPerDay != 0) c.step();  // dawn: it is paid for
     const int32_t paid = before + c.income(0) - c.upkeepOf(0) - c.sides()[0].gold;
     std::printf("  light cavalry with Molotovs: %d gold at the dawn it began (the squad %d, the option %d)\n", paid, Conquest::price(UnitType::LightCavalry), Conquest::firePrice(UnitType::LightCavalry));
-    CHECK(paid == Conquest::price(UnitType::LightCavalry, true) && paid == 60);
+    CHECK(paid == Conquest::price(UnitType::LightCavalry, true) && paid == 55);
     // Paid for: the option is not changed now.
     order(c, Conquest::Order::Kind::Fire, 0, town, 0);
     c.step();
@@ -242,14 +242,14 @@ TEST(fire_option_in_a_conquest_town_is_paid_with_the_squad_and_plain_is_the_plai
     CHECK(carried == 8 && full == 8);
     c.prepareWorld();
     for (const Man& m : with->men) CHECK(m.unit && c.world()->findUnit(m.unit)->ammo == 1 && c.world()->findUnit(m.unit)->stats.ranged.kind == ProjectileKind::Molotov);
-    CHECK(Conquest::upkeep(UnitType::LightCavalry) == 5);  // (as a plain squad's: the store eats nothing)
+    CHECK(Conquest::upkeep(UnitType::LightCavalry) == 4);  // (as a plain squad's: the store eats nothing)
     // The next squad is plain unless it is asked for again: the plain price, and no bottle.
     order(c, Conquest::Order::Kind::Produce, 0, town, optionOf(c, town, UnitType::Archers));
     c.step();
     CHECK(!c.cities()[static_cast<size_t>(town)].fire);
     before = c.sides()[0].gold;
     while (c.tick() % Conquest::kTicksPerDay != 0) c.step();
-    CHECK(before + c.income(0) - c.upkeepOf(0) - c.sides()[0].gold == Conquest::price(UnitType::Archers) && Conquest::price(UnitType::Archers) == 30);
+    CHECK(before + c.income(0) - c.upkeepOf(0) - c.sides()[0].gold == Conquest::price(UnitType::Archers) && Conquest::price(UnitType::Archers) == 26);
     // The guard the capital began with is plain: no fire arrows on any of its bowmen.
     const Army* guard = armyOf(c, 0, UnitType::Archers, false);
     CHECK(guard != nullptr && armyOf(c, 0, UnitType::Archers, true) == nullptr);
@@ -436,13 +436,13 @@ FireCount fireOf(const Battle& b, PlayerId owner) {
 
 TEST(fire_option_at_the_skirmish_muster_is_charged_and_fielded_and_a_plain_squad_shows_no_store) {
     using illyria::game::armyCost;
-    CHECK(armyCost({{UnitType::LightCavalry, 1}}) == 20 && armyCost({{UnitType::LightCavalry, 1, true}}) == 60);
-    CHECK(armyCost({{UnitType::Archers, 2}}) == 60 && armyCost({{UnitType::Archers, 2, true}}) == 180);
+    CHECK(armyCost({{UnitType::LightCavalry, 1}}) == 15 && armyCost({{UnitType::LightCavalry, 1, true}}) == 55);
+    CHECK(armyCost({{UnitType::Archers, 2}}) == 52 && armyCost({{UnitType::Archers, 2, true}}) == 172);
     CHECK(armyCost({{UnitType::HeavyInfantry, 1, true}}) == armyCost({{UnitType::HeavyInfantry, 1}}));  // (no such option: nothing charged, nothing given)
     SkirmishSetup setup;
     setup.budget = 300;
     setup.army = {{UnitType::HeavyInfantry, 2}, {UnitType::Archers, 1}, {UnitType::Archers, 1, true}, {UnitType::LightCavalry, 1}, {UnitType::LightCavalry, 1, true}};
-    CHECK(armyCost(setup.army) == 34 + 30 + 90 + 20 + 60);
+    CHECK(armyCost(setup.army) == 42 + 26 + 86 + 15 + 55);
     Battle b(1, Scenario::Field, setup);
     const FireCount mine = fireOf(b, Battle::kPlayer);
     CHECK(mine.bows == 1 && mine.horse == 1 && mine.plainWithStore == 0);
@@ -534,7 +534,7 @@ TEST(fire_option_the_computer_buys_fire_for_timber_and_for_a_fortified_keep_and_
 TEST(fire_option_on_the_march_is_bought_with_the_army_or_in_camp_and_its_stores_are_bought_again) {
     const std::vector<Buy> army = {{UnitType::HeavyInfantry, 2}, {UnitType::Archers, 1}, {UnitType::Archers, 1, true}, {UnitType::LightCavalry, 1}};
     March m = March::begin(army, false);
-    CHECK(m.budget == illyria::game::armyCost(army) && m.budget == 34 + 30 + 90 + 20);  // (the option is part of what the army cost: the foe is measured against it)
+    CHECK(m.budget == illyria::game::armyCost(army) && m.budget == 42 + 26 + 86 + 15);  // (the option is part of what the army cost: the foe is measured against it)
     const auto find = [&](const std::string& name) -> size_t {
         for (size_t i = 0; i < m.squads.size(); ++i)
             if (m.squads[i].name == name) return i;
@@ -585,7 +585,7 @@ TEST(fire_option_on_the_march_is_bought_with_the_army_or_in_camp_and_its_stores_
     }
     m.purse = 100;
     const int men = m.reinforceCost(h);
-    CHECK(men == (60 * 2 + 7) / 8);  // two recruits to a squad with fire come with their bottles: (20 + 40) / 8 a man
+    CHECK(men == (55 * 2 + 7) / 8);  // two recruits to a squad with fire come with their bottles: (15 + 40) / 8 a man
     m.reinforceAll();
     m.load(h, carried, full);
     CHECK(m.squads[h].men.size() == 8 && carried == 5 && full == 8 && m.fireCost(h) == 15 && m.purse == 100 - men);
@@ -599,7 +599,7 @@ TEST(fire_option_on_the_march_is_bought_with_the_army_or_in_camp_and_its_stores_
         if (sq.name == "Archers 2") sq.men[4].arrows = 2;
     m.settle(1, after);
     March back;
-    CHECK(March::load(m.save(), back) && back.save() == m.save() && m.save().compare(0, 7, "march2;") == 0);
+    CHECK(March::load(m.save(), back) && back.save() == m.save() && m.save().compare(0, 7, "march3;") == 0);
     CHECK(back.squads[find("Archers 2")].fire && back.squads[find("Archers 2")].men[4].arrows == 2 && !back.squads[find("Archers 1")].fire && back.squads[find("Light Cavalry")].fire);
     March old;
     CHECK(March::load("march1;300;0;1;40;0;S|Archers|2|12|0|1|1000.0.0.1,1000.0.0.1;S|Light Cavalry|4|8|0|1|1000.0.0.1.0.0,900.0.0.1;S|Pikemen|3|12|0|1|1000.0.0.1", old));

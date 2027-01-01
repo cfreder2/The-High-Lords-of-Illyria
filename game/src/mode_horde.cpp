@@ -26,6 +26,18 @@ Fixed m(int64_t metres) { return Fixed::fromInt(metres); }
 const char* kHeroNames[sim::kMaxSeats] = {"Lord Aldric", "Lady Wren", "Sir Corvin", "Dame Isolde"};
 const char* kSeatNames[sim::kMaxSeats] = {"Aldric's", "Wren's", "Corvin's", "Isolde's"};
 
+// What the computer's seats buy first.
+constexpr UnitType kComputerPrefers[] = {UnitType::Warrior,  UnitType::Archers,   UnitType::Pikemen,
+                                         UnitType::Journeyman, UnitType::DwarfGrenadier, UnitType::HeavyInfantry,
+                                         UnitType::Berserker, UnitType::HeavyCavalry, UnitType::Wizards};
+
+const char* roleName(UnitType t) {
+    static const char* kRoles[] = {"melee", "ranged", "bomber", "caster", "healer", "flier", "siege", "scout"};
+    return kRoles[static_cast<int>(roleOf(t))];
+}
+
+}  // namespace
+
 // The horde's squads, by kind.
 const char* hordeName(UnitType t) {
     switch (t) {
@@ -46,18 +58,6 @@ const char* hordeName(UnitType t) {
         default: return sim::unitTypeName(t);
     }
 }
-
-// What the computer's seats buy first.
-constexpr UnitType kComputerPrefers[] = {UnitType::Warrior,  UnitType::Archers,   UnitType::Pikemen,
-                                         UnitType::Journeyman, UnitType::DwarfGrenadier, UnitType::HeavyInfantry,
-                                         UnitType::Berserker, UnitType::HeavyCavalry, UnitType::Wizards};
-
-const char* roleName(UnitType t) {
-    static const char* kRoles[] = {"melee", "ranged", "bomber", "caster", "healer", "flier", "siege", "scout"};
-    return kRoles[static_cast<int>(roleOf(t))];
-}
-
-}  // namespace
 
 HordeMode& HordeMode::start(Battle& b, const HordeOptions& o) {
     auto mode = std::make_unique<HordeMode>(o);
