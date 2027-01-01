@@ -75,20 +75,20 @@ int32_t raiseWith(C& c, uint32_t stack, size_t men, int32_t x, int32_t y, int32_
 }
 }  // namespace
 
-TEST(a_man_alone_is_a_day_raising_a_banner_and_twelve_are_quick) {
+TEST(a_man_alone_is_half_a_day_raising_a_banner_and_six_are_quick) {
     int32_t took[2];
     for (const int k : {0, 1}) {
         auto c = war();
         int32_t x, y;
         CHECK(openGround(*c, x, y));
         const uint32_t id = host(*c, 0, x, y, {T::HeavyInfantry});
-        const size_t men = k ? 12 : 1;
+        const size_t men = k ? 6 : 1;
         took[k] = raiseWith(*c, id, men, x + 30000, y, C::kTicksPerDay * 3 / 2);
         const int32_t hex = C::hexOfMetres((x + 30000) / 1000, y / 1000);
         CHECK(took[k] > 0 && c->hexes()[static_cast<size_t>(hex)].owner == 0 && c->hexes()[static_cast<size_t>(hex)].claim > 0);
     }
     std::printf("  one man: %d s, a squad: %d s\n", took[0] / C::kTicksPerSecond, took[1] / C::kTicksPerSecond);
-    CHECK(took[0] >= C::kTicksPerDay && took[0] < C::kTicksPerDay * 5 / 4 && took[1] * 4 < took[0]);
+    CHECK(took[0] >= C::kBannerWork && took[0] < C::kBannerWork * 3 / 2 && took[1] * 5 < took[0] * 2);  // (the walk there is in both)
 }
 
 TEST(land_left_behind_goes_dark_unless_a_banner_flies_over_it) {

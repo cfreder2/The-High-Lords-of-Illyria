@@ -427,6 +427,9 @@ def stand_mount(cfg):
     low = pts[pts[:, 2] < pts[:, 2].min() + 0.05 * m['length_m']]
     root.matrix_world = Matrix.Translation(Vector((-float(low[:, 0].mean()), -float(low[:, 1].mean()), -float(pts[:, 2].min())))) @ root.matrix_world
     bpy.context.view_layer.update()
+    if m.get('shape'):
+        import beasts3d
+        print('  ' + beasts3d.shape(harm, hbody, m['shape']), flush=True)
     if cfg.get('wings'):
         import wings3d
         if m.get('mirror'):
@@ -451,7 +454,7 @@ def build_mounted(cfg):
     scene, harm, hbody, H = stand_mount(cfg)
     style = cavalry.RIDERS[cfg.get('rider', 'lance')]
     clips = cavalry.horse_clips(H, more=tuple(style.get('horse', ()) if cfg.get('body') else ()) + (('fly',) if cfg.get('wings') else ()), tune=m.get('gaits'),
-                                fights=m.get('fights'), beat=(cfg.get('wings') or {}).get('beat_s', 0.7))
+                                fights=m.get('fights'), beat=(cfg.get('wings') or {}).get('beat_s', 0.7), kind=m.get('kind'))
     seconds = {}
     for name, (sec, fn) in clips.items():
         H.bake(name, sec, fn)

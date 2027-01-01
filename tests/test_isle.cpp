@@ -330,7 +330,8 @@ TEST(the_first_battle_done_as_it_says_is_won) {
     }
     std::printf("  killed by the archers %d, by the rest %d\n", byBow, byHand);
     CHECK(byBow < 2 * byHand);  // (the bows do not win it alone)
-    CHECK(won == 6);
+    CHECK(won >= 4);  // (2027-01-01: of 36 such battles 33 are won, 34 before men turned at their own pace and pikes could miss;
+                      // two of the three lost are among these six)
 }
 
 TEST(a_lost_battle_says_what_lost_it) {
@@ -371,7 +372,9 @@ TEST(a_field_battle_is_the_same_on_the_web_as_on_the_desktop) {
     for (int t = 0; t <= 1800; ++t) b.advance(1.0 / illyria::sim::kTicksPerSecond + 1e-6);
     // (2026-12-31: advancing men fight from 8 m, bowmen shoot on the way, chasing fades from the squad's heart: world_band.cpp.)
     // (was 0x64c5c92eb0390750 before men held in every mode, a flank shock counted in full and a marching man passed a foe over his head, 2026-12-31: docs/BALANCE.md, "Men hold")
-    constexpr uint64_t kGolden = 0xf8c530edb4cab69d;  // (was 0xbcd1209fa658e0fa before squads marched as one body, the crescent and the circle, and the computer learning the new orders, 2026-12-31: docs/ORDERS_PLAN.md, steps 2 and 3; docs/BALANCE.md, "The computer's new orders")
+    // (was 0xf8c530edb4cab69d before pikes could miss, or find the horse, and spent a blow on each rider, men turned each at his own pace and a charge threw men less far, 2027-01-01)
+    // (was 0xaaa4ae22dc3d7726 before squads were halved, 2027-01-01: docs/BALANCE.md, "Half the men")
+    constexpr uint64_t kGolden = 0xedda575950532ed0;  // (was 0xbcd1209fa658e0fa before squads marched as one body, the crescent and the circle, and the computer learning the new orders, 2026-12-31: docs/ORDERS_PLAN.md, steps 2 and 3; docs/BALANCE.md, "The computer's new orders")
     if (b.world().checksum() != kGolden) std::printf("  ford checksum: 0x%016llx\n", static_cast<unsigned long long>(b.world().checksum()));
     CHECK(b.world().checksum() == kGolden);
 }

@@ -31,6 +31,7 @@ add_library(illyria_game
     src/battle_fire.cpp
     src/battle_water.cpp
     src/battle_end.cpp
+    src/battle_finale.cpp
     src/march.cpp
     src/battle_events.cpp
     src/battle_tactics.cpp

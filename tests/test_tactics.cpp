@@ -84,9 +84,10 @@ TEST(braced_pikes_stop_horse_cold_and_say_so) {
     }
     CHECK(braced);
     const Unit& k = *w.findUnit(knight);
-    std::printf("  heavy horse on braced pikes: loses %d of %d, morale %d\n", k.stats.maxHp - k.hp, k.stats.maxHp, k.morale);
-    // (A pike takes the man in the saddle, whose own life is less than his and his horse's were together: world_mounts.cpp.)
-    CHECK(k.stats.maxHp - k.hp >= 60);
+    const UnitStats kWhole = unitStats(UnitType::HeavyCavalry);
+    std::printf("  heavy horse on braced pikes: man and horse lose %d of %d, morale %d\n", kWhole.maxHp - k.hp + kWhole.mountHp - k.mountHp, kWhole.maxHp + kWhole.mountHp, k.morale);
+    // (2027-01-01: the pike finds the man or his horse, and may only score it: test_mounts.cpp counts how often.)
+    CHECK(kWhole.maxHp - k.hp + kWhole.mountHp - k.mountHp >= 30);
     CHECK(!k.alive() || k.morale < kMoraleFull);
     CHECK(w.findUnit(p)->hp == pike.maxHp);
 }

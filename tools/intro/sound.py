@@ -5,7 +5,7 @@ goes in as docs/images/intro/voice/01.wav, 02.wav ... in the order of film.WORDS
 import os, subprocess, wave
 import numpy as np
 from scipy import signal
-from film import ART, LENGTH, OUT, ROOT, SCENES, WORDS, ease, ffmpeg, fleet
+from film import ART, LENGTH, OUT, ROOT, SCENES, WORDS, ease, ffmpeg, fleet, greed
 SR = 48000; N = int(LENGTH * SR); T = np.arange(N) / SR; mix = np.zeros((N, 2)); room = np.zeros((N, 2)); rng = np.random.default_rng(2)
 
 def filt(x, hz, kind, order=2): return signal.sosfilt(signal.butter(order, hz, kind, fs=SR, output='sos'), x, axis=0)
@@ -51,14 +51,16 @@ for at, g in ((11.4, 1), (12.1, .8), (12.8, 1), (13.5, .7), (14.6, .6)):
 bed('amb_wind_mountain_1', .15 * during(18, 25, 4, 1) + .36 * during(24.2, 37.3, 1.6, 1.0))
 # 2b: greed. Each picture comes in on a blow. Bread: feet scuffling in the mud. Coins, and a cart burning. Then the armies, and nothing
 tread = filt(sfx('move_giant_tread_1'), 260, 'low')
-for at, g in ((15.85, .50), (18.87, .62), (21.93, .95)): add(tread, at, g, .9)
+for at, g in ((15.85, .50), (18.87, .62), (22.07, .95), (21.93 + greed.SLAM[1], .55)): add(tread, at, g, .9)
 dread(15.9, 5.0, .16, 36.7, .7, 15)
 for i in range(7): add(filt(sfx('move_foot_wet_%d' % (i % 5 + 1)), 2600, 'low'), 16.0 + .40 * i + .07 * (i % 3), .17, .5, (-.35, .35)[i % 2])
-for i in range(24):                          # coins: small, thin, and each a little off the last
-    f = rng.uniform(.86, 1.2); at = 19.0 + 2.7 * (i / 24) + rng.uniform(0, .09); add(struck([(3150 * f, 1, .10), (5230 * f, .7, .08), (7910 * f, .45, .05), (10400 * f, .2, .03)], .5, .0006), at, .030 * rng.uniform(.5, 1), .5, rng.uniform(-.1, .5))
-bed('amb_fire_1', .16 * during(18.8, 22.0, .3, .2)); add(sfx('move_foot_armor_2'), 19.5, .26, .6, -.3); add(sfx('move_foot_armor_4'), 20.7, .22, .6, -.2)
+add(filt(sfx('gore_dismember_snap_2'), 2200, 'low'), 15.8 + 1.68, .20, .4); add(filt(sfx('move_foot_wet_3'), 2600, 'low'), 15.8 + 1.86, .30, .5)      # the loaf tears, and they stagger
+for c in greed.JERKS:                        # he is shaken: cloth and harness; and the coins fall, small, thin, each a little off the last
+    at = 18.87 + c; add(filt(sfx('move_foot_wet_%d' % (1 + int(c * 7) % 5)), 1500, 'low'), at, .20, .4, -.1); add(sfx('move_foot_armor_%d' % (1 + int(c * 9) % 4)), at, .17, .5, -.3)
+    for i in range(7): f = rng.uniform(.86, 1.2); add(struck([(3150 * f, 1, .10), (5230 * f, .7, .08), (7910 * f, .45, .05), (10400 * f, .2, .03)], .5, .0006), at + .30 + rng.uniform(0, .36), .034 * rng.uniform(.5, 1), .5, rng.uniform(-.1, .5))
+bed('amb_fire_1', .16 * during(18.8, 22.0, .3, .2));
 bed('amb_battle_far_1', .10 * during(16.5, 21.95, 4, .1) + .50 * during(21.9, 24.4, .05, .35)); bed('amb_rain_heavy_1', .16 * during(21.9, 24.4, .05, .35))
-add(sfx('charge_impact_1'), 21.93, .62, .6); add(sfx('charge_impact_3'), 22.05, .40, .7, .3); add(filt(sfx('amb_thunder_1'), 900, 'low'), 22.0, .36, .6)
+add(sfx('charge_impact_1'), 22.05, .62, .6); add(sfx('charge_impact_3'), 21.93 + greed.SLAM[1], .46, .7, .2); add(filt(sfx('amb_thunder_1'), 900, 'low'), 22.0, .36, .6)
 for at, n, g, w in ((22.25, 'weap_block_shield_1', .42, -.1), (22.55, 'weap_sword_armor_2', .32, .4), (22.8, 'weap_sword_armor_4', .24, -.5), (23.05, 'weap_block_shield_3', .46, .1), (23.35, 'weap_sword_armor_1', .30, .3), (23.6, 'weap_blunt_crush_2', .34, -.3), (23.9, 'weap_block_shield_4', .44, 0), (24.15, 'weap_sword_armor_5', .24, .5)): add(sfx(n), at, g, .5, w)
 # 3: ice, far down. The wind stops; nothing; a drop; they answer
 groan(28.4, 74, 52, 2.2, .16); groan(34.0, 62, 41, 2.6, .24); add(sfx('amb_cave_drip_2'), 38.0, .26, 1.6); groan(39.4, 55, 30, 3.4, .36); inhale(47.1, 8.0, .36); drone(39.6, 47.1, .13)
@@ -75,38 +77,35 @@ for i, at in enumerate((73.1, 73.8, 74.4, 74.9, 75.3, 75.6, 76.0, 76.3, 76.6)): 
     n = int(1.1 * SR); w = filt(rng.normal(size=n), [1800, 5200], 'band') * np.exp(-np.arange(n) / SR / .28) * np.clip(np.arange(n) / 900, 0, 1); add(w / abs(w).max(), at, .035, 1.5, (-.5, .5, -.2, .3)[i % 4])
 # 5b: the black sun comes up
 dread(79.6, 6.4, .46, 36.7, .42, 16); inhale(82.0, 2.2, .20); bed('amb_subterranean_rumble_1', .20 * during(80, 94.8, 2, 2.4)); add(filt(sfx('amb_thunder_2'), 260, 'low'), 82.2, .34, .8); dread(84.7, 5.6, .30, 30.9, .35, 21)
-bed('amb_wind_mountain_1', .12 * during(83, 92, 2, 1.5) + .05 * during(91, 105.6, 1.5, 1.2))
+bed('amb_wind_mountain_1', .12 * during(83, 92, 2, 1.5) + .05 * during(91, 100.0, 1.5, 1.2))
 # 5c: a man's heart; the cold takes him, and it does not beat again
 for at, g in ((86.9, .8), (87.15, .55), (87.8, .9), (88.05, .6)): add(filt(struck([(52, 1, .11), (78, .5, .07)], .6, .008), 200, 'low'), at, .55 * g, .15)
 n = int(2.2 * SR); w = filt(rng.normal(size=n), [1500, 6200], 'band') * np.exp(-np.arange(n) / SR / .55) * np.clip(np.arange(n) / 700, 0, 1); add(w / abs(w).max(), 88.68, .10, 1.8); add(struck([(1870, 1, .5), (2790, .6, .35), (4410, .3, .2)], 2.2, .003), 88.7, .022, 2.0); dread(88.5, 2.9, .26, 30.9, .2, 21)
-# 5d: stillness. What was loud when greed came is heard once more, slows, and stops; one coin is left turning. Then nobody comes to the child
+# 5d: stillness. What was loud when greed came is heard once more, slows, and stops; one coin is left turning
 tick = lambda at, g, d=1: add(struck([(3150 * d, 1, .16), (5230 * d, .7, .10), (7910 * d, .45, .06)], .7, .0006), at, g, 1.4, .3)
 for i, at in enumerate((94.9, 95.0, 95.12, 95.28, 95.5, 95.85)): tick(at, .030 - .003 * i, .9 + .05 * (i * 3 % 5))
 for i in range(12): tick(98.0 + 1.5 * (1 - (1 - i / 12) ** 1.7), .012 * (1 - i / 14), 1.1)                             # it settles
-groan(96.2, 60, 48, 2.8, .07); inhale(100.4, 1.6, .05)
-t = np.arange(int(4.2 * SR)) / SR; ph = 2 * np.pi * np.cumsum(196 * 2 ** (-t / 60) * (1 + .005 * np.sin(2 * np.pi * 4.1 * t))) / SR          # the flute of the first scene, a long way off
-add((np.sin(ph) + .2 * np.sin(2 * ph) + .22 * filt(rng.normal(size=len(t)), [350, 1400], 'band')) * np.clip(t / .8, 0, 1) * np.clip((4.2 - t) / 2.6, 0, 1) ** 1.5, 101.0, .030, 1.6)
+groan(96.2, 60, 48, 2.8, .07); inhale(99.8, 1.6, .05)
 # 6: it goes out over the sea; then a slow drum, timber, oars, and the wind of open water
 SEA, SHIPS, SUN = ({n: a for n, a, *_ in SCENES}[k] for k in ('call', 'fleet', 'title'))
 dread(SEA + .2, 6.0, .24, 36.7, .20, 15)
 big = filt(sfx('move_giant_tread_1'), 260, 'low'); big = big[:int(1.2 * SR)]; big = big * np.exp(-np.arange(len(big)) / SR / .35)[:, None]
 for i in range(6): add(big / abs(big).max(), SHIPS + .2 + 1.75 * i, .32 + .03 * i, 1.1)
 bed('amb_wind_mountain_1', .20 * during(SHIPS - .4, SUN + 2.5, 2, 2)); wash = filt(filt(rng.normal(size=(N, 2)), 700, 'low'), 90, 'high'); mix += wash * (.055 * during(SHIPS - .4, SUN + 2, 2, 2) * (.55 + .45 * np.sin(2 * np.pi * T / 4.6)))[:, None]
-for i in range(8): groan(SHIPS + 1.4 + 2.6 * i, 150, 118 + 6 * (i % 4), .9, .045, 1, 9)
-for i in range(13): add(filt(sfx('water_wade_%d' % (i % 4 + 1)), 1600, 'low'), SHIPS + 1.1 + 1.75 * i, .13, .6, (-.5, .5)[i % 2])
-# 6b: each banner as it lights: a drum, and canvas filling. A horn from the first ship, and another that will not follow it. Then greed comes back, with its coins and its red sky
+for i in range(6): groan(SHIPS + 1.4 + 2.6 * i, 150, 118 + 6 * (i % 4), .9, .045, 1, 9)
+for i in range(10): add(filt(sfx('water_wade_%d' % (i % 4 + 1)), 1600, 'low'), SHIPS + 1.1 + 1.75 * i, .13, .6, (-.5, .5)[i % 2])
+# 6b: each banner as it lights: a drum, and canvas filling. A horn from the first ship, and another that answers it
 add(filt(sfx('state_war_horn_1'), 1500, 'low'), SHIPS + 4.6, .13, 1.6, -.2)
 for i in range(8):
     at = SHIPS + fleet.COLOURS + .12 + i * fleet.EACH; add(big / abs(big).max(), at, .40 + .035 * i, 1.0, -.4 + .11 * i)
     n = int(.5 * SR); k = np.arange(n) / SR; w = filt(rng.normal(size=n), [140, 900], 'band') * np.exp(-k / .11) * np.clip(k / .02, 0, 1) * (1 + .6 * np.sin(2 * np.pi * 17 * k)); add(w / abs(w).max(), at, .17, .6, -.5 + .14 * i)
-add(filt(sfx('state_rally_horn_2'), 1300, 'low'), SHIPS + fleet.APART - .3, .12, 1.6, .5)
-at = SHIPS + fleet.APART; dread(at, 6.6, .42, 34.6, .55, 15); bed('amb_battle_far_1', .13 * during(at, SUN + .6, 3, 1.4)); add(filt(sfx('amb_thunder_1'), 700, 'low'), at + .4, .22, .8)
-for i in range(16): tick(at + .5 + 3.4 * i / 16 + rng.uniform(0, .1), .020 * rng.uniform(.5, 1), rng.uniform(.86, 1.2))
+add(filt(sfx('state_rally_horn_2'), 1300, 'low'), SHIPS + fleet.COLOURS + 4.4, .11, 1.6, .5)
 # 7: the lamps go up; the sun; and one chime, left to ring out over the menu's field
 c = struck([(523.3, 1, 3.4), (1046.8, .5, 2.4), (1569, .28, 1.6), (2637, .12, .8), (261.6, .45, 3.6)], 5.0, .004); add(c, SUN + 3.4, .085, 1.0); add(big / abs(big).max(), SUN + 3.4, .75, 1.2); dread(SUN + 3.3, 5.6, .22, 36.7, .06, 11)
 for i, (at, *_) in enumerate(WORDS, 1):
     v = ART + 'voice/%02d.wav' % i
-    if os.path.exists(v): add(read(v), at, .75, .10)
+    if os.path.exists(v):                    # the rest goes down beneath her while she speaks
+        a = read(v); a = a / np.sqrt((a[abs(a).max(1) > .05] ** 2).mean()) * .17; a = np.tanh(a * 1.1); k = 1 - .58 * during(at - .25, at + len(a) / SR + .35, .25, .5)[:, None]; mix *= k; room *= k; add(a, at, 1.0, .10)
 
 n = int(2.6 * SR); ir = rng.normal(size=(n, 2)) * np.exp(-np.arange(n) / SR / .62)[:, None]; ir = filt(ir, 3200, 'low'); ir /= np.sqrt((ir ** 2).sum(0))
 for a, b in ((47.12, 48.9), (64.92, 66.4)): silence(a, b)     # when a lamp dies there is nothing

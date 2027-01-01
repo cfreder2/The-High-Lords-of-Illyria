@@ -143,7 +143,7 @@ TEST(tap_selects_one_soldier_then_every_one_of_his_type_in_view) {
     }
     // At the logic level: of a type, only those in view.
     b.selectVisibleOfType(c, UnitType::Archers);
-    CHECK(b.selectedAlive().size() == 24);
+    CHECK(b.selectedAlive().size() == 12);
     const Camera away = cameraOn(b, mid + V3{0, 400, 0}, 60);
     b.selectVisibleOfType(away, UnitType::Archers);
     CHECK(b.selectedAlive().empty());
@@ -231,7 +231,7 @@ TEST(a_move_with_facing_arrives_facing_that_way_laid_across_the_line) {
         alongEast = std::max(alongEast, std::abs(p.x));
     }
     // The line runs across the facing: wide east to west, shallow north to south.
-    CHECK(alongEast > alongNorth * 2);
+    CHECK(alongEast * 2 > alongNorth * 3);  // (six men stand three wide and two deep; twelve stood wider for their depth)
 }
 
 TEST(press_and_drag_draws_the_facing_line_with_its_ghost) {

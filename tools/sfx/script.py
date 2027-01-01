@@ -25,7 +25,7 @@ The battle has no music (as in Myth): every sound tells the player something. `g
 tick's simulation events (missiles loosed and landing, blows by damage type and armour, blasts, gates, the
 death matrix's deaths, bodies of men on the move, lit fuses) into positional cues, merged and throttled so a
 volley is one louder twang and never a roar of noise; it also works out the ambience (wind by the land under
-the view, the day's air, swamp insects, carrion flies over the dead, the enemy's war drums, fire, rain, and
+the view, the day's air, swamp insects, the enemy's war drums, fire, rain, and
 from the far camera the mass of a fight and the tramp of columns). The table of cues (`kSpecs` in `sfx.cpp`:
 id, priority, gap, whether it carries far) and this manifest (files, levels, and the `mix` block: channels,
 fade, the distance filter and reverb) are the one list both players read: `game/web/sfx.js` (Web Audio) and

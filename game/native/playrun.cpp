@@ -248,7 +248,7 @@ void Runner::execute(const Command& c) {
             } else if (c.text == "march") {
                 // A new march with the army a lord would buy for the purse; its later battles are the camp's "March on" (keys).
                 illyria_march_end();
-                std::snprintf(buf, sizeof buf, "{\"hard\":%d,\"deploy\":%d,\"army\":\"%s\"}", c.easy ? 0 : 1, c.deploy ? 1 : 0, illyria_skirmish_buy(c.budget > 0 ? c.budget : 450, 1));
+                std::snprintf(buf, sizeof buf, "{\"hard\":%d,\"deploy\":%d,\"stage\":%d,\"army\":\"%s\"}", c.easy ? 0 : 1, c.deploy ? 1 : 0, std::max(0, c.place), illyria_skirmish_buy(c.budget > 0 ? c.budget : 450, 1));
                 hud_.start("march", buf);
             } else if (c.text == "koth") {
                 // King of the Hill: the person at seat 0 on blue (`watch`: the computer plays blue too), the computer on the rest.
@@ -274,6 +274,8 @@ void Runner::execute(const Command& c) {
                 block_ = Block::Start;
                 blockedAt_ = t;
                 startFrames_ = 0;
+            } else if (c.text == "finale") {
+                illyria_test_finale();
             } else {
                 hud_.openMenu();
                 if (c.text == "list") hud_.labOpen();
@@ -355,7 +357,8 @@ void Runner::execute(const Command& c) {
             if (c.text == "squad") std::printf("%s\n", illyria_sandbox_place(static_cast<int>(c.b), static_cast<int>(c.a), static_cast<int>(c.c), static_cast<float>(c.d), static_cast<float>(c.seconds)));
             else if (c.text == "cast") {
                 if (!illyria_sandbox_cast_at(c.word.c_str(), static_cast<float>(c.a), static_cast<float>(c.b), static_cast<float>(c.c), static_cast<float>(c.d))) std::printf("sandbox: no cast of %s\n", c.word.c_str());
-            } else illyria_sandbox_fight(static_cast<int>(c.a), static_cast<int>(c.b));
+            } else if (c.text == "dark") illyria_sandbox_dark(static_cast<int>(c.a));
+            else illyria_sandbox_fight(static_cast<int>(c.a), static_cast<int>(c.b));
             std::fflush(stdout);
             break;
         case Op::Cards: cards(); break;

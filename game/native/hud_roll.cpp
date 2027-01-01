@@ -14,7 +14,7 @@ namespace illyria::native {
 
 namespace {
 
-constexpr int kRlAct = 0, kRlLess = 100, kRlMore = 101, kRlMen = 102, kRlPace = 103, kRlMenu = 104;  // presses: + what he does
+constexpr int kRlAct = 0, kRlLess = 100, kRlMore = 101, kRlMen = 102, kRlPace = 103, kRlMenu = 104, kRlDark = 105;  // presses: + what he does
 constexpr float kPaces[] = {1.0f, 0.4f, 0.15f};
 constexpr const char* kPaceName[] = {"Full speed", "Slow", "Slowest"};
 constexpr int kRank = 6;
@@ -35,6 +35,7 @@ void Hud::rollBegin() {
     rollOn_ = rollStale_ = true;
     rollAct_ = rollPace_ = 0;
     rollNear_ = 1;
+    rollDark_ = false;
 }
 
 bool Hud::rollOpen() const { return rollOn_ && playing_ && !menu_ && busyFrames_ == 0; }
@@ -112,6 +113,7 @@ void Hud::rollClick(int what) {
     else if (what == kRlMore) rollShow(1);
     else if (what == kRlMen) rollMen();
     else if (what == kRlPace) rollPace();
+    else if (what == kRlDark) rollDark_ = !rollDark_, illyria_sandbox_dark(rollDark_ ? 0 : -1);
     else if (what == kRlMenu) openMenu();
     else if (what >= kRlAct && what < kRlLess) rollDo(what - kRlAct);
     rollX_ = rollY_ = -1;  // (a press on the page turns nobody)
@@ -161,7 +163,7 @@ void Hud::drawRoll(Overlay& o, float w, float h) {
     const auto acts = rollActs();
     const auto split = std::find_if(acts.begin(), acts.end(), [](const auto& a) { return a.second.rfind('!', 0) == 0; }) - acts.begin();
     const float rows = static_cast<float>(acts.size()), px = 12, py = 12, pw = 230;
-    const float row = std::clamp((h - 24 - 150) / (rows + 2), 13.0f, 20.0f), size = std::min(13.5f, row * 0.72f), ph = 118 + row * (rows + 1.2f) + 28;
+    const float row = std::clamp((h - 24 - 176) / (rows + 2), 13.0f, 20.0f), size = std::min(13.5f, row * 0.72f), ph = 144 + row * (rows + 1.2f) + 28;
     ui::plate(o, px, py, pw, ph);
     // Who.
     const std::string& name = rollTypes_[static_cast<size_t>(rollAt_)].second;
@@ -181,6 +183,9 @@ void Hud::drawRoll(Overlay& o, float w, float h) {
     ui::button(o, px + 14 + half, y, half, 22, kPaceName[rollPace_], rollPace_ != 0, false, 12);
     hits_.push_back({px + 8, y, half, 22, kRlMen});
     hits_.push_back({px + 14 + half, y, half, 22, kRlPace});
+    y += 26;
+    ui::button(o, px + 8, y, pw - 16, 22, rollDark_ ? "Corrupted by the dark" : "His own self", rollDark_, false, 12);
+    hits_.push_back({px + 8, y, pw - 16, 22, kRlDark});
     y += 34;
     // What he does.
     for (size_t i = 0; i < acts.size(); ++i) {

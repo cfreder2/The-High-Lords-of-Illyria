@@ -32,14 +32,14 @@ struct RuinGuard {
 };
 constexpr std::pair<UnitType, int32_t> kNoMen{T::Undead, 0};
 constexpr RuinGuard kRuinGuards_[] = {
-    {"the bones of its old garrison", 2, {{{{T::Undead, 8}, kNoMen}}, {{{T::Undead, 4}, kNoMen}}}},
-    {"a band of brigands", 2, {{{{T::LightInfantry, 10}, kNoMen}}, {{{T::Berserker, 3}, kNoMen}}}},  // (no bows: one bowman up among the stones held a whole band off)
-    {"two giants", 2, {{{{T::Undead, 14}, kNoMen}}, {{{T::Giants, 2}, kNoMen}}}},
-    {"the restless dead", 2, {{{{T::Undead, 14}, kNoMen}}, {{{T::Wight, 8}, {T::Ghost, 8}}}}},
-    {"great spiders", 2, {{{{T::Spiders, 5}, kNoMen}}, {{{T::Spiders, 8}, kNoMen}}}},
-    {"minotaurs", 3, {{{{T::Undead, 16}, kNoMen}}, {{{T::Wight, 6}, {T::Ghost, 8}}}, {{{T::Minotaurs, 5}, kNoMen}}}},
-    {"demons", 3, {{{{T::Undead, 18}, kNoMen}}, {{{T::Wight, 10}, kNoMen}}, {{{T::Demons, 2}, {T::Ghost, 8}}}}},
-    {"the devils of the deep vault", 3, {{{{T::Wight, 8}, {T::Undead, 14}}}, {{{T::Minotaurs, 4}, {T::Ghost, 8}}}, {{{T::Devils, 4}, {T::Demons, 1}}}}},
+    {"the bones of its old garrison", 2, {{{{T::Undead, 4}, kNoMen}}, {{{T::Undead, 2}, kNoMen}}}},
+    {"a band of brigands", 2, {{{{T::LightInfantry, 5}, kNoMen}}, {{{T::Berserker, 2}, kNoMen}}}},  // (no bows: one bowman up among the stones held a whole band off)
+    {"a giant", 2, {{{{T::Undead, 7}, kNoMen}}, {{{T::Giants, 1}, kNoMen}}}},
+    {"the restless dead", 2, {{{{T::Undead, 7}, kNoMen}}, {{{T::Wight, 4}, {T::Ghost, 4}}}}},
+    {"great spiders", 2, {{{{T::Spiders, 3}, kNoMen}}, {{{T::Spiders, 4}, kNoMen}}}},
+    {"minotaurs", 3, {{{{T::Undead, 8}, kNoMen}}, {{{T::Wight, 3}, {T::Ghost, 4}}}, {{{T::Minotaurs, 3}, kNoMen}}}},
+    {"demons", 3, {{{{T::Undead, 9}, kNoMen}}, {{{T::Wight, 5}, kNoMen}}, {{{T::Demons, 1}, {T::Ghost, 4}}}}},
+    {"the devils of the deep vault", 3, {{{{T::Wight, 4}, {T::Undead, 7}}}, {{{T::Minotaurs, 2}, {T::Ghost, 4}}}, {{{T::Devils, 2}, {T::Demons, 1}}}}},
 };
 const RuinGuard& guardOf(int32_t g) { return kRuinGuards_[std::clamp(g, 0, Conquest::kRuinGuards - 1)]; }
 static_assert(std::size(kRuinGuards_) == static_cast<size_t>(Conquest::kRuinGuards));

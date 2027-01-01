@@ -155,32 +155,41 @@ void Hud::drawRoad(Overlay& o, float w, float h) {
             lx = t[0], ly = t[1];
             break;
         }
-        said.push_back({lx - 6, ly - 3, tw + 12, size + 8, 0});
-        o.rect(lx - 6, ly - 3, tw + 12, size + 8, rgba(0x000000, 130));
+        const bool stores = battle >= 0 && illyria_march_supplies(battle) != 0;
+        const float mark = stores ? size + 6 : 0;
+        said.push_back({lx - 6, ly - 3, tw + 12 + mark, size + 8, 0});
+        o.rect(lx - 6, ly - 3, tw + 12 + mark, size + 8, rgba(0x000000, 130));
+        if (stores) supplyMark(o, lx + tw + 5, ly + 1, size - 2);
         o.title(lx, ly, names[i], past ? lit : next ? kOrange : rgba(0xC9CBD6), size);
     }
 
     // The strip under it: where they stand, in a line or two, and what to do.
     const std::vector<int> does = roadButtons(st);
     roadRow_ = std::clamp(roadRow_, 0, static_cast<int>(does.size()) - 1);
-    constexpr float pw = 880, ph = 118;
-    const float px = (w - pw) / 2, py = h - ph - 14;
-    ui::panel(o, px, py, pw, ph);
     std::string one, two;
     if (!begun) {
-        one = "You have landed in the west. The Darkness holds every town between you and " + (of ? stages.back().string : std::string("the castle")) + ".";
-        two = "One army walks the whole road. The dead stay dead. Each place you win is brought back into the light.";
+        // (The owner's own words, 2027-01-01.)
+        one = "Muster the best men you can, for it is a long journey, and there are many dark things that we may meet along the way. The Lich Eric has taken the twins, a boy and a girl. "
+              "The boy is held at Grathmaw, and the girl at Briarwick. You know not what dark fate awaits them. But while we still hold the light, we will protect our kin.";
+        two = "Let us go forth, and bring them both home.";
     } else if (won) {
-        one = "The castle has fallen. The whole road lies in the light.";
+        one = "The frost demon is down, and the twins are themselves again. You are taking them home.";
     } else if (over) {
         one = "Your army fell at " + stages[static_cast<size_t>(std::min(stage, of - 1))].string + ". The dark comes back over the road.";
     } else {
-        one = (fighting ? "Being fought: " : "Next: ") + st.str("next") + ". Nobody knows what waits there.";
+        const std::string place = st.str("next");
+        one = (fighting ? "Being fought: " : "Next: ") + st.str("next") + ". " + (place == "Briarwick" ? "The girl is held there." : place == "Grathmaw" ? "The girl is safe. Now for her brother." : "Nobody knows what waits there.");
         two = std::to_string(static_cast<int>(st.num("men"))) + " men, " + std::to_string(static_cast<int>(st.num("purse"))) + " gold. " + std::to_string(stage) + " of " + std::to_string(of) + " places in the light.";
     }
-    o.text(px + 28, py + 22, one, kInk, fit(o, one, 15, pw - 56));
+    constexpr float pw = 880, line = 21;
+    const std::vector<std::string> said1 = wrap(o, one, 15, pw - 56);
+    const float told = line * static_cast<float>(said1.size()), ph = 97 + told, px = (w - pw) / 2, py = h - ph - 14;
+    ui::panel(o, px, py, pw, ph);
+    for (size_t i = 0; i < said1.size(); ++i) o.text(px + 28, py + 22 + line * static_cast<float>(i), said1[i], kInk, 15);
     if (!error_.empty()) two = error_;
-    o.text(px + 28, py + 44, two, error_.empty() ? kDim : kRed, fit(o, two, 14, pw - 56));
+    o.text(px + 28, py + 23 + told, two, !error_.empty() ? kRed : begun ? kDim : kOrange, fit(o, two, 15, pw - 56));
+    supplyMark(o, px + 28, py + ph - 41, 15);
+    o.text(px + 50, py + ph - 41, "Recruit and resupply", kDim, 14);
     float bx = px + pw - 28;
     for (size_t i = does.size(); i-- > 0;) {
         const int d = does[i];

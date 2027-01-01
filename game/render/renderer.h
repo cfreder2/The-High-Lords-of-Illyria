@@ -38,6 +38,7 @@ constexpr int kMapKeyBase = 1 << 20, kMapSides = 9;
 inline float arrowDie(uint32_t seed) { return 0.01f + 0.38f * static_cast<float>((seed * 2654435761u) >> 16) / 65535.0f; }
 float manPulse(uint32_t id, float seconds);  // how hard a man in a fight flashes as a dot (renderer_map.cpp)
 int manSide(uint8_t owner);
+constexpr int kFrostSide = kMapSides + 1;  // the demon of the Long Walk's end (battle_finale.cpp): ice
 constexpr int kDarkSide = kMapSides;  // the Darkness's men (sim::Conquest::darkened): drawn as no lord's are
 const float* sideColor(int owner);     // a side's colour, by manSide (renderer.cpp)
 bool hasExtension(const char* name);  // whether the GL context lists it (renderer_models.cpp)
@@ -227,7 +228,7 @@ private:
         GLint albedo = -1, viewport = -1, dotPx = -1, rim = -1;
         GLint burn = -1, burnOn = -1, fireLights = -1, fireLightCount = -1;  // where fire has passed (the cover), the fires' light (the men)
         GLint holes = -1, holed = -1;  // renderer_craters.cpp
-        GLint frost = -1, frostCount = -1, dark = -1;
+        GLint frost = -1, frostCount = -1, dark = -1, hide = -1, eyes = -1, eyeSize = -1;
         GLint mood = -1, climate = -1, climateRect = -1, oaks = -1;  // renderer_sky.cpp
         GLint atlasCells = -1, leaves = -1, near = -1, kind = -1, bakeTurn = -1;  // renderer_trees.cpp
         GLint board = -1, boardNormal = -1, bakeBox = -1, forestMap = -1, forestRect = -1, farField = -1, farFieldRect = -1;
@@ -425,6 +426,7 @@ public:
                                  Pikemen, WolfRiders, Spiders, Elephants, Unicorns, Wizards, Devils, Demons, Undead, Warrior, Catapult, Hyena, Dwarves, Griffins, Pegasi, Dragons, Archons,
                                  LightRider, HeavyRider, Goblin,  // (riders on foot, their mounts gone)
                                  Wight, Bear, Ghost,
+                                 TwinGirl, TwinBoy,  // the two the Long Walk is for (Battle::children)
                                  Cave, Wreck, Mill, Hoard, Cache, Well,  // the places of the wild, which do not move (sim::Conquest::Place::Kind's order)
                                  Count };
     // The models of everybody in the battle, sent for: how many are not here yet.
@@ -562,6 +564,16 @@ private:
     // Whose model a man has: his type's, or past the types a rider's on foot.
     static constexpr int kAfoot = 100;
     static int bodyOf(const sim::Unit& u);
+    // The arrows in a body: where on him, in his rest pose.
+    struct Shaft {
+        uint32_t tick = 0;  // when it struck
+        int bone = 0;
+        V3 at, way;
+        float after = 0;  // seconds after he fell
+        bool shield = false;
+        float die = 0;    // arrowDie
+        uint8_t part = 0;  // skinned::Part it stands in
+    };
     // Mounts without their riders (sim::LooseMount): each as it was last drawn.
     struct MountShown {
         skinned::Memory memory;
@@ -569,9 +581,17 @@ private:
         ragdoll::Doll doll;
         float beat = 0;
         bool seen = false;
+        std::vector<Shaft> shafts;  // the arrows it took under him
     };
     std::unordered_map<uint32_t, MountShown> mounts_;
     void pushMounts(ManPass& pass);
+    void pushChildren(ManPass& pass);  // the twins
+    struct ChildShown {
+        skinned::Memory memory;
+        float beat = 0;
+        int clip = -1;
+        V3 at;
+    } childrenShown_[2];
     bool loadSoldier(ModelKind kind, const uint8_t* mesh, size_t meshBytes, const uint8_t* rgba, int width, int height);
     const Soldier* soldierFor(int type);  // null: none, or not come yet (it is asked for)
     void beginSoldiers(const Camera& camera, size_t men);
@@ -678,24 +698,17 @@ private:
     void tearApart(const sim::Unit& u, const V3& pos, float now);
     void moveScraps(const Battle& battle, float now, float dt);
     void pushScraps(float now, GoreLists& out);
-    // The arrows in a body: where on him, in his rest pose.
-    struct Shaft {
-        uint32_t tick = 0;  // when it struck
-        int bone = 0;
-        V3 at, way;
-        float after = 0;  // seconds after he fell
-        bool shield = false;
-        float die = 0;    // arrowDie
-    };
     // His: as many of the battle's own (Battle::lodged), and of those in his shield, as have been given a place on him.
     struct Shafts {
         uint32_t generation = 0;
+        int body = -1;  // whose model they were placed on (bodyOf): a rider out of the saddle has another
         size_t lodged = 0, shield = 0;
         bool dead = false;
         std::vector<Shaft> all;
     };
     std::map<sim::EntityId, Shafts> shafts_;
     static const skinned::Skin* struckSkin(const skinned::Model& m, const V3& way, float share, uint32_t seed, bool shield);
+    static void pushShaft(const Shaft& a, const float* pose, const V3& middle, float yaw, bool bleeds, std::vector<float>& arrows);
     void pushBodyArrows(const Soldier& s, const Battle& battle, const ManView& v, const V3& middle, float yaw, const float* pose, std::vector<float>& arrows);
     // The arrows near enough to be things and not streaks (renderer_arrows.cpp).
     void makeArrows();

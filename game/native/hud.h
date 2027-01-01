@@ -180,6 +180,7 @@ private:
     void roadAct(int what);
     bool landPage(Overlay& o, float w, float h, int kind, int n);  // the land itself behind this page (false: a war is in play)
     void skirmishStart();
+    int skirmishPurse() const;  // the gold to spend: the slider's, or on the Long Walk the level's
     int skirmishSpent() const;
     int skirmishRows() const { return 4 + static_cast<int>(offers_.size()) + 2; }  // map, side, gold, difficulty, each squad, start, back
     void townAction(int what);  // a press on the open town's screen
@@ -308,10 +309,12 @@ private:
     bool rollDead_ = false;
     bool rollRides_ = false;  // two lives: a rider and his mount
     int rollAt_ = 0, rollAct_ = 0, rollCount_ = 1, rollPace_ = 0;
+    bool rollDark_ = false;  // as the Darkness has him
     float rollRound_ = 0.5f, rollPitch_ = 0.08f, rollNear_ = 1, rollX_ = 0, rollY_ = 0;
     void drawSandbox(Overlay& o, const Json& mode, float w, float h);
     void sandboxClick(int what);
     bool sbOn_ = false, sbFights_[4] = {};
+    int sbDark_ = -1;  // the side that is the Darkness's, or nobody (-1)
     int sbHand_ = -1;  // what is in hand: a row of the panel's list, kSbSquad, or nothing (-1)
     int sbType_ = 1, sbSide_ = 1, sbCount_ = 2, sbArena_ = 1, sbAt_ = 0, sbSky_ = -1, sbPace_ = 2, sbLead_ = 0;
     float sbX_ = 0, sbY_ = 0, sbW_ = 0, sbH_ = 0;
@@ -320,6 +323,9 @@ private:
     std::string savePath_, marchPath_, perf_;
     bool roadPage_ = false, viewed_ = false;
     int roadRow_ = 0;
+    void narrate();
+    std::string speaking_;  // voice/spoken/NAME.mp3, being said
+    bool walkTold_ = false;
     bool marchPage_ = false, skMarch_ = false;  // the March's camp is up; the Skirmish screen is buying a march's army
     int mRow_ = 0, mRows_ = 1;
     std::vector<std::pair<int, int>> townRefits_;  // the open town's refit rows: stack, army (drawTown fills it)
@@ -327,7 +333,7 @@ private:
     bool showStats_ = false;
     bool menu_ = false, help_ = false, playing_ = false, heldByMenu_ = false;
     int row_ = 0;
-    int layer_ = 0;  // 0 the front, 1 Battle Mode, 2 Settings, 3 Horde Mode, 4 Practice (hud_parts.h: rowLayer)
+    int layer_ = 0;  // 0 the front, 1 Battle Mode, 2 Settings, 3 Practice (hud_parts.h: rowLayer)
     int lord_ = 6;      // the Moonward Order, the skirmish's blue
     int skSkill_ = 1;  // a skirmish: 0 Easy, 1 Normal, 2 Hard
     float pointerX_ = -1, pointerY_ = -1;  // where the mouse is (points), for the ground's word by the cursor
@@ -369,7 +375,7 @@ private:
     int lastDay_ = 0;
     // The first-order hint: shown until the first order is given (kept on the device), fading over the frames after.
     bool hintSeen_ = false;
-    static constexpr int kFilmCut = 2;  // raise it when the film is new enough that everyone should be shown it again
+    static constexpr int kFilmCut = 3;  // raise it when the film is new enough that everyone should be shown it again
     int filmSeen_ = 0;                  // the cut last seen on this device
     bool film_ = false;
     uint64_t filmAt_ = 0, filmDoneMs_ = 0;

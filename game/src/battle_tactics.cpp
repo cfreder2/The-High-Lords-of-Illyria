@@ -12,7 +12,7 @@ namespace illyria::game {
 namespace {
 
 // The computer's lord calls the Rally with this many broken men in earshot.
-constexpr int kAiRallyMen = 4;
+constexpr int kAiRallyMen = 3;
 
 }  // namespace
 

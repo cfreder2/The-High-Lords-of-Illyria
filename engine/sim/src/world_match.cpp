@@ -112,6 +112,11 @@ bool World::sideBroken(PlayerId owner) const {
     return std::binary_search(brokenSides_.begin(), brokenSides_.end(), owner);
 }
 
+void World::setShock(PlayerId owner, uint8_t type, int32_t pct) {
+    for (Unit& u : units_)
+        if (u.owner == owner && u.stats.type == type) u.stats.moraleShockPct = pct;
+}
+
 void World::retune(uint8_t type, const UnitStats& stats) {
     for (Unit& u : units_) {
         if (!u.alive() || u.stats.type != type) continue;

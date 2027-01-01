@@ -1,39 +1,39 @@
 # Illyria: Intro Script, Storyboard and Image Prompts
 
-Status: **animated, 2026-12-31** (see *As built*, below; in the game; no voice yet). Third draft of the words, and a new ending. The words are now in Maren's voice (`docs/STORY.md`) and the pictures in the game's own look (`docs/ART_DIRECTION.md`).
+Status: **animated, 2026-12-31** (see *As built*, below; in the game; Maren's voice recorded 2027-01-01). Third draft of the words, and a new ending. The words are now in Maren's voice (`docs/STORY.md`) and the pictures in the game's own look (`docs/ART_DIRECTION.md`).
 
 
-## As built (fourth pass, 2026-12-31)
+## As built (fifth pass, 2027-01-01)
 
-`tools/intro/film.py` makes the pictures and `tools/intro/sound.py` the sound, from the layers in `docs/images/intro/` (prompts: `docs/INTRO_PROMPTS.md`). Run the sound first. 2 minutes 22 seconds, 1920 by 1080. **Where it differs from the sections below, this is what holds; they are kept as the history.**
+`tools/intro/film.py` makes the pictures and `tools/intro/sound.py` the sound, from the layers in `docs/images/intro/` (prompts: `docs/INTRO_PROMPTS.md`). Run the sound first. 2 minutes 12 seconds, 1920 by 1080. **Where it differs from the sections below, this is what holds; they are kept as the history.**
 
 **The words now:**
 
-> Illyria was once a prosperous land, where eight peoples lived together in harmony. However, greed entered their hearts, and they began to take from one another. A king rose to unite them, but in doing so, he lost his only son, Eric. He begged the gods of the lake to give him back. They answered. What rose from the water was no longer his son. It was the Dark Lich. Eric saw the world for what it was, and vowed to finish his father's quest. He sent the darkness into the towns, and into the souls of men. All it touched became still. Greed released its hold on men's hearts. So did love. Now the darkness is crossing the great sea. But all hope is not lost. Eight great nations have sent their mightiest heroes to stop it. Each has sworn to reclaim Illyria, under their own banner. And so greed returns to Illyria.
+> Illyria was once a prosperous land, where eight peoples lived together in harmony. However, greed entered their hearts, and they began to take from one another. A king rose to unite them, but in doing so, he lost his only son, Eric. He begged the gods of the lake to give him back. They answered. What rose from the water was no longer his son. It was the Dark Lich. Eric saw the world for what it was, and vowed to finish his father's quest. He sent the darkness into the towns, and into the souls of men. All it touched became still. Greed released its hold on men's hearts. Now the darkness is crossing the great sea. But all hope is not lost. Eight great nations have sent their mightiest heroes to stop it. Each has sworn to reclaim Illyria, under their own banner.
 
-**What the ending says.** The eight are not allies. Greed ruined the land; the darkness took greed out of men, and love with it; and the heroes who come to end the darkness bring the greed back. That is Conquest: the Darkness in the towns, and seven other lords.
+**What the ending says.** Greed ruined the land; the darkness took greed out of men, and left them still. Eight nations come to end it, each under its own banner: that is Conquest, the Darkness in the towns, and seven other lords. (The owner took out "So did love" and "And so greed returns to Illyria", with their pictures, 2027-01-01.)
 
 **The look:** the menu's. A blood-red sky, black shapes against it, ash and bone between. Gold belongs to the opening only. Cold blue is for the eyes of the dead and nothing else.
 
 | Time | Scene | |
 |---|---|---|
-| 0:00 | The map | eight banners, eight peoples |
+| 0:00 | The map | eight banners, eight peoples, each banner with its own sigil (the game's: `ui_banner.cpp`) |
 | 0:10 | The valley | the sky turns to blood as greed comes in |
-| 0:16 | Greed | two women and a loaf; an old man's coins; the armies meet. Each comes in on a blow, and the last goes to black |
+| 0:16 | Greed | two women and a loaf, each on a layer of her own: they haul at it, it tears, and they stagger apart with half each; a soldier has an old man by the hood and shakes him, and at each shake coins burst from the purse at his belt and skip in the mud, while others scrabble for them (the owner wanted this in place of a close view of the purse); two men meet before their armies, the one with his sword up, strike, break, and strike again. Each comes in on a blow, and the last goes to black |
 | 0:24 | The frozen lake | the ink takes the king; the girl's lamp goes out |
 | 0:48 | The Dark Lich | |
 | 1:08 | Into the towns | the darkness swallows the village, and cold blue eyes open in it |
 | 1:19 | The black sun | its banner comes up out of the dark; the town is seen behind it; the guards' eyes light |
-| 1:27 | The souls of men | one guard, close. His breath and his heart stop, frost goes over him, and his eyes turn cold blue |
-| 1:35 | Stillness | the greed of 0:16 again, and it stops: the coins hang in the air. Then the two women and the loaf, grey and still, and between them the child, the one warm thing left, reaching for a mother who no longer looks |
-| 1:45 | Over the sea | the island is ink, and spreading |
-| 1:51 | The fleet | one painting: eight weathered ships under the red sky, a lamp at each prow |
-| 2:02 | Eight banners | from left to right each sail takes its nation's colour; then the ships pull away from each other, and the sky goes to blood as it did when greed first came |
-| 2:13 | Title | bone white, as on the menu; the lamps go up and are the sun, over the menu's own battlefield |
+| 1:27 | The souls of men | one guard, close. His breath and his heart stop, frost goes over him, and his eyes turn cold blue. He is cut out: his street lies far behind him, with fog and snow between |
+| 1:35 | Stillness | the road of 0:16 again: the cold takes it, and from the middle outward every man is on his feet, wanting nothing, his eyes lit |
+| 1:40 | Over the sea | the island is ink, and spreading |
+| 1:46 | The fleet | one painting: eight weathered ships under the red sky, a lamp at each prow |
+| 1:57 | Eight banners | from left to right each sail takes its nation's colour and sigil, and they sail on |
+| 2:03 | Title | bone white, as on the menu; the lamps go up and are the sun, over the menu's own battlefield |
 
 **In the game** (`game/native/film.h`, `hud_film.cpp`): it plays by itself the first time the game is opened on a device, before the menu; any key or button skips it; **The Story** on the menu shows it again. The Mac plays it with the system's own player and the browser with its own, both from `game/web/film/intro.mp4`. A browser that allows no sound before a press shows the title and *Press any key to begin*. Linux and Windows have no player yet: there the game opens on its menu, without that row. After a new cut: `python3 tools/intro/film.py --game FILM.mp4`, and raise `Hud::kFilmCut` if everyone should be shown it again.
 
-**Maren's voice** goes in by itself: save her lines as `docs/images/intro/voice/01.wav` to `21.wav`, one for each caption, in the order of `WORDS` in `film.py`, and run both tools again.
+**Maren's voice** goes in by itself: save her lines as `docs/images/intro/voice/01.wav` to `19.wav`, one for each caption, in the order of `WORDS` in `film.py`, and run both tools again.
 
 ---
 

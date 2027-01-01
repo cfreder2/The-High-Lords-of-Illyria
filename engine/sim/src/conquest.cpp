@@ -75,21 +75,23 @@ int32_t Conquest::strength(const Army& a) {
     return std::min(9, warlordsStrength(a.type) + (a.hero() ? a.rank : 0) + a.blessings + battle);
 }
 
+// FEW MEN, AND EACH OF THEM MATTERS (the owner's word, 2027-01-01): six on foot and four riders, where there were twelve and
+// eight, at the same price a squad; the creatures halved with them. Those who throw a blast and the engines are as many as they were.
 int32_t Conquest::squadSize(UnitType t) {
     switch (t) {
         case T::LightCavalry:
         case T::HeavyCavalry:
-        case T::WolfRiders: return 8;
+        case T::WolfRiders: return 4;
         case T::Giants:
         case T::Archons:
-        case T::Devils: return 3;
+        case T::Devils:
         case T::Griffins:
         case T::Pegasi:
         case T::Minotaurs:
         case T::Unicorns:
-        case T::Journeyman: return 4;
+        case T::Journeyman: return 2;
         case T::Elephants:
-        case T::Demons: return 2;
+        case T::Demons: return 1;
         // Those who throw a blast are few (docs/GAME_DESIGN.md, "Explosives are rare"): a wizard and a dragon alone, the
         // dwarves a pair.
         case T::Wizards:
@@ -98,16 +100,16 @@ int32_t Conquest::squadSize(UnitType t) {
         case T::DwarfGrenadier: return 2;
         case T::Catapult: return 2;
         case T::Dwarves:
-        case T::Berserker: return 10;
-        case T::Spiders: return 6;
-        default: return 12;
+        case T::Berserker: return 5;
+        case T::Spiders: return 3;
+        default: return 6;
     }
 }
 
 int32_t Conquest::price(UnitType t) { return trained(t).cost; }
 
-// THE FIRE OPTION'S PRICE, all of it (docs/BALANCE.md, "Fire is bought", has the measurements): 5 gold a bottle, 1 gold
-// a fire arrow. Eight riders' bottles 40 gold (a squad of light cavalry 15: 55 with them); twelve archers' sixty fire
+// THE FIRE OPTION'S PRICE, all of it (docs/BALANCE.md, "Fire is bought", has the measurements): 10 gold a bottle, 2 gold
+// a fire arrow. Four riders' bottles 40 gold (a squad of light cavalry 15: 55 with them); six archers' thirty fire
 // arrows 60 (a squad of archers 26: 86 with them). Each squad with fire costs more than three times the plain one.
 int32_t Conquest::firePrice(UnitType t) {
     switch (t) {
@@ -438,8 +440,8 @@ void Conquest::initCities() {
             // A village's own men: a levy on its green, with spears as often as not (no wall keeps the horsemen
             // out of a village; a hedge of pikes does).
             const bool pikes = noise::lattice(sc, static_cast<int64_t>(i), 77) < Fixed::fromRatio(1, 2);
-            // A levy is a squad short of its men: eight where a trained squad is twelve, so that the first march, the
-            // starting stack of forty-four against the nearest green, is won with a few losses and not for nothing.
+            // A levy is a squad: the first march, the starting stack against the nearest green, is won with wounds and a loss
+            // or two, and not for nothing.
             Army levy = makeArmy(pikes ? T::Pikemen : T::LightInfantry, "Levy of " + c.name);
             levy.soldiers = levy.fullStrength = kLevyMen;
             levy.men.resize(static_cast<size_t>(kLevyMen));
@@ -450,7 +452,10 @@ void Conquest::initCities() {
         // foot for the horseshoe behind the doors, more of them where the defence is higher.
         const UnitType order[] = {T::Archers, T::LightInfantry, T::Archers, T::HeavyInfantry, T::Pikemen};
         const int32_t armies = c.capital ? 5 : st.defense;
-        for (int32_t k = 0; k < armies; ++k) g.armies.push_back(makeArmy(order[k % 5], "Garrison of " + c.name));
+        // Where there is a fifth, it is as often as not beasts, corrupted like the men (darkened).
+        const bool beasts = noise::lattice(sc, static_cast<int64_t>(i), 78) < Fixed::fromRatio(1, 2);
+        const UnitType pack = noise::lattice(sc, static_cast<int64_t>(i), 79) < Fixed::fromRatio(1, 2) ? T::Spiders : T::WolfRiders;
+        for (int32_t k = 0; k < armies; ++k) g.armies.push_back(makeArmy(k == 4 && beasts ? pack : order[k % 5], "Garrison of " + c.name));
     }
 }
 

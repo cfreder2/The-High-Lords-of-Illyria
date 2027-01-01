@@ -121,8 +121,18 @@
     return line.placeholder || null;
   }
 
-  // The lines for a situation in this voice, or its fallback's.
+  // An attack with no line recorded is shouted as a charge, and a charge as an attack (audio.cpp too).
+  const KIN = { attack: "charge", charge: "attack" };
   function linesFor(set, situation) {
+    const spoken = (f) => f && f.sit.lines.some(sourceOf);
+    const found = linesOf(set, situation);
+    if (spoken(found) || !KIN[situation]) return found;
+    const kin = linesOf(set, KIN[situation]);
+    return spoken(kin) ? kin : found;
+  }
+
+  // The lines for a situation in this voice, or its fallback's.
+  function linesOf(set, situation) {
     for (let s = set, hops = 0; s && hops < 3; s = sets.get(s.fallback), hops++) {
       const found = s.situations.find((x) => x.id === situation);
       if (found) return { set: s, sit: found };

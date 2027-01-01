@@ -112,7 +112,7 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
                 else if (w[i] == "side" && i < n && number(w[i + 1], v[1]) && (v[1] == 0 || v[1] == 1)) c.b = v[1], ++i;
                 else return usage(kUsage);
             }
-        } else if ((c.text != "menu" && c.text != "list") || n != 1) {
+        } else if ((c.text != "menu" && c.text != "list" && c.text != "finale") || n != 1) {
             return usage(kUsage);
         }
     } else if (verb == "key") {
@@ -184,12 +184,15 @@ bool command(const std::vector<std::string>& w, Command& c, std::string& why) {
         }
     } else if (verb == "sandbox") {
         c.op = Op::Sandbox;
-        static const char* kUsage = "sandbox squad SIDE TYPE N DX DY | fight SIDE 0|1 | cast WHAT DX DY [DIRX DIRY]  (WHAT: boulder logs meteor lightning whirlwind shove keg kegs rockslide logpile kegrack stone giant spring; TYPE: the type's number, `cards` names them)";
+        static const char* kUsage = "sandbox squad SIDE TYPE N DX DY | fight SIDE 0|1 | dark SIDE | cast WHAT DX DY [DIRX DIRY]  (WHAT: boulder logs meteor lightning whirlwind shove keg kegs rockslide logpile kegrack stone giant spring; TYPE: the type's number, `cards` names them)";
         if (n < 1) return usage(kUsage);
         c.text = w[1];
         if (c.text == "squad") {
             if (n != 6 || !nums(2, 5)) return usage(kUsage);
             c.a = v[0], c.b = v[1], c.c = v[2], c.d = v[3], c.seconds = v[4];
+        } else if (c.text == "dark") {
+            if (n != 2 || !nums(2, 1)) return usage(kUsage);
+            c.a = v[0];
         } else if (c.text == "fight") {
             if (n != 3 || !nums(2, 2)) return usage(kUsage);
             c.a = v[0], c.b = v[1];

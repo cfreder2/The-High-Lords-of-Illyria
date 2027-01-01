@@ -376,13 +376,12 @@
     }
   }
   let lastAmbience = null;
-  function ambience(windMountain, windValley, swamp, swampPan, flies, fliesPan, drums, drumsPan, rain) {
-    lastAmbience = { windMountain, windValley, swamp, swampPan, flies, fliesPan, drums, drumsPan, rain };
+  function ambience(windMountain, windValley, swamp, swampPan, drums, drumsPan, rain) {
+    lastAmbience = { windMountain, windValley, swamp, swampPan, drums, drumsPan, rain };
     if (!ctx || !manifest) { if (settings.on) loadManifest(); return; }
     setLayer("snd_amb_wind_mountain", windMountain, 0);
     setLayer("snd_amb_wind_valley", windValley, 0);
     setLayer("snd_amb_swamp_insects", swamp, swampPan);
-    setLayer("snd_amb_carrion_flies", flies, fliesPan);
     setLayer("snd_amb_war_drums", drums, drumsPan);
     setLayer("snd_amb_rain_light", rain > 0 ? Math.min(1, rain / 0.5) * (rain < 0.6 ? 1 : 1 - (rain - 0.6) / 0.4 * 0.7) : 0, 0);
     setLayer("snd_amb_rain_heavy", Math.max(0, (rain - 0.45) / 0.55), 0);
@@ -475,7 +474,7 @@
       applyVolume(); save();
       if (!settings.ambience) stopAmbience();
       else if (quiet) {
-        if (lastAmbience) { const a = lastAmbience; ambience(a.windMountain, a.windValley, a.swamp, a.swampPan, a.flies, a.fliesPan, a.drums, a.drumsPan, a.rain); }
+        if (lastAmbience) { const a = lastAmbience; ambience(a.windMountain, a.windValley, a.swamp, a.swampPan, a.drums, a.drumsPan, a.rain); }
         for (const [id, g] of gameLayers) setLayer(id, g.level, g.pan);
       }
     },

@@ -54,7 +54,8 @@ struct March {
         std::vector<std::string> gone;        // the squads wiped out in it
     };
 
-    int budget = 0;  // what the army cost: the other side's hosts are measured against it
+    int budget = 0;  // what the army cost: each purse is a share of it
+    static constexpr int kHost = 450;  // the gold the other side's hosts are measured against, whatever was bought: more gold is an easier walk
     bool easy = false;
     int stage = 0;   // the battle to fight next (0-5); kBattles when all are won
     int purse = 0;
@@ -73,6 +74,10 @@ struct March {
     SkirmishSetup setup() const;
     // A battle fought (1 won, 2 lost) and what is left of each squad (Battle::carried; matched by the squads' names).
     void settle(int outcome, const std::vector<CarriedSquad>& after);
+    // Recruits and stores are had in a town that has just been freed or held, and nowhere on the open road (the owner, 2027-01-01):
+    // after Brackenford, Ashcombe and Briarwick. `suppliesAfter`: whether the camp after that battle is in one; `supplied`: this camp is.
+    static bool suppliesAfter(int stage) { return stage >= 0 && stage + 1 < kBattles && !stageInfo(stage).road(); }
+    bool supplied() const { return !over() && suppliesAfter(stage - 1); }
     // Never replaced: the lord, the wizards, the dwarves and every rare kind.
     static bool irreplaceable(sim::UnitType type);
     // Gold to bring a squad back to its full strength (0: it is full, or cannot be filled), and doing it: as many men

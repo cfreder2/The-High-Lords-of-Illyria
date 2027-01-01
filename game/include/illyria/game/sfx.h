@@ -4,7 +4,7 @@
 // blast and body tells the player what is happening, off screen too. This
 // turns each tick's simulation events into positional sound cues (which
 // sound, where, how loud, panned how) and the scene into ambience levels
-// (wind by the land, swamp insects, flies over the dead, war drums, rain),
+// (wind by the land, swamp insects, war drums, rain),
 // throttled so a battle never turns to noise. The page plays them
 // (game/web/sfx.js) from game/web/sfx/sounds.json, the one list of every
 // sound; docs/SOUND_EFFECTS.md is generated from it. The soldiers' cries of
@@ -140,7 +140,6 @@ struct SfxCue {
 struct Ambience {
     float windMountain = 0, windValley = 0;  // the high passes' howl, the lowland's sweep
     float swamp = 0, swampPan = 0;           // insects and frogs
-    float flies = 0, fliesPan = 0;           // carrion flies over the dead
     float drums = 0, drumsPan = 0;           // the enemy's war drums
     float rain = 0;                          // light below 0.6, heavy above
     // The loops sent by name (platform::sfxLayer): the mass of a fight seen from far above, columns on the march,

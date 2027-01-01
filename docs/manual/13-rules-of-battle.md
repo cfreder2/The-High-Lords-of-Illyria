@@ -66,7 +66,7 @@ Every soldier faces a way, and it matters.
 - **Off guard.** A soldier trading blows keeps to his foe while the foe is within reach; anyone else who comes at him then finds him off guard, and a blow in the flank counts as one in the back. Two men on one is murder.
 - **Flanked.** A squad fighting one foe to its front and struck by a second body in its flank or back is shaken as one and loses its order: every man of it within 12 m loses 250 of his nerve (400 for the back; a line a quarter more, a wedge half again, two ranks three quarters more) and for four seconds no rank covers him, once in 3 s. The same squad lapping round the end of the one it fights does less (100, 180 for the back). "Flanked" or "Hit from behind" stands over it and the events say whose. Pin the front and land on the flank at the same moment: it is how a force wins at even numbers. A part that arrives alone is beaten alone.
 - **Room.** Men of a side keep half a metre between them, so a melee is a line, not a ball. A man takes his place against a foe on his own side of him: the ends of a wider line wrap the enemy's flank, the ranks behind wait and step up as men fall. Each rank at a man's back (two at most) steadies him 15% and adds 10% to his blows, and they push with him: deep holds and pushes, wide envelops.
-- **Turning.** Soldiers turn on the spot at 270 degrees a second; riders, and anything as heavy as a minotaur, at 120. They strike only within 45 degrees of facing their foe. So a man struck from behind loses a blow or two turning round.
+- **Turning.** Most soldiers turn on the spot at 270 degrees a second, heavy foot and dwarves at 210, heroes at 330; pikemen, riders, and anything as heavy as a minotaur, at 120. Veterans are quicker, and no two men quite alike. They strike only within 45 degrees of facing their foe. So a man struck from behind loses a blow or two turning round.
 - A blow in the flank or rear also shakes the man struck (chapter [](#morale)).
 
 ## Thrown off his feet {#knockback}
@@ -152,9 +152,18 @@ Being charged shakes a man (chapter [](#morale)): **150** met head on, **400** i
 
 ### Braced pikes {#pikes}
 
-A charge into the **front** of pikemen who are standing or already fighting (not marching) runs onto their points: the rider deals nothing, takes the pikeman's blow with its bonus against riders, half again (+150%, then x1.5: 52) and the whole of his own impact, is thrown back and badly shaken. Heavy cavalry lose about 78 of their 130 hit points in that moment. Into their flank or rear, the charge goes home as usual (69 to the pikeman in the flank, 92 in the back), and pikemen carry no shield.
+A charge into the **front** of pikemen who are standing or already fighting (not marching) runs onto their points. Each pike can stop one rider, and must be drawn back for a second and a half before it stops the next. What a thrust comes to, in 100 charges:
 
-In an ordinary melee the pike's bonus holds too: a pikeman's blow on any rider is 35 where it is 14 on a man on foot.
+| | light cavalry | heavy cavalry |
+|---|---|---|
+| The pike misses, and the charge goes on | 24 | 25 |
+| Horse or rider is hurt, but he keeps his saddle | 32 | 31 |
+| The horse is killed under him | 27 | 25 |
+| The rider is killed | 17 | 19 |
+
+A rider who is hit is stopped, deals nothing and is badly shaken. Veteran pikemen miss less. So light horse lose to as many pikes head on, and get through at about half again their number; heavy cavalry, who cost more, do better. Ride into their backs and even equal numbers of horse win: pikemen do not notice you until you are on them, and a pike is slow to bring round. Into their flank or rear, the charge goes home as usual (69 to the pikeman in the flank, 92 in the back), and pikemen carry no shield.
+
+In an ordinary melee the pike's bonus holds too: a pikeman's blow on a rider is 56 where it is 14 on a man on foot. One in five misses; of the rest, rather more find the horse than the man.
 
 **Braced foot.** Any foot standing formed in closed ranks (a line, a double line, a box, a wedge, a V) on firm ground is braced as well: a charge into its front breaks on the front rank, a quarter of its weight lands, and the rider is thrown back, shaken and stuck in the press. Foot that marched, stood loose or lost its order is ridden through: the rider wheels away and comes again. Closed foot turn to face horse coming at the gallop.
 

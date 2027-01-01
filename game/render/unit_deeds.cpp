@@ -96,6 +96,22 @@ uint32_t ticksToBlow(const Battle& b, size_t i) {
     if (u.foe != sim::kNoEntity) return ready;
     const sim::EntityId sent = u.engageFoe != sim::kNoEntity ? u.engageFoe : u.targetUnit;
     const sim::Unit* t = sent == sim::kNoEntity ? nullptr : w.findUnit(sent);
+    if (u.stats.melee.bonusVsMountedPct > 0 && !b.unitMoving(i)) {
+        // A pike standing to horse: the rider at the gallop who will be on its point first (World::charge, ontoPoints). He
+        // drops the point and drives as the horse comes, and it is home in the tick the horse runs onto it.
+        double soonest = 1e9;
+        if (b.nearestFoe(u.owner, {static_cast<float>(f(u.pos.x)), static_cast<float>(f(u.pos.y)), static_cast<float>(f(u.pos.z))}, 14.0f) != sim::kNoEntity)
+            for (const sim::Unit& o : w.units()) {
+                if (o.owner == u.owner || !o.stats.mounted || !o.alive() || o.routed || o.inAir()) continue;
+                const double pace = f(o.momentum) / sim::kTicksPerSecond, d = flat(u.pos, o.pos);
+                if (!(pace > 0.08) || d > 14 || d < 0.01) continue;
+                // (Coming at him, and before him: one riding by, or at his back, is not met so.)
+                const double x = (f(o.pos.x) - f(u.pos.x)) / d, y = (f(o.pos.y) - f(u.pos.y)) / d;
+                if (x * f(u.facing.x) + y * f(u.facing.y) < 0.5 || -(x * f(o.facing.x) + y * f(o.facing.y)) < 0.8) continue;
+                soonest = std::min(soonest, std::max(0.0, d - f(u.stats.radius) - f(o.stats.radius) - f(u.stats.melee.reach)) / pace);
+            }
+        if (soonest < 30) return std::max(ready, static_cast<uint32_t>(soonest) + 1);
+    }
     if (!t || !t->alive() || !b.unitMoving(i)) return UINT32_MAX;
     const double pace = f(u.stats.moveSpeed) / sim::kTicksPerSecond;  // metres a tick
     if (!(pace > 0)) return UINT32_MAX;

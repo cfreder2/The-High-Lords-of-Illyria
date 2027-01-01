@@ -333,8 +333,8 @@ void sfxPaused(bool paused) { native::audio::setPaused(paused); }
 void sfxCue(const char* id, float gain, float pan, float dist, float delay, float doppler, int priority, int, int) {
     native::audio::sfxCue(id, gain, pan, dist, delay, doppler, priority);
 }
-void sfxAmbience(float wm, float wv, float sw, float swp, float fl, float flp, float dr, float drp, float rain) {
-    native::audio::ambience(wm, wv, sw, swp, fl, flp, dr, drp, rain);
+void sfxAmbience(float wm, float wv, float sw, float swp, float dr, float drp, float rain) {
+    native::audio::ambience(wm, wv, sw, swp, dr, drp, rain);
 }
 void sfxUnderwater(float cutoffHz, float gain, float wobble, float ambience) { native::audio::underwater(cutoffHz, gain, wobble, ambience); }
 void sfxUnderwaterCue(bool entering) { native::audio::underwaterCue(entering); }

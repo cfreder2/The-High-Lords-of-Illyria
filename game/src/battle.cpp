@@ -126,6 +126,7 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     if (scenario_ == Scenario::Field) centre = fieldCentre(*continent_);
     bareWalls_ = setup.bareWalls;
     few_ = setup.few;
+    captive_ = setup.captive, easyWalk_ = setup.easy;
     nameSeed_ = seed;
     if (scenario_ == Scenario::Field && setup.arena > 0) {
         arena_ = std::clamp(setup.arena, 1, kArenaCount);
@@ -156,6 +157,9 @@ void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM, cons
     // A set piece: its own ground over the middle of the field, and still air (the tactics lab measures with none).
     if (ground != nullptr) {
         region_ = sim::laidGround(*region_, *ground);
+        // (The continent's own hills under it are to be out of the way, right to its corners: else they stand up through it.)
+        laidHalf_ = static_cast<float>(ground->metres / 2 + sim::kLaidMargin);
+        siteReach_ = std::min(laidHalf_ * 1.5f, kWorldSize / 2.0f);
         cfg.wind = {};
     }
     // A match's site: its ground round the middle, its walls and bridges after the window's (none for a site of no
@@ -187,6 +191,19 @@ void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM, cons
         constexpr float kRing = 1024.0f, kNearCell = 16.0f;
         const int n = static_cast<int>((kWorldSize + 2 * kRing) / kNearCell) + 1;
         near_.fill(*continent_, o, {-kRing, -kRing, 0}, n, n, kNearCell);
+        // (A set piece's ground is level in the land's own map too: what is read from that, snow by the height, rock, mist, is to
+        // be of the field as it lies and not of a mountain that stood there.)
+        if (laidHalf_ > 0)
+            for (FarGrid* g : {&far_, &near_})
+                for (int j = 0; j < g->ny; ++j)
+                    for (int i = 0; i < g->nx; ++i) {
+                        const float x = g->min.x + g->cell * static_cast<float>(i), y = g->min.y + g->cell * static_cast<float>(j);
+                        if (!siteCovers(x, y)) continue;
+                        const size_t k = static_cast<size_t>(j) * static_cast<size_t>(g->nx) + static_cast<size_t>(i);
+                        g->height[k] = static_cast<float>(region_->terrain().heightAt(toFixed(x), toFixed(y)).toDouble());
+                        g->ground[k] = static_cast<uint8_t>(region_->cellGround(static_cast<int32_t>(x) / 4, static_cast<int32_t>(y) / 4));
+                        g->depth[k] = 0;
+                    }
     }
     heights_.reserve(region_->terrain().samples().size());
     for (sim::Fixed h : region_->terrain().samples()) heights_.push_back(static_cast<float>(h.toDouble()));
@@ -307,46 +324,46 @@ void Battle::setUpFord(const SkirmishSetup& setup) {
     // Oakhaven holds the berm above the ford: shield wall in front, archers behind, healers at the rear, horse on the
     // flanks, fliers behind; and its two pairs of dwarves and its one wizard, behind the foot (those who throw a
     // blast are rare: Conquest::keepCap).
-    spawnSquad("Oakhaven Warriors", kPlayer, UnitType::Warrior, 12, {px, cy - 12, 0}, east);
-    spawnSquad("The Grey Watch", kPlayer, UnitType::HeavyInfantry, 12, {px, cy + 12, 0}, east);
-    spawnSquad("Ferry Pikes", kPlayer, UnitType::Pikemen, 12, {px, cy + 36, 0}, east);
+    spawnSquad("Oakhaven Warriors", kPlayer, UnitType::Warrior, 6, {px, cy - 12, 0}, east);
+    spawnSquad("The Grey Watch", kPlayer, UnitType::HeavyInfantry, 6, {px, cy + 12, 0}, east);
+    spawnSquad("Ferry Pikes", kPlayer, UnitType::Pikemen, 6, {px, cy + 36, 0}, east);
     spawnSquad("Iron Hill Sappers", kPlayer, UnitType::DwarfGrenadier, 2, {px - 10, cy - 30, 0}, east);
-    spawnSquad("Wildmen of Kell", kPlayer, UnitType::Berserker, 10, {px + 6, cy - 58, 0}, east);
-    spawnSquad("1st Oakhaven Bowmen", kPlayer, UnitType::Archers, 12, {px - 18, cy - 14, 0}, east);
-    spawnSquad("Silverwood Archers", kPlayer, UnitType::Archers, 12, {px - 18, cy + 14, 0}, east);
+    spawnSquad("Wildmen of Kell", kPlayer, UnitType::Berserker, 5, {px + 6, cy - 58, 0}, east);
+    spawnSquad("1st Oakhaven Bowmen", kPlayer, UnitType::Archers, 6, {px - 18, cy - 14, 0}, east);
+    spawnSquad("Silverwood Archers", kPlayer, UnitType::Archers, 6, {px - 18, cy + 14, 0}, east);
     spawnSquad("Deepdelve Sappers", kPlayer, UnitType::DwarfGrenadier, 2, {px - 10, cy, 0}, east);
-    spawnSquad("Brothers of the Root", kPlayer, UnitType::Journeyman, 4, {px - 28, cy, 0}, east);
+    spawnSquad("Brothers of the Root", kPlayer, UnitType::Journeyman, 2, {px - 28, cy, 0}, east);
     spawnSquad("Magus of the Tower", kPlayer, UnitType::Wizards, 1, {px - 26, cy + 30, 0}, east);
     spawnSquad("Lord Aldric", kPlayer, UnitType::Hero, 1, {px - 8, cy + 2, 0}, east);
-    spawnSquad("Oakhaven Lancers", kPlayer, UnitType::HeavyCavalry, 8, {px - 6, cy - 82, 0}, east);
-    spawnSquad("Ferry Riders", kPlayer, UnitType::LightCavalry, 8, {px - 6, cy + 64, 0}, east);
-    spawnSquad("Moonwood Unicorns", kPlayer, UnitType::Unicorns, 4, {px - 14, cy + 84, 0}, east);
-    spawnSquad("War Elephants of Tal", kPlayer, UnitType::Elephants, 2, {px - 30, cy - 50, 0}, east);
+    spawnSquad("Oakhaven Lancers", kPlayer, UnitType::HeavyCavalry, 4, {px - 6, cy - 82, 0}, east);
+    spawnSquad("Ferry Riders", kPlayer, UnitType::LightCavalry, 4, {px - 6, cy + 64, 0}, east);
+    spawnSquad("Moonwood Unicorns", kPlayer, UnitType::Unicorns, 2, {px - 14, cy + 84, 0}, east);
+    spawnSquad("War Elephants of Tal", kPlayer, UnitType::Elephants, 1, {px - 30, cy - 50, 0}, east);
     // (Its fliers, while fliers are out: unicorns for the pegasi, minotaurs for the griffins and the temple's white
     // elephants for the archons, units.h fielded; the Red Hand's dragon is a demon champion.)
     const auto field = [&](sim::PlayerId side, FixedSquad f, V3 at, V3 face) { spawnSquad(f.name, side, f.type, f.men, at, face); };
-    field(kPlayer, wingsOr({"Sky Lancers", UnitType::Pegasi, 4}, {"Silverhorn Unicorns", UnitType::Unicorns, 4}), {px - 34, cy + 50, 0}, east);
-    field(kPlayer, wingsOr({"Eyrie Griffins", UnitType::Griffins, 3}, {"Eyrie Minotaurs", UnitType::Minotaurs, 3}), {px - 34, cy - 24, 0}, east);
-    field(kPlayer, wingsOr({"Host of Archons", UnitType::Archons, 3}, {"White Elephants of the Temple", UnitType::Elephants, 2}), {px - 40, cy + 6, 0}, east);
+    field(kPlayer, wingsOr({"Sky Lancers", UnitType::Pegasi, 2}, {"Silverhorn Unicorns", UnitType::Unicorns, 2}), {px - 34, cy + 50, 0}, east);
+    field(kPlayer, wingsOr({"Eyrie Griffins", UnitType::Griffins, 2}, {"Eyrie Minotaurs", UnitType::Minotaurs, 2}), {px - 34, cy - 24, 0}, east);
+    field(kPlayer, wingsOr({"Host of Archons", UnitType::Archons, 2}, {"White Elephants of the Temple", UnitType::Elephants, 1}), {px - 40, cy + 6, 0}, east);
 
     // The Red Hand comes over the eastern hills.
-    spawnSquad("Red Hand Warband", kEnemy, UnitType::LightInfantry, 16, {ex, cy - 20, 0}, west);
-    spawnSquad("Barrow Dead", kEnemy, UnitType::Undead, 16, {ex, cy + 20, 0}, west);
-    spawnSquad("Blood Berserks", kEnemy, UnitType::Berserker, 8, {ex - 6, cy + 48, 0}, west);
-    spawnSquad("Wolf Riders of Gnarl", kEnemy, UnitType::WolfRiders, 8, {ex - 4, cy - 66, 0}, west);
-    spawnSquad("Steppe Riders", kEnemy, UnitType::LightCavalry, 6, {ex - 4, cy + 76, 0}, west);
-    spawnSquad("Hill Giants", kEnemy, UnitType::Giants, 3, {ex + 14, cy - 44, 0}, west);
-    spawnSquad("Minotaurs of the Maze", kEnemy, UnitType::Minotaurs, 4, {ex + 14, cy + 2, 0}, west);
-    spawnSquad("Brood of Mirkwold", kEnemy, UnitType::Spiders, 6, {ex + 10, cy + 34, 0}, west);
-    spawnSquad("Pit Devils", kEnemy, UnitType::Devils, 3, {ex + 24, cy - 16, 0}, west);
-    spawnSquad("Demons of the Rift", kEnemy, UnitType::Demons, 2, {ex + 24, cy + 18, 0}, west);
-    spawnSquad("Red Hand Longbows", kEnemy, UnitType::Archers, 12, {ex + 30, cy, 0}, west);
+    spawnSquad("Red Hand Warband", kEnemy, UnitType::LightInfantry, 8, {ex, cy - 20, 0}, west);
+    spawnSquad("Barrow Dead", kEnemy, UnitType::Undead, 8, {ex, cy + 20, 0}, west);
+    spawnSquad("Blood Berserks", kEnemy, UnitType::Berserker, 4, {ex - 6, cy + 48, 0}, west);
+    spawnSquad("Wolf Riders of Gnarl", kEnemy, UnitType::WolfRiders, 4, {ex - 4, cy - 66, 0}, west);
+    spawnSquad("Steppe Riders", kEnemy, UnitType::LightCavalry, 3, {ex - 4, cy + 76, 0}, west);
+    spawnSquad("Hill Giants", kEnemy, UnitType::Giants, 2, {ex + 14, cy - 44, 0}, west);
+    spawnSquad("Minotaurs of the Maze", kEnemy, UnitType::Minotaurs, 2, {ex + 14, cy + 2, 0}, west);
+    spawnSquad("Brood of Mirkwold", kEnemy, UnitType::Spiders, 3, {ex + 10, cy + 34, 0}, west);
+    spawnSquad("Pit Devils", kEnemy, UnitType::Devils, 2, {ex + 24, cy - 16, 0}, west);
+    spawnSquad("Demons of the Rift", kEnemy, UnitType::Demons, 1, {ex + 24, cy + 18, 0}, west);
+    spawnSquad("Red Hand Longbows", kEnemy, UnitType::Archers, 6, {ex + 30, cy, 0}, west);
     spawnSquad("Gnarl Bombers", kEnemy, UnitType::DwarfGrenadier, 2, {ex + 20, cy - 4, 0}, west);
     spawnSquad("Witch-King", kEnemy, UnitType::Wizards, 1, {ex + 36, cy + 26, 0}, west);
-    spawnSquad("Red Hand Menders", kEnemy, UnitType::Journeyman, 3, {ex + 40, cy - 30, 0}, west);
+    spawnSquad("Red Hand Menders", kEnemy, UnitType::Journeyman, 2, {ex + 40, cy - 30, 0}, west);
     field(kEnemy, wingsOr({"Ashen Wyrm", UnitType::Dragons, 1}, {"Vashgar of the Rift", UnitType::Demons, 1}), {ex + 60, cy, 0}, west);
     spawnSquad("Red Hand Mangonel", kEnemy, UnitType::Catapult, 1, {ex + 48, cy - 12, 0}, west);
-    spawnSquad("Laughing Pack of Gnarl", kEnemy, UnitType::Hyena, 6, {ex - 10, cy - 92, 0}, west);
+    spawnSquad("Laughing Pack of Gnarl", kEnemy, UnitType::Hyena, 3, {ex - 10, cy - 92, 0}, west);
 }
 
 
@@ -446,7 +463,9 @@ std::vector<Buy> buyArmy(int budget, bool engines, int every, int most, sim::Fir
 
 std::vector<Buy> darkArmy(int budget, bool engines, int every, int most) {
     // (The dead have no price of their own: a squad costs what the same strength of corrupted foot does.)
-    static const UnitType order[] = {UnitType::LightInfantry, UnitType::Archers, UnitType::Undead, UnitType::Pikemen, UnitType::HeavyInfantry, UnitType::Archers, UnitType::Undead, UnitType::HeavyInfantry};
+    // Beasts go with them, corrupted as they are: one squad in five or so, each at its own price.
+    static const UnitType order[] = {UnitType::LightInfantry, UnitType::Archers, UnitType::Undead, UnitType::Pikemen, UnitType::WolfRiders, UnitType::HeavyInfantry, UnitType::Archers, UnitType::Undead,
+                                     UnitType::Spiders, UnitType::HeavyInfantry, UnitType::LightInfantry, UnitType::Archers, UnitType::Undead, UnitType::Pikemen, UnitType::Minotaurs};
     std::vector<Buy> army;
     most = std::min(most, sim::Conquest::keepCap(UnitType::Catapult));
     int left = budget, n = 0, trains = 0;
@@ -464,7 +483,7 @@ std::vector<Buy> darkArmy(int budget, bool engines, int every, int most) {
 
 sim::UnitStats Battle::fielded(sim::PlayerId owner, UnitType type, bool fire) const {
     sim::UnitStats s = sim::unitStats(type, fire);
-    if (darkFoe_ && owner == kEnemy && sim::Conquest::darkened(sim::Continent::kNeutral, type)) s.moraleShockPct = 0;  // (there is no fear left in them: conquest_world.cpp)
+    if (owner == darkSide() && darkMan(owner, type)) s.moraleShockPct = 0;  // (there is no fear left in them: conquest_world.cpp)
     return s;
 }
 
@@ -643,10 +662,10 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
         };
         std::vector<Company> companies;
         if (classic) {
-            companies = {{"Town Watch", UnitType::Archers, static_cast<int>(nc * 2)},
-                         {"Gate Wardens", UnitType::Pikemen, 8},
-                         {"Town Militia", UnitType::LightInfantry, 12},
-                         {"Castellan's Guard", UnitType::HeavyInfantry, 6}};
+            companies = {{"Town Watch", UnitType::Archers, static_cast<int>(nc)},
+                         {"Gate Wardens", UnitType::Pikemen, 4},
+                         {"Town Militia", UnitType::LightInfantry, 6},
+                         {"Castellan's Guard", UnitType::HeavyInfantry, 3}};
         } else if (keeper == kPlayer && !setup.roster.empty()) {
             for (const CarriedSquad& c : setup.roster)  // (the March: each squad its own company, its lord among them)
                 if (!c.men.empty()) companies.push_back({c.name, c.type, static_cast<int>(c.men.size()), &c, c.fire});
@@ -768,16 +787,16 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
     }
     const V3 camp = conqBefore(*region_, *world_, gate, out, 110.0f), in = out * -1.0f;
     const V3 side{out.y, -out.x, 0};
-    spawnSquad("Oakhaven Warriors", kPlayer, UnitType::Warrior, 12, camp + side * -14.0f, in);
-    spawnSquad("The Grey Watch", kPlayer, UnitType::HeavyInfantry, 12, camp + side * 14.0f, in);
+    spawnSquad("Oakhaven Warriors", kPlayer, UnitType::Warrior, 6, camp + side * -14.0f, in);
+    spawnSquad("The Grey Watch", kPlayer, UnitType::HeavyInfantry, 6, camp + side * 14.0f, in);
     spawnSquad("Iron Hill Sappers", kPlayer, UnitType::DwarfGrenadier, 2, camp + out * 10.0f + side * 24.0f, in);
-    spawnSquad("1st Oakhaven Bowmen", kPlayer, UnitType::Archers, 12, camp + out * 18.0f + side * -16.0f, in);
-    spawnSquad("Silverwood Archers", kPlayer, UnitType::Archers, 12, camp + out * 18.0f + side * 16.0f, in);
+    spawnSquad("1st Oakhaven Bowmen", kPlayer, UnitType::Archers, 6, camp + out * 18.0f + side * -16.0f, in);
+    spawnSquad("Silverwood Archers", kPlayer, UnitType::Archers, 6, camp + out * 18.0f + side * 16.0f, in);
     spawnSquad("Deepdelve Sappers", kPlayer, UnitType::DwarfGrenadier, 2, camp + out * 10.0f, in);
-    spawnSquad("Brothers of the Root", kPlayer, UnitType::Journeyman, 4, camp + out * 30.0f, in);
+    spawnSquad("Brothers of the Root", kPlayer, UnitType::Journeyman, 2, camp + out * 30.0f, in);
     spawnSquad("Lord Aldric", kPlayer, UnitType::Hero, 1, camp + out * 6.0f, in);
     {  // (minotaurs while fliers are out: units.h fielded)
-        const FixedSquad f = wingsOr({"Eyrie Griffins", UnitType::Griffins, 3}, {"Eyrie Minotaurs", UnitType::Minotaurs, 3});
+        const FixedSquad f = wingsOr({"Eyrie Griffins", UnitType::Griffins, 2}, {"Eyrie Minotaurs", UnitType::Minotaurs, 2});
         spawnSquad(f.name, kPlayer, f.type, f.men, camp + out * 36.0f + side * -30.0f, in);
     }
     // Two mangonels well back, within a long throw of the gate.
@@ -1221,7 +1240,7 @@ void Battle::lodge(size_t index, const sim::Unit& u, const V3& at, const V3& dir
     if (in.size() >= kMaxLodged) return;
     const V3 f = toV3(u.facing);
     const float height = std::max(static_cast<float>(u.stats.height.toDouble()), 0.1f);
-    in.push_back({tick, V3{dir.x * f.x + dir.y * f.y, -dir.x * f.y + dir.y * f.x, dir.z}, std::clamp((at.z - static_cast<float>(u.pos.z.toDouble())) / height, 0.12f, 0.95f)});
+    in.push_back({tick, V3{dir.x * f.x + dir.y * f.y, -dir.x * f.y + dir.y * f.x, dir.z}, std::clamp((at.z - static_cast<float>(u.pos.z.toDouble())) / height, 0.12f, 0.95f), u.mountHp > 0});
 }
 
 void Battle::applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim::World& source, V3 shift, bool own) {
@@ -1318,6 +1337,10 @@ void Battle::applyImpacts(const std::vector<sim::ImpactEvent>& events, const sim
                 // A stone shatters: a scar in the ground, a burst of dust and chips.
                 const float r = static_cast<float>(e.radius.toDouble());
                 if (presentInWater(e, pos, nullptr, {})) break;  // a column of water, not a scar
+                if (finale_.risen && tick - finale_.risen <= 2) {  // the frost demon's rising: snow, not earth
+                    snowBurst(pos, 7);
+                    break;
+                }
                 addMark(GroundMark::Kind::Crater, pos, rnd() * 6.28f, r * 0.5f, seed);
                 for (int i = 0; i < 10; ++i) emit(Particle::Kind::Smoke, pos + V3{srnd(), srnd(), 0.3f}, {srnd() * 2, srnd() * 2, 0.8f + rnd()}, 1.8f + rnd(), 0.8f + rnd() * 0.6f);
                 for (int i = 0; i < 20; ++i) emit(Particle::Kind::Dirt, pos, V3{srnd() * 5, srnd() * 5, 3 + rnd() * 6}, 1.4f, 0.07f + rnd() * 0.1f);
@@ -1601,6 +1624,7 @@ void Battle::runEnemyAi() {
         }
         return goal;
     };
+    if (finale_.emptied) return;  // (nobody is left to command: the frost demon hunts of itself, stepFinale)
     if (!world_->traps().empty()) aiSpring(kEnemy);
     if (aiBreakOff()) return;  // a siege it has lost: it marches off, and the day is the keepers'
     // A town it besieges, once a way in is open and nobody holds the ground: its foot go to the pole (battle_capture.h).
@@ -1708,16 +1732,19 @@ void Battle::runEnemyAi() {
 int Battle::outcome() const {
     if (conquest_) return 0;  // (a fight in the conquest is not the end of anything: its own end is Conquest::winner)
     if (mode_) return mode_->outcome();
+    if (finale_.emptied) return finaleOutcome();
     bool playerAlive = false, enemyAlive = false;
     for (const sim::Unit& u : world_->units()) {
         if (!u.alive()) continue;
         (u.owner == kPlayer ? playerAlive : enemyAlive) = true;
     }
+    if (!playerAlive && enemyAlive) return 2;
+    if (captive_ == Captive::Boy && (!enemyAlive || (capture_.taken() && capture_.attacker() == kPlayer))) return 0;  // (it has an end of its own: stepFinale)
     if (!enemyAlive) return 1;
-    if (!playerAlive) return 2;
     if (brokeOff_) return 1;  // the besiegers are spent and have gone (aiBreakOff): the walls are held
     if (capture_.taken()) return capture_.attacker() == kPlayer ? 1 : 2;  // the town's heart is taken
     if (siegeTimedOut() || calledOff_) return 2;  // the player's siege has run out of its time, or was called off (the lull: battle_end.cpp)
+    if (captive_ == Captive::Boy && rout_.called(*world_) && rout_.quitter() == kEnemy) return 0;  // (stepFinale)
     if (rout_.called(*world_)) return rout_.quitter() == kPlayer ? 2 : 1;  // a host has quit the field
     return 0;
 }

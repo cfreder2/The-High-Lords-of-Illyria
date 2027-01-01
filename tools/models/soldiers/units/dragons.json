@@ -1,13 +1,16 @@
 {
  "unit": "dragons",
  "mount": {
+  "kind": "dragon",
   "body": "green_dragon",
   "length_m": 8.2,
   "heading_deg": 0,
-  "fights": "breath"
+  "fights": "breath",
+  "shape": {"legs": 0.86, "hip": 0.42, "thick": {"Limb": 1.5, "Spine": [1.0, 1.45, 1.30], "Root": [1.0, 1.35, 1.25], "Head": 1.25, "Tail": 1.5, "bone_5": 1.45, "bone_6": 1.45}}
  },
  "wings": {
   "beat_s": 1.05,
+  "fold": [[-40, 60, 0], [-20, 36, 0], [-8, 22, 0]],
   "beat": [
    36,
    18,

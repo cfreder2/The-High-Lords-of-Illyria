@@ -26,8 +26,8 @@ namespace palette = illyria::game::palette;
 
 namespace {
 
-// A row: its name; for a game in Battle Mode, Horde Mode or Practice how long it takes (the front has no times: the owner's
-// word); and (two of them) a line of what it is.
+// A row: its name; for a game in Battle Mode or Practice how long it takes (the front has no times: the owner's
+// word); and (four of them) a line of what it is.
 // (The times: docs/BALANCE.md, "How long a game takes".)
 struct Entry {
     const char* name;
@@ -38,14 +38,13 @@ constexpr Entry kEntries[kRows] = {
     {"Back to the Game"},
     {"Campaign", "", "Free all of Illyria from the Dark Lich, Eric, and unite the land under your banner."},
     {"Battle Mode", "", "Play a single battle in Skirmish, King of the Hill, or Capture the Flag."},
-    {"Horde Mode"},
+    {"Horde Mode", "", "Fight against waves of enemies."},
+    {"The Long Walk", "", "March one army across Illyria, and drive back the darkness."},
     {"Practice"},
     {"Settings"},
     {"Skirmish", "5-15 m"},
     {"King of the Hill", "5 m"},
     {"Capture the Flag", "15 m"},
-    {"Hold Your Ground", "30 m"},
-    {"The Long Walk", "45 m"},
     {"Tactics Lab", "1 m"},
     {"Sandbox"},
     {"Sound and Picture"},
@@ -78,6 +77,10 @@ constexpr SkirmishMap kMaps[kMapCount] = {{"Oakhaven Ford", "Two armies, a river
 constexpr int kPurses[] = {100, 200, 300, 450, 600, 900, 1200};
 constexpr int kPurseCount = sizeof kPurses / sizeof kPurses[0];
 // What the computer does at the setting chosen (Battle::kEasyPursePct, kEasyWaitTicks, aiFight).
+// The Long Walk: the level is the gold, and nothing else is to be set beside it. (The foe is measured against 450 whatever is bought:
+// March::kHost.)
+constexpr int kWalkPurse[3] = {600, 450, 425};
+constexpr const char* kWalkLevel[3] = {"Peasant", "Soldier", "Lord"};
 constexpr const char* kSkillName[3] = {"Easy", "Normal", "Hard"};
 constexpr const char* kSkillLine[3] = {"Less gold; it comes late and piecemeal.", "Your gold; bows first, then one wing.", "A quarter more gold, and quicker."};
 
@@ -523,13 +526,13 @@ void Hud::skirmishOpen() {
         bought_.assign(offers_.size(), 0);
     }
     skirmishPage_ = true;
-    skRow_ = 0, skScroll_ = 0;
+    skRow_ = skMarch_ ? 3 : 0, skScroll_ = 0;
     skirmishFill();
 }
 
 void Hud::skirmishFill() {
     bought_.assign(offers_.size(), 0);
-    std::istringstream army(illyria_skirmish_buy(kPurses[skGold_], 1));
+    std::istringstream army(illyria_skirmish_buy(skirmishPurse(), 1));
     for (std::string item; std::getline(army, item, ',');) {
         const size_t colon = item.find(':');
         if (colon == std::string::npos) continue;
@@ -540,6 +543,8 @@ void Hud::skirmishFill() {
     }
 }
 
+int Hud::skirmishPurse() const { return skMarch_ ? kWalkPurse[std::clamp(skSkill_, 0, 2)] : kPurses[skGold_]; }
+
 int Hud::skirmishSpent() const {
     int gold = 0;
     for (size_t i = 0; i < offers_.size(); ++i) gold += bought_[i] * offers_[i].price;
@@ -548,7 +553,7 @@ int Hud::skirmishSpent() const {
 
 void Hud::skirmishStep(int row, int by) {
     const int units = static_cast<int>(offers_.size());
-    if (skMarch_ && row < 2) return;  // (a march's battles and their sides are the march's)
+    if (skMarch_ && row < 3) return;  // (a walk's battles and their sides are the walk's, and its gold is the level's)
     if (row == 0) {
         skMap_ = (skMap_ + by + kMapCount) % kMapCount;
         if (!kMaps[skMap_].siege) skDefend_ = false;
@@ -559,11 +564,12 @@ void Hud::skirmishStep(int row, int by) {
         skirmishFill();
     } else if (row == 3) {
         skSkill_ = (skSkill_ + (by < 0 ? 2 : 1)) % 3;
+        if (skMarch_) skirmishFill();
     } else if (row < 4 + units) {
         const size_t i = static_cast<size_t>(row - 4);
         // (The fire option's row counts squads of the row above it: never more than are bought.)
         const bool room = !offers_[i].fire || (i > 0 && bought_[i] < bought_[i - 1]);
-        if (by > 0 && room && skirmishSpent() + offers_[i].price <= kPurses[skGold_] && (offers_[i].cap == 0 || bought_[i] < offers_[i].cap)) ++bought_[i];
+        if (by > 0 && room && skirmishSpent() + offers_[i].price <= skirmishPurse() && (offers_[i].cap == 0 || bought_[i] < offers_[i].cap)) ++bought_[i];
         else if (by < 0 && bought_[i] > 0) --bought_[i];
         if (!offers_[i].fire && i + 1 < offers_.size() && offers_[i + 1].fire) bought_[i + 1] = std::min(bought_[i + 1], bought_[i]);
     }
@@ -597,8 +603,8 @@ void Hud::skirmishKey(Key k) {
     const int rows = skirmishRows(), units = static_cast<int>(offers_.size());
     error_.clear();
     switch (k) {
-        case Key::Up: skRow_ = (skRow_ + rows - 1) % rows; break;
-        case Key::Down: skRow_ = (skRow_ + 1) % rows; break;
+        case Key::Up: skRow_ = skMarch_ && skRow_ <= 3 ? rows - 1 : (skRow_ + rows - 1) % rows; break;
+        case Key::Down: skRow_ = skMarch_ && skRow_ + 1 >= rows ? 3 : (skRow_ + 1) % rows; break;
         case Key::Left: skirmishStep(skRow_, -1); break;
         case Key::Right: skirmishStep(skRow_, 1); break;
         case Key::Enter:
@@ -630,6 +636,7 @@ void Hud::skirmishClick(int what) {
         skRow_ = 1, skDefend_ = what > kSkSide;
     } else if (what >= kSkSkill && what < kSkSkill + 3) {
         skRow_ = 3, skSkill_ = what - kSkSkill;
+        if (skMarch_) skirmishFill();
     } else if (what == kSkUp || what == kSkDown) {
         skScroll_ = std::clamp(skScroll_ + (what == kSkUp ? -1 : 1), 0, std::max(0, units - kSkShown));
     } else if (what >= kSwatchHit && what < kSwatchHit + palette::kSwatches) {
@@ -639,7 +646,7 @@ void Hud::skirmishClick(int what) {
 
 void Hud::drawSkirmish(Overlay& o, float w, float h) {
     constexpr float pw = 856, ph = 580, kRow = 22;
-    const Rect p = page(o, w, h, pw, ph, skMarch_ ? "The Long Walk" : "Skirmish");
+    const Rect p = page(o, w, h, pw, ph, skMarch_ ? "Choose Your Army" : "Skirmish");
     const int units = static_cast<int>(offers_.size());
     const SkirmishMap& map = kMaps[skMap_];
     const float top = p.y + 60, c1 = p.x + 28, w1 = 300, c2 = c1 + w1 + 20, w2 = p.x + pw - 28 - c2;
@@ -648,12 +655,16 @@ void Hud::drawSkirmish(Overlay& o, float w, float h) {
     };
     float y = top;
     if (skMarch_) {
-        o.title(c1, y, "From The Shore To The Castle", kOrange, 17);
+        o.title(c1, y, "The Road", kOrange, 17);
         ui::section(o, c1, y + 24, w1, 306);
         float ty = y + 38;
         const std::vector<Json>& stages = read(illyria_march_stages()).items;
-        for (size_t i = 0; i < stages.size(); ++i, ty += 21) o.text(c1 + 16, ty, std::to_string(i + 1) + ".  " + stages[i].string, kInk, 14);
-        paragraph(o, c1 + 16, ty + 12, w1 - 32, "The army is bought once. The living go on to the next battle, wiser; the dead do not. A lord and three magi march with you. They, and dwarves, are never replaced.", kDim, 13, 18);
+        for (size_t i = 0; i < stages.size(); ++i, ty += 34) {
+            o.text(c1 + 16, ty, std::to_string(i + 1) + ".  " + stages[i].string, kInk, 16);
+            if (illyria_march_supplies(static_cast<int>(i))) supplyMark(o, c1 + w1 - 36, ty, 16);
+        }
+        supplyMark(o, c1 + 16, ty + 22, 16);
+        o.text(c1 + 40, ty + 23, "Recruit and resupply", kDim, 14);
         y += 344;
     } else {
         o.title(c1, y, "Battlefield", kOrange, 17);
@@ -682,26 +693,30 @@ void Hud::drawSkirmish(Overlay& o, float w, float h) {
         const float bx = c1 + 10 + (w1 - 20) / 3 * static_cast<float>(i), bw = (w1 - 20) / 3;
         if (i == skSkill_) ui::chosen(o, bx, y + 34, bw, kRow);
         else ui::well(o, bx, y + 34, bw, kRow);
-        o.text(bx + (bw - o.width(kSkillName[i], 14)) / 2, y + 37, kSkillName[i], i == skSkill_ ? ui::kDark : kInk, 14);
+        const char* level = skMarch_ ? kWalkLevel[i] : kSkillName[i];
+        o.text(bx + (bw - o.width(level, 14)) / 2, y + 37, level, i == skSkill_ ? ui::kDark : kInk, 14);
         hits_.push_back({bx, y + 34, bw, kRow, kSkSkill + i});
     }
     ring(3, c1 + 10, y + 34, w1 - 20, kRow);
-    o.text(c1 + 14, y + 68, kSkillLine[std::clamp(skSkill_, 0, 2)], kInk, fit(o, kSkillLine[std::clamp(skSkill_, 0, 2)], 13, w1 - 28));
+    const std::string means = skMarch_ ? std::to_string(kWalkPurse[std::clamp(skSkill_, 0, 2)]) + " gold" : kSkillLine[std::clamp(skSkill_, 0, 2)];
+    o.text(c1 + 14, y + 68, means, kInk, fit(o, means, 13, w1 - 28));
 
     // The army.
-    const int purse = kPurses[skGold_], left = purse - skirmishSpent();
+    const int purse = skirmishPurse(), left = purse - skirmishSpent();
     o.title(c2, top, "Your Army", kOrange, 17);
     ui::section(o, c2, top + 24, w2, kRow * kSkShown + 64);
     {
         // The purse: a wedge as the volumes are, and the gold left.
         const float gy = top + 36;
         o.text(c2 + 14, gy, "Gold", kInk, 14);
-        ui::slider(o, c2 + 58, gy, 170, static_cast<float>(skGold_) / static_cast<float>(kPurseCount - 1));
-        hits_.push_back({c2 + 54, gy - 4, 89, 24, kSkArrow + 4});
-        hits_.push_back({c2 + 143, gy - 4, 89, 24, kSkArrow + 5});
-        ring(2, c2 + 58, gy - 1, 170, 16);
+        if (!skMarch_) {
+            ui::slider(o, c2 + 58, gy, 170, static_cast<float>(skGold_) / static_cast<float>(kPurseCount - 1));
+            hits_.push_back({c2 + 54, gy - 4, 89, 24, kSkArrow + 4});
+            hits_.push_back({c2 + 143, gy - 4, 89, 24, kSkArrow + 5});
+            ring(2, c2 + 58, gy - 1, 170, 16);
+        }
         const std::string say = std::to_string(left) + " of " + std::to_string(purse) + " left";
-        o.text(c2 + 246, gy, say, left == 0 ? kDim : kGold, 14);
+        o.text(c2 + (skMarch_ ? 58 : 246), gy, say, left == 0 ? kDim : kGold, 14);
     }
     const float ly = top + 62, lw = w2 - 20 - ui::kBar;
     ui::well(o, c2 + 10, ly, w2 - 20, kRow * kSkShown);
@@ -742,8 +757,15 @@ void Hud::drawSkirmish(Overlay& o, float w, float h) {
     hits_.push_back({sx, ly, ui::kBar, kRow * kSkShown / 2, kSkUp});
     hits_.push_back({sx, ly + kRow * kSkShown / 2, ui::kBar, kRow * kSkShown / 2, kSkDown});
     const float cy = top + 24 + kRow * kSkShown + 64 + 14;
-    o.title(c2, cy, "Your Colour", kOrange, 17);
-    drawSwatches(o, c2 + 4, cy + 28, 156, 6);
+    // The eight banners, as the Campaign shows them; the one borne stands in the light.
+    o.title(c2, cy, "Your Banner", kOrange, 17);
+    const int worn = colour_ >= 0 ? colour_ : lord_;
+    for (int i = 0; i < 8; ++i) {
+        const float ex = c2 + 150 + 32 * static_cast<float>(i), ey = cy - 8;
+        ui::banner(o, i, ex, ey, 24, 32, i == worn ? 255 : 150);
+        if (i == worn) o.frame(ex - 3, ey - 3, 30, 38, 2, rgba(0xEFE8D6));
+        hits_.push_back({ex - 3, ey - 4, 30, 40, kSwatchHit + i});
+    }
     const float bx = p.x + pw - 28;
     pageButton(o, bx - 200, p.y + ph - 48, 200, skMarch_ ? "Start" : "To Battle", kSkRow + 4 + units, skRow_ == 4 + units);
     pageButton(o, bx - 308, p.y + ph - 48, 96, "Back", kSkRow + 5 + units, skRow_ == 5 + units);

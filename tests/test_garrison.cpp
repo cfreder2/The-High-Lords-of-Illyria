@@ -123,7 +123,7 @@ TEST(a_capitals_garrison_stands_as_one_bowmen_on_the_walk_foot_in_ranks_the_rest
         CHECK(s.gate != World::kNoGate);
         const Layout l = inspect(s);
         std::printf("  lord %d: %d bowmen on %zu embrasures and %d forward, %d foot, %d behind\n", lord, l.wall, l.embrasures.size(), l.forward, l.foot, l.rear);
-        CHECK(l.wall >= 12 && l.foot >= 24 && l.rear >= 1);
+        CHECK(l.wall >= 6 && l.foot >= 12 && l.rear >= 1);
         CHECK(l.wallOnWalk);  // every bowman at an embrasure of the walk, or forward on the outworks
         CHECK(l.forward >= 1 && l.forward * 4 <= l.wall + l.forward);  // (a quarter at most: a seat has outworks)
         CHECK(static_cast<int>(l.embrasures.size()) == l.wall - l.forward);  // one to an embrasure
@@ -156,7 +156,7 @@ TEST(men_sent_out_of_their_stations_go_back_to_them_when_stationed_again) {
     for (int t = 0; t < 150 * static_cast<int>(kTicksPerSecond); ++t) w.step({});
     const Layout l = inspect(s);
     std::printf("  %d bowmen: %zu at embrasures, %d forward\n", l.wall, l.embrasures.size(), l.forward);
-    CHECK(l.wall >= 12);
+    CHECK(l.wall >= 6);
     CHECK(l.wallOnWalk);
     // (Was one to an embrasure, every bowman, before a seat's outworks: a third of them now stand forward, on the bank over
     // the ditch and up the watchtowers, 3810769, and those are stations too. They go back to as many of each as they left.)

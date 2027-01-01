@@ -81,8 +81,10 @@ TEST(the_computer_goes_at_a_whole_squad_together) {
 }
 
 TEST(a_ring_has_no_flank_for_a_second_body_to_take) {
-    // Twelve foot between two sixes: a line is rolled up, a ring that stands is not.
-    int left[2] = {0, 0};
+    // Twelve foot fighting six, and six more at their backs: to a ring that stands every blow is at its front, to two ranks not.
+    // (2027-01-01: it used to count who was left after one fight. Over thirty fights the ring does no better at that than two
+    // ranks, before or since men turn at their own pace: docs/BALANCE.md "Who turns how fast".)
+    int met[2] = {0, 0};
     for (int k = 0; k < 2; ++k) {
         Ground g;
         g.m->setFights(1, false);
@@ -91,17 +93,15 @@ TEST(a_ring_has_no_flank_for_a_second_body_to_take) {
         g.b.setFormation(k == 0 ? Formation::Circle : Formation::DoubleLine);
         g.run(8);
         g.squad(1, UnitType::HeavyInfantry, 6, 28, 0, -1);
-        g.squad(1, UnitType::HeavyInfantry, 6, -28, 0, 1);
         g.m->setFights(1, true);
-        g.run(45);
-        for (sim::EntityId id : g.b.squads()[static_cast<size_t>(foot)].members) {
-            const sim::Unit& u = *g.b.world().findUnit(id);
-            left[k] += u.alive() && !u.routed;
+        for (int t = 0; t < 45 * 30; ++t) {
+            if (t == 9 * 30) g.squad(1, UnitType::HeavyInfantry, 6, -20, 0, 1);  // the second body, the first being at it
+            g.b.advance(1.0 / 30 + 1e-6);
+            for (const sim::TacticEvent& e : g.b.world().tactics())
+                met[k] += e.owner == 0 && e.kind == sim::TacticEvent::Kind::Square;
         }
-        // (Men fight it out now and do not run: how much of the foe is left tells the two apart where neither has a man over.)
-        for (const sim::Unit& u : g.b.world().units())
-            if (u.owner != g.b.world().findUnit(g.b.squads()[static_cast<size_t>(foot)].members[0])->owner) left[k] -= u.alive() && !u.routed;
     }
-    std::printf("  standing after, over the foe: ring %+d, two ranks %+d\n", left[0], left[1]);
-    CHECK(left[0] > left[1]);
+    std::printf("  blows at the side or back met as at the front: ring %d, two ranks %d\n", met[0], met[1]);
+    CHECK(met[0] >= 10);
+    CHECK(met[1] == 0);
 }

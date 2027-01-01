@@ -28,13 +28,13 @@ constexpr Lord kLords[8] = {
     {"The Moonward Order", "Moonhaven"},        {"Lord Malvoren", "Dreadspire"},
 };
 
-// The menu's rows, in layers (rowLayer): the front, and what Battle Mode, Settings, Horde Mode and Practice each open. (kResume: only with a
+// The menu's rows, in layers (rowLayer): the front, and what Battle Mode, Settings and Practice each open. (kResume: only with a
 // game in play.)
-enum Row { kResume, kConquest, kBattle, kHordeMenu, kPractice, kSettingsMenu, kSkirmish, kKoth, kCtf, kHorde, kMarch, kLab, kSandbox, kSettings, kControls, kFilm, kManual, kRoll, kLayerBack, kQuit, kRows };
+enum Row { kResume, kConquest, kBattle, kHorde, kMarch, kPractice, kSettingsMenu, kSkirmish, kKoth, kCtf, kLab, kSandbox, kSettings, kControls, kFilm, kManual, kRoll, kLayerBack, kQuit, kRows };
 constexpr int rowLayer(int row) {  // (kLayerBack: in all that are not the front)
-    return row >= kSkirmish && row <= kCtf ? 1 : row >= kSettings && row <= kRoll ? 2 : row == kHorde || row == kMarch ? 3 : row == kLab || row == kSandbox ? 4 : 0;
+    return row >= kSkirmish && row <= kCtf ? 1 : row >= kSettings && row <= kRoll ? 2 : row == kLab || row == kSandbox ? 3 : 0;
 }
-constexpr int layerRow(int layer) { return layer == 1 ? kBattle : layer == 2 ? kSettingsMenu : layer == 3 ? kHordeMenu : kPractice; }  // (the front's row that opens it)
+constexpr int layerRow(int layer) { return layer == 1 ? kBattle : layer == 2 ? kSettingsMenu : kPractice; }  // (the front's row that opens it)
 constexpr int kSoundRows = 4;
 constexpr const char* kVolumeName[kSoundRows] = {"Master", "Effects", "Voices", "Ambience"};
 constexpr const char* kVolumeKey[kSoundRows] = {"vol_master", "vol_sfx", "vol_voice", "vol_ambience"};
@@ -117,6 +117,16 @@ inline float paragraph(Overlay& o, float x, float y, float w, const std::string&
 inline std::string clockText(int seconds) {
     seconds = std::max(0, seconds);
     return std::to_string(seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") + std::to_string(seconds % 60);
+}
+
+// Where the Long Walk's army finds recruits and stores: a small supply crate with a cross of gold on it, `size` points across.
+inline void supplyMark(Overlay& o, float x, float y, float size, int alpha = 255) {
+    const float b = size / 7, m = size / 2;
+    o.rect(x - 1.5f, y - 1.5f, size + 3, size + 3, rgba(0x0B0A08, alpha));
+    o.shade(x, y, size, size, rgba(0x8A6238, alpha), rgba(0x5A3D22, alpha));
+    o.frame(x, y, size, size, 1.5f, rgba(0xB98A52, alpha));
+    o.rect(x + m - b, y + 1.3f * b, 2 * b, size - 2.6f * b, rgba(0xFFE2A0, alpha));
+    o.rect(x + 1.3f * b, y + m - b, size - 2.6f * b, 2 * b, rgba(0xFFE2A0, alpha));
 }
 
 }  // namespace illyria::native

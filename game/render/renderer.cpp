@@ -421,6 +421,9 @@ bool Renderer::buildPrograms() {
         s.p.frost = glGetUniformLocation(s.p.id, "uFrost");
         s.p.frostCount = glGetUniformLocation(s.p.id, "uFrostCount");
         s.p.dark = glGetUniformLocation(s.p.id, "uDark");
+        s.p.hide = glGetUniformLocation(s.p.id, "uHide");
+        s.p.eyes = glGetUniformLocation(s.p.id, "uEyes");
+        s.p.eyeSize = glGetUniformLocation(s.p.id, "uEyeSize");
         s.p.climateRect = glGetUniformLocation(s.p.id, "uClimateRect");
         s.p.oaks = glGetUniformLocation(s.p.id, "uOaks");
         s.p.atlasCells = glGetUniformLocation(s.p.id, "uAtlasCells");
@@ -2376,6 +2379,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     moveScraps(battle, gameSeconds, sinceLastDraw);
     litByLords(battle, sinceLastDraw);
     ManPass pass{battle, decals, arrows, bars, boxes, gore, camRight, gameSeconds, sinceLastDraw, won};
+    if (showUnits_) pushChildren(pass);
     if (showUnits_) pushMounts(pass);  // (before the men: a mount falls from the pose it was last ridden in)
     for (size_t i = 0; i < (showUnits_ ? units.size() : 0); ++i) {
         const sim::Unit& u = units[i];

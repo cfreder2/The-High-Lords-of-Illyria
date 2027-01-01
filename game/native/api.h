@@ -13,6 +13,8 @@ const char* illyria_skirmish_offers();
 const char* illyria_skirmish_buy(int budget, int engines);
 const char* illyria_march_state();  // the March's book (march.h): {} with none
 const char* illyria_march_stages();       // its battles' names, in order
+void illyria_test_finale();
+int illyria_march_supplies(int stage);    // 1: recruits and stores are had after that battle
 int illyria_menu_view(int kind, int n);  // the land behind a page of the menu: 1 the Long Walk's road, n battles won; 2 a place to hold; 0 none
 const char* illyria_road();              // that road on the screen
 const char* illyria_horde_ground(int place, int difficulty, int holders, int waves);  // that hill on the screen, and what comes at it
@@ -25,6 +27,7 @@ void illyria_march_end();
 const char* illyria_mode_hud();    // a match's own state ("{}" with none); the Tactics Lab's: mode_lab.h
 const char* illyria_lab_drills();  // the Tactics Lab's list
 void illyria_sandbox_fight(int side, int on);
+void illyria_sandbox_dark(int side);
 int illyria_sandbox_cast(const char* what, float x, float y);
 int illyria_sandbox_spawn(int type, int side, int count, float x, float y);
 void illyria_sandbox_side(int side);

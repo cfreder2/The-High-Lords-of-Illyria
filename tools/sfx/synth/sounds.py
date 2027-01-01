@@ -950,32 +950,6 @@ def frog(rng, v):
     return trim_tail(x, -50)
 
 
-def fly(rng, dur):
-    t = t_axis(dur)
-    walk = np.cumsum(rng.standard_normal(len(t))) / np.sqrt(SR) * 40
-    walk = lowpass(walk, 3, 1)
-    f = rng.uniform(190, 290) + walk
-    buzz = osc(f, "saw") + 0.5 * osc(f * 2.01, "saw")
-    buzz = lowpass(buzz, 2600, 2)
-    # Darting near and away.
-    near = gusts(rng, dur, rng.uniform(0.3, 0.8), 0.9) ** 2
-    return buzz * near
-
-
-@recipe("snd_amb_carrion_flies", space=(0, 0), loop=LOOP)
-def flies(rng, v):
-    dur = LOOP + 1.0
-    t = t_axis(dur)
-    mix = np.zeros((len(t), 2))
-    for k in range(6):
-        p = np.sin(2 * np.pi * rng.uniform(0.05, 0.2) * t + rng.uniform(0, 6)) * 0.8
-        f = fly(rng, dur)
-        a = (p + 1) * np.pi / 4
-        mix[:, 0] += f * np.cos(a)
-        mix[:, 1] += f * np.sin(a)
-    return loopify(mix * 0.3, 1.0)
-
-
 def war_hit(rng, f0, dur=0.9, shares=(0.46, 0.30, 0.24)):
     """One stroke on a big drum: the note, the shell and the skin (which is
     what is left of it on a small speaker)."""

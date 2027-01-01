@@ -50,8 +50,8 @@ std::shared_ptr<const Region> laidGround(const Region& window, const MadeGround&
             const int32_t x = ix * kCell + kCell / 2 - mid, y = iy * kCell + kCell / 2 - mid;
             Ground& cell = rg.ground_[static_cast<size_t>(iy) * static_cast<size_t>(cells) + static_cast<size_t>(ix)];
             if (outside(x, y) > 0) {
-                // (Round it: no water or road left half made in the margin.)
-                if (outside(x, y) < kLaidMargin && cell != Ground::Forest && cell != Ground::Rock) cell = Ground::Plains;
+                // (Round it: no water or road left half made in the margin, nor a mountain's bare foot cleared of its stones.)
+                if (outside(x, y) < kLaidMargin && cell != Ground::Forest) cell = Ground::Plains;
                 continue;
             }
             cell = Ground::Plains;

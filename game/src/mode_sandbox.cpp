@@ -35,8 +35,8 @@ SandboxMode& SandboxMode::start(Battle& b, const SandboxOptions& o) {
     b.setZone(mid, static_cast<float>(o.radiusM), kZonePctPerSecond);
     b.setLocalSide(0);
     if (o.bare) return m;
-    m.spawn(b, sim::UnitType::HeavyInfantry, 0, 12, mid + V3{-18, 0, 0});
-    m.spawn(b, sim::UnitType::HeavyInfantry, 1, 12, mid + V3{18, 0, 0});
+    m.spawn(b, sim::UnitType::HeavyInfantry, 0, 6, mid + V3{-18, 0, 0});
+    m.spawn(b, sim::UnitType::HeavyInfantry, 1, 6, mid + V3{18, 0, 0});
     return m;
 }
 

@@ -441,8 +441,8 @@ TEST(a_conquests_fight_is_told_on_the_squads_cards) {
         int n = 0;
         for (const uint32_t id : {mine, theirs}) {
             const Conquest::Stack* s = c.findStack(id);
-            if (!s) return 48;
-            for (const Army& a : s->armies) n += 12 - a.soldiers;
+            if (!s) return 24;
+            for (const Army& a : s->armies) n += a.fullStrength - a.soldiers;
         }
         return n;
     };

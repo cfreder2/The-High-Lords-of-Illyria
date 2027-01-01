@@ -98,9 +98,9 @@ void HordeMode::setUp(Battle& b) {
         const V3 face = toV3(d);
         const std::string own = kSeatNames[s];
         heroes_[static_cast<size_t>(s)] = raise(b, s, kHeroNames[s], kHolders, UnitType::Hero, 1, at(6, 0), face);
-        raise(b, s, own + " Warriors", kHolders, UnitType::Warrior, 8, at(13, 0), face);
+        raise(b, s, own + " Warriors", kHolders, UnitType::Warrior, 6, at(13, 0), face);
         raise(b, s, own + " Pikes", kHolders, UnitType::Pikemen, 6, at(10, 13), face);
-        raise(b, s, own + " Bowmen", kHolders, UnitType::Archers, 8, at(2, -9), face);
+        raise(b, s, own + " Bowmen", kHolders, UnitType::Archers, 6, at(2, -9), face);
         raise(b, s, own + " Menders", kHolders, UnitType::Journeyman, 2, at(-2, 3), face);
     }
     phase_ = Phase::Muster;

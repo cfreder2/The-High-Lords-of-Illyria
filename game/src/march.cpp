@@ -15,12 +15,12 @@ const March::Stage& March::stageInfo(int stage) {
     // parts of a hundred of the army's cost (in a siege the keepers raise two thirds of it and the besiegers half as much
     // again, 175 parts before a place with outworks: Battle::kSiegeOddsPct, kFortifiedOddsPct); `siegeSeconds` the time the
     // player has to take a town. To try a curve without a build: ILLYRIA_MARCH_PCT (docs/PLAYTEST.md).
-    static const Stage kStages[kBattles] = {{"Brackenford", Scenario::Siege, false, 40, 8 * 60, "Brackenford"},
+    static const Stage kStages[kBattles] = {{"Brackenford", Scenario::Siege, false, 34, 8 * 60, "Brackenford"},
                                             {"Ashcombe", Scenario::Siege, true, 40, 0, "Ashcombe"},
-                                            {"The Open Field", Scenario::Field, false, 55, 0, ""},
-                                            {"The Ford", Scenario::Ford, false, 50, 0, ""},
-                                            {"Briarwick", Scenario::Siege, false, 45, 8 * 60, "Briarwick"},
-                                            {"Grathmaw", Scenario::Capital, false, 45, 13 * 60, "Grathmaw"}};
+                                            {"The Open Field", Scenario::Field, false, 28, 0, ""},
+                                            {"The Ford", Scenario::Ford, false, 24, 0, ""},
+                                            {"Briarwick", Scenario::Siege, false, 28, 8 * 60, "Briarwick"},
+                                            {"Grathmaw", Scenario::Capital, false, 34, 13 * 60, "Grathmaw"}};
     return kStages[std::clamp(stage, 0, kBattles - 1)];
 }
 
@@ -70,8 +70,10 @@ SkirmishSetup March::setup() const {
     s.easy = easy;
     s.budget = budget;
     s.defend = st.defend;
-    s.foePurse = std::max(1, budget * st.foePct / 100);
+    s.foePurse = std::max(1, kHost * st.foePct / 100);
     s.siegeSeconds = st.siegeSeconds;
+    // (The twins: the girl is held at Briarwick, and her brother in the keep of Grathmaw.)
+    s.captive = stage == kBattles - 1 ? SkirmishSetup::Captive::Boy : stage == kBattles - 2 ? SkirmishSetup::Captive::Girl : SkirmishSetup::Captive::None;
     s.town = st.town;
     s.dark = true;
     for (const Squad& q : squads) {
@@ -147,7 +149,7 @@ namespace {
 int menCost(const March& m, size_t squad) {
     const March::Squad& q = m.squads[squad];
     const int missing = q.full - static_cast<int>(q.men.size());
-    if (missing <= 0 || March::irreplaceable(q.type)) return 0;
+    if (!m.supplied() || missing <= 0 || March::irreplaceable(q.type)) return 0;
     return (sim::Conquest::price(q.type, q.fire) * missing + q.full - 1) / q.full;  // (a recruit to a squad with fire comes with his store)
 }
 }  // namespace
@@ -166,7 +168,7 @@ void March::load(size_t squad, int& carried, int& full) const {
 }
 
 int March::fireCost(size_t squad) const {
-    if (over() || squad >= squads.size()) return 0;
+    if (!supplied() || squad >= squads.size()) return 0;
     const Squad& q = squads[squad];
     if (!sim::fireOption(q.type)) return 0;
     const int whole = std::max(1, sim::Conquest::squadSize(q.type));
@@ -187,7 +189,7 @@ bool March::buyFire(size_t squad) {
 }
 
 int March::resupplyCost(size_t squad) const {
-    if (over() || squad >= squads.size() || squads[squad].fire) return 0;  // (the fire option's stores: fireCost)
+    if (!supplied() || squad >= squads.size() || squads[squad].fire) return 0;  // (the fire option's stores: fireCost)
     int carried, full;
     load(squad, carried, full);
     if (full <= 0 || carried >= full) return 0;

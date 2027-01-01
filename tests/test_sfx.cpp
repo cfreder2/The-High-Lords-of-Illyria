@@ -106,7 +106,7 @@ TEST(sfx_manifest_covers_every_sound_the_code_plays) {
             CHECK(false);
         }
     // The ambience loops the page fades (sfx.js) are there too.
-    for (const char* loop : {"snd_amb_wind_mountain", "snd_amb_wind_valley", "snd_amb_swamp_insects", "snd_amb_carrion_flies",
+    for (const char* loop : {"snd_amb_wind_mountain", "snd_amb_wind_valley", "snd_amb_swamp_insects",
                              "snd_amb_war_drums", "snd_amb_rain_light", "snd_amb_rain_heavy", "snd_ui_click", "snd_ui_page_turn"})
         CHECK(byId.count(loop) == 1);
     for (const char* loop : kLayerNames) CHECK(byId.count(loop) == 1 && (*byId[loop])["emitted_by"].str == "ambience");
@@ -225,9 +225,9 @@ TEST(only_what_is_in_earshot_is_heard) {
     CHECK(far.empty());
 }
 
-// A man taken out of the world (the conquest's fights put men in it and take them out) is no casualty, no body for the
-// flies, and no voice; and the next man to take his place has none of his past (what he was last tick, when he last spoke).
-TEST(a_man_taken_out_of_the_world_is_no_casualty_no_fly_and_no_voice_and_his_place_has_no_past) {
+// A man taken out of the world (the conquest's fights put men in it and take them out) is no casualty and has no
+// voice; and the next man to take his place has none of his past (what he was last tick, when he last spoke).
+TEST(a_man_taken_out_of_the_world_is_no_casualty_and_no_voice_and_his_place_has_no_past) {
     sim::World w(sim::WorldConfig{});
     std::vector<sim::EntityId> mine;
     for (int i = 0; i < 10; ++i) mine.push_back(w.spawnUnit(0, {m(0), m(i * 2), m(0)}, kEast, sim::unitStats(UnitType::LightInfantry)));
@@ -250,30 +250,6 @@ TEST(a_man_taken_out_of_the_world_is_no_casualty_no_fly_and_no_voice_and_his_pla
         CHECK(c.situation != Situation::Casualties && c.situation != Situation::SevereCasualties && c.situation != Situation::TotalCasualties);
         CHECK(c.speaker == sim::kNoEntity || w.findUnit(c.speaker) != nullptr);  // (nobody speaks who is not in the world)
     }
-
-    // The flies: bodies near the view draw them; the same bodies taken out of the world do not.
-    const auto flies = [](bool removeThem) {
-        sim::World f(sim::WorldConfig{});
-        std::vector<sim::EntityId> ids;
-        for (int i = 0; i < 14; ++i) {
-            sim::UnitStats frail = sim::unitStats(UnitType::LightInfantry);
-            frail.maxHp = 1;
-            frail.aggroRange = sim::Fixed::zero();
-            ids.push_back(f.spawnUnit(1, {m(4), m(i), m(0)}, kWest, frail));
-        }
-        for (int i = 0; i < 14; ++i) f.launchPart(sim::RemainKind::Head, 0, {m(-1), m(i), sim::Fixed::fromRatio(6, 5)}, {m(14), m(0), sim::Fixed::one()});
-        for (int i = 0; i < 3 * sim::kTicksPerSecond; ++i) f.step({});
-        int fallen = 0;
-        for (sim::EntityId id : ids) fallen += !f.findUnit(id)->alive();
-        CHECK(fallen > 6);
-        if (removeThem)
-            for (sim::EntityId id : ids) f.removeUnit(id);
-        Sfx s;
-        listen(f, {4, 7, 0}, 30, 20, 0, &s);
-        return s.ambience().flies;
-    };
-    CHECK(flies(false) > 0);
-    CHECK(flies(true) == 0);
 
     // The place he left, given to another the same tick: that man was not seen to be wounded, to have won a kill, or to
     // have spoken. A cue for him is a cue for a man who is there (kills and wounds count from the day he comes).

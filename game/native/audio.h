@@ -22,9 +22,13 @@ void sfxCue(const char* id, float gain, float pan, float dist, float delay, floa
 void uiCue(const char* id);  // sfxCue(id, 1, 0, 0, 0, 0, 1)
 // A line of a voice (game/src/voice.cpp's cue): at most three at once, 300 ms between starts unless grave.
 void voiceCue(const char* set, const char* situation, bool enemy, float pan, float gain, int priority);
+// A long line spoken to the player: voice/spoken/NAME.mp3, one at a time (another cuts it short), the rest of the sound beneath it.
+// It is fetched when asked for. speakStop: it fades out. Nothing happens if there is no such file.
+void speak(const std::string& name);
+void speakStop();
 // One ambience loop by its id, faded to `level` (0 stops it); and the nine the battle has always sent, through the same.
 void layer(const char* id, float level, float pan);
-void ambience(float windMountain, float windValley, float swamp, float swampPan, float flies, float fliesPan, float drums, float drumsPan,
+void ambience(float windMountain, float windValley, float swamp, float swampPan, float drums, float drumsPan,
               float rain);
 // Paused: the effects and voices in flight fade out (80 ms) and none start; the ambience drops to 35%.
 void setPaused(bool paused);

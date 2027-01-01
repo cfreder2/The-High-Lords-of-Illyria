@@ -21,14 +21,21 @@ float segmentAway(RoadPoint p, RoadPoint a, RoadPoint b) {
 }
 
 // What a step on each square costs a marching army: little on a road, more over the fields, most through water.
-std::vector<float> groundCost(const sim::Continent& c) {
+// (`pass`: the last march, from Briarwick over the mountain to the castle. Not by the roads, which would take them back the way
+// they came: straight over, where the mountain is lowest.)
+std::vector<float> groundCost(const sim::Continent& c, bool pass) {
     std::vector<float> cost(static_cast<size_t>(kCols) * kRows, 0);
     for (int y = 0; y < kRows; ++y)
         for (int x = 0; x < kCols; ++x) {
             const sim::Fixed fx = sim::Fixed::fromInt(x * kStep + kStep / 2), fy = sim::Fixed::fromInt(y * kStep + kStep / 2);
             sim::Fixed surface;
             cost[static_cast<size_t>(y) * kCols + static_cast<size_t>(x)] = c.waterSurface(fx, fy, surface) ? 60.0f : 3.0f;
+            if (pass && x > kCols / 2) {
+                const float m = static_cast<float>(c.landform(fx, fy).mountain.toDouble());
+                cost[static_cast<size_t>(y) * kCols + static_cast<size_t>(x)] *= 1 + m / 90 + (m > 50 ? 6.0f : 0.0f);
+            }
         }
+    if (pass) return cost;
     for (const sim::Polyline& r : c.roads())
         for (size_t i = 0; i + 1 < r.points.size(); ++i) {
             const double ax = r.points[i].x.toDouble(), ay = r.points[i].y.toDouble(), bx = r.points[i + 1].x.toDouble(), by = r.points[i + 1].y.toDouble();
@@ -98,8 +105,8 @@ RoadMap make(const sim::Continent& c) {
     RoadPoint shore = m.stops.front().at;
     while (shore.x > 20 && c.landDistance(sim::Fixed::fromInt(static_cast<int>(shore.x) - 20), sim::Fixed::fromInt(static_cast<int>(shore.y))) > sim::Fixed::zero()) shore.x -= 4;
     m.stops.insert(m.stops.begin(), {"The Landing", shore, false, false});
-    const std::vector<float> cost = groundCost(c);
-    for (size_t k = 0; k + 1 < m.stops.size(); ++k) m.legs.push_back(way(cost, m.stops[k].at, m.stops[k + 1].at));
+    const std::vector<float> cost = groundCost(c, false), over = groundCost(c, true);
+    for (size_t k = 0; k + 1 < m.stops.size(); ++k) m.legs.push_back(way(k + 2 == m.stops.size() ? over : cost, m.stops[k].at, m.stops[k + 1].at));
     return m;
 }
 

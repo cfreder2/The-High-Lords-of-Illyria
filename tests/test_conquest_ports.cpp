@@ -97,7 +97,7 @@ TEST(a_band_lands_dry_and_stays_dry) {
                     dry += (!landed || w.standable(u->pos)) && !w.region()->underWater(u->pos.x, u->pos.y) && !w.lostToWater(u->pos);
                     far = std::max(far, std::hypot(m.ax - p.x, m.ay - p.y) / 1000.0);
                 }
-            CHECK(men >= 25 && men == all && dry == men);  // (and none has been hurt to death by a town's bows)
+            CHECK(men >= 13 && men == all && dry == men);  // (and none has been hurt to death by a town's bows)
             CHECK(far < 75);  // (all of them by their ship)
         }
     };

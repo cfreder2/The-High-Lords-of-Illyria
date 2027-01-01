@@ -239,7 +239,7 @@ TEST(fire_option_in_a_conquest_town_is_paid_with_the_squad_and_plain_is_the_plai
     if (!with) return;
     int32_t carried = 0, full = 0;
     Conquest::fireLoad(*with, carried, full);
-    CHECK(carried == 8 && full == 8);
+    CHECK(carried == 4 && full == 4);
     c.prepareWorld();
     for (const Man& m : with->men) CHECK(m.unit && c.world()->findUnit(m.unit)->ammo == 1 && c.world()->findUnit(m.unit)->stats.ranged.kind == ProjectileKind::Molotov);
     CHECK(Conquest::upkeep(UnitType::LightCavalry) == 4);  // (as a plain squad's: the store eats nothing)
@@ -266,7 +266,7 @@ TEST(fire_option_a_refit_in_a_home_town_gives_it_or_makes_up_what_was_spent_and_
     if (!guard) return;
     const uint32_t id = guard->id;
     ConquestOrders::gold(c, 0) = 59;
-    CHECK(c.refitPrice(stack, id) == 60);  // twelve archers, five gold a man
+    CHECK(c.refitPrice(stack, id) == 60);  // twelve archers, ten gold a man
     order(c, Conquest::Order::Kind::Refit, stack, static_cast<int32_t>(id));
     c.step();
     CHECK(armyOf(c, 0, UnitType::Archers, true) == nullptr && c.sides()[0].gold == 59);  // (not the gold: nothing)
@@ -279,7 +279,7 @@ TEST(fire_option_a_refit_in_a_home_town_gives_it_or_makes_up_what_was_spent_and_
     for (const Man& m : with->men) CHECK(c.world()->findUnit(m.unit)->fireArrows == kFireArrows);
     CHECK(c.refitPrice(stack, id) == 0);  // (a full load: nothing to buy)
     // Seven fire arrows loosed (one man three, another four): they stay spent through a dawn in his own town, and are
-    // bought again at a gold each.
+    // bought again at two gold each.
     World* w = c.presentedWorld();
     w->restoreLoad(with->men[0].unit, -1, -1, 2);
     w->restoreLoad(with->men[1].unit, -1, -1, 1);
@@ -288,13 +288,13 @@ TEST(fire_option_a_refit_in_a_home_town_gives_it_or_makes_up_what_was_spent_and_
     CHECK(with->men[0].arrows == 2 && with->men[1].arrows == 1 && with->men[2].arrows == -1);
     int32_t carried = 0, full = 0;
     Conquest::fireLoad(*with, carried, full);
-    CHECK(carried == 53 && full == 60 && c.refitPrice(stack, id) == 7 && Conquest::refillPrice(UnitType::Archers, 7) == 7);
-    CHECK(Conquest::refillPrice(UnitType::LightCavalry, 3) == 15 && Conquest::refillPrice(UnitType::LightCavalry, 8) == 40);
+    CHECK(carried == 23 && full == 30 && c.refitPrice(stack, id) == 14 && Conquest::refillPrice(UnitType::Archers, 7) == 14);
+    CHECK(Conquest::refillPrice(UnitType::LightCavalry, 3) == 30 && Conquest::refillPrice(UnitType::LightCavalry, 4) == 40);
     const int32_t gold = c.sides()[0].gold;
     order(c, Conquest::Order::Kind::Refit, stack, static_cast<int32_t>(id));
     c.step();
     with = armyOf(c, 0, UnitType::Archers, true);
-    CHECK(c.sides()[0].gold == gold - 7 && with->men[0].arrows == -1 && c.world()->findUnit(with->men[0].unit)->fireArrows == kFireArrows);
+    CHECK(c.sides()[0].gold == gold - 14 && with->men[0].arrows == -1 && c.world()->findUnit(with->men[0].unit)->fireArrows == kFireArrows);
     // Away from a town of its own there is nothing to buy.
     uint32_t far = c.raise(0, c.cities()[static_cast<size_t>(capitalOf(c, 0))].cx + 2, c.cities()[static_cast<size_t>(capitalOf(c, 0))].cy, {UnitType::LightCavalry});
     CHECK(c.refitPrice(far, c.findStack(far)->armies[0].id) == 0);
@@ -321,7 +321,7 @@ TEST(fire_option_and_spent_stores_are_kept_from_fight_to_fight_and_in_a_save) {
     if (!find(UnitType::Archers) || !find(UnitType::LightCavalry)) return;
     World* w = c.presentedWorld();
     w->restoreLoad(find(UnitType::LightCavalry)->men[0].unit, -1, 0);
-    w->restoreLoad(find(UnitType::LightCavalry)->men[5].unit, -1, 0);
+    w->restoreLoad(find(UnitType::LightCavalry)->men[3].unit, -1, 0);
     w->restoreLoad(find(UnitType::Archers)->men[3].unit, -1, -1, 1);
     for (int t = 0; t < 40; ++t) c.step();
     // Out of the world and back, as between fights and on a boat: the same men with the same stores.
@@ -329,7 +329,7 @@ TEST(fire_option_and_spent_stores_are_kept_from_fight_to_fight_and_in_a_save) {
     for (int t = 0; t < 40; ++t) c.step();
     const Army* a = find(UnitType::Archers);
     const Army* r = find(UnitType::LightCavalry);
-    CHECK(a->fire && r->fire && r->men[0].ammo == 0 && r->men[5].ammo == 0 && r->men[1].ammo == -1 && a->men[3].arrows == 1);
+    CHECK(a->fire && r->fire && r->men[0].ammo == 0 && r->men[3].ammo == 0 && r->men[1].ammo == -1 && a->men[3].arrows == 1);
     CHECK(c.world()->findUnit(r->men[0].unit)->ammo == 0 && c.world()->findUnit(r->men[1].unit)->ammo == 1 && c.world()->findUnit(a->men[3].unit)->fireArrows == 1 &&
           c.world()->findUnit(a->men[4].unit)->fireArrows == kFireArrows);
     // A town training with the option, too.
@@ -349,12 +349,12 @@ TEST(fire_option_and_spent_stores_are_kept_from_fight_to_fight_and_in_a_save) {
     CHECK(back->cities()[static_cast<size_t>(home)].fire);
     const Army* ba = armyOf(*back, 0, UnitType::Archers, true);
     const Army* br = armyOf(*back, 0, UnitType::LightCavalry, true);
-    CHECK(ba && br && ba->id == a->id && br->men[0].ammo == 0 && br->men[5].ammo == 0 && br->men[1].ammo == -1 && ba->men[3].arrows == 1 && ba->men[2].arrows == -1);
+    CHECK(ba && br && ba->id == a->id && br->men[0].ammo == 0 && br->men[3].ammo == 0 && br->men[1].ammo == -1 && ba->men[3].arrows == 1 && ba->men[2].arrows == -1);
     if (!ba || !br) return;
     CHECK(back->world()->findUnit(br->men[0].unit)->ammo == 0 && back->world()->findUnit(ba->men[3].unit)->fireArrows == 1);
     int32_t carried = 0, full = 0;
     Conquest::fireLoad(*br, carried, full);
-    CHECK(carried == 6 && full == 8 && back->refitPrice(horse, riders) == 10);
+    CHECK(carried == 2 && full == 4 && back->refitPrice(horse, riders) == 20);
     for (int t = 0; t < Conquest::kTicksPerDay / 2; ++t) c.step(), back->step();
     CHECK(back->checksum() == c.checksum());
 }
@@ -449,8 +449,8 @@ TEST(fire_option_at_the_skirmish_muster_is_charged_and_fielded_and_a_plain_squad
     for (const Squad& s : b.squads()) {
         if (s.owner != Battle::kPlayer) continue;
         const Battle::Load load = b.squadLoad(s);
-        if (s.type == UnitType::Archers) CHECK(s.fire ? (load.ammo == 60 && load.ammoMax == 60 && load.bought) : (load.ammoMax == 0 && !load.bought));
-        if (s.type == UnitType::LightCavalry) CHECK(s.fire ? (load.ammo == 8 && load.ammoMax == 8) : load.ammoMax == 0);
+        if (s.type == UnitType::Archers) CHECK(s.fire ? (load.ammo == 30 && load.ammoMax == 30 && load.bought) : (load.ammoMax == 0 && !load.bought));
+        if (s.type == UnitType::LightCavalry) CHECK(s.fire ? (load.ammo == 4 && load.ammoMax == 4) : load.ammoMax == 0);
         if (s.type == UnitType::Archers || s.type == UnitType::LightCavalry) CHECK(s.name == std::string(unitTypeName(s.type)) + (s.fire ? " 2" : " 1"));
     }
     // The card shows a bought store however large, and none for a plain squad.
@@ -549,20 +549,22 @@ TEST(fire_option_on_the_march_is_bought_with_the_army_or_in_camp_and_its_stores_
         const FireCount n = fireOf(b, Battle::kPlayer);
         CHECK(n.bows == 1 && n.horse == 0 && n.plainWithStore == 0);
     }
-    // In camp: the plain riders may be given it, five gold a man; the archers with a full load have nothing to buy.
+    // In camp: the plain riders may be given it, ten gold a man; the archers with a full load have nothing to buy.
+    m.stage = 1;  // (Brackenford freed: only a town has anything to sell, March::supplied)
     CHECK(m.fireCost(horse) == 40 && m.fireCost(plainBows) == 60 && m.fireCost(fireBows) == 0 && m.fireCost(find("Heavy Infantry 1")) == 0);
     m.purse = 39;
     CHECK(!m.buyFire(horse) && !m.squads[horse].fire && m.purse == 39);
     m.purse = 50;
     CHECK(m.buyFire(horse) && m.squads[horse].fire && m.purse == 10 && m.fireCost(horse) == 0);
-    // A battle: three bottles thrown, seven fire arrows loosed, two riders dead. The stores stay spent; the purse spent
+    m.stage = 0;
+    // A battle: two bottles thrown, seven fire arrows loosed, a rider dead. The stores stay spent; the purse spent
     // as far as it goes fills the men and leaves the stores; they are bought again at the price they were bought at.
     std::vector<illyria::game::CarriedSquad> after = m.setup().roster;
     for (illyria::game::CarriedSquad& sq : after) {
         if (sq.name == "Light Cavalry") {
             CHECK(sq.fire);
-            sq.men[0].ammo = sq.men[1].ammo = sq.men[2].ammo = 0;
-            sq.men.resize(6);
+            sq.men[0].ammo = sq.men[1].ammo = 0;
+            sq.men.resize(3);
         }
         if (sq.name == "Archers 2") sq.men[0].arrows = 0, sq.men[1].arrows = 3;
     }
@@ -570,28 +572,28 @@ TEST(fire_option_on_the_march_is_bought_with_the_army_or_in_camp_and_its_stores_
     const size_t h = find("Light Cavalry"), f = find("Archers 2");
     int carried = 0, full = 0;
     m.load(h, carried, full);
-    CHECK(carried == 3 && full == 6 && m.fireCost(h) == 15 && m.resupplyCost(h) == 0);
+    CHECK(carried == 1 && full == 3 && m.fireCost(h) == 20 && m.resupplyCost(h) == 0);
     m.load(f, carried, full);
-    CHECK(carried == 53 && full == 60 && m.fireCost(f) == 7);
+    CHECK(carried == 23 && full == 30 && m.fireCost(f) == 14);
     {  // (the next battle seats them with what they have left)
         const Battle b(4, m.scenario(), m.setup());
         int bottles = 0, arrows = 0;
         for (const Squad& s : b.squads())
             if (s.owner == Battle::kPlayer && s.fire)
                 for (const EntityId id : s.members) bottles += b.world().units()[id - 1].ammo, arrows += b.world().units()[id - 1].fireArrows;
-        CHECK(bottles == 3 && arrows == 53);
+        CHECK(bottles == 1 && arrows == 23);
         for (const illyria::game::CarriedSquad& sq : b.carried())
             if (sq.name == "Archers 2") CHECK(sq.fire && sq.men[0].arrows == 0 && sq.men[1].arrows == 3 && sq.men[2].arrows == -1);
     }
     m.purse = 100;
     const int men = m.reinforceCost(h);
-    CHECK(men == (55 * 2 + 7) / 8);  // two recruits to a squad with fire come with their bottles: (15 + 40) / 8 a man
+    CHECK(men == (55 + 3) / 4);  // a recruit to a squad with fire comes with his bottle: (15 + 40) / 4 a man
     m.reinforceAll();
     m.load(h, carried, full);
-    CHECK(m.squads[h].men.size() == 8 && carried == 5 && full == 8 && m.fireCost(h) == 15 && m.purse == 100 - men);
+    CHECK(m.squads[h].men.size() == 4 && carried == 2 && full == 4 && m.fireCost(h) == 20 && m.purse == 100 - men);
     const int purse = m.purse;
-    CHECK(m.buyFire(h) && m.purse == purse - 15 && m.fireCost(h) == 0);
-    CHECK(m.buyFire(f) && m.purse == purse - 15 - 7);
+    CHECK(m.buyFire(h) && m.purse == purse - 20 && m.fireCost(h) == 0);
+    CHECK(m.buyFire(f) && m.purse == purse - 20 - 14);
     // The line of text keeps the option and the fire arrows left; a line from before the option gives its riders and
     // archers the option.
     after = m.setup().roster;
@@ -604,7 +606,7 @@ TEST(fire_option_on_the_march_is_bought_with_the_army_or_in_camp_and_its_stores_
     March old;
     CHECK(March::load("march1;300;0;1;40;0;S|Archers|2|12|0|1|1000.0.0.1,1000.0.0.1;S|Light Cavalry|4|8|0|1|1000.0.0.1.0.0,900.0.0.1;S|Pikemen|3|12|0|1|1000.0.0.1", old));
     CHECK(old.squads.size() == 3 && old.squads[0].fire && old.squads[1].fire && !old.squads[2].fire && old.squads[1].men[0].ammo == 0 && old.squads[1].men[1].ammo == -1);
-    CHECK(old.fireCost(1) == 5);  // (the bottle he had thrown is still thrown: five gold makes it up)
+    CHECK(old.fireCost(1) == 10);  // (the bottle he had thrown is still thrown: ten gold makes it up)
 }
 
 TEST(a_siege_the_player_lays_is_at_fairer_odds_on_normal_than_on_easy_and_the_marchs_purse_is_its_own) {

@@ -661,6 +661,15 @@ void setLayer(const char* id, float level, float pan) {
 
 }  // namespace
 
+namespace {
+// What is being said (speak): only the last asked for is begun, however long the ones before took to be read.
+std::atomic<uint32_t> spokenAsked{0};
+std::thread speaker;
+std::string spokenRoot;
+Strip* spokenStrip = nullptr;
+ClipPtr spokenClip;
+}  // namespace
+
 bool open(const char* assetRoot) {
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         std::fprintf(stderr, "audio: %s\n", SDL_GetError());
@@ -678,6 +687,7 @@ bool open(const char* assetRoot) {
     uwLoop = illyria::game::synthUnderwaterAmbience(kRate);
     uwPlunge = illyria::game::synthPlunge(kRate);
     uwSurfacing = illyria::game::synthSurfacing(kRate);
+    spokenRoot = assetRoot;
     loader = std::thread(load, std::string(assetRoot));
     SDL_ResumeAudioStreamDevice(stream);
     return true;
@@ -689,6 +699,7 @@ void close() {
         closing = true;
     }
     if (loader.joinable()) loader.join();
+    if (speaker.joinable()) speaker.join();
     if (stream) SDL_DestroyAudioStream(stream);
     stream = nullptr;
     if (tape) {
@@ -728,14 +739,27 @@ void voiceCue(const char* setId, const char* situation, bool enemy, float pan, f
     if (paused) return report("dropped:paused");
     if (!voicesRead) return report("dropped:loading");
     // The lines for the situation in this voice, or its fallback's (voice.js linesFor).
-    VoiceSituation* found = nullptr;
-    std::string at = setId;
-    for (int hops = 0; hops < 3 && !found && !at.empty(); ++hops) {
-        const auto s = voiceSets.find(at);
-        if (s == voiceSets.end()) break;
-        for (VoiceSituation& sit : s->second.situations)
-            if (sit.id == situation) found = &sit;
-        at = s->second.fallback;
+    const auto linesFor = [&](const std::string& what) {
+        VoiceSituation* lines = nullptr;
+        std::string at = setId;
+        for (int hops = 0; hops < 3 && !lines && !at.empty(); ++hops) {
+            const auto s = voiceSets.find(at);
+            if (s == voiceSets.end()) break;
+            for (VoiceSituation& sit : s->second.situations)
+                if (sit.id == what) lines = &sit;
+            at = s->second.fallback;
+        }
+        return lines;
+    };
+    const auto spoken = [](const VoiceSituation* sit) {
+        return sit && std::any_of(sit->lines.begin(), sit->lines.end(), [](const VoiceLine& l) { return !l.source.empty(); });
+    };
+    VoiceSituation* found = linesFor(situation);
+    // An attack with no line recorded is shouted as a charge, and a charge as an attack (voice.js too).
+    const std::string asked = situation;
+    if (!spoken(found) && (asked == "attack" || asked == "charge")) {
+        VoiceSituation* kin = linesFor(asked == "attack" ? "charge" : "attack");
+        if (spoken(kin)) found = kin;
     }
     if (!found || found->lines.empty()) return report("dropped:no lines");
     if (gain * vol[2] < 0.02f) return report("dropped:quiet");
@@ -760,6 +784,35 @@ void voiceCue(const char* setId, const char* situation, bool enemy, float pan, f
     say("voice %s/%s -> %s %s", setId, situation, line.recorded ? "file" : "placeholder", line.source.c_str());
 }
 
+static void hush() {  // (under the lock)
+    if (spokenStrip && spokenStrip->active && spokenStrip->clip == spokenClip) release(*spokenStrip, 250);
+    spokenStrip = nullptr;
+}
+
+void speak(const std::string& name) {
+    say("speak %s", name.c_str());
+    if (!stream) return;
+    const uint32_t mine = ++spokenAsked;
+    if (speaker.joinable()) speaker.join();
+    speaker = std::thread([mine, name, root = spokenRoot] {
+        ClipPtr clip = decode(root + "/voice/spoken/" + name + ".mp3", 0, 0);
+        std::lock_guard<std::mutex> l(lock);
+        if (!clip || closing || mine != spokenAsked) return;
+        hush();
+        Strip* s = claim(voiceStrips, cfg.voiceStrips + kVoiceSpare, cfg.voiceStrips, 9, true);
+        if (!s) return;
+        begin(*s, clip, kHeraldLevel, 0, {1, 1}, 0, 9);
+        s->over = true;
+        spokenStrip = s, spokenClip = clip;
+    });
+}
+
+void speakStop() {
+    ++spokenAsked;
+    std::lock_guard<std::mutex> l(lock);
+    hush();
+}
+
 void layer(const char* id, float level, float pan) {
     if (!stream) {
         // (no mixer: the log still says what was asked, a change at a time)
@@ -776,13 +829,12 @@ void layer(const char* id, float level, float pan) {
     setLayer(id, level, pan);
 }
 
-void ambience(float windMountain, float windValley, float swamp, float swampPan, float flies, float fliesPan, float drums, float drumsPan,
+void ambience(float windMountain, float windValley, float swamp, float swampPan, float drums, float drumsPan,
               float rain) {
     const float light = rain > 0 ? std::min(1.0f, rain / 0.5f) * (rain < 0.6f ? 1.0f : 1 - (rain - 0.6f) / 0.4f * 0.7f) : 0.0f;
     layer("snd_amb_wind_mountain", windMountain, 0);
     layer("snd_amb_wind_valley", windValley, 0);
     layer("snd_amb_swamp_insects", swamp, swampPan);
-    layer("snd_amb_carrion_flies", flies, fliesPan);
     layer("snd_amb_war_drums", drums, drumsPan);
     layer("snd_amb_rain_light", light, 0);
     layer("snd_amb_rain_heavy", std::max(0.0f, (rain - 0.45f) / 0.55f), 0);

@@ -1535,7 +1535,12 @@ public:
     // outward unhurt; a whirlwind let loose.
     void callMeteor(const Vec3& at);
     void callLightning(const Vec3& at);
-    void shove(const Vec3& at, Fixed radius, Fixed speed);
+    void shove(const Vec3& at, Fixed radius, Fixed speed, EntityId spare = kNoEntity);  // (`spare`: whose shove it is)
+    // What holds a side up leaves it: every man of it falls dead where he stands (the Long Walk's end: Battle::stepFinale).
+    void forsake(PlayerId owner);
+    // A burst of cold out of one of them: everyone near who is not his own side's is hurt (`harm` beside him, a third of it at
+    // the edge) and thrown back.
+    void frostBurst(EntityId by, Fixed radius, int32_t harm);
     // A man's errands (Unit::Errand, world_errand.cpp): stood on high stone at `at`; down from where he is to `to`, on his feet;
     // out along `way` (its heights are his feet's) at `speed`, throwing aside whoever is in it that is not his own side's; and
     // down out of the sky onto where he stands, from `height` over it.
@@ -1591,9 +1596,16 @@ public:
     bool sortieWorth(const Unit& rider, const Unit& mark) const;
     // Whether a man can stand at `p`: not inside a building, a wall or deep water (the nav grid).
     bool standable(const Vec3& p) const { return !nav_ || !nav_->blocked(p); }
+    // Whether one of this gait has any way from one place to another.
+    bool reaches(const Vec3& from, const Vec3& to, Gait gait) const {
+        std::vector<Vec3> way;
+        return !nav_ || nav_->findPath(from, to, way, gait);
+    }
     // The sandbox's tuning (game mode_sandbox.h; a match never calls it):
     // every living soldier of `type` takes `stats`, his wounds kept in proportion.
     void retune(uint8_t type, const UnitStats& stats);
+    // How much a fright tells on every soldier of `owner`'s of that type (UnitStats::moraleShockPct; 0: nothing does).
+    void setShock(PlayerId owner, uint8_t type, int32_t pct);
 
 private:
     // Buckets of indices by grid cell. Lookups only, never iterated, so the
@@ -2217,6 +2229,10 @@ private:
     static bool coveredBy(const Unit& foe, const Vec3& from, const Vec3* mates, int32_t n);
     // Turns toward a flat unit direction at the unit's own pace; true once facing it.
     bool turnToward(Unit& unit, const Vec3& dir) const;
+    // ... degrees a tick: by his kind and arms, his drill, and the man he is; slow in closed ranks.
+    int32_t turnDegrees(const Unit& unit) const;
+    // A pike thrust at a rider: does it find him, and which of the two (his horse or himself)?
+    bool pikeFinds(const Unit& pikeman, uint32_t missPct, Blow::Takes& takes);
     // Melee damage multiplier (percent) of a blow from `attacker` to `target`,
     // before facing: ground, high ground, prowess, the bonus against riders.
     int32_t blowPct(const Unit& attacker, const Unit& target, Fixed dist, Fixed dz) const;
@@ -2469,9 +2485,10 @@ private:
     std::vector<Whirl> whirls_;
     // Powers called between steps, struck at the next (so that what they do is told with that step's impacts).
     struct Called {
-        uint8_t kind;  // 0 lightning, 1 a shove, 2 a set piece
+        uint8_t kind;  // 0 lightning, 1 a shove, 2 a set piece, 3 a host forsaken (`a`: whose), 4 a burst of cold (`b`: its harm, `by`: whose; a shove's: who is spared)
         Vec3 at;
         Fixed a, b;
+        EntityId by = kNoEntity;
     };
     std::vector<Called> called_;
     void strikeCalled(const Called& c);

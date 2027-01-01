@@ -272,7 +272,7 @@ UnitStats unitStats(UnitType type, bool fire) {
         case T::Pikemen:
             s = base(type, r(2, 5), r(9, 5), m(2), 65);
             melee(s, 14, r(11, 5), sec(8, 5));
-            s.melee.bonusVsMountedPct = 150;
+            s.melee.bonusVsMountedPct = 300;
             s.terrain.openPct = 3;  // Warlords II: +1 in the open; a small edge here (edges.h)
             break;
         case T::LightCavalry:

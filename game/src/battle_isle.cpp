@@ -31,7 +31,7 @@ namespace {
 
 constexpr int kIsleSquads = 2;         // of its foot on the isle (on Easy, one)
 constexpr float kForwardM = 65.0f;     // a man of the foe this near the river's middle, or over it, has come forward
-constexpr int kHeldMen = 5;            // this many of the foe at the far end of a bridge hold it
+constexpr int kHeldMen = 3;            // this many of the foe at the far end of a bridge hold it
 constexpr int kCommittedPct = 20;      // this share of the foe's men forward: he has committed, and it goes round at him
 constexpr float kPostAt = 6.0f;        // a squad this near its post is at it
 constexpr float kBridgeBack = 8.0f;    // the pikes stand this far back from the foot of the ramp

@@ -8,7 +8,7 @@ inline constexpr const char* kModelFiles[] = {
     "ruin", "light_infantry", "archers", "light_cavalry", "heavy_cavalry", "giants", "minotaurs", "hero",
     "dwarf_grenadier", "journeyman", "berserker", "heavy_infantry", "pikemen", "wolf_riders", "spiders", "elephants",
     "unicorns", "wizards", "devils", "demons", "undead", "warrior", "catapult", "hyena", "dwarves", "griffins",
-    "pegasi", "dragons", "archons", "light_rider", "heavy_rider", "goblin", "wight", "bear", "ghost",
+    "pegasi", "dragons", "archons", "light_rider", "heavy_rider", "goblin", "wight", "bear", "ghost", "twin_girl", "twin_boy",
     "cave", "wreck", "mill", "hoard", "cache", "well",
 };
 

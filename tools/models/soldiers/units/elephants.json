@@ -1,6 +1,7 @@
 {
  "unit": "elephants",
  "mount": {
+  "kind": "elephant",
   "body": "war_elephant",
   "length_m": 5.6,
   "heading_deg": 0

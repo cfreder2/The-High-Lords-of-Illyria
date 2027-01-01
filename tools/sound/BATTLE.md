@@ -12,6 +12,8 @@ Things that go on (steps, hooves, wheels) are TEXTURES of 1.6-1.9 s with soft en
 **Done (2026-12-29):** batches 1 and 2, and `snd_move_giant_tread` of batch 4. `snd_weap_blunt_crush` lacks its layer of breaking bone (the service blocked it; not retried).
 Still to mend: the bows are a little like gunfire in a volley, the arrows' passing is buried in it. The cries still made by code (`game/web/voice/placeholder/`) want recording.
 
+**2027-01-01:** water, weather, siege, fire and the rest are in, and every voice. Only `snd_weap_catapult_release` is still made by code (its render's download failed; the owner decides), its bubbling tail cut off. `snd_gore_gib_burst` is mixed from our own recordings: the service blocked a render, and the melon-and-cloth idea was not sent, as the Sound rules forbid asking again in other words. Blocked voice lines: notes in `tools/sound/made.json`.
+
 Batch 3 (2026-12-29): the satchel's blast, throw, laying and fuse, the fireball and its cast are in. `snd_gore_gib_burst` and `snd_gore_blood_rain`: the service blocked the clip; not retried. Fire, tree and steam: one render made, its download failed, then the spend cap; briefs of batch 4 are written in `out/sound/b4-*`.
 The dwarf's bottle now breaks without glass: it shares the fireball's sound, and wants one of its own (code).
 
@@ -64,6 +66,6 @@ The dwarf's bottle now breaks without glass: it shares the fireball's sound, and
 | snd_move_foot_wet, snd_water_wade | Boots and legs in mud and shallows: real splash and suck, no bloops. |
 | snd_water_plop, snd_water_splash_body, snd_impact_arrow_water, snd_impact_stone_water | True water, by size. |
 | snd_amb_battle_far | Loop, 15-20 s: a battle over the hill, steel and men as one roar, no single blow to count. |
-| snd_amb_march_column, snd_amb_carrion_flies | An army's tramp far off; flies, close, a few. |
+| snd_amb_march_column | An army's tramp far off. (The flies over the dead are gone: the owner, 2027-01-01.) |
 | snd_amb_fire, snd_amb_fire_roar, the winds, rains, thunder, day and swamp | Real places, steady, stereo. |
 | snd_morale_rout, snd_call_help, snd_call_answer, the horns and drums | A line of men breaking; real horns blown by men short of breath. |

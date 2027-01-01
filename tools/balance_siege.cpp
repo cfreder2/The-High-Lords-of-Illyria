@@ -172,6 +172,15 @@ Run play(Battle& b, int limit, Orders&& orders, bool print) {
         }
         r.seconds = (tick + 1) / kTps;
         if (b.outcome() != 0) break;
+        // (The Long Walk's last foe: three minutes of it, and a word on who is left. tools only.)
+        if (b.frostDemon() != sim::kNoEntity && !b.twinsFreed() && b.sinceRisen() > 180) {
+            const V3 at = toV3(b.world().units()[b.frostDemon() - 1].pos);
+            std::printf("  demon at %.0f,%.0f after three minutes; still standing:", at.x, at.y);
+            for (const sim::Unit& u : b.world().units())
+                if (u.owner == Battle::kPlayer && u.alive()) std::printf(" %s(%.0f m%s)", sim::unitTypeName(static_cast<sim::UnitType>(u.stats.type)), static_cast<double>((toV3(u.pos) - at).length()), u.routed ? ", broken" : "");
+            std::printf("\n");
+            break;
+        }
     }
     const Count end = living(b);
     if (r.firstGate < 0) r.enginesLost = r.engines - enginesAlive();
@@ -547,6 +556,18 @@ void sieges(int seeds) {
             }
 }
 
+// A march battle's setup; ILLYRIA_MARCH_PCT=40,40,... sets the other side's share at each place, as the app's does (docs/PLAYTEST.md).
+SkirmishSetup marchSetup(const March& m) {
+    SkirmishSetup s = m.setup();
+    const char* q = std::getenv("ILLYRIA_MARCH_PCT");
+    for (int at = 0; q && *q; ++at) {
+        if (at == m.stage && std::atoi(q) > 0) s.foePurse = std::max(1, March::kHost * std::atoi(q) / 100);
+        q = std::strchr(q, ',');
+        if (q) ++q;
+    }
+    return s;
+}
+
 // PLAY_MARCH=1 (balance_play.cpp): the March carried on headless from the battle a script fought, each next battle with
 // marchOrders, the camp's "Fill what the purse can" between them; a line a battle and a line a camp.
 void marchCarryOn(March& m, std::unique_ptr<Battle>& b, uint64_t seed) {
@@ -577,7 +598,7 @@ void marchCarryOn(March& m, std::unique_ptr<Battle>& b, uint64_t seed) {
         const std::string was = stonesLine(m);
         m.reinforceAll();
         std::printf("  camp: %d men, purse %d, filled %d gold; %s -> %s\n", m.men(), before, before - m.purse, was.c_str(), stonesLine(m).c_str());
-        b = std::make_unique<Battle>(seed + static_cast<uint64_t>(m.stage), m.scenario(), m.setup());
+        b = std::make_unique<Battle>(seed + static_cast<uint64_t>(m.stage), m.scenario(), marchSetup(m));
         b->setAiSkill(m.easy ? Battle::AiSkill::Easy : Battle::AiSkill::Normal);
         play(*b, 1500, marchOrders, std::getenv("MARCH_BINS") != nullptr);
     }
@@ -589,11 +610,15 @@ void longWalk(uint64_t seed, int gold, bool easy) {
     March m = March::begin(buyArmy(gold, true, kSiegeEngines), easy);
     const char* only = std::getenv("WALK_ONLY");
     if (only) m.stage = std::clamp(std::atoi(only) - 1, 0, March::kBattles - 1);
-    auto b = std::make_unique<Battle>(kMenuSeed + seed * 100 + static_cast<uint64_t>(m.stage), m.scenario(), m.setup());
+    auto b = std::make_unique<Battle>(kMenuSeed + seed * 100 + static_cast<uint64_t>(m.stage), m.scenario(), marchSetup(m));
     b->setAiSkill(easy ? Battle::AiSkill::Easy : Battle::AiSkill::Normal);
     std::printf("walk: seed %d, %d men for %d gold\n", static_cast<int>(seed), m.men(), gold);
     const Run r = play(*b, 1500, marchOrders, std::getenv("MARCH_BINS") != nullptr);
     if (only) {
+        if (b->frostDemon() != sim::kNoEntity) {
+            const sim::Unit& d = b->world().units()[b->frostDemon() - 1];
+            std::printf("  the frost demon: %s, %d of %d left, killed %d; %.0f s after it rose\n", d.alive() ? "stands" : "fell", d.hp, d.stats.maxHp, d.kills, static_cast<double>(b->sinceRisen() - b->sinceFreed()));
+        }
         std::printf("  battle %d (%s) seed %d: %s at %d s, lost %d, killed %d\n", m.stage + 1, March::stageInfo(m.stage).name, static_cast<int>(seed), r.outcome == 1 ? "WON" : "LOST", r.seconds, r.lost, r.killed);
         return;
     }

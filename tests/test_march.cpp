@@ -50,11 +50,11 @@ TEST(march_begins_with_the_army_bought_a_lord_and_the_magi) {
         x = at, towns += town != nullptr;
     }
     CHECK(towns == 4 && March::stageInfo(1).defend && March::stageInfo(5).scenario == Scenario::Capital && capitalTown(land).name == March::stageInfo(5).town);
-    CHECK(m.setup().foePurse == m.budget * March::stageInfo(0).foePct / 100 && m.setup().roster.size() == m.squads.size() && m.setup().siegeSeconds == 8 * 60);
+    CHECK(m.setup().foePurse == March::kHost * March::stageInfo(0).foePct / 100 && m.setup().roster.size() == m.squads.size() && m.setup().siegeSeconds == 8 * 60);
     for (int k = 0; k < March::kBattles; ++k) {
         const March::Stage& st = March::stageInfo(k);
         const bool storm = (st.scenario == Scenario::Siege || st.scenario == Scenario::Capital) && !st.defend;
-        CHECK(st.foePct >= 30 && st.foePct <= 200);
+        CHECK(st.foePct >= 20 && st.foePct <= 200);
         CHECK(storm ? st.siegeSeconds >= 5 * 60 : st.siegeSeconds == 0);  // a storm has its time; nothing else has
     }
     CHECK(March::stageInfo(5).siegeSeconds > March::stageInfo(0).siegeSeconds);  // (a capital has two walls)
@@ -64,7 +64,7 @@ TEST(march_survivors_carry_their_wounds_half_mended_their_kills_and_rank_and_a_w
     March m = fresh();
     std::vector<CarriedSquad> after = untouched(m);
     // Heavy Infantry 1: three men left; the first at a fifth of his health with six kills and a rank; the others whole.
-    after[0].men = {{200, 1, 6, 0}, {1000, 0, 0, 4}, {1000, 0, 1, 7}};
+    after[0].men = {{200, 1, 6, 0}, {1000, 0, 0, 2}, {1000, 0, 1, 5}};
     after[2].men.clear();  // the Archers: to a man
     m.settle(1, after);
     CHECK(m.stage == 1 && !m.lost && m.squads.size() == 6);
@@ -113,7 +113,7 @@ TEST(march_the_purse_fills_gaps_a_man_at_a_time_and_never_the_irreplaceable) {
     March m = fresh();
     std::vector<CarriedSquad> after = untouched(m);
     const int full = Conquest::squadSize(UnitType::HeavyInfantry), price = Conquest::price(UnitType::HeavyInfantry);
-    after[0].men.resize(static_cast<size_t>(full - 6));  // six gone from Heavy Infantry 1
+    after[0].men.resize(static_cast<size_t>(full - 4));  // four gone from Heavy Infantry 1
     after[4].men.resize(2);                              // the dwarves cut to two
     after[6].men.resize(1);                              // one magus left
     m.settle(1, after);
@@ -121,17 +121,17 @@ TEST(march_the_purse_fills_gaps_a_man_at_a_time_and_never_the_irreplaceable) {
     CHECK(!March::irreplaceable(UnitType::HeavyInfantry) && !March::irreplaceable(UnitType::LightCavalry));
     CHECK(m.reinforceCost(4) == 0 && m.reinforceCost(6) == 0 && m.reinforceCost(5) == 0 && m.reinforce(4) == 0 && m.reinforce(6) == 0);
     CHECK(m.reinforceCost(1) == 0);  // (a full squad)
-    CHECK(m.reinforceCost(0) == (price * 6 + full - 1) / full);
-    // A purse too small for all six buys what it can.
+    CHECK(m.reinforceCost(0) == (price * 4 + full - 1) / full);
+    // A purse too small for all four buys what it can.
     m.purse = (price * 2 + full - 1) / full;  // what two men cost
     const int joined = m.reinforce(0);
-    CHECK(joined == 2 && m.purse == 0 && m.squads[0].men.size() == static_cast<size_t>(full - 4));
+    CHECK(joined == 2 && m.purse == 0 && m.squads[0].men.size() == static_cast<size_t>(full - 2));
     CHECK(m.squads[0].men.back().rank == 0 && m.squads[0].men.back().kills == 0 && m.squads[0].men.back().hp == 1000);  // recruits
     m.purse = 0;
     CHECK(m.reinforce(0) == 0);
     m.purse = 1000;
     const int cost = m.reinforceCost(0);
-    CHECK(m.reinforce(0) == 4 && m.purse == 1000 - cost && m.reinforceCost(0) == 0 && m.squads[0].men.size() == static_cast<size_t>(full));
+    CHECK(m.reinforce(0) == 2 && m.purse == 1000 - cost && m.reinforceCost(0) == 0 && m.squads[0].men.size() == static_cast<size_t>(full));
 }
 
 TEST(march_saves_to_one_line_and_loads_the_same) {
@@ -175,10 +175,49 @@ TEST(march_saves_to_one_line_and_loads_the_same) {
     CHECK(March::load(older(fresh().save(), 3), was) && was.stage == 3);
 }
 
+TEST(march_recruits_and_stores_are_had_in_the_three_freed_towns_and_nowhere_else) {
+    March m = fresh();
+    m.purse = 1000;
+    m.squads[0].men.resize(4);
+    std::string towns;
+    for (m.stage = 0; m.stage < March::kBattles; ++m.stage) {
+        const bool sold = m.reinforceCost(0) > 0;
+        CHECK(sold == m.supplied());
+        if (sold) towns += std::string(March::stageInfo(m.stage - 1).town) + " ";
+        else CHECK(m.reinforce(0) == 0 && m.purse == 1000 && m.squads[0].men.size() == 4);
+    }
+    CHECK(towns == "Brackenford Ashcombe Briarwick ");
+}
+
+// The end of the walk (battle_finale.cpp): the castle falls silent, the twins meet, the frost demon rises out of them, and only
+// its fall wins. An army wiped out by it has lost.
+TEST(march_the_last_castle_is_won_by_the_frost_demons_fall_and_not_before) {
+    for (const bool wins : {true, false}) {
+        March m = fresh();
+        m.stage = 5;
+        Battle b(42, m.scenario(), m.setup());
+        CHECK(!b.finaleBegun() && !b.frostDemon());
+        b.testFinale();
+        b.advance(0.1);
+        CHECK(b.finaleBegun() && b.outcome() == 0 && b.children().size() == 2 && !b.twinsFreed());
+        for (int k = 0; k < 95 && !b.frostDemon(); ++k) b.advance(0.1);
+        CHECK(b.frostDemon() != 0 && b.outcome() == 0 && b.frostDemonPct() == 100 && b.children().empty());
+        if (!b.frostDemon()) continue;
+        for (int k = 0; k < 5; ++k) b.advance(0.1);
+        CHECK(!b.world().units()[b.frostDemon() - 1].airborne);  // (it is not thrown by its own rising)
+        const_cast<illyria::sim::World&>(b.world()).forsake(wins ? Battle::kEnemy : Battle::kPlayer);
+        for (int k = 0; k < 5; ++k) b.advance(0.1);
+        CHECK(b.twinsFreed() == wins);
+        for (int k = 0; k < 100 && !b.over(); ++k) b.advance(0.1);
+        CHECK(b.outcome() == (wins ? 1 : 2));
+        if (wins) CHECK(b.children().size() == 2 && b.siegeResult() == "The twins are free.");
+    }
+}
+
 TEST(march_roster_is_seated_in_a_battle_by_the_skirmish_setup_and_read_back) {
     March m = fresh();
     std::vector<CarriedSquad> after = untouched(m);
-    after[0].men = {{400, 2, 6, 0}, {1000, 0, 0, 4}, {1000, 1, 2, 7}};
+    after[0].men = {{400, 2, 6, 0}, {1000, 0, 0, 2}, {1000, 1, 2, 5}};
     after[2].men.clear();
     m.settle(1, after);  // (the men stand at 700, 1000, 1000 after the road)
     for (int stage : {2, 1, 5}) {  // open field, the town held (the keepers' stations), the capital stormed (two camps)
@@ -221,7 +260,7 @@ TEST(march_roster_is_seated_in_a_battle_by_the_skirmish_setup_and_read_back) {
         int foes = 0;
         for (const illyria::sim::Unit& u : b.world().units()) foes += u.owner == Battle::kEnemy;
         CHECK(foes > 0 && b.darkFoe() && illyria::game::darkSide() == Battle::kEnemy);
-        // The Darkness's: the men it took, who fear nothing, and the dead; no horse, no magi, no lord.
+        // The Darkness's: the men it took, who fear nothing, and the dead; beasts with them, as corrupted; no horse, no magi, no lord.
         for (const illyria::sim::Unit& u : b.world().units()) {
             const auto t = static_cast<UnitType>(u.stats.type);
             if (u.owner == Battle::kEnemy) CHECK(t == UnitType::Undead || t == UnitType::Catapult || (illyria::game::darkMan(u) && u.stats.moraleShockPct == 0));

@@ -19,6 +19,7 @@ command -v ffmpeg >/dev/null || { echo "ffmpeg is needed (apt install ffmpeg / b
 src=$1
 here=$(cd "$(dirname "$0")" && pwd)
 out="$here/../../game/web/voice"
+# First the take is brought up to a full level: a whisper may peak below the trim's own threshold, and was once trimmed away whole.
 # Trim leading and trailing silence (below -50 dB), then measure-free
 # single-pass loudness normalisation, then a short fade so nothing clicks.
 filter="silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse,\
@@ -44,8 +45,11 @@ for voice_dir in "$src"/*/; do
         dest="$out/$voice/$name.mp3"
         level=$filter
         [[ $name == death_moan_* ]] && level=$quiet
-        ffmpeg -hide_banner -loglevel error -y -i "$wav" -af "$level" -ac 1 -ar 48000 \
+        peak=$(ffmpeg -nostdin -hide_banner -i "$wav" -af volumedetect -f null - 2>&1 | awk '/max_volume/ {print $5}')
+        gain=$(python3 -c "print(round(max(0, min(60, -3 - ($peak))), 1))")
+        ffmpeg -nostdin -hide_banner -loglevel error -y -i "$wav" -af "volume=${gain}dB,$level" -ac 1 -ar 48000 \
             -codec:a libmp3lame -q:a 5 "$dest"
+        (( $(wc -c < "$dest") > 1000 )) || { echo "nothing left of $voice/$name: is the take silent?" >&2; exit 1; }
         echo "$voice/$name.mp3"
         count=$((count + 1))
     done

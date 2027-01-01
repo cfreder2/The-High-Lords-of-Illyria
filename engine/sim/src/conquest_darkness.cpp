@@ -51,7 +51,9 @@ bool bow(const Unit& u) { return missileTroop(u.stats); }
 }  // namespace
 
 bool Conquest::darkened(uint8_t owner, UnitType t) {
-    return owner >= kNeutral && (t == T::LightInfantry || t == T::HeavyInfantry || t == T::Pikemen || t == T::Archers);
+    // (Of the beasts, those that keep its towns and its ruins. What guards a temple, unicorns and the like, it has no hold on;
+    // a bear is a bear; the hyena-folk are making a living. One that comes over to a lord is its own self again.)
+    return owner >= kNeutral && (t == T::LightInfantry || t == T::HeavyInfantry || t == T::Pikemen || t == T::Archers || t == T::WolfRiders || t == T::Spiders || t == T::Minotaurs || t == T::Giants);
 }
 
 bool Conquest::watchTown(Stack& s, std::vector<Command>& commands) {

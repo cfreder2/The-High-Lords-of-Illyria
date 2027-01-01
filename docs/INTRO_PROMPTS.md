@@ -1,5 +1,7 @@
 # Second round (done): greed, and the red sky
 
+**Layers (2027-01-01):** `woman-left`, `woman-right`, `child`, `dark-man-alone` (cut out), and their empty streets `street-red` and `street-snow`, in the film.
+
 **All six are painted and in the film** (14 to 18 here, and `dark-man`, the corrupted guard seen close).
 
 The first round was painted before we settled one look for the whole film. This is that look. It is the menu's: **a blood-red sky, black shapes against it, ash and bone between.**

@@ -165,6 +165,6 @@ TEST(the_whole_population_in_one_world_costs_what_a_skirmish_man_costs) {
         for (int k = 0; k < kTicks; ++k) c.step();
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / kTicks;
         std::printf("  %d men in the world: %.3f ms a tick, %.2f us a man\n", men, ms, ms * 1000.0 / std::max(1, men));
-        CHECK(men >= std::max(1000, want));
+        CHECK(men >= std::max(800, want));
     }
 }

@@ -705,7 +705,7 @@ def aloft(sec):
     return [(0.0, 'SIT', 'linear'), (sec, 'SIT', 'linear')]
 
 
-def horse_clips(H, more=(), tune=None, fights=None, beat=0.7):
+def horse_clips(H, more=(), tune=None, fights=None, beat=0.7, kind=None):
     """The mount's clips: name -> (seconds, fn(u) -> pose), and H.strides (metres a loop of each gait covers).
     `more`: clips a rider's style adds (the light horseman's throw), or its wings ('fly'). `fights`: a beast's own way:
     'breath' (a dragon's), 'claw' (a griffin's), 'horn' (a unicorn's). `tune`: the mount's own gait numbers (Gait)."""
@@ -863,7 +863,10 @@ def horse_clips(H, more=(), tune=None, fights=None, beat=0.7):
         'die_crumple': (1.5, lambda u: fall(u, 'side')), 'die_burn': (2.25, lambda u: fall(min(1.0, u * 1.1), 'rear')),
         'celebrate': (2.4, rear), 'fly': (beat, fly),
     }
-    if H.trunk:
+    if kind:                                        # a beast that does not go as a horse goes
+        import beasts3d
+        clips = beasts3d.clips(H, kind, clips, tune, beat)
+    if H.trunk and not kind:
         # What the trunk does in each: thrown up before the head comes down in a blow, up to trumpet, up as it is struck.
         lifts = {'attack': lambda u: 105 * bump(u, 0.30, 0.30) - 15 * bump(u, 0.55, 0.2), 'celebrate': lambda u: 120 * math.sin(math.pi * u),
                  'flinch': lambda u: 60 * math.sin(math.pi * u), 'idle': lambda u: 18 * bump(u, 0.45, 0.25), 'run': lambda u: 35.0,

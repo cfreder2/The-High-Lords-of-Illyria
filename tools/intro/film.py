@@ -9,7 +9,7 @@ os.environ.setdefault('OMP_NUM_THREADS', '1'); os.environ.setdefault('VECLIB_MAX
 import argparse, shutil, subprocess, sys
 from multiprocessing import Pool
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy.ndimage import gaussian_filter as blur, distance_transform_edt, map_coordinates
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
@@ -21,11 +21,11 @@ NIGHT = np.array([.50, .60, .82], np.float32); ICE = np.array([.30, .68, 1.0], n
 PEOPLES = {'white': '#F2F2EB', 'gold': '#EBBF26', 'red': '#CC261F', 'orange': '#EB7A1F',
            'green': '#29993D', 'tan': '#99663D', 'blue': '#335CD1', 'black': '#2A2A2C'}
 
-LENGTH = 142.4
+LENGTH = 132.4
 # name, begins, ends, seconds over which it dissolves in
 SCENES = [('banner', 0, 11.5, 0), ('valley', 10.3, 25.2, 1.2), ('lake', 24, 48, 1.2), ('lich', 47.5, 68, .5),
-          ('village', 67.5, 79.6, .5), ('town', 79.4, 87.4, .2), ('darkman', 86.7, 95.4, .6), ('still', 94.8, 106.2, .6),
-          ('call', 105.2, 112.4, 1.0), ('fleet', 111.2, 134.0, 1.2), ('title', 133.4, LENGTH, .6)]
+          ('village', 67.5, 79.6, .5), ('town', 79.4, 87.4, .2), ('darkman', 86.7, 95.4, .6), ('still', 94.8, 100.8, .6),
+          ('call', 99.6, 106.8, 1.0), ('fleet', 105.6, 124.0, 1.2), ('title', 123.4, LENGTH, .6)]
 GREED = ['greed-bread', 'greed-coins', 'greed-clash']      # the three of greed, in turn
 # Maren's words, exactly. Her recordings, when there are any, start where these do.
 WORDS = [(1.5, 5.0, 'Illyria was once a prosperous land,'), (5.8, 8.8, 'where eight peoples lived together in harmony.'),
@@ -36,10 +36,10 @@ WORDS = [(1.5, 5.0, 'Illyria was once a prosperous land,'), (5.8, 8.8, 'where ei
          (49.8, 53.2, 'What rose from the water was no longer his son.'), (54.2, 56.4, 'It was the Dark Lich.'),
          (57.6, 64.2, "Eric saw the world for what it was, and vowed to finish his father's quest."),
          (69.6, 73.4, 'He sent the darkness into the towns,'), (86.9, 90.2, 'and into the souls of men.'),
-         (91.4, 94.2, 'All it touched became still.'), (95.8, 99.4, "Greed released its hold on men's hearts."), (101.8, 104.2, 'So did love.'),
-         (106.4, 110.2, 'Now the darkness is crossing the great sea.'),
-         (113.0, 115.4, 'But all hope is not lost.'), (116.2, 121.4, 'Eight great nations have sent their mightiest heroes to stop it.'),
-         (122.6, 127.4, 'Each has sworn to reclaim Illyria, under their own banner.'), (129.0, 132.4, 'And so greed returns to Illyria.')]
+         (91.4, 94.2, 'All it touched became still.'), (95.8, 99.4, "Greed released its hold on men's hearts."),
+         (100.8, 104.6, 'Now the darkness is crossing the great sea.'),
+         (107.4, 109.8, 'But all hope is not lost.'), (110.6, 115.8, 'Eight great nations have sent their mightiest heroes to stop it.'),
+         (117.0, 121.8, 'Each has sworn to reclaim Illyria, under their own banner.')]
 
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 
@@ -106,6 +106,15 @@ def over(img, a, colour): return img * (1 - a[..., None]) + colour * a[..., None
 def inked(T, t, soft=.13): return np.clip((t - T) / soft, 0, 1)
 def stain(T, t, wide=.75): return np.clip((t - T + wide) / wide, 0, 1) ** 2
 
+def pre(name):                             # a figure cut out of its painting, ready to lay
+    a = np.asarray(Image.open(ART + name + '.png').convert('RGBA'), np.float32) / 255; return a
+def lay(img, rgba, cx, cy, w, dx=0, dy=0, turn=0, at=(0, 0), alpha=1):    # a whole layer on the finished frame, through a lens of its own; turned about `at` and moved
+    hh, ww = rgba.shape[:2]; h = w * VH / VW; cy = min(cy, hh - 8 - h / 2); k = w / VW; c, n = np.cos(turn), np.sin(turn); ox, oy = cx - w / 2 - dx - at[0], cy - h / 2 - dy - at[1]
+    m = (np.clip(np.dstack([rgba[..., :3] * rgba[..., 3:], rgba[..., 3]]), 0, 1) * 255 + .5).astype(np.uint8)
+    q = Image.fromarray(m).transform((VW, VH), Image.AFFINE, (k * c, k * n, c * ox + n * oy + at[0], -k * n, k * c, -n * ox + c * oy + at[1]), Image.BICUBIC)
+    q = np.asarray(q, np.float32) / 255 * alpha; return img * (1 - q[..., 3:]) + q[..., :3]
+def wide(n): return np.asarray(Image.fromarray(n.astype(np.float32)).resize((VW, VH), Image.BILINEAR))     # fog between two layers
+
 def snow(img, t, s, gust, fade, seed=21, n=420):
     if fade <= 0: return img
     q = VW / 1280; im = Image.new('L', (VW, VH)); dr = ImageDraw.Draw(im); a, b = VW + 120 * q, VH + 60 * q
@@ -122,7 +131,7 @@ def core(x, y, rx, ry, soft=.55):          # 1 all over a thing, and gone smooth
     d = np.hypot((xx - x) / rx, (yy - y) / ry); return 1 - ease(d, 1, 1 + soft)
 def bent(v, dx, dy):                       # the painting, each part of it moved by dx, dy
     q = [yy[:v.shape[0], :v.shape[1]] - dy, xx[:v.shape[0], :v.shape[1]] - dx] if v.shape[:2] == (H, W) else [np.mgrid[0:v.shape[0], 0:v.shape[1]][0] - dy, np.mgrid[0:v.shape[0], 0:v.shape[1]][1] - dx]
-    return np.dstack([map_coordinates(v[..., c], q, order=1, mode='nearest') for c in range(3)])
+    return np.dstack([map_coordinates(v[..., c], q, order=1, mode='nearest') for c in range(v.shape[2])])
 def bits(img, box, t, seed, n, at, spread, speed, fall, life, big, colour, a=1, glow=0):   # things flung up from a place: crumbs, mud, sparks, spray
     q = VW / (box[2] - box[0]); im = Image.new('L', (VW, VH)); dr = ImageDraw.Draw(im)
     for p in np.random.default_rng(seed).random((n, 7)):
@@ -149,15 +158,53 @@ def dyed(a, cloth, colour):
     o = a.copy(); lum = a[..., :3].mean(-1, keepdims=True) / .84
     o[..., :3] = a[..., :3] * (1 - cloth[..., None]) + np.clip(colour * lum ** 1.4, 0, 1) * cloth[..., None]; return o
 
+# ---- the eight sigils ----------------------------------------------------------------------------------------
+# The game's own (game/native/ui_banner.cpp, emblem): the same shapes, in the square -1..1, y down. In the order of PEOPLES.
+def sigil(name, n=512):
+    N = n * 3; y, x = np.mgrid[0:N, 0:N].astype(np.float32) / N * 2 - 1; ax = np.abs(x); lord = list(PEOPLES).index(name)
+    def poly(x, y, *p):
+        o = np.zeros(x.shape, bool)
+        for (ax_, ay_), (bx_, by_) in zip(p, p[1:] + p[:1]):
+            if ay_ != by_: o ^= ((ay_ > y) != (by_ > y)) & (x < (bx_ - ax_) * (y - ay_) / (by_ - ay_) + ax_)
+        return o
+    def disc(x, y, cx, cy, r): return (x - cx) ** 2 + (y - cy) ** 2 < r * r
+    def box(x0, y0, x1, y1): return (x > x0) & (x < x1) & (y > y0) & (y < y1)
+    def star(x, y, r, points, waist):
+        a = np.arctan2(x, -y); step = 2 * np.pi / points; t = np.abs(a - step * np.round(a / step)); w = r * waist
+        return np.hypot(x, y) * (r * np.sin(t) + w * np.sin(step / 2 - t)) < r * w * np.sin(step / 2)
+    if lord == 0: m = box(-.72, .40, .72, .64) | poly(x, y, (-.72, .30), (-.84, -.38), (-.38, 0), (0, -.58), (.38, 0), (.84, -.38), (.72, .30)) | disc(ax, y, .84, -.46, .12) | disc(x, y, 0, -.68, .13)      # a crown
+    elif lord == 1:                        # two peaks, the higher with snow on it
+        snow = -.12 + .10 * np.abs(np.mod(np.abs(x + .2) * 5, 2) - 1); m = poly(x, y, (-.20, -.80), (.56, .66), (-.96, .66)) & (np.abs(y - snow) > .055)
+        m |= poly(x, y, (.50, -.22), (.98, .66), (.02, .66)) & ~poly(x, y, (-.20, -.98), (.65, .66), (-1.05, .66))
+    elif lord == 2: m = poly(x, y, (-.56, -.72), (.56, -.72), (.70, -.58), (.70, -.28), (.56, -.14), (-.56, -.14), (-.70, -.28), (-.70, -.58)) | box(-.11, -.16, .11, .66) | disc(x, y, 0, .72, .17)            # a hammer
+    elif lord == 3:                        # two axes crossed
+        m = np.zeros(x.shape, bool)
+        for k in (-1, 1): al, of = (k * x - y) * .70710678, (k * x + y) * .70710678; m |= (np.abs(of) < .065) & (al > -.95) & (al < 1) | poly(al, of, (.50, 0), (.34, .40), (.58, .50), (.82, .48), (1.0, .34), (.84, 0))
+    elif lord == 4:                        # a leaf
+        t = (y + .10) / .78; half = .56 * (1 - t * t) * (1 + .25 * t); m = (np.abs(t) <= 1) & (ax <= half) & (ax > .035) & ((np.mod(y + ax * .9 + 3, .30) > .055) | (ax > half - .09)) | box(-.05, .60, .05, .95)
+    elif lord == 5: m = disc(x, y, 0, 0, .38) | ~disc(x, y, 0, 0, .47) & star(x, y, .95, 12, .42)                                                                                                       # a sun
+    elif lord == 6: m = disc(x, y, -.10, 0, .78) & ~disc(x, y, .22, -.10, .64) | star(x - .40, y + .12, .32, 5, .42)                                                                                # a crescent and a star
+    else:                                  # the Dreadspire
+        m = (poly(x, y, (0, -.98), (.26, -.34), (.34, .78), (-.34, .78), (-.26, -.34)) | poly(ax, y, (.56, -.52), (.70, .06), (.74, .78), (.40, .78), (.42, .06))) & ~(disc(x, y, 0, .42, .13) | box(-.13, .42, .13, .80) | box(-.045, -.22, .045, .08))
+    return Image.fromarray((m * 255).astype(np.uint8)).resize((n, n), Image.LANCZOS)
+def sigil_ink(name): return rgb('#2E241C' if name in ('white', 'gold') else '#F0E6D0')     # dark on a pale cloth, pale on a dark (as the game does)
+
+def across(im, quad, shape):               # a picture laid on a cloth whose corners are at `quad` (top left, top right, foot right, foot left)
+    n = im.width; A, B = [], []
+    for (u, v), (x, y) in zip(((0, 0), (n, 0), (n, n), (0, n)), quad): A += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]; B += [u, v]
+    k = np.linalg.solve(np.array(A, float), np.array(B, float)); return np.asarray(im.transform((shape[1], shape[0]), Image.PERSPECTIVE, tuple(k), Image.BICUBIC), np.float32) / 255
+
 # ---- 1. The banner -------------------------------------------------------------------------------------------
 class banner:
-    where = [(588, 150, 'white'), (742, 168, 'black'), (806, 262, 'blue'), (560, 296, 'green'),
+    where = [(588, 182, 'white'), (742, 190, 'black'), (806, 262, 'blue'), (560, 296, 'green'),
              (808, 368, 'orange'), (572, 452, 'tan'), (742, 590, 'gold'), (580, 600, 'red')]
     def __init__(s):
         s.map = paint('map'); s.sea = ease(s.map[..., 2] - s.map[..., 0], .04, .16) * spot(672, 378, 720, 420)
         s.n1, s.n2 = waves(41), fbm(42, 110, 3)
         a, c = dye(cut('banner'), 420); s.pole = a.copy(); s.pole[..., 3] *= 1 - c; s.cloth, s.c = a, c
-        s.dyes = [dyed(a, c, rgb(PEOPLES[n])) for *_, n in s.where] + [dyed(a, c, rgb('#F0C024') * 1.08)]
+        s.dyes = [dyed(a, c, rgb(PEOPLES[n])) for *_, n in s.where]; on = np.argwhere(c > .5); (y0, x0), (y1, x1) = np.percentile(on, 1, 0), np.percentile(on, 99, 0); w = (x1 - x0) * .43; x, y = (x0 + x1) / 2, y0 + (y1 - y0) * .47
+        for d, (*_, n) in zip(s.dyes, s.where):
+            k = across(sigil(n), [(x - w, y - w), (x + w, y - w), (x + w, y + w), (x - w, y + w)], c.shape) * c; lum = np.clip(a[..., :3].mean(-1) / .84, 0, 1.1); d[..., :3] = d[..., :3] * (1 - k[..., None]) + sigil_ink(n) * lum[..., None] * k[..., None]
     def wave(s, d, t, p):
         h, w = d.shape[:2]; r = np.arange(h); amp = 9 * np.clip((r - 45) / 220, 0, 1)
         dx = amp * (np.sin(t * 2.1 + p - r * .022) + .5 * np.sin(t * 3.7 + p * 2 - r * .035))
@@ -170,11 +217,11 @@ class banner:
         glint = glints(s.n1, t) * s.sea * .09
         cloud = np.clip(drift(s.n2, t * 16, t * 4) - .3, 0, 1) * .22
         m = s.map * np.array([1.10, 1.03, .90]) * (1.06 - cloud)[..., None] + glint[..., None] * np.array([1, .95, .8])
-        z = ease(t, -5, 13); img, box = camera(m, 672, 378 + 6 * z, 1330 - 560 * z)
+        z = ease(t, -5, 13); img, box = camera(m, 672, 374, 1330 - 150 * z)        # (no closer: all eight are to be seen)
         for i, (x, y, _) in sorted(enumerate(s.where), key=lambda e: e[1][1]):
             at = 1.0 + .45 * i; k = ease(t, at, at + .7)
             if k <= 0: continue
-            px, py, q = seen(box, x, y); h = (74 if i < 8 else 104) * q
+            px, py, q = seen(box, x, y); h = 132 * q
             d = np.hypot((np.arange(VW) - px - h * .09) / (h * .20), 0)      # its small shadow
             y0, y1 = max(int(py - h * .05), 0), min(int(py + h * .05), VH)
             if y1 > y0:
@@ -341,16 +388,19 @@ class town:
 class darkman:                             # a man; and then the cold has him
     EYES, TAKEN = [(610, 272), (735.5, 272)], 2.0
     def __init__(s):
-        v = paint('dark-man'); lum = v.mean(-1, keepdims=True); rime = np.minimum(v, np.dstack([blur(v[..., c], 7) for c in range(3)]) + .035); s.cold = v
+        man = pre('dark-man-alone'); s.a = man[..., 3:]; s.street = paint('street-snow'); v = man[..., :3] * s.a + s.street * (1 - s.a); lum = v.mean(-1, keepdims=True); rime = np.minimum(v, np.dstack([blur(v[..., c], 7) for c in range(3)]) + .035); s.cold = v
         warm = (rime * .55 + rime.mean(-1, keepdims=True) * .45) * np.array([1.14, .98, .84]); iris = sum(np.exp(-(np.hypot(xx - x, yy - y) / 9.5) ** 6) for x, y in s.EYES).clip(0, 1); white = sum(np.exp(-(((xx - x) / 22) ** 2 + ((yy - y) / 9) ** 2) ** 3) for x, y in s.EYES).clip(0, 1)
         warm = warm * (1 - white[..., None]) + lum * np.array([.80, .72, .64]) * white[..., None]; warm = warm * (1 - iris[..., None]) + lum ** 1.5 * np.array([.50, .30, .16]) * iris[..., None]; s.warm = warm; s.iris, s.lum = iris, lum
         s.n1, s.n2 = fbm(521, 60, 5), fbm(522, 90, 5); s.man = np.maximum(core(675, 300, 190, 300, .3), core(675, 720, 420, 190, .3)); s.T = .35 + np.hypot((xx - 672) / 700, (yy - 272) / 420).clip(0, 1.2)[::1] * -1.35 + 1.55 + .14 * s.n1 + .06 * fbm(523, 9, 3)
     def frame(s, t):
         k = ease(t - s.T, 0, .55); edge = np.clip(1 - np.abs(t - s.T - .16) / .22, 0, 1); v = s.warm * (1 - k[..., None]) + s.cold * k[..., None] + (edge * .13)[..., None] * np.array([.55, .80, 1.0]) * (.4 + s.lum)
         still = 1 - ease(t, 1.5, 2.1); v = bent(v, 0, 1.7 * np.sin(t * 2.4) * still * s.man)                                     # he breathes, and then he does not
-        v = over(v, np.clip(.16 + .24 * drift(s.n2, t * 24), 0, .5) * (1 - s.man), np.array([.13, .16, .20])); on = ease(t, s.TAKEN, s.TAKEN + .28)
+        on = ease(t, s.TAKEN, s.TAKEN + .28)
         v = v * (1 + (s.iris * on * .9)[..., None]); puff = np.exp(-((t - .95) / .5) ** 2) * .20; u = np.clip(t - .3, 0, 3); v = over(v, np.clip(puff * np.exp(-(((xx - 715 - 90 * u) / (70 + 90 * u)) ** 2 + ((yy - 440 + 60 * u) / (34 + 60 * u)) ** 2)) * np.clip(.6 + .8 * drift(s.n1, t * 30, -t * 16), 0, 2), 0, .5), np.array([.62, .62, .64]))
-        z = ease(t, -1.5, 9.5); img, box = camera(v, 673, 372 - 74 * z, 1190 - 560 * z); near = 1 - .34 * on * (1 - spot(672, 300, 320, 260)[::VH // H or 1, ::1].mean()) ; img = img * near
+        z = ease(t, -1.5, 9.5); w = 1190 - 560 * z; h = w * VH / VW; cy = min(372 - 74 * z, H - 8 - h / 2)
+        b = s.street * (1 - ease(t, .5, 2.6)) * np.array([1.05, .98, .90]) + s.street * ease(t, .5, 2.6); img = camera(blur(b, (1.2 + 1.6 * z, 1.2 + 1.6 * z, 0)), 672, 350 - 20 * z, 1290 - 250 * z)[0]      # the street is a long way behind him
+        img = snow(over(img, np.clip(.20 + .24 * wide(drift(s.n2, t * 24)), 0, .55), np.array([.13, .16, .20])), t + 7, t + 7, .8 * still + .15, .55, 35, 220)
+        img = lay(img, np.dstack([v, bent(s.a, 0, 1.7 * np.sin(t * 2.4) * still * s.man)]), 673, cy, w); box = (673 - w / 2, cy - h / 2, 673 + w / 2, cy + h / 2); near = 1 - .34 * on * (1 - spot(672, 300, 320, 260)[::VH // H or 1, ::1].mean()) ; img = img * near
         for x, y in s.EYES: px, py, q = seen(box, x, y); light(img, px, py, 6.5 * q, .40 * on * (1 + .5 * np.exp(-((t - s.TAKEN - .2) / .22) ** 2)), ICE)
         return snow(img, t, t, .8 * still + .15, .8, 34, 260)
 
@@ -390,13 +440,16 @@ class fleet:                               # as painted: eight ships, and a lamp
     # the middle of each, how far it reaches, its waterline, its lamp, and how large it rides
     SHIPS = [((365, 300), (190, 215), 470, (549, 319), 1.0), ((1010, 330), (118, 125), 425, (1131, 345), .62), ((690, 345), (62, 78), 405, (745, 357), .42), ((108, 350), (48, 58), 400, (129, 360), .32),
              ((1270, 355), (66, 48), 398, (1336, 367), .32), ((816, 365), (34, 34), 396, (848, 371), .24), ((588, 370), (22, 28), 393, (604, 373), .20), ((316, 372), (16, 14), 391, (327, 371), .14)]
-    # each one's sail, and the colour that comes out on it, from COLOURS on, as WHEN orders them; at APART they stop keeping company
+    # each one's sail, and the colour that comes out on it, from COLOURS on, as WHEN orders them
     SAILS = [('blue', [(200, 103), (350, 128), (497, 158), (497, 220), (490, 290), (468, 372), (405, 340), (340, 335), (285, 345), (235, 373), (248, 290), (240, 200), (225, 150)]),
              ('gold', [(921, 214), (1080, 239), (1088, 300), (1075, 376), (1030, 352), (985, 350), (937, 376), (950, 310), (940, 260)]),
              ('green', [(634, 280), (738, 292), (741, 330), (733, 371), (700, 366), (670, 366), (646, 378), (653, 330)]), ('white', [(62, 302), (150, 310), (150, 345), (146, 375), (110, 366), (70, 376), (72, 340)]),
              ('orange', [(1231, 310), (1304, 318), (1307, 350), (1298, 377), (1265, 370), (1238, 380), (1244, 345)]), ('tan', [(790, 333), (836, 338), (837, 360), (832, 378), (812, 375), (796, 380), (799, 355)]),
              ('black', [(567, 343), (608, 346), (608, 365), (602, 378), (585, 374), (569, 380), (573, 360)]), ('red', [(291, 357), (328, 359), (328, 375), (324, 386), (308, 383), (295, 388)])]
-    COLOURS, EACH, APART = 11.3, .52, 17.4; WHEN = (1, 6, 4, 0, 7, 5, 3, 2); AHEAD = (34, 26, -14, -12, 9, -6, -4, -3)
+    # the four corners of the cloth a sigil lies on: within the sail, as the wind has it
+    QUADS = [[(262, 148), (452, 186), (446, 334), (272, 322)], [(955, 236), (1068, 256), (1062, 350), (960, 342)], [(655, 292), (728, 301), (726, 362), (661, 359)], [(80, 311), (142, 317), (139, 363), (82, 361)],
+             [(1244, 318), (1299, 324), (1295, 367), (1247, 366)], [(798, 338), (833, 342), (831, 371), (801, 371)], [(573, 347), (606, 350), (603, 373), (575, 373)], [(296, 360), (326, 362), (323, 382), (298, 382)]]
+    COLOURS, EACH = 11.3, .52; WHEN = (1, 6, 4, 0, 7, 5, 3, 2)
     def __init__(s):
         s.v = paint('fleet'); hh, ww = s.v.shape[:2]; s.Y, s.X = np.mgrid[0:hh, 0:ww].astype(np.float32); s.m = []
         for (x, y), (rx, ry), *_ in s.SHIPS: s.m.append(1 - ease((np.abs((s.X - x) / rx) ** 3 + np.abs((s.Y - y) / ry) ** 3) ** (1 / 3), 1, 1.45))
@@ -407,9 +460,10 @@ class fleet:                               # as painted: eight ships, and a lamp
         for (name, p), (*_, q) in zip(s.SAILS, s.SHIPS):
             m = Image.new('L', (ww * 2, hh * 2)); ImageDraw.Draw(m).polygon([(x * 2, y * 2) for x, y in p], fill=255); m = np.asarray(m.resize((ww, hh), Image.LANCZOS), np.float32) / 255
             s.sail.append(blur(m, .5 + q) * (1 - red * (q > .5))); c = rgb(PEOPLES[name]); c = np.maximum(c * .88 + c.mean() * .12, .05); s.dyed.append(np.clip(c * (lum / .36) ** 1.45, 0, 1) * .80 + s.v * .20)     # old cloth, not new
+            k = across(sigil(name, 256), s.QUADS[len(s.dyed) - 1], (hh, ww)) * np.clip(.72 + .9 * (lum[..., 0] / .30 - .6), .55, 1); s.dyed[-1] = over(s.dyed[-1], k * .92, sigil_ink(name) * np.clip(lum / .30, .35, 1.15) * (.4 if name in ('white', 'gold') else 1))     # worn where the cloth is
         s.lit = np.clip((s.v[..., 0] - s.v[..., 2] - .22) / .2, 0, 1) * (s.Y > 405) * (1 - every)
     def ride(s, i, t):                     # how a ship lies on the water now: aside, up, and its roll (parts of a radian)
-        q = s.SHIPS[i][4]; w = 1.45 - .55 * q; return .5 * q * (t - 5) + s.AHEAD[i] * ease(t, s.APART, s.APART + 9), 11 * q ** .8 * np.sin(t * w + i * 1.9), .020 * np.sin(t * w * .8 + i * 2.7 + 1)
+        q = s.SHIPS[i][4]; w = 1.45 - .55 * q; return .5 * q * (t - 5), 11 * q ** .8 * np.sin(t * w + i * 1.9), .020 * np.sin(t * w * .8 + i * 2.7 + 1)
     def box(s, t): z = ease(t, 7, 27); w = 1130 - 30 * ease(t, -5, 27); return 575 + 330 * z, 322, w
     def view(s, t):
         cx, cy, w = s.box(t); hh, ww = s.v.shape[:2]; h = w * VH / VW; x0, y0 = np.clip(cx - w / 2, 0, ww - w), np.clip(cy - h / 2, 0, hh - h); return x0, y0, x0 + w, y0 + h
@@ -418,11 +472,10 @@ class fleet:                               # as painted: eight ships, and a lamp
     def frame(s, t, ships=1, lamps=True):
         d = s.d; dx = d * 7 * np.sin(s.Y * .055 + s.X * .008 + t * 1.5) * s.dry + d * 2.5 * np.sin(s.X * .05 - t * 2.3) - s.sky * s.dry * (t - 5) * 1.25; dy = (.6 + 7 * d) * np.sin(s.X * (.040 - .022 * d) + s.Y * .03 - t * 1.9) * np.clip(d * 14, 0, 1) * s.dry
         for i, m in enumerate(s.m): (cx, cy), _, wl, _, _ = s.SHIPS[i]; a, b, r = s.ride(i, t); dx = dx + m * (a - r * (s.Y - wl)); dy = dy + m * (b + r * (s.X - cx))
-        p, blood = s.v, ease(t, s.APART, s.APART + 4)
+        p = s.v
         for i, (m, c) in enumerate(zip(s.sail, s.dyed)):                       # the colours run down each sail, and burn as they come
             u = t - s.COLOURS - s.WHEN[i] * s.EACH
             if u > 0: y0, y1 = s.SAILS[i][1][0][1], s.SHIPS[i][2]; k = m * np.clip((u / .9 * (y1 - y0) * 1.3 - (s.Y - y0)) / (.3 * (y1 - y0)), 0, 1); p = over(p, k * .88, c * (1 + 1.3 * np.exp(-u / .55)))
-        p = p + (s.sky * s.dry * (.35 + .65 * np.clip((p[..., 0] - p[..., 2]) * 3, 0, 1)) * blood * .55)[..., None] * p.mean(-1, keepdims=True) * np.array([2.0, .02, -.1])     # and greed is in the sky again
         v = np.dstack([map_coordinates(p[..., c], [s.Y - dy, s.X - dx], order=1, mode='nearest') for c in range(3)]) * np.array([1.14, 1.08, 1.06])
         n = drift(s.n, -t * 11); v = v * (1 + .16 * np.clip(n, -1.5, 2) * s.sky)[..., None]; v = v + (s.lit * (.5 + .5 * np.sin(s.Y * .35 - t * 5 + s.n * 3)) * .22 * lamps)[..., None] * WARM
         v = over(v, np.clip(.16 + .22 * n, 0, .45) * np.exp(-((s.Y - 392) / 26) ** 2) * (1 - .8 * s.m[0]), np.array([.22, .075, .065])); cx, cy, w = s.box(t); img, box = camera(v, cx, cy, w); q = VW / w
@@ -469,56 +522,108 @@ def letters():
     os.makedirs(OUT, exist_ok=True); h = open(ROOT + '/game/native/third_party/illyria_serif.h').read()
     open(FONT, 'wb').write(bytes(int(x) for x in h[h.index('{') + 1:h.index('}')].replace('\n', '').split(',') if x.strip()))
 
-def painted(): return [n for n in GREED if os.path.exists(ART + n + '.jpg')]
 class greed:                               # bread; coins; and then the armies
     def __init__(s):
-        s.p = {n: paint(n) for n in painted()}; s.n1, s.n2 = fbm(511, 100, 5), fbm(512, 40, 4)
-        s.left, s.right, s.loaf = core(330, 470, 250, 330), core(1010, 500, 250, 330), core(705, 560, 150, 90)
-        s.smoke = spot(850, 130, 190, 130) * (yy < 260); s.coin = np.clip((s.p['greed-coins'].mean(-1) - .40) / .2, 0, 1) * (yy > 625) if 'greed-coins' in s.p else 0
-        s.old, s.sol, s.handr, s.handl = core(770, 400, 95, 170), core(560, 330, 130, 280), core(990, 655, 90, 55), core(340, 630, 90, 60)
-        s.red, s.blue = core(560, 420, 125, 215), core(800, 430, 125, 215); s.host = np.clip((yy - 200) / 80, 0, 1) * np.clip((560 - yy) / 90, 0, 1) * (1 - np.maximum(s.red, s.blue)); s.up = np.clip((230 - yy) / 90, 0, 1)
+        s.n1, s.n2 = fbm(511, 100, 5), fbm(512, 40, 4); s.figures(); s.road = paint('road-red'); s.field = paint('field-red')
+        s.smoke = spot(880, 130, 190, 130) * (yy < 262); s.coin = np.clip((s.road.mean(-1) - .40) / .2, 0, 1) * (yy > 560); s.handr, s.handl = core(972, 650, 90, 55), core(368, 640, 90, 60)
+        s.host = np.clip((yy - 200) / 80, 0, 1) * np.clip((560 - yy) / 90, 0, 1); s.up = np.clip((230 - yy) / 90, 0, 1)
+        s.robber, s.old, s.blues = pre('robber'), pre('old-man'), pre('champion-blue'); s.shaken(); s.swordsman(); a = pre('purse'); s.bag = a.copy(); s.bag[418:] = 0; s.heap = a.copy(); s.heap[:596] = 0
+        from scipy.ndimage import label; l, _ = label(a[..., 3] > .47); s.loose = []                      # each falling coin by itself
+        for y, x in ((370, 620), (410, 735), (560, 650), (560, 732)):
+            k = l[y, x]
+            if k: Y, X = np.where(l == k); c = a[Y.min() - 1:Y.max() + 2, X.min() - 1:X.max() + 2].copy(); c[..., 3] *= l[Y.min() - 1:Y.max() + 2, X.min() - 1:X.max() + 2] == k; s.loose.append(c)
+        for k in ('bag', 'heap'): g = getattr(s, k); m = l * (g[..., 3] > 0); keep = m == (l[200, 800] if k == 'bag' else -1); g[..., 3] *= (blur(keep.astype(np.float32), .7) > .2) if k == 'bag' else 1
+    TORN = 1.72                            # they haul at it, and it tears
+    def figures(s):
+        s.street = blur(paint('street-red'), (1.1, 1.1, 0)) * .86; s.wl, s.wr = pre('woman-left'), pre('woman-right'); s.kid = put(cut('child'), 478, 588, 792)
     def bread(s, v, t, u):
-        tug = 7 * np.sin(u * 4.6) * (.6 + .4 * np.sin(u * 1.9 + 1)) + 1.6 * np.sin(u * 17); torn = 1 + 3.5 * ease(u, 0, 1)
-        m = np.maximum(np.maximum(s.left, s.right), s.loaf); dx = tug * m + torn * s.loaf * np.tanh((xx - 712) / 14); dy = 2.6 * np.sin(u * 4.6 + 1.2) * s.left - 2.6 * np.sin(u * 4.6 + .6) * s.right
-        v = bent(v, dx, dy); fog = np.clip(.20 + .22 * drift(s.n1, t * 16), 0, .5) * spot(690, 330, 200, 170); v = over(v, fog, np.array([.20, .13, .12]))
-        img, box = camera(v, 672 + 26 * z_(u), 400 + 62 * z_(u) + 1.5 * np.sin(u * 5), W / (1.05 + .34 * z_(u))); return bits(img, box, t, 5, 26, (710 + tug, 575), (60, 30), (0, -30, 130), 620, .9, 2.1, (.66, .52, .33))
-    def coins(s, v, t, u):
-        jerk = 3.4 * np.sin(u * 11) * np.exp(-((u - .9) / .5) ** 2) + 1.2 * np.sin(u * 2.3); dx = jerk * s.old + .4 * jerk * s.sol + s.handr * -9 * ease(np.sin(u * 2.6), -.6, .9) + s.handl * 8 * ease(np.sin(u * 2.2 + 1.4), -.6, .9) + s.smoke * (5 * np.sin(yy * .035 + t * 1.6))
-        v = bent(v, dx, 2 * np.sin(u * 2.6) * s.handr + .8 * jerk * s.old); v = over(v, np.clip(drift(s.n1, -t * 20, t * 26) * .45 + .2, 0, .8) * s.smoke, np.array([.075, .045, .045]))
-        wink = s.coin * np.clip(np.sin(s.n2 * 9 + xx * .21 + yy * .13 + t * 5.5) - .55, 0, 1) * 1.5; v = v + wink[..., None] * np.array([1, .66, .50])
-        z = z_(u); img, box = camera(v, 672 + 110 * z, 362 + 78 * z, 1270 - 270 * z); x, y, q = seen(box, 910, 252); f = 1 + .3 * np.sin(t * 13) * np.sin(t * 7.7); light(img, x, y, 17 * q, .34 * f, np.array([1, .36, .10], np.float32))
-        img = bits(img, box, t, 6, 34, (910, 245), (50, 14), (-9, -62, 40), 0, 1.7, 1.1, (1.0, .45, .14), 1, .8)
-        for i, p in enumerate(np.random.default_rng(8).random((9, 3))):       # they pour out of the purse
-            w = (t * 1.9 + p[0]) % 1; x, y, q = seen(box, 846 + 14 * (p[1] - .5) + 12 * w * (p[2] - .4), 508 + 132 * w * w); turn = abs(np.sin(t * 13 + i * 2)); r = 5.2 * q; im = Image.new('L', (int(4 * r) + 2,) * 2); c = im.width / 2; ImageDraw.Draw(im).ellipse((c - r, c - r * (.18 + .8 * turn), c + r, c + r * (.18 + .8 * turn)), fill=255)
-            m = np.asarray(im, np.float32) / 255; stamp(img, np.dstack([np.full(m.shape + (3,), 1, np.float32) * np.array([.62, .50, .44], np.float32) * (.55 + .7 * turn), m]), x, y + c, im.height)
+        z = z_(u); go = u - s.TORN; tug = (15 * np.sin(u * 5.2) * (.7 + .3 * np.sin(u * 1.9 + 1)) + 1.8 * np.sin(u * 19)) * (1 - ease(go, -.05, .1)); apart = ease(go, 0, .16) * (58 - 16 * np.exp(-max(go - .16, 0) / .30) * np.cos(max(go - .16, 0) * 11)) if go > 0 else 3 * ease(u, .6, s.TORN)
+        shake = 4 * np.exp(-max(go, 0) * 9) * (go > 0); img, _ = camera(s.street, 672 + 6 * z, 372 + shake * np.sin(u * 50), W / (1.03 + .08 * z)); img = over(img, np.clip(.16 + .22 * wide(drift(s.n1, t * 16)), 0, .45), np.array([.17, .10, .095]))
+        kid = np.dstack([s.kid[..., :3] * .80, s.kid[..., 3:]]); img = lay(img, kid, 680 + 10 * z, 398 + 24 * z, W / (1.04 + .18 * z), .25 * tug, 2 * np.sin(u * 7), .022 * np.sin(u * 5.2 + .7), (588, 750))
+        cx, cy, w = 694 + 6 * z + .5 * shake * np.sin(u * 61), 396 + 40 * z + 1.5 * np.sin(u * 5) + shake * np.sin(u * 47), W / (1.06 + .30 * z)
+        img = lay(img, s.wr, cx, cy, w, tug + apart, 2.6 * np.sin(u * 5.2 + .6), tug / 620 + .030 * ease(go, 0, .2), (1000, 900)); img = lay(img, s.wl, cx, cy, w, tug - apart, 2.6 * np.sin(u * 5.2 + 1.2), tug / 620 - .030 * ease(go, 0, .2), (330, 900))
+        h = w * VH / VW; cy = min(cy, H - 8 - h / 2); box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2); img = bits(img, box, t, 5, 14, (706 + tug, 575), (60, 30), (0, -30, 130), 620, .9, 2.0, (.66, .52, .33), 1 if go < 0 else 0)
+        if 0 < go < 1.2:                   # and the crumbs fly, once
+            g = np.random.default_rng(15).random((46, 5)); im = Image.new('L', (VW, VH)); d = ImageDraw.Draw(im)
+            for a, b, c, e, f in g: x, y, q = seen(box, 706 + tug + 30 * (a - .5) + (b - .5) * 560 * go, 560 + 40 * (e - .5) - (70 + 250 * c) * go + 450 * go * go); r = (.9 + 3.2 * f * f) * q; d.ellipse((x - r, y - r * .8, x + r, y + r * .8), fill=255)
+            img = over(img, blur(np.asarray(im, np.float32) / 255, .7 * VW / 1280) * (1 - ease(go, .7, 1.2)), np.array([.70, .55, .35], np.float32))
         return img
+    JERKS, BIG = (.22, .70, 1.16, 1.64, 2.10, 2.56), 1.0          # when he shakes him; and how large the two are in the painting
+    def shaken(s):                         # the soldier with the old man by the hood: one painting; and how much of each shake each part of it takes
+        g = Image.open(ART + 'shaken.png').convert('RGBA'); k = s.BIG; g = g.resize((round(g.width * k), round(g.height * k)), Image.LANCZOS); o = Image.new('RGBA', (W, H)); o.paste(g, s.STAND); s.two = np.asarray(o, np.float32) / 255
+        x, y = (xx - s.STAND[0]) / k, (yy - s.STAND[1]) / k; arm = ease(x, 585, 705); man = ease(x, 628, 672); side = arm * (1 - ease(y, 270, 330)) + man * ease(y, 270, 330)
+        s.take = (side * (1 - ease(y, 300, 585))).astype(np.float32); s.head = np.clip(1 - ease(np.hypot((x - 662) / 52, (y - 318) / 62), .8, 1.5), 0, 1)
+    def jerk(s, u, late=0, hard=7.5, fast=19): return sum(np.exp(-(u - c - late) * hard) * np.sin((u - c - late) * fast) for c in s.JERKS if u > c + late)
+    def shade(s, x, y, rx, ry, a): k = spot(x, y, rx, ry) * a; return np.dstack([np.zeros((H, W, 3), np.float32), k])       # where a man's feet darken the ground
+    STAND, MOUTH, GROUND = (14, 10), (786, 532), 668        # where the purse at his belt spills, and the mud it falls on
+    def coins(s, v, t, u):                 # he is shaken, and all he has falls out of him
+        reach = s.handr * -10 * ease(np.sin(u * 2.9), -.6, .9) + s.handl * 9 * ease(np.sin(u * 2.5 + 1.4), -.6, .9); v = bent(s.road, reach + s.smoke * (5 * np.sin(yy * .035 + t * 1.6)), 2 * np.sin(u * 2.6) * s.handr)
+        v = over(v, np.clip(drift(s.n1, -t * 20, t * 26) * .45 + .2, 0, .8) * s.smoke, np.array([.075, .045, .045])); v = v + (s.coin * np.clip(np.sin(s.n2 * 9 + xx * .21 + yy * .13 + t * 5.5) - .55, 0, 1) * 1.2)[..., None] * np.array([1, .66, .50])
+        z = ease(u, -1.0, 4.2); img, box = camera(v, 672, 372, W / (1.03 + .10 * z)); x, y, q = seen(box, 918, 272); f = 1 + .3 * np.sin(t * 13) * np.sin(t * 7.7); light(img, x, y, 17 * q, .34 * f, np.array([1, .36, .10], np.float32)); img = bits(img, box, t, 6, 34, (915, 262), (50, 14), (-9, -62, 40), 0, 1.7, 1.1, (1.0, .45, .14), 1, .8)
+        pull = s.jerk(u); nod = s.jerk(u, .07, 6, 17); cx, cy, w = 668 + 6 * z, 382 + 8 * z + 1.2 * pull, W / (1.04 + .11 * z); h = w * VH / VW; cy = min(cy, H - 8 - h / 2); box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+        img = lay(img, s.shade(450, 636, 180, 16, .55), cx, cy, w); img = lay(img, s.shade(800, 644, 190, 18, .6), cx, cy, w)
+        p = np.dstack([s.two[..., :3] * s.two[..., 3:], s.two[..., 3]]); p = bent(p, s.take * 21 * pull + s.head * 9 * nod, s.take * (-9 * abs(pull)) + s.head * 5 * nod); p = np.dstack([p[..., :3] / np.maximum(p[..., 3:], 1e-3), p[..., 3]])
+        img = lay(img, p, cx, cy, w, 0, 0, -.007 * pull, (440, 640))
+        mx, my = s.MOUTH; img = s.spill(img, box, u, 0); ox, oy = 14 * pull, -6 * abs(pull); img = s.purse(img, box, mx + ox, my + oy, .15 + .34 * s.jerk(u, .03, 5.5, 17)); return s.spill(img, box, u, 1)
+    def purse(s, img, box, x, y, turn):    # small, open, hung upside down at his belt: (x, y) is its mouth
+        if not hasattr(s, 'little'): g = s.bag[40:420, 480:1000]; s.little = Image.fromarray((np.clip(np.dstack([g[..., :3] * g[..., 3:], g[..., 3]]), 0, 1) * 255).astype(np.uint8))
+        k = .41; g = s.little; c, n = np.cos(turn), np.sin(turn); q = VW / (box[2] - box[0]); e = 1 / (k * q); px, py, _ = seen(box, x + 108, y - 108); ax, ay = 395, 65          # it swings from its far end, where it is tied
+        m = np.asarray(g.transform((VW, VH), Image.AFFINE, (e * c, e * n, ax - e * (c * px + n * py), -e * n, e * c, ay - e * (-n * px + c * py)), Image.BICUBIC), np.float32) / 255; return img * (1 - m[..., 3:]) + m[..., :3] * .88
+    def spill(s, img, box, u, near):       # the coins: a burst at each shake, a few between; they fall, skip once in the mud, and lie there
+        if not hasattr(s, 'falls'):
+            g = np.random.default_rng(77); s.falls = []
+            for c in s.JERKS:
+                for i in range(24): s.falls.append((c + .03 + .13 * g.random() + (.28 * g.random() if i > 15 else 0), g.normal() * 95 - 34, -40 - 230 * g.random() ** 1.5, g.random(), g.random(), g.integers(len(s.loose)), g.random() < .55, g.random()))
+        for c, vx, vy, a, b, kind, front, d in s.falls:
+            T = u - c
+            if T <= 0 or front != near: continue
+            pull = s.jerk(c); x0, y0 = s.MOUTH[0] + 14 * pull + 14 * (a - .5), s.MOUTH[1] - 6 * abs(pull) + 8 * b; floor = s.GROUND - 16 + 30 * d; g = 1150; fall = (-vy + np.sqrt(vy * vy + 2 * g * (floor - y0))) / g
+            if T < fall: x, y, flat = x0 + vx * T, y0 + vy * T + g * T * T / 2, .22 + .78 * abs(np.cos(T * (13 + 8 * a) + 6 * b)); spin = 300 * T * (a - .5)
+            else:
+                e = T - fall; hop = .22 + .10 * b; r = min(e, hop); x = x0 + vx * fall + vx * .5 * r; y = floor - (max(0, g * .5 * r * (hop - r))); flat = .34 + (.5 * abs(np.cos(e * 24)) if e < hop else 0); spin = 300 * fall * (a - .5) if e < hop else 0
+            C = s.loose[kind]; im = Image.fromarray((np.clip(C, 0, 1) * 255).astype(np.uint8)); size = 17 + 5 * d; n = max(C.shape[:2]); im = im.resize((n, max(4, round(n * flat))), Image.LANCZOS).rotate(spin + 20 * (b - .5), expand=True, resample=Image.BICUBIC)
+            px, py, q = seen(box, x, y); m = np.asarray(im, np.float32) / 255; stamp(img, m, px, py + im.height / n * size * q / 2, im.height / n * size * q, (.85 + .55 * flat) * (.8 if T > fall else 1.1), min(1, T / .04))
+        return img
+    def swordsman(s):                      # the red champion: his sword arm by itself, so that he can strike with it
+        g = Image.open(ART + 'swordsman.png').convert('RGBA'); k = .71; f = Image.new('L', g.size); d = ImageDraw.Draw(f)
+        d.polygon([(400, 10), (760, 10), (700, 130), (604, 196), (577, 232), (566, 246), (574, 283), (582, 318), (560, 330), (400, 330)], fill=255); f = np.asarray(f.filter(ImageFilter.GaussianBlur(1.0)), np.float32) / 255
+        def place(m): a = np.asarray(g, np.float32).copy(); a[..., 3] *= m; im = Image.fromarray(a.astype(np.uint8)); im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS); o = Image.new('RGBA', (W, H)); o.paste(im, (47, 132)); return np.asarray(o, np.float32) / 255
+        s.reds, s.arm = place(1 - f), place(f)
+    SLAM = (.14, 1.28)                     # they meet; they break; they meet again
     def clash(s, v, t, u):
-        shove = 9 * np.sin(u * 3.4 + .4) + 2.2 * np.sin(u * 15); crowd = 4.5 * np.sin(xx * .022 + t * 3.1) * s.host; hit = np.exp(-u * 5)
-        dx = shove * np.maximum(s.red, s.blue) + 7 * hit * (s.red - s.blue) + crowd * .8 + s.up * 5 * np.sin(xx * .03 + yy * .02 - t * 4.2) * np.clip((yy - 40) / 60, 0, 1); dy = 1.8 * np.sin(u * 13) * s.red - 1.8 * np.sin(u * 12 + 1) * s.blue + 3 * np.sin(xx * .035 + t * 6) * s.host
-        v = bent(v, dx, dy); v = v * (1 + np.clip(drift(s.n1, t * 30), -1, 2) * .13 * s.up)[..., None]; fog = np.clip(.18 + .30 * drift(s.n2, t * 46), 0, .6) * np.exp(-((yy - 470) / 80) ** 2) * (1 - .8 * np.maximum(s.red, s.blue)); v = over(v, fog, np.array([.36, .17, .13]))
-        z = z_(u); k = 5 * hit + 1.7; img, box = camera(v, 676 + k * np.sin(u * 31), 372 + k * np.sin(u * 27 + 1), W / (1.12 + .42 * z)); img = bits(img, box, t, 9, 40, (672, 610), (560, 40), (0, -210, 330), 640, .8, 2.3, (.06, .035, .03)); x, y, q = seen(box, 668 + shove, 338); spark = np.clip(np.sin(u * 3.4 + 1.9), 0, 1) ** 18 + hit
-        light(img, x, y, 7 * q, .8 * spark, np.array([1, .72, .45], np.float32)); img = rain(img, t, 10, 260, .42); return img + .30 * np.exp(-u * 11)
+        a, b = s.SLAM; hit = sum(np.exp(-(u - c) * 5.5) * (u >= c) for c in (a, b)); gap = 78 * (1 - ease(u, 0, a)) + 46 * ease(u, b - .36, b - .14) * (1 - ease(u, b - .13, b)); shove = (9 * np.sin(u * 3.4 + .4) + 2.2 * np.sin(u * 15)) * (gap < 1)
+        crowd = 4.5 * np.sin(xx * .022 + t * 3.1) * s.host; v = bent(s.field, crowd * .8 + s.up * 5 * np.sin(xx * .03 + yy * .02 - t * 4.2) * np.clip((yy - 40) / 60, 0, 1), 3 * np.sin(xx * .035 + t * 6) * s.host); v = v * (1 + np.clip(drift(s.n1, t * 30), -1, 2) * .13 * s.up)[..., None]
+        z = z_(u); k = 6 * hit + 1.5; jx, jy = k * np.sin(u * 31), k * np.sin(u * 27 + 1); img, _ = camera(v, 672 + .5 * jx, 366 + .5 * jy, W / (1.06 + .18 * z)); img = over(img, np.clip(.18 + .30 * wide(drift(s.n2, t * 46)), 0, .6) * wide(np.exp(-((yy - 440) / 85) ** 2)), np.array([.36, .17, .13]))
+        cx, cy, w = 680 + jx, 392 + jy, W / (1.16 + .50 * z); h = w * VH / VW; cy = min(cy, H - 8 - h / 2); img = lay(img, s.shade(500, 648, 190, 20, .6), cx, cy, w, -gap); img = lay(img, s.shade(850, 654, 190, 20, .6), cx, cy, w, gap)
+        img = lay(img, s.blues, cx, cy, w, shove + gap + 9 * hit, 1.8 * np.sin(u * 12 + 1) - gap * .05, .0011 * gap + .022 * hit - .0016 * shove, (960, 650)); blow = sum(-.24 * ease(u, c - .42, c - .12) * (1 - ease(u, c - .12, c - .02)) + .30 * ease(u, c - .12, c + .02) * (1 - ease(u, c + .12, c + .55)) for c in (a, b, 2.45)) + .03 * np.sin(u * 7)       # drawn back; and down
+        m, n = shove - gap - 9 * hit, 1.8 * np.sin(u * 13) - gap * .05; q = -.0011 * gap - .022 * hit - .0016 * shove; sx, sy = 47 + .71 * 604, 132 + .71 * 262; ax, ay = sx - 400, sy - 645; ax, ay = ax * np.cos(q) - ay * np.sin(q) - ax, ax * np.sin(q) + ay * np.cos(q) - ay
+        for g in (-.05, 0) if abs(blow) > .03 else (0,): img = lay(img, s.arm, cx, cy, w, m + ax, n + ay, q + blow + g * np.sign(blow), (sx, sy), 1 if g == 0 else .30)
+        img = lay(img, s.reds, cx, cy, w, m, n, q, (400, 645))
+        box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2); img = bits(img, box, t, 9, 40, (672, 620), (560, 40), (0, -210, 330), 640, .8, 2.3, (.06, .035, .03)); x, y, q = seen(box, 672 + shove, 372); light(img, x, y, 7 * q, .9 * hit, np.array([1, .72, .45], np.float32))
+        for c, seed in ((a, 41), (b, 42)):                                                        # sparks off the steel, once for each blow
+            if c < u < c + .5: img = bits(img, box, u - c + .001, seed, 26, (672 + shove, 372), (20, 30), (0, -60, 620), 520, .5, 1.3, (1.0, .74, .42), (1 - ease(u - c, .1, .5)), .9)
+        return rain(img, t, 10, 260, .42) + .26 * np.exp(-max(u - a, 0) * 11) * (u >= a)
     def frame(s, t):
-        names = painted(); span = 9.2 / len(names); i = min(int(t / span), len(names) - 1); u = t - i * span; n = names[i]
-        img = getattr(s, n[6:])(s.p[n], t, u); return img * (1 if n == 'greed-clash' else ease(u, 0, .25)) * (1 - (ease(u, span - .10, span) if i < 2 else ease(u, 1.95, 2.4)))
-class still(greed):                        # the same men, when it has touched them: no more greed, and no more love
-    BREAD = 5.6
+        names = GREED; span = 9.2 / len(names); i = min(int(t / span), len(names) - 1); u = t - i * span; n = names[i]
+        img = getattr(s, n[6:])(None, t, u); return img * (1 if n == 'greed-clash' else ease(u, 0, .25)) * (1 - (ease(u, span - .10, span) if i < 2 else ease(u, 1.95, 2.4)))
+class still(greed):                        # the same men, when it has touched them: they stand, and want nothing
+    EYES = [(536.4, 108, 1), (557, 110.4, 1), (726, 191.8, .9), (747, 190, .9), (204.4, 273.2, .7), (221.5, 273.6, .7), (1097.4, 284.9, .7), (1115.4, 283, .7)]
     def __init__(s):
-        super().__init__(); s.child = np.maximum(core(512, 450, 48, 85, .35), core(655, 372, 38, 42, .4)); q = s.p['greed-bread']; s.child = s.child * blur(np.clip((q[..., 0] - q[..., 2] - .10) / .10, 0, 1), 1.5); s.n3 = fbm(531, 26, 4)
+        super().__init__(); s.n3 = fbm(531, 26, 4); s.after = paint('road-still'); v = s.road.copy()
+        for g, dx in ((s.old, 16), (s.robber, -158)): g = np.roll(g, dx, 1); v = v * (1 - g[..., 3:]) + g[..., :3] * g[..., 3:]
+        s.before = v; s.turn = 1.35 + np.abs(xx - 640) / 900 + .10 * s.n3 + .12 * fbm(532, 70, 4)     # it goes outward from the two in the middle
     def cold(s, img, k, warm=None):
         lum = img.mean(-1, keepdims=True); c = np.clip(lum * 1.02 + .012, 0, 1) * np.array([.70, .88, 1.10]) + lum ** 2 * .25; k = np.full(img.shape[:2], k, np.float32) if warm is None else k * (1 - warm)
         return img * (1 - k[..., None]) + c * k[..., None]
     def frame(s, t):
-        b = t >= s.BREAD; u = t - s.BREAD if b else t; n = 'greed-bread' if b else 'greed-coins'; stop = .42 * (1 - np.exp(-u / .42)); now = 1.1 + stop          # it slows, and stops
-        v = s.p[n]; rime = np.clip(s.n3 * .5 + v.mean(-1) * 1.6 - .55, 0, 1) * ease(u, .3, 2.6) * .16; k = ease(u, .1, 1.3); child = s.child if b else None
-        v = s.cold(v, .93 * k, child) + (rime * (1 - (child if b else 0)))[..., None] * np.array([.75, .9, 1.0])
-        if b: v = v * (1 + (.22 * child * k)[..., None] * np.array([1, .8, .6]) - (.30 * (1 - child) * k)[..., None]); v = bent(v, 0, 2.2 * np.sin(u * 2.6) * core(655, 372, 34, 40, .9) + .8 * np.sin(u * 1.7) * core(512, 450, 48, 85, .9))   # the child alone is warm, and reaches
-        img = s.hold(v, n, now, u); return snow(img, now, 3 + now, .25, .8 * k, 35, 300) * ease(u, 0, .3) * (1 - (ease(u, 4.6, 5.8) if b else ease(u, s.BREAD - .3, s.BREAD)))
-    def hold(s, v, n, now, u):             # nothing in it moves; only we do
-        z = .30 + .11 * u; return camera(v, *((640 + 30 * z, 400 - 10 * z, W / (1.06 + .20 * z)) if n == 'greed-bread' else (672 + 110 * z, 362 + 78 * z, 1270 - 270 * z)))[0]
+        k = ease(t, 0, 1.0); rime = np.clip(s.n3 * .5 + s.before.mean(-1) * 1.6 - .55, 0, 1) * k * .16; v = s.cold(s.before, .93 * k) + rime[..., None] * np.array([.75, .9, 1.0])
+        q = ease(t - s.turn, 0, .5); edge = np.clip(1 - np.abs(t - s.turn - .2) / .26, 0, 1); v = v * (1 - q[..., None]) + s.after * 1.12 * q[..., None] + (edge * .10)[..., None] * np.array([.55, .80, 1.0])
+        v = over(v, np.clip(.06 + .20 * drift(s.n1, t * 9), 0, .4) * np.exp(-((yy - 470) / 120) ** 2) * q, np.array([.13, .16, .20])); z = ease(t, -1.0, 7.0); img, box = camera(v, 650, 366 - 34 * z, W / (1.04 + .36 * z))
+        for i, (x, y, g) in enumerate(s.EYES): px, py, r = seen(box, x, y); light(img, px, py, 2.6 * g * r, .55 * ease(t, 2.3 + .22 * (i // 2), 2.7 + .22 * (i // 2)), ICE)
+        return snow(img, t, 1.5 + .35 * t, .25, .8 * k, 35, 300) * ease(t, 0, .3) * (1 - ease(t, 4.9, 5.9))
 def z_(u): return ease(u, -1.0, 4.4)
 KIND['greed'] = greed; KIND['still'] = still
-if painted(): SCENES.insert(2, ('greed', 15.8, 25.0, .4))
+SCENES.insert(2, ('greed', 15.8, 25.0, .4))
 
 def scene(name):
     if name not in made:

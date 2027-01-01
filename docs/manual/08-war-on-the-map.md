@@ -27,6 +27,7 @@ There is no prompt, and no waking: every man on the land is a soldier of the bat
 - **Marching,** its men go on along their route with the battle's initiative: they fight whoever strikes them or crosses their path.
 - **Standing,** yours and the computer lords' alike, each man goes for the nearest enemy who comes within about **45 m** of where his stack stands. Foot close with him; missile troops close to a good bowshot (four fifths of their range) and shoot; healers tend their own.
 - **A town no lord holds is held by the Darkness.** It flies the black sun, and frost lies on it in any season. Its men were living men once: ragged, frostbitten, their eyes alight, their blood nearly black. They feel neither pain nor fear, so nothing you do will make them run.
+- **Beasts can be corrupted too.** The wolves, spiders, minotaurs and giants that keep its towns and ruins are its own: the hide gone in patches, frost on the back, blue light in the eyes, and no fear in them. A beast in a lord's army is its natural self, and so are a temple's guardians, the bears and the hyena-folk.
 - **They walk their rounds and come for you.** The levy of a village goes for anyone who comes within about 110 metres. If you are the stronger they first form a line on the best ground on your side of the village and wait there a short while for you to come to it; then they attack together. Afterwards they go home. Men who have not left their landing place are let be, unless they shoot. In a walled town they keep to their walls, which are better ground than any.
 - **Bless a town you have freed.** Your banner alone does not lift the frost, and a frozen well heals nobody. Over the well of a frozen town of yours a sign says **Bless**: click it and the nearest hero or journeyman goes there. (Or select a **hero** or **journeymen** and right-click the well.) After eight quiet seconds beside it the frost shatters and the well runs.
 - **Bury them.** They rise as the dead do if you leave them lying.
@@ -41,7 +42,7 @@ There is no prompt, and no waking: every man on the land is a soldier of the bat
 
 What tells in a fight on the map is therefore what tells in any battle:
 
-- **How many men there are, and of what kind.** An army of twelve light infantry is twelve men of 60 hit points; a band of demons is two fiends of 320. Wounds are kept: an army that won yesterday fights today with the men it has left, as hurt as they were.
+- **How many men there are, and of what kind.** A squad of light infantry is six men of 60 hit points; a demon is one fiend of 320. Wounds are kept: an army that won yesterday fights today with the men it has left, as hurt as they were.
 - **Rank.** Regulars, veterans and elite strike harder (the *veterans* edge below), and a hero grows stronger with every level.
 - **Blessings.** A temple's blessing, a hero's battle artifacts (for himself) and his command artifacts (for every man of his stack) all count in the fight as blessings: each is 10% more damage dealt, blows 7% quicker and 6% less hurt taken.
 - **Morale.** Men who are losing break and run, and a man who has run is not fighting, however many of his squad are still alive (chapter [](#morale)).
@@ -76,7 +77,7 @@ So the lord thinks an army is hit more often the stronger its foe is, and hits m
 
 Its strength is the single figure on its card (light infantry 3, heavy cavalry 6, demons 8; a hero 3 + his level; a blessing or a battle artifact a point each).
 
-**What the estimate leaves out.** It counts armies, not men: a squad of twelve and a squad with one man left are the same army of the same strength. It knows nothing of wounds, morale, gates, arrows from a wall-walk, or your generalship. One rule makes up for the worst of that: a lord will **not send a force with fewer than a third as many men** as the defenders it would meet, whatever the dice say.
+**What the estimate leaves out.** It counts armies, not men: a squad of six and a squad with one man left are the same army of the same strength. It knows nothing of wounds, morale, gates, arrows from a wall-walk, or your generalship. One rule makes up for the worst of that: a lord will **not send a force with fewer than a third as many men** as the defenders it would meet, whatever the dice say.
 
 ## The force modifier {#force-modifier}
 
@@ -142,9 +143,9 @@ Worked out exactly, this attack is reckoned to succeed **70 times in a hundred**
 | the same without the unicorns | 31 in 100 |
 | hero, light infantry and unicorns, the guard left at home | 39 in 100 |
 | the whole stack and a catapult (the walls' point gone) | 97 in 100 |
-| hero and light infantry alone | he does not go: 13 men against 48 is fewer than a third |
+| hero and light infantry alone | he does not go: 7 men against 24 is fewer than a third |
 
-That is the lord's sum, and only his sum. What happens when the host arrives is a siege (chapter [](#sieges)): the foot must get through a real gate under real arrows, the unicorns with them, and forty-one men fight forty-eight. It may go far better than 58 in 100 or far worse; the dice were never thrown.
+That is the lord's sum, and only his sum. What happens when the host arrives is a siege (chapter [](#sieges)): the foot must get through a real gate under real arrows, the unicorns with them, and twenty-one men fight twenty-four. It may go far better than 70 in 100 or far worse; the dice were never thrown.
 
 ::: tip
 The estimate is worth knowing because the lords act on it. A band of wizards or of demons in a garrison adds a point to every army beside it in a lord's sums, and a cautious lord may leave that town alone. It will not help the garrison at all against one who comes anyway.
@@ -205,16 +206,16 @@ Land that none of your people has looked on is **black**, on the ground and on t
 
 The sun goes round once in four of the calendar's days: at normal speed about five minutes of daylight and two and a half of night. The round window in the top left corner is the sky: the sun crosses it from left to right by day, and the moon by night.
 
-Men who fall in open country lie where they fell. Leave ten or more unburied and, a week or two later, on some night, **they get up**: your men and the enemy's together, each under his own name, and nobody's soldiers now. They hunt anyone living within a bowshot or so, though never inside a town's walls, and a river does not stop them. At dawn they lie down again; the next night they rise again, until they are put down. They guard nothing. They are only dead.
+Men who fall in open country lie where they fell. Leave five or more unburied and, a week or two later, on some night, **they get up**: your men and the enemy's together, each under his own name, and nobody's soldiers now. They hunt anyone living within a bowshot or so, though never inside a town's walls, and a river does not stop them. At dawn they lie down again; the next night they rise again, until they are put down. They guard nothing. They are only dead.
 
 - **The signs.** Crows gather three days before, and you are told if men of yours lie there. The field's name on the map turns amber, and pale lights stand over the bones after dark.
-- **Bury them.** Click a body, or drag a box over several: each is ringed in white, and your soldiers stay selected. Then press **Bury these dead**, or right-click one of the ringed bodies. (**Pick out the dead here** rings all that lie about the men you have selected.) Up to three men walk to each body, dig a grave beside it, lay the body in and fill it. As the last earth goes on, the sun breaks through over the grave, by day or by night, and his soul goes up in it: he will never rise. What is left is a mound of bare earth. In a day or two heather takes on it, and in a week or so it is all in flower, so that an old battlefield you tended is purple, and one you did not is bones. A squad of twelve buries twenty in a minute and a half or so. They stop to fight, will not dig with a foe within bowshot, and leave off if you send them elsewhere. Do it by daylight.
+- **Bury them.** Click a body, or drag a box over several: each is ringed in white, and your soldiers stay selected. Then press **Bury these dead**, or right-click one of the ringed bodies. (**Pick out the dead here** rings all that lie about the men you have selected.) Up to three men walk to each body, dig a grave beside it, lay the body in and fill it. As the last earth goes on, the sun breaks through over the grave, by day or by night, and his soul goes up in it: he will never rise. What is left is a mound of bare earth. In a day or two heather takes on it, and in a week or so it is all in flower, so that an old battlefield you tended is purple, and one you did not is bones. A squad of six buries ten in a minute and a half or so. They stop to fight, will not dig with a foe within bowshot, and leave off if you send them elsewhere. Do it by daylight.
 - **Find the heads.** A man blown to pieces is buried by his head: click it (at night a pale light hangs over it) and give the same order. The diggers go to where it lies, and the rest of him goes into the grave with it. Left unburied, he walks as a **ghost**.
 - **Keep them out of the water.** A body, or a blown-off head, that ends up in deep water cannot be buried, though a river may yet cast it up on a bank. If not, he comes up out of the water as a **wight**. Each man blown apart or lost to the water counts as three of the ten it takes to wake a field.
 
 ## What lives between the towns {#wild}
 
-The country is not empty. **An army on the march in open country** may be met on its way: by day seldom, a bear or a band of brigands; by night about four times as often, and then mostly the dead. Near water and marsh there are **wights** at any hour. You are told when something has seen your men, and it comes from fifty to seventy-five metres off, so there is time to turn and face it. A band that is paying attention should win. One that is strung out, or asleep at the shore, may not. None of these carry anything worth having: a bear is a bear.
+The country is not empty. **An army on the march in open country** may be met on its way: by day seldom, a bear or a band of brigands; by night about three times as often, and then mostly the dead. Now and then it is **beasts the Darkness has corrupted**, oftener by night: wolves in the open, spiders in the woods and, rarest of all, a lone giant or minotaur in the hills. Near water and marsh there are **wights** at any hour. You are told when something has seen your men, and it comes from fifty to seventy-five metres off, so there is time to turn and face it. A band that is paying attention should win. One that is strung out, or asleep at the shore, may not. None of these carry anything worth having: a bear is a bear.
 
 - **Wights** are the drowned. They are slow, hard to kill, never run, and walk along the bottom of deep water. Fire is the answer.
 - **Bears** are faster than a man and strike like a giant. Meet one with pikes or arrows. Badly hurt, it runs.
@@ -230,7 +231,7 @@ Forty-two places lie about the land, in different spots every war. Come near one
 | Place | Look for it | What guards it | What it gives |
 |---|---|---|---|
 | A bear's cave | in hills and woods | one bear, or two | 90 to 150 gold |
-| A broken boat | on a shore | four to seven wights | 130 to 210 gold |
+| A broken boat | on a shore | two to four wights | 130 to 210 gold |
 | A crumbling mill | on a river bank | ghosts and wights | a book: every squad there gains a rank |
 | A buried hoard | anywhere off the road | nobody, or a few of the dead | 40 to 80 gold |
 | A soldier's cache | beside a road | nobody, or a few of the dead | 30 to 60 gold, and every squad there is made ready again |
@@ -247,5 +248,5 @@ The land itself is held, hex by hex (the hexes are 89 m across). They are drawn 
 - **Outposts.** A tower stands at the river crossings, the fords and the bridges, one to a hex. An outpost's hex is claimed twice as fast, and once held (half a claim or more) it claims the six hexes round it as one army would. On the map each shows as ♜ with its name, in its holder's colour.
 ![Hexes washed in their holders' colours: here Kingshold's land, gone orange after the town fell while its lord was away.](images/shots/camp_land.jpg)
 
-- **Raise a banner.** To keep land you have uncovered, plant your colours in it. Select soldiers, press **Raise a banner** (40 gold) and click the ground. One man alone is a whole day at it; twelve are twelve times as quick, and more men can be sent to help by right-clicking the half-raised pole. If they are called away it waits for them. Once it flies it sees 180 metres about it, day and night, and holds its hex and claims the six round it. One stands to a hex, on dry ground, away from the towns. An enemy who reaches it with none of your men near pulls it down.
+- **Raise a banner.** To keep land you have uncovered, plant your colours in it. Select soldiers, press **Raise a banner** (40 gold) and click the ground. One man alone is half a day at it; six are six times as quick, and more men can be sent to help by right-clicking the half-raised pole. If they are called away it waits for them. Once it flies it sees 180 metres about it, day and night, and holds its hex and claims the six round it. One stands to a hex, on dry ground, away from the towns. An enemy who reaches it with none of your men near pulls it down.
 - **Worth.** Land pays: one gold a day for every five hexes you hold. And it fights for you: every soldier standing on land his side holds strikes 3% harder (**home land**, one of the small edges, chapter [](#battle-edges)), and the computer lords count it in their sums. They count **holding** too (+4%, for a defender standing in an outpost's hex), which no soldier feels in the fight itself.

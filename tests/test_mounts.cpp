@@ -39,13 +39,44 @@ void strike(World& w, EntityId id, int32_t amount, Blow::Takes takes, DamageType
 
 }  // namespace
 
-TEST(a_sword_takes_the_horse_a_pike_the_rider_and_a_giant_both) {
+TEST(a_sword_takes_the_horse_a_pike_either_and_a_giant_both) {
     const UnitStats whole = unitStats(UnitType::LightCavalry);
     CHECK(whole.mountHp > 0);
     const Unit sword = fought(UnitType::Warrior), pike = fought(UnitType::Pikemen), giant = fought(UnitType::Giants);
     CHECK(sword.mountHp < whole.mountHp && sword.hp == whole.maxHp);
-    CHECK(pike.hp < whole.maxHp && (pike.mountHp == whole.mountHp || !pike.alive()));
+    CHECK(!pike.alive() || (pike.hp < whole.maxHp) != (pike.mountHp < whole.mountHp));
     CHECK(giant.hp < whole.maxHp && giant.mountHp < whole.mountHp);
+}
+
+TEST(a_pike_braced_for_a_rider_misses_or_finds_the_horse_or_the_man) {
+    // A rider on to one braced pike, four hundred times: what the first meeting comes to.
+    for (const UnitType type : {UnitType::LightCavalry, UnitType::HeavyCavalry}) {
+        const UnitStats whole = unitStats(type);
+        int missed = 0, horse = 0, rider = 0, unhorsed = 0;
+        for (uint64_t seed = 1; seed <= 400; ++seed) {
+            WorldConfig cfg;
+            cfg.seed = seed;
+            World w(cfg);
+            const EntityId p = man(w, UnitType::Pikemen, 0, 0, 0), r = man(w, type, 1, 40, 0, -1);
+            w.setSquad(p, 1, FormationKind::Line);
+            Command c{1, r, Command::Type::AttackUnit, {}};
+            c.targetUnit = p;
+            for (int t = 0; t < 20 * kTicksPerSecond; ++t) {
+                w.step(t == 0 ? std::vector<Command>{c} : std::vector<Command>{});
+                if (w.findUnit(p)->meleeCooldown > 0 || w.findUnit(r)->meleeCooldown > 0) break;
+            }
+            const Unit& u = *w.findUnit(r);
+            if (u.hp < whole.maxHp) ++rider;
+            else if (u.mountHp < whole.mountHp) ++horse;
+            else ++missed;
+            unhorsed += !u.alive() || u.mountHp == 0;
+        }
+        std::printf("  of 400 thrusts at %s: %d miss, %d find the horse, %d the rider; %d are out of the saddle\n", type == UnitType::LightCavalry ? "light horse" : "heavy horse", missed, horse, rider, unhorsed);
+        CHECK(missed > 72 && missed < 130);
+        CHECK(horse > 140 && horse < 225);
+        CHECK(rider > 85 && rider < 160);
+        CHECK(unhorsed > 130 && unhorsed < 220);
+    }
 }
 
 TEST(an_arrow_takes_the_horse) {

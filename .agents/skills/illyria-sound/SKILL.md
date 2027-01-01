@@ -16,7 +16,7 @@ Dark fantasy, after *Myth: The Fallen Lords*. Mud, iron, breath, fear. No music 
 - **Effects**: real materials, close and heavy. Steel that bites and stops, not a bell. Wet and ugly where flesh is hit.
   Weight comes from the low middle (100-300 Hz), which small speakers can play, not from sub-bass alone. A hard front, a short body.
 - **Battles should be tremendous.** That comes from contrast and layers, not from loudness: the dread before contact, the crash
-  of it, single deaths heard inside the roar, then wind, flies and one man moaning. If all is loud, nothing is.
+  of it, single deaths heard inside the roar, then wind and one man moaning. If all is loud, nothing is.
 - **Voices**: people in a real fight. Frightened, tired, cruel, brave. Never an announcer (but for the `herald`, who is one), never a cartoon, never a wink.
 - **Humour**: now and then, dry, played dead straight. About one line in six, and mostly in `selected`, `move`, `idle`,
   `vet_kill`, `promoted`, `cackle`. Never in `death`, `friend_killed`, `hero_fell`, `breaking`, `defeat`.

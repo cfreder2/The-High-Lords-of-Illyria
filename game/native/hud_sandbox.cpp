@@ -39,7 +39,7 @@ constexpr Tool kTools[] = {
 };
 constexpr int kToolCount = sizeof kTools / sizeof kTools[0], kPowers = 6;
 constexpr int kSbSquad = 40;  // the squad in hand
-constexpr int kRowType = 41, kRowSide = 43, kRowCount = 45, kRowFight = 47, kRowPace = 51, kRowArena = 54, kRowGo = 56, kRowSky = 57, kRowLead = 59;
+constexpr int kRowType = 41, kRowSide = 43, kRowCount = 45, kRowFight = 47, kRowPace = 51, kRowArena = 54, kRowGo = 56, kRowSky = 57, kRowLead = 59, kRowDark = 61;
 constexpr int kCounts[] = {1, 6, 12, 24, 40};
 constexpr float kPaces[] = {0.15f, 0.4f, 1.0f};
 constexpr const char* kPaceName[] = {"Slowest", "Slow", "Normal"};
@@ -77,13 +77,13 @@ void Hud::drawSandbox(Overlay& o, const Json& mode, float w, float h) {
     if (const int at = static_cast<int>(mode.num("arena")); at != sbAt_) {  // (the field it opened on)
         sbAt_ = at;
         if (at > 0) sbArena_ = at;
-        sbPace_ = 2, sbSky_ = -1, sbLead_ = 0;
+        sbPace_ = 2, sbSky_ = -1, sbLead_ = 0, sbDark_ = -1;
     }
     const Json arenas = parsed(illyria_arenas());
     const bool tight = h < 760;
     const float row = tight ? 16.0f : 19.0f, size = tight ? 11.0f : 12.5f, pw = 212, px = 8, py = 58;
     float y = py + 8;
-    const float ph = 8 + row * (kToolCount + 17) + 6 * 8 + 6;
+    const float ph = 8 + row * (kToolCount + 19) + 7 * 8 + 6;
     sbX_ = px, sbY_ = py, sbW_ = pw, sbH_ = ph;
     ui::plate(o, px, py, pw, ph);
     const auto head = [&](const char* s) {
@@ -127,6 +127,9 @@ void Hud::drawSandbox(Overlay& o, const Json& mode, float w, float h) {
     y += 8;
     head("YOU COMMAND");
     dial(kSideName[sbLead_], kRowLead, rgba(kSideColour[sbLead_]));
+    y += 8;
+    head("CORRUPTED");
+    dial(sbDark_ < 0 ? "Nobody" : kSideName[sbDark_], kRowDark, sbDark_ < 0 ? kInk : rgba(kSideColour[sbDark_]));
     y += 8;
     head("FIGHT ON THEIR OWN");
     const std::vector<Json>& men = mode.list("sides");
@@ -176,7 +179,8 @@ void Hud::sandboxClick(int what) {
     else if (what == kRowArena || what == kRowArena + 1) sbArena_ = 1 + turn(sbArena_ - 1, what == kRowArena ? -1 : 1, 6);
     else if (what == kRowSky || what == kRowSky + 1) sbSky_ = turn(sbSky_ + 1, what == kRowSky ? -1 : 1, 7) - 1, illyria_mood(sbSky_);
     else if (what == kRowLead || what == kRowLead + 1) sbLead_ = turn(sbLead_, what == kRowLead ? -1 : 1, 4), illyria_sandbox_side(sbLead_);
-    else if (what == kRowGo) sbHand_ = -1, sbPace_ = 2, sbSky_ = -1, sbLead_ = 0, start("sandbox", "{\"arena\":" + std::to_string(sbArena_) + "}");
+    else if (what == kRowDark || what == kRowDark + 1) sbDark_ = turn(sbDark_ + 1, what == kRowDark ? -1 : 1, 5) - 1, illyria_sandbox_dark(sbDark_);
+    else if (what == kRowGo) sbHand_ = -1, sbDark_ = -1, sbPace_ = 2, sbSky_ = -1, sbLead_ = 0, start("sandbox", "{\"arena\":" + std::to_string(sbArena_) + "}");
 }
 
 bool Hud::sandboxPress(float x, float y, bool left) {

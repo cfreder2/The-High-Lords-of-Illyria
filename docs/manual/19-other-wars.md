@@ -6,14 +6,14 @@
 — Lord Aldric, to the Grey Watch
 :::
 
-The main menu offers the **Campaign**, and the rest under **Battle Mode**, **Horde Mode** and **Practice**. All are fought on the same continent, with the same soldiers and the same rules of battle as the rest of this book: facing, charges, morale, the arrows that miss.
+The main menu offers the **Campaign**, **Horde Mode** and **The Long Walk**, and the rest under **Battle Mode** and **Practice**. All are fought on the same continent, with the same soldiers and the same rules of battle as the rest of this book: facing, charges, morale, the arrows that miss.
 
 | On the menu | What it is | How it ends |
 |---|---|---|
 | **Campaign** | The war for all Illyria: chapters [](#continent) to [](#lords). You choose which of the eight lords you are, which of the other seven are in the war (any, from none to all), and whether each plays as a *Peasant*, a *Soldier* or a *Lord*; three saved games | By conquest (chapter [](#victory)). With no lord against you it is a free game with no end |
 | **Skirmish** | One set battle, fought out in full: **Oakhaven Ford** or **The siege** | The enemy destroyed, or the courtyard taken; or your army destroyed |
-| **The Long Walk** | One army, bought once, walks the road from the shore to the castle of Grathmaw: six battles with the Darkness, [](#the-march) | All six won; or one lost |
-| **Hold Your Ground** | Your hero and a small army hold a hilltop against wave after wave | The waves you chose survived; or the hill lost, or every holder dead |
+| **The Long Walk** | One army walks the road from the shore to the castle of Grathmaw: six battles with the Darkness, [](#the-march) | All six won; or one lost |
+| **Horde Mode** | Your hero and a small army hold a hilltop against wave after wave | The waves you chose survived; or the hill lost, or every holder dead |
 | **King of the Hill** | Two to four armies go for one flag in the middle; holding its circle alone runs your clock | First to the hold time (2:00); or the longest hold at the time limit; or the last army with a man alive |
 | **Capture the Flag** | Two armies, a flag each. A flag falls when an enemy stands at it and none of its own men do, and the army whose flag falls breaks and runs. It begins at once, with an army chosen for you | The other flag down; or after 15 minutes, the stronger army whose flag still stands |
 | **Tactics Lab** | Short drills, six or twelve men a side, each showing one thing | Each drill's own end |
@@ -23,9 +23,11 @@ Everything is played against the computer, on one device. Horde and King of the 
 
 ## The Long Walk {#the-march}
 
-*Six battles, one army, one road.* Choose **Horde Mode**, then **The Long Walk**. The island opens before you from above: the landing on the west shore, and the road you will walk, from place to place, to the castle at its end.
+*Six battles, one army, one road.* Choose **The Long Walk** on the main menu. The island opens before you from above: the landing on the west shore, and the road you will walk, from place to place, to the castle at its end.
 
 ![The Long Walk, four places won: the road behind lies in the light, the road ahead is dark.](images/shots/long_walk.jpg)
+
+The Lich Eric has taken the twins, a boy and a girl. The girl is held at Briarwick and the boy at Grathmaw. You have come to bring them both home. Finding the boy is not the end of it: when the twins meet, something else rises where they stood.
 
 The Darkness holds all of it. You see the land you must cross, never who waits on it: every place not yet won is a question mark. Buy an army with your gold, as for a skirmish; a lord and a magus walk with it. Then, in this order: you **storm Brackenford**, **hold Ashcombe** when they come to take it back, and fight in the **open field** and at **the Ford**; you **storm Briarwick**, and last the castle of **Grathmaw**. A town you storm must be taken in its time (eight minutes, thirteen for the castle; the clock is beside the map), or the battle is lost.
 
@@ -33,10 +35,13 @@ Each battle begins in the dark, and the Darkness's towns stand in frost. Win, an
 
 - **The living go on.** After each battle the men left alive are your army for the next. Their wounds are half mended. They keep their kills and their rank: a soldier is a regular at 2 kills, a veteran at 5 and elite at 10, and living through two battles makes a regular, four a veteran. A rank is a few percent in a blow and a steadier man.
 - **The dead do not come back.** A squad with no man left is gone for the rest of the march.
-- **The purse.** Each battle won pays a little gold. In the camp between battles it fills the gaps in a squad with recruits (**Fill what the purse can** spends it on the most worn squads first). It never buys a new squad, and it is never enough to replace everything.
+- **Three towns have recruits and stores:** Brackenford, Ashcombe and Briarwick, marked with a crate on the map. Between them your army is what it is.
+- **Three levels:** Peasant has 600 gold, Soldier 450, Lord 425. The enemy is the same size for all three.
+- **The purse.** Each battle won pays a little gold. In a town it fills the gaps in a squad with recruits (**Fill what the purse can** spends it on the most worn squads first). It never buys a new squad, and it is never enough to replace everything.
 - **Never replaced:** the lord, the magus, dwarves.
 - **The other side grows** with every battle.
 - **The results sheet** says who goes on, who was promoted and who is gone for good. **Next battle** opens the road; **March On** sets out, **The Army** opens the camp.
+- **The last castle.** When Grathmaw falls silent, go in to the boy. Then bring down the frost demon. When the ground whitens around it, get back: the cold is about to burst. Spread your men out and shoot it from range.
 - **Lose a battle and the walk is over.** Win all six and the sheet lists who came through.
 
 The march is saved in the camp, between battles. A battle left half fought is fought again from its start.
@@ -74,15 +79,15 @@ When the battle is decided the last blow is shown slowly and the fight stops. A 
 
 ### The siege {#skirmish-siege}
 
-The neutral walled town nearest the ford, and its garrison: archers of the **Town Watch** at the embrasures (two to each wall of the ring), 8 pikemen (the **Gate Wardens**) behind the gate, 12 light infantry (the **Town Militia**) in the courtyard and 6 heavy infantry (the **Castellan's Guard**) before the keep. They keep their gate as any garrison does (chapter [](#gates)).
+The neutral walled town nearest the ford, and its garrison: archers of the **Town Watch** at the embrasures (one to each wall of the ring), 4 pikemen (the **Gate Wardens**) behind the gate, 6 light infantry (the **Town Militia**) in the courtyard and 3 heavy infantry (the **Castellan's Guard**) before the keep. They keep their gate as any garrison does (chapter [](#gates)).
 
-You besiege it with the foot of the same host, formed up on the road about 110 m before the gate: the Oakhaven Warriors and the Grey Watch (12 each), both squads of bowmen (12 each), the two dwarves (Durgan and Brakk, a grenadier each), 4 journeymen, Lord Aldric, 3 minotaurs (the **Eyrie Minotaurs**, where its griffins were while there were fliers), and the **Oakhaven Siege Train** of 2 catapults.
+You besiege it with the foot of the same host, formed up on the road about 110 m before the gate: the Oakhaven Warriors and the Grey Watch (6 each), both squads of bowmen (6 each), the two dwarves (Durgan and Brakk, a grenadier each), 2 journeymen, Lord Aldric, 2 minotaurs (the **Eyrie Minotaurs**, where its griffins were while there were fliers), and the **Oakhaven Siege Train** of 2 catapults.
 
 You **win** when your flag reaches the top of the pole in the courtyard (chapter [](#capture-point)), when the garrison quits the field ([](#rout)), or when no defender is left alive; you **lose** when your host quits it or none of yours is left.
 
 ## Starting a match {#starting-a-match}
 
-Choose **Battle Mode** on the main menu, then **King of the Hill**; or **Horde Mode**, then **Hold Your Ground**. A page opens:
+Choose **Battle Mode** on the main menu, then **King of the Hill**; or **Horde Mode**. A page opens:
 
 - **Where to fight.** Horde: a list of places read from the continent itself: its eight most prominent hills, each at least 400 m from the next ("Hill above Northgate"), and the hills, terraces and gorges made by hand; its fords and bridges; its passes; its ruins and temples. All stand at least 150 m clear of every town and village. The recommended ones, starred, come first: the two best hills, the best ford, the best pass and the best ruin. Horde starts on the best hill. King of the Hill has its own sites ([](#koth-sites)).
 - **Horde shows you the ground.** The land of the place you choose lies behind the page, the hill you will hold ringed, with an arrow up each way they can come; the first wave's is red. **What Is Coming** lists the first five waves: who, how many, and from how many sides.
@@ -95,7 +100,7 @@ At the end a panel tells how it went; you may fight the same match again or go b
 
 A match is fought inside a ring of **stakes**: in Horde 270 m out from the hill, in King of the Hill 135 m out from the flag (40 m beyond the starts), in the sandbox as far as you set it. The camera does not leave it. **A soldier beyond the stakes loses a twentieth of his full health every second**, whoever he is, and is knocked back toward the middle: nobody hides outside, and whoever runs from the field dies there.
 
-![Hold Your Ground: the hill you will hold, the ways up it, and the first five waves.](images/shots/horde_setup.jpg)
+![Horde Mode: the hill you will hold, the ways up it, and the first five waves.](images/shots/horde_setup.jpg)
 
 ## Horde {#horde}
 
@@ -105,7 +110,7 @@ The field is the ground round the chosen place. **The hill** is its highest open
 
 ### Your army {#horde-army}
 
-You start with your **hero** and a small army on your side of the top: **8 warriors, 6 pikemen, 8 archers and 2 journeymen**, the line forward, the pikes on its flank, the bowmen behind it and the healers at the crest. The first wave comes after **half a minute**: time to look at the ground and set your men.
+You start with your **hero** and a small army on your side of the top: **6 warriors, 6 pikemen, 6 archers and 2 journeymen**, the line forward, the pikes on its flank, the bowmen behind it and the healers at the crest. The first wave comes after **half a minute**: time to look at the ground and set your men.
 
 **Allies.** Up to three computer allies can hold the hill with you, each with a hero and the same army, each on his own side of it: **Lord Aldric** to the east, **Lady Wren** to the north, **Sir Corvin** to the west, **Dame Isolde** to the south. With allies the setup asks for **your seat** (1 to 4): which of the four heroes is yours, and which side of the hill you hold. The allies take the other seats. Their squads stand beside yours and fight with you; they are not yours to order, and the cards along the bottom show only your own. Allies hold their side and meet whatever comes within 50 m of them, and buy their own reinforcements with their own points. Every seat on the hill makes the waves **60% heavier**.
 
@@ -238,8 +243,9 @@ It opens on one of its battlefields, with a panel down the left side. Take a thi
 
 - **Call down.** Boulders, fire, blasts and the rest, on whoever stands there.
 - **Set on the ground.** Works and stores to fight over or set alight.
-- **Soldiers.** Any kind of soldier in the game (the hyena-folk among them), for any of four sides, **Blue, Red, Gold or Green**, in a squad of the size you choose. **Place this squad**, then click where they should stand.
+- **Soldiers.** Any kind of soldier in the game (the hyena-folk among them, and the griffins, pegasi, dragons and archons, which are in no other game for now), for any of four sides, **Blue, Red, Gold or Green**, in a squad of the size you choose. **Place this squad**, then click where they should stand.
 - **You command.** Which side is yours to select and order (Blue at first). Change it at any time and command each side in turn.
+- **Corrupted.** Give one side to the Darkness, and its foot and all its beasts turn: corrupted, and past fear. Set it back to **Nobody** and they are themselves again. The Muster Roll has the same switch.
 - **Fight on their own.** A box for each side, with the number of its men still standing. Lit, the computer commands that side: every squad goes at the nearest foe. Unlit, its men stand where they are until ordered, defending themselves as any idle soldier does.
 - **The pace**, the **sky**, and the **battlefield**: choose another and go there, or start this one afresh.
 

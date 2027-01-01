@@ -189,6 +189,8 @@ struct SkirmishSetup {
     // has taken, without fear, and the dead (darkArmy), raised with the same purse.
     std::string town;
     bool dark = false;
+    // ... and which of the twins is held in the town's heart. The boy's keep has an end of its own (battle_finale.cpp).
+    enum class Captive : uint8_t { None, Girl, Boy } captive = Captive::None;
 };
 inline constexpr int kFordPurse = 300;
 // The types a skirmish may buy: what a Conquest city trains (Conquest::trainable).
@@ -207,7 +209,7 @@ std::vector<Buy> buyArmy(int budget, bool engines, int every = kFieldEngines, in
 // A battle fought from the conquest: the armies of each side, as they stand.
 const sim::Continent::City& siegeTown(const sim::Continent& c);
 const sim::Continent::City* townNamed(const sim::Continent& c, const std::string& name);
-// The Darkness's host for `budget` gold: corrupted foot and bowmen with the dead among them, and no horse.
+// The Darkness's host for `budget` gold: corrupted foot, bowmen and beasts with the dead among them, and no horse.
 std::vector<Buy> darkArmy(int budget, bool engines, int every, int most);
 // The capital nearest Oakhaven Ford, for a siege of two doors.
 const sim::Continent::City& capitalTown(const sim::Continent& c);
@@ -390,8 +392,10 @@ public:
     // On the site's ground or its margin (battle metres): the continent's bridges and ruins there are not drawn, the
     // site's own ground is.
     float siteReach() const { return siteReach_; }  // (its radius and margin, metres from the middle; 0 without a site)
+    bool onLaidGround() const { return laidHalf_ > 0; }  // fought on a set piece's own levelled ground (the Tactics Lab), not on the land as it is
     bool siteCovers(float x, float y) const {
         const float dx = x - kWorldSize / 2, dy = y - kWorldSize / 2;
+        if (laidHalf_ > 0) return std::fabs(dx) < laidHalf_ && std::fabs(dy) < laidHalf_;  // (a square: what stands past its sides is still there)
         return siteReach_ > 0 && dx * dx + dy * dy < siteReach_ * siteReach_;
     }
     ~Battle();
@@ -1130,6 +1134,31 @@ public:
     // The ticks are the world's, so every peer stops on the same one; the slowing is the clock's alone.
     static constexpr uint32_t kLastBlowTicks = 8;
     static constexpr double kLastBlowPace = 0.25;
+    // The twins of the Long Walk and the demon that comes out of them (battle_finale.cpp). `children`: who of the two is to be
+    // seen, where and doing what; `since`: for how many seconds.
+    struct Child {
+        bool boy = false;
+        V3 at;
+        float yaw = 0;
+        enum class Doing : uint8_t { Huddled, Stand, Run, Glad } doing = Doing::Huddled;
+        float since = 0;
+    };
+    std::vector<Child> children() const;
+    void testFinale();
+    void snowBurst(const V3& at, float reach);  // shown only
+    bool finaleBegun() const { return finale_.emptied != 0; }
+    bool twinsFreed() const { return finale_.freed != 0; }
+    V3 twinsFreedAt() const { return finale_.freedAt; }
+    float finaleSeconds() const { return finale_.begun ? static_cast<float>(world_->tick() - finale_.begun) / static_cast<float>(sim::kTicksPerSecond) : 0; }
+    float sinceFreed() const { return finale_.freed ? static_cast<float>(world_->tick() - finale_.freed) / static_cast<float>(sim::kTicksPerSecond) : 0; }
+    float sinceRisen() const { return finale_.risen ? static_cast<float>(world_->tick() - finale_.risen) / static_cast<float>(sim::kTicksPerSecond) : 0; }
+    sim::EntityId frostDemon() const { return finale_.demon; }
+    int frostDemonPct() const;  // of its strength left (0: not there)
+    SkirmishSetup::Captive captive() const { return captive_; }
+    V3 heart() const;           // where the captive is held
+    static constexpr int kFrostHpPct = 420, kFrostBlowPct = 150;  // of a demon's own
+    static constexpr int kBurstM = 9, kBurstHarm = 22;             // its bursts of cold: metres, and harm beside it
+    float frostReach() const;  // how far about it the ground is white now: it grows to kBurstM before a burst
     bool decided() const { return decidedTick_ != UINT32_MAX; }
     bool over() const { return decided() && world_->tick() >= decidedTick_ + kLastBlowTicks; }
     // What the results sheet says: how long, what each of the local side's squads did and lost, who fell.
@@ -1266,6 +1295,7 @@ public:
         uint32_t tick = 0;
         V3 way;
         float share = 0.5f;
+        bool mounted = false;  // in the saddle then: it went into his mount, and stays there when they part
     };
     static constexpr size_t kMaxLodged = 10;
     const std::vector<Lodged>& lodged(size_t index) const {
@@ -1327,6 +1357,7 @@ private:
                const sim::SiteGround* site = nullptr);
     size_t siteWallsFrom_ = SIZE_MAX, siteDecksFrom_ = SIZE_MAX;
     float siteReach_ = 0;
+    float laidHalf_ = 0;  // half the side of a set piece's own ground, its margin with it (0: none)
     int arena_ = 0;
     void presentPieces();
     void presentBolt(const V3& at);
@@ -1752,6 +1783,24 @@ private:
     void callBattle();
     std::vector<sim::HostSquad> hosts_;
     uint32_t decidedTick_ = UINT32_MAX;
+    using Captive = SkirmishSetup::Captive;
+    Captive captive_ = Captive::None;
+    bool easyWalk_ = false;  // SkirmishSetup::easy, for the demon's strength
+    struct Finale {
+        sim::Vec3 stoodAt;    // the demon: the spot it has been about, and for how many looks, with nobody in reach
+        int pass = 0;
+        sim::EntityId hunted = sim::kNoEntity;
+        sim::Vec3 barredAt;   // where it could not get at a man, and till when it lets that place be
+        uint32_t barredUntil = 0;
+        uint32_t emptied = 0, begun = 0, risen = 0, freed = 0, gathering = 0, burst = 0;  // ticks
+        sim::EntityId demon = sim::kNoEntity;
+        V3 girlFrom, freedAt;
+    } finale_;
+    mutable V3 freedTo_;  // (only how the two are shown)
+    mutable bool freedFacing_ = false;
+    bool stepFinale();
+    int finaleOutcome() const;
+    std::string finaleLine() const;
     std::vector<uint8_t> everBroke_;
     std::vector<int32_t> startRank_;  // by EntityId - 1: each man's rank when the battle began (finish)
     std::vector<int32_t> startKills_;  // by EntityId - 1: the kills he brought to it (a march's men carry theirs: seatCarried)

@@ -21,11 +21,24 @@ EM_JS(void, js_set_volume, (int bus, double to), {
     else if (bus === 2) v.set({ on: to > 0, volume: to });
     else s.set({ ambience: to > 0, ambienceVolume: to });
 });
+EM_JS(void, js_speak, (const char* name), {
+    const v = window.IllyriaVoice, m = window.IllyriaAudio;
+    if (window.illyriaSpoken) window.illyriaSpoken.pause();
+    window.illyriaSpoken = null;
+    const file = UTF8ToString(name);
+    if (!file || (v && !v.settings.on)) return;
+    const a = new Audio("voice/spoken/" + file + ".mp3");
+    a.volume = Math.min(1, (v ? v.settings.volume : 1) * (m ? m.settings.master : 1));
+    a.play().catch(() => {});
+    window.illyriaSpoken = a;
+});
 // clang-format on
 
 namespace illyria::native::audio {
 
 void uiCue(const char* id) { js_ui_cue(id); }
+void speak(const std::string& name) { js_speak(name.c_str()); }
+void speakStop() { js_speak(""); }
 void setVolume(Bus bus, float v) { js_set_volume(static_cast<int>(bus), v); }
 float volume(Bus bus) { return static_cast<float>(js_volume(static_cast<int>(bus))); }
 

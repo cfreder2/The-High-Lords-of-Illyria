@@ -1,6 +1,7 @@
 {
  "unit": "unicorns",
  "mount": {
+  "kind": "unicorn",
   "body": "white_unicorn",
   "length_m": 2.5,
   "heading_deg": 0,

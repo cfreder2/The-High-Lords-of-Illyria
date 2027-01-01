@@ -36,8 +36,8 @@ EM_JS(void, js_voice_cue, (const char* set, const char* situation, int enemy, fl
 EM_JS(void, js_sfx_cue, (const char* id, float gain, float pan, float dist, float delay, float doppler, int priority, int count, int tick), {
     if (window.IllyriaSfx) window.IllyriaSfx.cue(UTF8ToString(id), gain, pan, dist, delay, doppler, priority, count, tick);
 });
-EM_JS(void, js_sfx_ambience, (float wm, float wv, float sw, float swp, float fl, float flp, float dr, float drp, float rain), {
-    if (window.IllyriaSfx) window.IllyriaSfx.ambience(wm, wv, sw, swp, fl, flp, dr, drp, rain);
+EM_JS(void, js_sfx_ambience, (float wm, float wv, float sw, float swp, float dr, float drp, float rain), {
+    if (window.IllyriaSfx) window.IllyriaSfx.ambience(wm, wv, sw, swp, dr, drp, rain);
 });
 
 // The world heard from under water, and its two cues (game/web/sfx.js, audio.js). The sounds themselves are synthesised here
@@ -157,8 +157,8 @@ void voiceCue(const char* set, const char* situation, bool enemy, float pan, flo
 void sfxCue(const char* id, float gain, float pan, float dist, float delay, float doppler, int priority, int count, int tick) {
     js_sfx_cue(id, gain, pan, dist, delay, doppler, priority, count, tick);
 }
-void sfxAmbience(float wm, float wv, float sw, float swp, float fl, float flp, float dr, float drp, float rain) {
-    js_sfx_ambience(wm, wv, sw, swp, fl, flp, dr, drp, rain);
+void sfxAmbience(float wm, float wv, float sw, float swp, float dr, float drp, float rain) {
+    js_sfx_ambience(wm, wv, sw, swp, dr, drp, rain);
 }
 void sfxLayer(const char* id, float level, float pan) { js_sfx_layer(id, level, pan); }
 void sfxPaused(bool paused) { js_sfx_paused(paused ? 1 : 0); }

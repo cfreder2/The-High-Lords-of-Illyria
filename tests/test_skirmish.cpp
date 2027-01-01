@@ -177,7 +177,7 @@ TEST(a_storm_ordered_at_a_gate_goes_on_to_the_courtyard_and_holds_it) {
         queued += !u.queue.empty() && u.queue.back().occupy;
         holding += u.occupying;
     }
-    CHECK(queued == 12);  // through the doors first, then on, to hold
+    CHECK(queued == 6);  // through the doors first, then on, to hold
     CHECK(holding == 0);
     for (int i = 0; i < 1500 && !b.capturePoint().taken(); ++i) b.advance(0.1);
     int there = 0;
@@ -188,9 +188,9 @@ TEST(a_storm_ordered_at_a_gate_goes_on_to_the_courtyard_and_holds_it) {
     }
     int alive = 0, ran = 0;
     for (illyria::sim::EntityId id : b.squads()[static_cast<size_t>(foot)].members) alive += b.world().findUnit(id)->alive(), ran += b.world().findUnit(id)->routed;
-    std::printf("  of the twelve %d alive, %d running\n", alive, ran);
-    std::printf("  %d of 12 hold the courtyard; the flag is %s (outcome %d at tick %u, flag %d, holders %d)\n", there, b.capturePoint().taken() ? "up" : "not up", b.outcome(), b.world().tick(), b.capturePoint().progress(), b.capturePoint().defendersIn());
-    CHECK(there >= 8);
+    std::printf("  of the six %d alive, %d running\n", alive, ran);
+    std::printf("  %d of 6 hold the courtyard; the flag is %s (outcome %d at tick %u, flag %d, holders %d)\n", there, b.capturePoint().taken() ? "up" : "not up", b.outcome(), b.world().tick(), b.capturePoint().progress(), b.capturePoint().defendersIn());
+    CHECK(there >= 4);
     CHECK(b.capturePoint().taken());
     CHECK(b.outcome() == 1);
 }

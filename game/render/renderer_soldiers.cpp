@@ -48,6 +48,7 @@ float grimeOf(Renderer::ModelKind kind) {
         case K::Dragons: case K::Griffins: case K::Bear: return 0.35f;
         case K::Wizards: return 0.3f;
         case K::Archons: case K::Pegasi: case K::Unicorns: return 0.1f;
+        case K::TwinGirl: case K::TwinBoy: return 0.0f;  // (their dirt is painted on them)
         default: return 0.5f;
     }
 }
@@ -62,13 +63,37 @@ void eyesOf(int kind, const auto& soldier, float out[4]) {
     const int k = kind == static_cast<int>(K::LightInfantry) ? 0 : kind == static_cast<int>(K::Archers) ? 1 : kind == static_cast<int>(K::HeavyInfantry) ? 2 : 3;
     out[0] = head->second.centre[0], out[1] = 0.034f, out[2] = head->second.centre[2] + kUp[k];
 }
+// What a beast is covered in (kSoldierFs, uHide): 1 fur, 2 feathers on his wings and fur under them, 3 scales, 4 a spider's hair and
+// shell, 5 a thick creased hide. Then how far out from his middle his wings begin (metres at rest; 0, none; below nought, a beast
+// with a rider, whose own skin is not to be furred). And his two eyes, where they are painted, for when the Darkness is in him.
+struct Hide {
+    float kind = 0, wing = 0, eye = 0;
+    float eyes[6] = {};
+};
+Hide hideOf(Renderer::ModelKind kind) {
+    using K = Renderer::ModelKind;
+    switch (kind) {
+        case K::WolfRiders: return {1, -1, 0.030f, {1.057f, 0.283f, 1.358f, 0.904f, 0.398f, 1.358f}};  // (his head is turned to his left at rest)
+        case K::Bear: return {1, 0, 0.030f, {1.194f, -0.126f, 1.029f, 1.194f, 0.126f, 1.029f}};
+        case K::Griffins: return {2, 0.40f, 0.034f, {0.758f, -0.089f, 1.789f, 0.758f, 0.089f, 1.789f}};
+        case K::Pegasi: return {2, 0.42f, 0.048f, {1.040f, 0.045f, 1.700f, 0.993f, 0.258f, 1.695f}};
+        case K::Unicorns: return {1, 0, 0.050f, {1.000f, 0.002f, 1.625f, 0.950f, 0.230f, 1.626f}};
+        case K::Dragons: return {3, 0.95f, 0.105f, {3.55f, -0.261f, 4.13f, 3.55f, 0.261f, 4.13f}};
+        case K::Spiders: return {4, 0, 0.042f, {0.275f, -0.115f, 1.030f, 0.275f, 0.115f, 1.030f}};
+        case K::Elephants: return {5, 0, 0.065f, {2.07f, -0.47f, 2.855f, 2.07f, 0.47f, 2.855f}};
+        case K::Hyena: return {1, 0, 0.024f, {0.380f, 0.046f, 1.322f, 0.383f, -0.084f, 1.322f}};
+        case K::Minotaurs: return {1, 0, 0.036f, {0.369f, 0.112f, 2.732f, 0.384f, -0.115f, 2.732f}};
+        case K::Giants: return {5, 0, 0.052f, {0.479f, 0.082f, 5.140f, 0.468f, -0.125f, 5.140f}};
+        default: return {};
+    }
+}
 float tonesOf(Renderer::ModelKind kind) {
     using K = Renderer::ModelKind;
     switch (kind) {
         case K::LightInfantry: case K::HeavyInfantry: case K::Pikemen: case K::Archers: case K::Warrior: case K::Berserker: case K::Hero:
         case K::Journeyman: case K::Wizards: case K::LightCavalry: case K::HeavyCavalry: return 1.0f;
         case K::Dwarves: case K::DwarfGrenadier: return 0.5f;
-        case K::Undead: case K::Catapult: case K::Wight: case K::Ghost: return 0.0f;
+        case K::Undead: case K::Catapult: case K::Wight: case K::Ghost: case K::TwinGirl: case K::TwinBoy: return 0.0f;
         default: return 0.25f;
     }
 }
@@ -442,6 +467,8 @@ bool Renderer::pushThrown(const Soldier& s, const ManView& v, ManPass& pass, flo
 void Renderer::pushSoldier(const Soldier& of, const ManView& v, float yaw, float mark, float down, ManPass& pass) {
     skinned::Memory& m = soldierMemory_[v.index];
     const Soldier* const s = &of;
+    const bool frost = v.unit->id == pass.battle.frostDemon();
+    if (frost && !v.unit->alive()) return;  // (it is gone in a burst of snow, and the twins stand where it stood)
     if (v.unit->stats.mountHp > 0) soldierFor(kAfoot + v.type);  // (fetched now, not when he is thrown)
     if (Going& g = going_[v.index]; g.body != v.body) {
         // Out of the saddle: another body, let go from where he sat.
@@ -457,7 +484,7 @@ void Renderer::pushSoldier(const Soldier& of, const ManView& v, float yaw, float
     const float away = (v.pos - soldierEye_).length();
     const int lod = skinned::lodFor(s->model.height * soldierPx_ / std::max(away, 0.1f));
     if (lod < skinned::kCrowd) ++menAt_[std::min(static_cast<size_t>(away / kMenBand), menAt_.size() - 1)];
-    if (lod >= skinned::kCrowd || away > ownReach_ || soldierRows_ >= kMaxMen) {
+    if ((lod >= skinned::kCrowd && !frost) || away > ownReach_ || soldierRows_ >= kMaxMen) {
         // Of the crowd: he does what his clip does to a tenth of a second, as whoever else of his kind is at the same. (His model
         // goes by how large he is seen, all the same.)
         m.seen = false;  // met afresh when he is next near
@@ -479,7 +506,7 @@ void Renderer::pushSoldier(const Soldier& of, const ManView& v, float yaw, float
             skinned::advance(one, s->model, clip, static_cast<float>(tenth) * 0.1f, 0, 0);
             skinned::pose(s->model, one, pose, poseScratch_);
         }
-        std::vector<SoldierInstance>& g = soldierGroups_[{kind, darkMan(*v.unit) ? kDarkSide : manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
+        std::vector<SoldierInstance>& g = soldierGroups_[{kind, frost ? kFrostSide : darkMan(*v.unit) ? kDarkSide : manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
         g.push_back({v.pos.x, v.pos.y, v.pos.z, yaw, static_cast<float>(it->second), mark, diceOf(v.unit->id), v.unit->stats.bleeds ? (v.alive ? 0.1f : 0.6f) : -1.0f});
         return;
     }
@@ -562,6 +589,11 @@ void Renderer::pushSoldier(const Soldier& of, const ManView& v, float yaw, float
             body.pos = {to.x, to.y, body.pos.z - under + pass.battle.heightAt(to.x, to.y) + 0.5f * std::sin(3.1416f * std::min(t * 1.4f, 1.0f)) - 0.8f * std::max(0.0f, t - 0.6f) / 0.4f};
         }
     if (v.alive && !thrown) delve(*s, v, pass, pose, body.pos, facing);
+    if (frost) {
+        // The frost demon is half as tall again as any other, and comes up out of the ground to it.
+        const float up = std::min(1.0f, pass.battle.sinceRisen() / 1.1f), size = 0.15f + 1.35f * (1 - (1 - up) * (1 - up) * (1 - up));
+        for (int k = 0; k < s->model.bones * skinned::kPoseFloats; ++k) pose[k] *= size;
+    }
     // Bloodied as he is hurt; the dead by how they died; those that do not bleed (below nought) not at all.
     float blood = -1;
     if (const sim::Unit& u = *v.unit; u.stats.bleeds) {
@@ -581,7 +613,7 @@ void Renderer::pushSoldier(const Soldier& of, const ManView& v, float yaw, float
             skinned::carve(s->model, keep, pose);
         }
     }
-    std::vector<SoldierInstance>& g = soldierGroups_[{static_cast<int>(soldierModel(v.body)), darkMan(*v.unit) ? kDarkSide : manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
+    std::vector<SoldierInstance>& g = soldierGroups_[{static_cast<int>(soldierModel(v.body)), frost ? kFrostSide : darkMan(*v.unit) ? kDarkSide : manSide(v.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
     g.push_back({body.pos.x, body.pos.y, body.pos.z, facing, static_cast<float>(row), mark, diceOf(v.unit->id), blood,
                        v.alive && v.index < led_.size() && v.index < pass.battle.world().units().size() && v.unit == &pass.battle.world().units()[v.index] ? led_[v.index] : 0.0f});
 }
@@ -607,6 +639,9 @@ void Renderer::pushMounts(ManPass& pass) {
         const uint32_t rider = s->model.parts & (kMan | skinned::bit(skinned::kWeapon) | skinned::bit(skinned::kShield)), keep = s->model.parts & ~rider;
         const size_t was = l.rider - 1;
         if (!m.seen && l.rider != sim::kNoEntity && was < going_.size() && going_[was].body == l.type) m.memory = soldierMemory_[was];  // (as the two were last drawn)
+        if (const auto his = shafts_.find(l.rider); !m.seen && his != shafts_.end() && his->second.body == l.type)
+            for (const Shaft& a : his->second.all)
+                if (!a.shield && a.part >= skinned::kMount && a.part < skinned::kWeapon) m.shafts.push_back(a);
         int clip = l.fallen ? m.memory.clip : s->model.find("run");
         if (clip < 0 || static_cast<size_t>(clip) >= s->model.clips.size()) clip = std::max(0, s->model.find("idle"));
         const skinned::Clip& c = s->model.clips[static_cast<size_t>(clip)];
@@ -641,10 +676,52 @@ void Renderer::pushMounts(ManPass& pass) {
             facing = m.memory.yaw;
         }
         m.seen = true;
+        if (lod < 3)
+            for (const Shaft& a : m.shafts) pushShaft(a, pose, middle, facing, true, pass.arrows);
         skinned::carve(s->model, keep, pose);
         std::vector<SoldierInstance>& g = soldierGroups_[{static_cast<int>(soldierModel(l.type)), manSide(l.owner), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
         g.push_back({middle.x, middle.y, middle.z, facing, static_cast<float>(row), 0, diceOf(l.rider), l.fallen ? 0.6f : 0.15f, 0.0f});
         if (!l.fallen) pass.decals.insert(pass.decals.end(), {pos.x, pos.y, battle.floorAt(pos), yaw, 1.4f, 0, 1 /* (a shadow: renderer.cpp, kDecalShadow) */, 0.8f, 1, 0, 0});
+    }
+}
+
+// The twins (battle_finale.cpp): shown where the battle says they are, doing what it says; nothing in the world knows of them.
+void Renderer::pushChildren(ManPass& pass) {
+    const Battle& battle = pass.battle;
+    if (battle.captive() == SkirmishSetup::Captive::None) return;
+    // (Both sent for as such a battle opens, so that they are here when they are wanted.)
+    for (const ModelKind k : {ModelKind::TwinGirl, ModelKind::TwinBoy})
+        if (!soldiers_.count(static_cast<int>(k))) askModel(k);
+    for (const Battle::Child& c : battle.children()) {
+        const ModelKind kind = c.boy ? ModelKind::TwinBoy : ModelKind::TwinGirl;
+        const auto it = soldiers_.find(static_cast<int>(kind));
+        if (it == soldiers_.end() || soldierRows_ >= kMaxMen) continue;
+        const Soldier* const s = &it->second;
+        ChildShown& m = childrenShown_[c.boy];
+        using D = Battle::Child::Doing;
+        // (Up from sitting by `rise`; glad first by `relief`, then for as long as it lasts.)
+        const int sit = s->model.find("sit"), rise = s->model.find("rise"), relief = s->model.find("relief"), joy = s->model.find("celebrate"), run = s->model.find("run");
+        const auto lasts = [&](int k) { return k >= 0 ? std::max(s->model.clips[static_cast<size_t>(k)].seconds, 0.1f) : 0.1f; };
+        const bool rising = rise >= 0 && (m.clip == sit || (m.clip == rise && m.beat + pass.sinceLastDraw < lasts(rise)));
+        const bool easing = relief >= 0 && m.clip != joy && !(m.clip == relief && m.beat + pass.sinceLastDraw >= lasts(relief));
+        int clip = c.doing == D::Huddled ? sit : c.doing == D::Run ? run : c.doing == D::Glad ? (easing ? relief : joy) : rising ? rise : s->model.find("idle");
+        if (clip < 0) clip = std::max(0, s->model.find("idle"));
+        if (clip != m.clip) m.clip = clip, m.beat = 0;
+        // (The feet go as fast as the ground does.)
+        const skinned::Clip& moves = s->model.clips[static_cast<size_t>(clip)];
+        const float gone = V3{c.at.x - m.at.x, c.at.y - m.at.y, 0}.length();
+        m.at = c.at;
+        m.beat = std::fmod(m.beat + (moves.stride > 0 && gone < 2 ? gone / moves.stride * moves.seconds : pass.sinceLastDraw), lasts(clip));
+        V3 pos = c.at;
+        pos.z = battle.floorAt({pos.x, pos.y, battle.heightAt(pos.x, pos.y)});
+        const int row = soldierRows_;
+        float* pose = newRow(s->model.bones);
+        skinned::advance(m.memory, s->model, clip, m.beat, c.yaw, pass.sinceLastDraw);
+        skinned::pose(s->model, m.memory, pose, poseScratch_);
+        const int lod = skinned::lodFor(s->model.height * soldierPx_ / std::max((pos - soldierEye_).length(), 0.1f));
+        std::vector<SoldierInstance>& g = soldierGroups_[{static_cast<int>(kind), manSide(Battle::kPlayer), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
+        g.push_back({pos.x, pos.y, pos.z, m.memory.yaw, static_cast<float>(row), 0, c.boy ? 0.3f : 0.6f, 0.0f, 0.0f});
+        pass.decals.insert(pass.decals.end(), {pos.x, pos.y, pos.z, c.yaw, 0.4f, 0, 1 /* (a shadow: renderer.cpp, kDecalShadow) */, 0.8f, 1, 0, 0});
     }
 }
 
@@ -699,6 +776,12 @@ void Renderer::drawSoldiers(const Camera& camera, double timeSeconds, float game
             const V3 cloth = dark ? V3{0.20f, 0.20f, 0.23f} : clothOf(team);
             float eyes[4] = {0, 0, 0, dark ? 1.0f : 0.0f};
             if (dark) eyesOf(static_cast<int>(kind), s, eyes);
+            const Hide hide = hideOf(kind);
+            if (dark && hide.eye > 0) eyes[3] = 3.0f;  // (a beast's eyes: uEyes)
+            glUniform4f(p.hide, hide.kind, s.model.height, hide.wing, 0.0f);
+            glUniform3fv(p.eyes, 2, hide.eyes);
+            glUniform1f(p.eyeSize, hide.eye);
+            if (std::get<1>(d.key) == kFrostSide) eyes[3] = -1.0f;  // (ice: kSoldierFs)
             glUniform4fv(p.dark, 1, eyes);
             glUniform3f(p.team, team[0], team[1], team[2]);
             glUniform3f(p.cloth, cloth.x, cloth.y, cloth.z);

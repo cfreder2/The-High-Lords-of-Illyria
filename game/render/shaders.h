@@ -3353,6 +3353,9 @@ uniform vec3 uCloth;
 uniform float uLod;
 uniform vec3 uGrime;  // how dirty his kind goes (0 to 1), how high up him the ground's mud comes (metres), and how far his kind's skins differ (0 to 1)
 uniform highp vec3 uHair;
+uniform vec4 uHide;  // what a beast is covered in (renderer_soldiers.cpp, hideOf), his height, and how far out his wings begin
+uniform vec3 uEyes[2];
+uniform float uEyeSize;
 uniform vec4 uDark;  // one of the Darkness's (w: 1): his eyes, how far before his middle, to either side of it and up (metres, at rest)
 flat in vec3 vDye;
 in float vHair;
@@ -3374,6 +3377,17 @@ flat in float vShade;
 flat in float vWarm;
 in float vFog;
 out vec4 oColor;
+// How far this place on a beast is from the nearest of his eyes. A spider has eight: the two great ones, a small pair up
+// between them, and a row of four small ones along the brow (he is the same on both sides: abs).
+float eyeOff() {
+    float off = min(distance(vRest, uEyes[0]), distance(vRest, uEyes[1]));
+    if (uHide.x > 3.5 && uHide.x < 4.5) {
+        vec3 at = vec3(vRest.x, abs(vRest.y), vRest.z);
+        off = min(off, 1.90 * distance(at, vec3(0.273, 0.042, 1.018)));
+        off = min(off, 1.90 * min(distance(at, vec3(0.319, 0.036, 0.960)), distance(at, vec3(0.315, 0.104, 0.950))));
+    }
+    return off;
+}
 void main() {
     // So near the eye that it would be in him: he thins away, never cut open.
     float close = distance(uEye, vWorld);
@@ -3472,6 +3486,76 @@ void main() {
         float hide = bare * (1.0 - smoothstep(0.27, 0.42, lum)) * smoothstep(0.03, 0.09, warm) * step(0.01, uGrime.z) * (1.0 - dyed) * (1.0 - vSkin);
         c *= mix(vec3(1.0), mix(vec3(0.68, 0.66, 0.68), vec3(1.34, 1.16, 1.0), fract(vDice * 23.11)), hide);
     }
+    // A beast's covering, grown over what is painted: it stands up from him and takes the light strand by strand.
+    if (uHide.x > 0.5 && uLod < 1.5) {
+        float big = uHide.y * 0.5, span = abs(vRest.y);
+        float seen = (1.0 - cloth) * (1.0 - metal) * (1.0 - smoothstep(0.3, 0.7, vGear)) * (1.0 - smoothstep(0.004, 0.016, length(fwidth(vRest)) / big));
+        float lum = dot(t.rgb, vec3(0.30, 0.59, 0.11));
+        if (uHide.z < -0.5) seen *= 1.0 - smoothstep(0.05, 0.10, abs(t.r - t.b));  // (the grey of him; his rider is brown)
+        if (seen > 0.01) {
+            vec3 at = vRest / big;
+            float wind = (valueNoise2(at.xz * 5.0 + at.y * 3.0) - 0.5) * 3.0;
+            float leg = smoothstep(0.95, 0.60, at.z), high = 0.5;
+            vec3 was = c;
+            if (uHide.x < 2.5) {
+                // Fur: along the back to the tail, and down the legs; in locks.
+                float along = valueNoise2(vec2(at.x * 8.0, (at.z + span / big * 0.8) * 74.0 + wind * 4.0));
+                float down = valueNoise2(vec2((at.x + at.y * 0.8) * 74.0 + wind * 4.0, at.z * 8.0));
+                float lock = valueNoise2(vec2(at.x * 5.0 + wind, (at.z + at.y * 0.6) * 17.0));
+                high = mix(along, down, leg) * 0.62 + lock * 0.38;
+                c *= 0.50 + 1.02 * high;
+                if (uHide.x > 1.5) {
+                    // Feathers: in rows across the wing, each lapped over the next, with its quill.
+                    float wing = smoothstep(uHide.z, uHide.z + 0.08, span);
+                    vec2 f = vec2(span / big * 11.0, (at.x - at.z * 0.7) * 3.6);
+                    f.y += 0.5 * mod(floor(f.x), 2.0);
+                    vec2 q = fract(f) - vec2(0.5, 0.0);
+                    float vane = 1.0 - smoothstep(0.30, 0.50, abs(q.x)), barb = 0.5 + 0.5 * sin((q.y * 9.0 + abs(q.x) * 6.0) * 6.283);
+                    float quill = 1.0 - smoothstep(0.02, 0.07, abs(q.x));
+                    float feather = vane * (0.45 + 0.55 * q.y) + 0.10 * barb * vane;
+                    high = mix(high, feather + 0.25 * quill, wing);
+                    c = mix(c, was * (0.48 + 0.95 * feather + 0.35 * quill) + 0.012 * quill, wing);
+                }
+            } else if (uHide.x < 3.5) {
+                // Scales, in rows, broad under the belly; and on the wings the skin drawn thin between its veins.
+                float wing = smoothstep(uHide.z, uHide.z * 1.4, span);
+                vec2 p = vec2((at.x + 0.4 * at.z) * 13.0, (at.z * 0.9 + span / big) * 17.0);
+                if (n.z < -0.35) p *= vec2(0.9, 0.35);
+                vec2 cell = plates(p);
+                float raised = smoothstep(0.02, 0.34, cell.x);
+                float vein = smoothstep(0.02, 0.11, abs(valueNoise2(vec2(at.x * 3.0, span / big * 2.4) + 9.0) - 0.5));
+                high = mix(raised, vein * 0.4 + 0.3 * valueNoise2(at.xz * 30.0), wing);
+                c = mix(was * (0.34 + (0.72 + 0.55 * cell.y) * raised), was * (0.55 + 0.62 * vein), wing);
+                c += (1.0 - wing) * raised * smoothstep(0.55, 1.0, cell.y) * vec3(0.012, 0.030, 0.020);
+                rough = mix(rough, 0.34, 0.8 * (1.0 - wing) * raised);
+            } else if (uHide.x < 4.5) {
+                // A spider: a shell under short hair, brown and ochre, barred on the legs, a pale figure down the back.
+                float reach = length(at.xy), hair = valueNoise2(vec2(at.x * 60.0 + wind * 6.0, (at.y + at.z) * 60.0)) * 0.6 + valueNoise2(at.xy * 150.0 + at.z * 90.0) * 0.4;
+                float bar = smoothstep(0.35, 0.75, 0.5 + 0.5 * sin(reach * 15.0 + 0.6 * wind)) * smoothstep(0.75, 1.0, reach);
+                float back = smoothstep(0.35, 0.55, -at.x) * (1.0 - smoothstep(0.55, 0.95, abs(at.y))) * smoothstep(0.1, 0.6, n.z);
+                float figure = back * smoothstep(0.25, 0.7, sin(-at.x * 11.0 + abs(at.y) * 9.0)) * (1.0 - smoothstep(0.25, 0.5, abs(at.y)));
+                vec3 coat = mix(vec3(0.060, 0.036, 0.020), vec3(0.235, 0.140, 0.058), bar * 0.75);
+                coat = mix(coat, vec3(0.40, 0.27, 0.12), figure * 0.8);
+                high = hair;
+                c = mix(c, coat * (0.45 + 1.15 * hair) + was * 0.35, 0.82);
+                c += vec3(0.11, 0.080, 0.050) * pow(1.0 - max(dot(n, eye), 0.0), 2.5) * (0.4 + hair);
+                rough = 0.62;
+            } else {
+                // A thick hide: creased across, and cracked between like dry ground; dust on what looks up.
+                float crease = smoothstep(0.02, 0.16, abs(valueNoise2(vec2((at.x + at.y) * 7.0 + wind, at.z * 24.0)) - 0.5));
+                vec2 cell = plates(at.xz * 15.0 + at.y * 9.0);
+                high = crease * 0.6 + 0.4 * smoothstep(0.0, 0.25, cell.x);
+                c *= 0.48 + 0.66 * high;
+                c = mix(c, c * 1.15 + vec3(0.022, 0.018, 0.013), smoothstep(0.3, 0.9, n.z) * valueNoise2(at.xy * 6.0));
+            }
+            c = mix(was, c, seen);
+            float up = high * (uHide.x < 2.5 ? 0.010 : uHide.x < 3.5 ? 0.014 : 0.009) * big * seen;
+            vec3 px = dFdx(vWorld), py = dFdy(vWorld), rx = cross(py, n), ry = cross(n, px);
+            float det = dot(px, rx);
+            vec3 slope = sign(det) * (dFdx(up) * rx + dFdy(up) * ry);
+            n = normalize(max(abs(det), 1e-9) * n - clamp(slope, -abs(det) * 0.9, abs(det) * 0.9));
+        }
+    }
     // Mud and wear. Each man by his own dice: his cloth faded and stained, his steel dulled and rusting in its creases, and the
     // ground's own mud up his legs. Near the eye it is drawn in full; farther, only what it comes to on the
     // whole, and less of it, so that a side's colour still tells friend from foe.
@@ -3511,6 +3595,17 @@ void main() {
         rough = mix(rough, mix(0.45, 0.95, vDry), mud);
         metal *= 1.0 - mud;
     }
+    // The frost demon: ice all through, dark and clear in its depths, white where the rime has caught, and split by cracks with a
+    // cold light in them (added below, with the eyes).
+    if (uDark.w < -0.5) {
+        vec2 at = vec2(vRest.x + vRest.y * 0.7, vRest.z * 0.8 - vRest.y * 0.45);
+        float broad = valueNoise2(at * 2.6), fine = valueNoise2(at * 17.0), lum = dot(c, vec3(0.30, 0.59, 0.11));
+        vec3 ice = mix(vec3(0.030, 0.085, 0.150), vec3(0.22, 0.42, 0.56), smoothstep(0.25, 0.8, broad * 0.7 + lum * 1.4 + 0.15 * fine));
+        float rime = smoothstep(0.15, 0.85, n.z * 0.8 + 0.5 * broad - 0.15) * (0.55 + 0.45 * fine);
+        c = mix(ice, vec3(0.68, 0.80, 0.90), rime * 0.75);
+        rough = mix(0.16, 0.62, rime);
+        metal = 0.0;
+    }
     // One of the Darkness's: his colours gone to ash and soot; his skin frozen, blue-white and mottled, blackened where the
     // frost has bitten; rime on whatever of him looks up.
     if (uDark.w > 0.5) {
@@ -3533,6 +3628,23 @@ void main() {
         c = mix(c, vec3(0.52, 0.62, 0.74), rime * 0.55);
         rough = mix(rough, 0.5, rime);
         metal *= 1.0 - 0.6 * rime;
+    }
+    // A beast of the Darkness's: the mange on him, his hide fallen away in patches to raw black flesh, and the cold running in his veins.
+    if (uDark.w > 0.5 && uHide.x > 0.5) {
+        float big = uHide.y * 0.5, kept = 1.0 - cloth;
+        vec3 r = vRest / big;
+        vec2 at = vec2(r.x + r.y * 0.7, r.z * 0.9 - r.y * 0.5) + vDice * 19.0;
+        float patchy = valueNoise2(at * 3.2) * 0.7 + valueNoise2(at * 11.0) * 0.3, fine = valueNoise2(at * 34.0);
+        c = mix(c, c * vec3(0.50, 0.56, 0.66), kept * 0.8);
+        float bare = kept * smoothstep(0.56, 0.62, patchy);
+        c = mix(c, mix(vec3(0.050, 0.008, 0.012), vec3(0.16, 0.070, 0.085), fine * fine), bare * 0.92);
+        c = mix(c, c * 0.35, kept * smoothstep(0.50, 0.56, patchy) * (1.0 - bare));  // (burnt black by the cold, about the edge)
+        rough = mix(rough, 0.30, bare);
+        float hoar = kept * smoothstep(0.25, 0.9, n.z) * smoothstep(0.38, 0.62, valueNoise2(at * 7.0 + 31.0) * 0.6 + fine * 0.4);
+        c = mix(c, vec3(0.50, 0.60, 0.72), hoar * 0.5);
+        float course = abs(valueNoise2(at * 2.6 + 50.0) - 0.5) + 0.30 * abs(valueNoise2(at * 7.5 + 3.0) - 0.5);
+        float vein = kept * (1.0 - smoothstep(0.012, 0.050, course)) * (1.0 - hoar);
+        ember += vec3(0.045, 0.24, 0.42) * vein * (0.60 + 0.40 * sin(uTime * 1.6 + r.x * 3.0)) * (0.55 + 0.65 * kNight);
     }
     // Blood: splashed over him in spots and runs, thick about a wound; and the raw flesh of a stump.
     if (vBlood > 0.01 || vCut > 0.02) {
@@ -3640,12 +3752,28 @@ void main() {
     c += (c * vec3(0.95, 0.4, 0.08) + vec3(0.07, 0.025, 0.0)) * vWarm * 0.55;  // (his own light is bright enough)
     // His eyes: two cold lights, and their light on his face; seen from far off, the more so by night.
     float lights = 0.0;
+    if (uDark.w < -0.5) {
+        vec2 at = vec2(vRest.x + vRest.y * 0.7, vRest.z * 0.8 - vRest.y * 0.45);
+        float vein = abs(valueNoise2(at * 3.3 + 7.0) - 0.5) + 0.35 * abs(valueNoise2(at * 9.0) - 0.5);
+        c += vec3(0.16, 0.62, 1.0) * (1.0 - smoothstep(0.015, 0.075, vein)) * (1.1 + 0.35 * sin(uTime * 2.3 + vRest.z * 2.0));
+    }
     if (uDark.w > 0.5 && uDark.w < 1.5 && vRest.x > uDark.x - 0.06) {
         float wide = 0.013 + 0.00050 * close;
         float off = min(length(vec2(vRest.y - uDark.y, vRest.z - uDark.z)), length(vec2(vRest.y + uDark.y, vRest.z - uDark.z)));
         float flick = 0.9 + 0.1 * sin(uTime * 1.7 + vDice * 40.0);
         lights = (1.0 - smoothstep(wide * 0.55, wide, off)) * flick;
         c += vec3(0.05, 0.30, 0.55) * exp(-off * off / (wide * wide * 7.0)) * (0.30 + 0.45 * kNight) * flick;
+        c = mix(c, vec3(0.62, 1.25, 1.75) * (0.85 + 0.35 * kNight), lights);
+    }
+    if (uHide.x > 3.5 && uHide.x < 4.5 && uDark.w < 0.5 && uLod < 1.5) {  // (a spider's own eyes: small, wet and many)
+        float near = eyeOff();
+        c = mix(c, vec3(0.09, 0.006, 0.004) + vec3(0.9, 0.45, 0.35) * pow(max(dot(n, h), 0.0), 30.0), 1.0 - smoothstep(uEyeSize * 0.7, uEyeSize, near));
+    }
+    if (uDark.w > 2.5) {
+        float wide = uEyeSize + 0.00055 * close, off = eyeOff();
+        float flick = 0.9 + 0.1 * sin(uTime * 1.7 + vDice * 40.0);
+        lights = (1.0 - smoothstep(wide * 0.60, wide, off)) * flick;
+        c += vec3(0.05, 0.30, 0.55) * exp(-off * off / (wide * wide * 7.0)) * (0.35 + 0.45 * kNight) * flick;
         c = mix(c, vec3(0.62, 1.25, 1.75) * (0.85 + 0.35 * kNight), lights);
     }
     if (vSelected > 0.5) c = c * 1.15 + uTeam * 0.12;
@@ -4747,8 +4875,10 @@ out vec2 vAcross;  // -1 to 1 across it; metres up it
 out float vTall;
 out float vStrength;
 flat out float vSeed;
+flat out float vCold;
 void main() {
-    if (iLean.z <= 0.002) { gl_Position = kCulled; return; }
+    vCold = iLean.z < 0.0 ? 1.0 : 0.0;  // (a strength below nought: the frost's light)
+    if (abs(iLean.z) <= 0.002) { gl_Position = kCulled; return; }
     if (iLean.w < 0.0) {  // a soul: upright, turned to the eye, before the light it is in
         vec2 on = vec2(float(gl_VertexID & 1) * 2.0 - 1.0, float((gl_VertexID >> 1) & 1));
         vec3 look = normalize(uEye - iAt.xyz);
@@ -4771,7 +4901,7 @@ void main() {
     vec3 world = on + side * s * iAt.w * mix(1.0, 0.62, t);
     vAcross = vec2(s, t * iLean.w);
     vTall = iLean.w;
-    vStrength = iLean.z * smoothstep(1.0, 9.0, distance(uEye, on));
+    vStrength = abs(iLean.z) * smoothstep(1.0, 9.0, distance(uEye, on));
     vSeed = fract(dot(iAt.xy, vec2(0.137, 0.271)));
     gl_Position = uViewProj * vec4(world, 1.0);
 }
@@ -4781,6 +4911,7 @@ in vec2 vAcross;
 in float vTall;
 in float vStrength;
 flat in float vSeed;
+flat in float vCold;
 out vec4 oColor;
 float limb(vec2 p, vec2 a, vec2 b, float ra, float rb) {
     float t = clamp(dot(p - a, b - a) / dot(b - a, b - a), 0.0, 1.0);
@@ -4815,8 +4946,9 @@ void main() {
     float up = vAcross.y / vTall;
     float a = body * streak * vStrength * (1.0 - smoothstep(0.35, 1.0, up)) * (0.75 + 0.6 * exp(-vAcross.y * 0.22));
     vec3 warm = mix(vec3(1.0, 0.72, 0.34), vec3(1.0, 0.90, 0.64), edge * edge);
+    warm = mix(warm, mix(vec3(0.10, 0.42, 0.95), vec3(0.45, 0.80, 1.0), edge * edge), vCold);
     vec3 light = min(warm * a * (0.66 + dust * 0.5), warm * 0.9);
-    oColor = vec4(light, clamp(light.r, 0.0, 1.0));  // (adds light; the alpha, for the fog of war: Renderer::drawBeams)
+    oColor = vec4(light, clamp(mix(light.r, light.b, vCold), 0.0, 1.0));  // (adds light; the alpha, for the fog of war: Renderer::drawBeams)
 }
 )";
 inline const char* kMoteVs = R"(

@@ -1,6 +1,7 @@
 {
  "unit": "pegasi",
  "mount": {
+  "kind": "pegasus",
   "body": "white_pegasus",
   "length_m": 2.6,
   "heading_deg": 0

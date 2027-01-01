@@ -141,8 +141,8 @@ TEST(a_hunt_follows_its_quarry_and_is_not_drawn_to_a_foe_in_the_fog) {
     // A foe of side 2 close by (the world is the conquest's: this is a test's own man, dropped in).
     World& world = *c.presentedWorld();
     const Vec3 p = world.units()[man - 1].pos;
-    const EntityId foe = world.spawnUnit(2, p + Vec3{Fixed::fromInt(12), Fixed::zero(), Fixed::zero()}, {Fixed::one(), Fixed::zero(), Fixed::zero()},
-                                         unitStats(UnitType::LightInfantry));
+    const EntityId foe = world.spawnUnit(2, p + Vec3{Fixed::fromInt(6), Fixed::zero(), Fixed::zero()}, {Fixed::one(), Fixed::zero(), Fixed::zero()},
+                                         unitStats(UnitType::LightInfantry));  // (six metres: at twelve a shut gate stands between)
     frame();
     b.selectSquad(foot);
     b.orderAttackUnit(foe);

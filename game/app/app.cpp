@@ -20,6 +20,7 @@
 #include "illyria/game/first_battle.h"
 #include "illyria/game/arena.h"
 #include "illyria/game/battle.h"
+#include "illyria/game/darkness.h"
 #include "illyria/game/camera.h"
 #include "illyria/game/factions.h"
 #include "illyria/game/flag_poles.h"
@@ -57,17 +58,17 @@ void play_sfx_cue(const char* id, float gain, float pan, float dist, float delay
 }
 // What the game last asked of the surface soundscape, and how much of it is let through now: under water the wind, the birds
 // and the clamour of the surface are muffled further (underwater.h surfaceScale), sent again as that changes.
-float ambienceAsked[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+float ambienceAsked[7] = {0, 0, 0, 0, 0, 0, 0};
 float ambienceScale = 1, ambienceScaleSent = 1;
 void sendAmbience() {
     const float* a = ambienceAsked;
-    const float k = ambienceScale;  // (levels only: the pans, a[3], a[5], a[7], stay)
-    platform::sfxAmbience(a[0] * k, a[1] * k, a[2] * k, a[3], a[4] * k, a[5], a[6] * k, a[7], a[8] * k);
+    const float k = ambienceScale;  // (levels only: the pans, a[3] and a[5], stay)
+    platform::sfxAmbience(a[0] * k, a[1] * k, a[2] * k, a[3], a[4] * k, a[5], a[6] * k);
     ambienceScaleSent = k;
 }
-void set_sfx_ambience(float wm, float wv, float sw, float swp, float fl, float flp, float dr, float drp, float rain) {
-    const float v[9] = {wm, wv, sw, swp, fl, flp, dr, drp, rain};
-    std::copy(v, v + 9, ambienceAsked);
+void set_sfx_ambience(float wm, float wv, float sw, float swp, float dr, float drp, float rain) {
+    const float v[7] = {wm, wv, sw, swp, dr, drp, rain};
+    std::copy(v, v + 7, ambienceAsked);
     sendAmbience();
 }
 
@@ -78,7 +79,7 @@ void playSounds(Sfx& sfx, uint32_t& ambienceSeen) {
     if (sfx.ambienceVersion() != ambienceSeen) {
         ambienceSeen = sfx.ambienceVersion();
         const Ambience& a = sfx.ambience();
-        set_sfx_ambience(a.windMountain, a.windValley, a.swamp, a.swampPan, a.flies, a.fliesPan, a.drums, a.drumsPan, a.rain);
+        set_sfx_ambience(a.windMountain, a.windValley, a.swamp, a.swampPan, a.drums, a.drumsPan, a.rain);
         // The loops sent by name (sfx.h kLayerNames): the far battle, the columns, the day's air, fire, a big fire's roar.
         const float level[5] = {a.battle, a.march, a.bed, a.fire, a.roar}, pan[5] = {a.battlePan, a.marchPan, 0, a.firePan, a.firePan};
         for (int i = 0; i < 5; ++i) platform::sfxLayer(kLayerNames[i], level[i] * ambienceScale, pan[i]);
@@ -397,8 +398,9 @@ void walkLight() {
         return;
     }
     constexpr int kNoon = 0, kDawn = 2, kNight = 5;
-    const int outcome = app->battle->over() ? app->battle->outcome() : 0;
-    since = outcome ? since + dt : 0;
+    const Battle& b = *app->battle;
+    const int outcome = b.twinsFreed() ? 1 : b.over() ? b.outcome() : 0;  // (the twins free: the day breaks before it is called)
+    since = b.twinsFreed() ? b.sinceFreed() : outcome ? since + dt : 0;
     const float dim = 0.28f + 0.03f * static_cast<float>(gMarchStage), t = std::min(since / 7, 1.0f), ease = t * t * (3 - 2 * t);
     r.setBattleHour(true);
     if (outcome != 1) r.setSunSky(kNight, kDawn, dim * (1 - ease));
@@ -413,7 +415,53 @@ void walkLight() {
         const float broken = outcome == 1 ? illyria::game::thawReach(static_cast<uint32_t>(since * 30)) : 0.0f;
         if (broken < reach) frost.push_back({static_cast<float>(c.pos.x.toDouble()) - o.x, static_cast<float>(c.pos.y.toDouble()) - o.y, reach, broken});
     }
+    // As the twins see each other, and again when they are free (wherever the demon fell), the view goes to them in two
+    // seconds; then it is the player's again.
+    static V3 from;
+    static float fromFar = 0, turn = 0, turned = 0;
+    static const Battle* gliding = nullptr;
+    if (const float t2 = b.twinsFreed() ? b.sinceFreed() : b.sinceRisen() ? 0 : b.finaleSeconds(); t2 > 0 && t2 < 2.2f) {
+        if (gliding != &b) {
+            gliding = &b, from = app->camera.target(), fromFar = app->camera.distance(), turn = b.twinsFreed() ? 0 : 10, turned = 0;
+            // (The court has houses and walls about it: the nearest of the sides it can be seen into from.)
+            for (const float open : {-0.18f, 2.035f, -1.195f})
+                if (const float by = std::remainder(open - app->camera.yaw(), 6.2831853f); std::abs(by) < std::abs(turn)) turn = by;
+        }
+        const float u = std::min(1.0f, t2 / 2.0f), k = u * u * (3 - 2 * u);
+        const V3 to = b.twinsFreed() ? b.twinsFreedAt() : b.heart();
+        app->camera.lookAt(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k, fromFar + (14.0f - fromFar) * k);
+        app->camera.rotate(turn * k - turned), turned = turn * k;
+    } else {
+        gliding = nullptr;
+    }
+    // The frost demon goes in a ring of its own frost, which spreads before each burst of cold (Battle::frostReach).
+    if (const float reach = b.frostReach(); reach > 0 && frost.size() < 8) {
+        const V3 at = b.unitPosition(b.frostDemon() - 1);
+        frost.insert(frost.begin(), {at.x, at.y, reach * 1.25f, 0});
+    }
     r.setFrost(frost, app->camera.target());
+}
+
+// Light on the twins: cold, up out of the ground as they join hands, and the sun's when they are free.
+void finaleLight(std::vector<Renderer::Beam>& shafts) {
+    const Battle& b = *app->battle;
+    if (!b.finaleBegun()) return;
+    const auto ease = [](float x) { x = std::clamp(x, 0.0f, 1.0f); return x * x * (3 - 2 * x); };
+    Renderer::Beam s;
+    if (b.twinsFreed()) {
+        const float t = b.sinceFreed();
+        s.at = b.twinsFreedAt(), s.tall = 80, s.leanX = 0.16f, s.leanY = 0.1f;
+        s.at.z = b.heightAt(s.at.x, s.at.y);
+        s.wide = 7.5f, s.strength = 0.5f * ease(t / 2.5f);
+        shafts.push_back(s);
+        s.wide = 2.6f, s.strength = 0.9f * ease((t - 0.6f) / 2.0f);
+        shafts.push_back(s);
+    } else if (const float t = b.finaleSeconds(); b.sinceRisen() < 1.6f && t > 5.5f) {
+        s.at = b.heart(), s.tall = 40;
+        s.at.z = b.heightAt(s.at.x, s.at.y);
+        s.wide = 1.0f + 3.5f * ease((t - 5.5f) / 2.5f), s.strength = ease((t - 5.5f) / 2.3f) * (1 - ease(b.sinceRisen() / 1.5f)) * -1.3f;  // (below nought: cold)
+        shafts.push_back(s);
+    }
 }
 
 // The most of a frame the simulation may take (a battle's ticks and a Conquest's alike): past it the frame draws and the
@@ -911,6 +959,7 @@ void placeTombs(float dt) {
     std::vector<Renderer::Tomb> tombs;
     std::vector<Renderer::Beam> shafts;
     if (!app->camp.on) {
+        finaleLight(shafts);
         app->renderer.setTombs(tombs, shafts);
         return;
     }
@@ -1632,7 +1681,7 @@ void stopPlaying() {
     app->renderer.setShowUnits(true);
     app->battle->voice().take();
     app->battle->sfx().take();
-    set_sfx_ambience(0, 0, 0, 0, 0, 0, 0, 0, 0);
+    set_sfx_ambience(0, 0, 0, 0, 0, 0, 0);
     app->ambienceSeen = ~0u;
 }
 
@@ -2118,8 +2167,8 @@ ILLYRIA_API const char* illyria_sfx_log(int n) {
     const Ambience& a = s.ambience();
     char amb[320];
     std::snprintf(amb, sizeof amb,
-                  "{\"windMountain\":%.2f,\"windValley\":%.2f,\"swamp\":%.2f,\"flies\":%.2f,\"drums\":%.2f,\"rain\":%.2f}",
-                  a.windMountain, a.windValley, a.swamp, a.flies, a.drums, a.rain);
+                  "{\"windMountain\":%.2f,\"windValley\":%.2f,\"swamp\":%.2f,\"drums\":%.2f,\"rain\":%.2f}",
+                  a.windMountain, a.windValley, a.swamp, a.drums, a.rain);
     std::string counts = "{";
     for (int i = 0; i < kSoundCount; ++i) {
         const int k = s.emittedOf(static_cast<Sound>(i));
@@ -3829,6 +3878,9 @@ ILLYRIA_API void illyria_conquest_start(int hard) {
     if (app) app->title = false;
 }
 // Test hook: the 3D siege's capture point stormed (the title's set battle).
+ILLYRIA_API void illyria_test_finale() {  // the Long Walk's last castle fallen silent and the boy found, at once (the play script's `lab finale`)
+    if (app && !app->camp.on) app->battle->testFinale();
+}
 ILLYRIA_API void illyria_test_storm() {
     if (app && !app->camp.on) app->battle->testStorm();
 }
@@ -4380,6 +4432,15 @@ ILLYRIA_API int illyria_menu_view(int kind, int n) {
         v = {};
         return 0;
     }
+    if (app->battle->onLaidGround()) {
+        // A drill's levelled field is no part of the island: the map would show it as a square in the land. The drill is put away.
+        gScenario = Scenario::Field;
+        gSetup = {};
+        newBattle();
+        app->renderer.reset(*app->battle);
+        startTitle();
+        app->renderer.setShowUnits(kind != 1);
+    }
     if (v.kind == 0) v.was = app->camera;
     if (v.kind != kind) v.fresh = true, v.goalW = 0;
     v.kind = kind;
@@ -4606,7 +4667,7 @@ ILLYRIA_API const char* illyria_sandbox_types() {
     s = "[";
     for (int i = 0; i < illyria::sim::kUnitTypeCount; ++i) {
         const auto t = static_cast<illyria::sim::UnitType>(i);
-        s += (i ? ",\"" : "\"") + std::string(illyria::sim::unitAvailable(t) ? illyria::sim::unitTypeName(t) : "") + "\"";  // ("": not offered, units.h)
+        s += (i ? ",\"" : "\"") + std::string(illyria::sim::retired(t) ? "" : illyria::sim::unitTypeName(t)) + "\"";  // ("": not offered. The fliers are, here alone)
     }
     s += "]";
     return s.c_str();
@@ -4620,9 +4681,10 @@ ILLYRIA_API int illyria_sandbox_spawn(int type, int side, int count, float x, fl
     if (!app->camera.pickGround(x * app->pixelRatio, y * app->pixelRatio, at)) return 0;
     const V3 c = app->battle->zoneCentre();
     if (V3{at.x - c.x, at.y - c.y, 0}.length() > app->battle->zoneRadius() || !app->battle->inBattlefield(at.x, at.y)) return 0;
-    // (What the picker offers, whatever the page sent: no flier while they are out, units.h fielded. The script's hook
-    // below sets down any type, as the tests build them.)
-    m->spawn(*app->battle, illyria::sim::fielded(static_cast<illyria::sim::UnitType>(type)), static_cast<illyria::sim::PlayerId>(side & 3),
+    // (Every type but the retired legion: the sandbox is for playing with them all, so the fliers, out of every other game
+    // until they are balanced (units.h kFliersInPlay), are here.)
+    const auto asked = static_cast<illyria::sim::UnitType>(type);
+    m->spawn(*app->battle, illyria::sim::retired(asked) ? illyria::sim::fielded(asked) : asked, static_cast<illyria::sim::PlayerId>(side & 3),
              std::clamp(count, 1, 60), at);
     return 1;
 }
@@ -4666,6 +4728,17 @@ ILLYRIA_API const char* illyria_arenas() {
 // The side commanded from this screen.
 ILLYRIA_API void illyria_sandbox_side(int side) {
     if (sandbox()) app->battle->setLocalSide(static_cast<illyria::sim::PlayerId>(side & 3));
+}
+// The side that is the Darkness's: its foot and its beasts corrupted, and past fear (darkness.h); below 0, none is. Those on
+// the field change with it.
+ILLYRIA_API void illyria_sandbox_dark(int side) {
+    if (!sandbox()) return;
+    illyria::game::darkSide() = side < 0 ? 255 : static_cast<uint8_t>(side & 3);
+    for (int s = 0; s < 4; ++s)
+        for (int t = 0; t < illyria::sim::kUnitTypeCount; ++t) {
+            const auto type = static_cast<illyria::sim::UnitType>(t);
+            app->battle->mutableWorld().setShock(static_cast<illyria::sim::PlayerId>(s), static_cast<uint8_t>(t), illyria::game::darkMan(static_cast<uint8_t>(s), type) ? 0 : illyria::sim::moraleShockPct(type));
+        }
 }
 // Whether `side` fights on its own.
 ILLYRIA_API void illyria_sandbox_fight(int side, int on) {
@@ -5001,8 +5074,8 @@ ILLYRIA_API const char* illyria_hud() {
         const std::string edges = b.selectionEdges();
         // (`mine`: the flag on the pole is the viewer's side's, so the bar is his colour: a siege's attacker, the isle's raiser.)
         std::snprintf(buf, sizeof buf, "\"capture\":{\"on\":%s,\"p\":%d,\"att\":%d,\"def\":%d,\"taken\":%s,\"blocked\":%s,\"mine\":%s,\"text\":\"%s\",\"gates\":[",
-                      cap.active() ? "true" : "false", cap.progress() * 100 / CapturePoint::kFull, cap.attackersIn(), cap.defendersIn(),
-                      cap.taken() ? "true" : "false", cap.blocked() ? "true" : "false", cap.attacker() == b.localSide() || cap.bare() ? "true" : "false", b.siegeLine().c_str());
+                      cap.active() ? "true" : "false", b.finaleBegun() ? b.frostDemonPct() : cap.progress() * 100 / CapturePoint::kFull, cap.attackersIn(), cap.defendersIn(),
+                      cap.taken() ? "true" : "false", cap.blocked() && !b.finaleBegun() ? "true" : "false", !b.finaleBegun() && cap.attacker() == b.localSide() || cap.bare() ? "true" : "false", b.siegeLine().c_str());
         s += buf;
         // The doors of the besieged town, with what is left of each.
         bool firstGate = true;
@@ -5163,8 +5236,8 @@ ILLYRIA_API const char* illyria_landing() {
     const illyria::game::Landing& l = *app->landing;
     char buf[400];
     const int k = l.line();
-    std::snprintf(buf, sizeof buf, "{\"t\":%.2f,\"who\":\"%s\",\"of\":\"%s\",\"line\":\"%s\",\"shown\":%.2f}", static_cast<double>(l.seconds()), l.speech().who, l.speech().of,
-                  k >= 0 ? l.words(k).c_str() : "", static_cast<double>(l.shown()));
+    std::snprintf(buf, sizeof buf, "{\"t\":%.2f,\"who\":\"%s\",\"of\":\"%s\",\"line\":\"%s\",\"shown\":%.2f,\"voice\":\"%s\"}", static_cast<double>(l.seconds()), l.speech().who, l.speech().of,
+                  k >= 0 ? l.words(k).c_str() : "", static_cast<double>(l.shown()), k >= 0 ? (std::string(l.voice()) + "_" + std::to_string(k + 1)).c_str() : "");
     return (out = buf).c_str();
 }
 ILLYRIA_API void illyria_landing_end() {
@@ -5242,7 +5315,7 @@ static int startMode(const char* id, const char* options) {
     if (mode == "march") {
         // {"army":"type:squads,...","hard":0|1}: a new march, and its first battle. {}: the next battle of the march in
         // the book (illyria_march_load puts a saved one there). Each battle is a skirmish set up by the book (March::setup).
-        if (const std::vector<Buy> army = armyOption(opts); !army.empty()) gMarch = std::make_unique<March>(March::begin(army, optionNumber(opts, "hard", 1) == 0));
+        if (const std::vector<Buy> army = armyOption(opts); !army.empty()) gMarch = std::make_unique<March>(March::begin(army, optionNumber(opts, "hard", 1) == 0)), gMarch->stage = std::clamp(static_cast<int>(optionNumber(opts, "stage", 0)), 0, March::kBattles - 1);  // (`stage`: the play script's)
         if (!gMarch || gMarch->over()) {
             app->error = gMarch ? "This march is over." : "Buy at least one squad.";
             return 0;
@@ -5264,7 +5337,7 @@ static int startMode(const char* id, const char* options) {
                 while (*q && *q != ',') ++q;
                 if (*q == ',') ++q;
             }
-            if (at == gMarchStage + 1 && value > 0) gSetup.foePurse = std::max(1, gMarch->budget * value / 100);
+            if (at == gMarchStage + 1 && value > 0) gSetup.foePurse = std::max(1, March::kHost * value / 100);
         }
 #endif
         gSkill = gMarch->easy ? Battle::AiSkill::Easy : Battle::AiSkill::Normal;
@@ -5378,9 +5451,9 @@ ILLYRIA_API const char* illyria_march_state() {
     if (!gMarch) return "{}";
     const March& m = *gMarch;
     char buf[320];
-    std::snprintf(buf, sizeof buf, "{\"stage\":%d,\"of\":%d,\"next\":\"%s\",\"over\":%s,\"won\":%s,\"lost\":%s,\"purse\":%d,\"budget\":%d,\"men\":%d,\"easy\":%s,\"fighting\":%s,\"squads\":[",
+    std::snprintf(buf, sizeof buf, "{\"stage\":%d,\"of\":%d,\"next\":\"%s\",\"over\":%s,\"won\":%s,\"lost\":%s,\"supplied\":%s,\"purse\":%d,\"budget\":%d,\"men\":%d,\"easy\":%s,\"fighting\":%s,\"squads\":[",
                   m.stage, March::kBattles, m.over() ? "" : March::stageInfo(m.stage).name, m.over() ? "true" : "false", m.won() ? "true" : "false", m.lost ? "true" : "false",
-                  m.purse, m.budget, m.men(), m.easy ? "true" : "false", gMarchBattle && !gMarchSettled ? "true" : "false");
+                  m.supplied() ? "true" : "false", m.purse, m.budget, m.men(), m.easy ? "true" : "false", gMarchBattle && !gMarchSettled ? "true" : "false");
     s = buf;
     for (size_t i = 0; i < m.squads.size(); ++i) {
         const March::Squad& q = m.squads[i];
@@ -5432,6 +5505,8 @@ ILLYRIA_API const char* illyria_march_stages() {
     s += "]";
     return s.c_str();
 }
+// Whether the army can recruit and resupply after battle `stage` of the walk (March::suppliesAfter).
+ILLYRIA_API int illyria_march_supplies(int stage) { return March::suppliesAfter(stage) ? 1 : 0; }
 ILLYRIA_API const char* illyria_march_save() {
     static std::string s;
     s = gMarch && !(gMarchBattle && !gMarchSettled) ? gMarch->save() : "";

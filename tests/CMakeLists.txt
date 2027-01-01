@@ -156,3 +156,16 @@ endif()
 # The manifest is one long string; every compiler here takes it.
 set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/voice_manifest.cpp" "${CMAKE_CURRENT_BINARY_DIR}/sfx_manifest.cpp"
                             "${CMAKE_CURRENT_BINARY_DIR}/conquest_ilc8.cpp" "${CMAKE_CURRENT_BINARY_DIR}/conquest_live.cpp" PROPERTIES COMPILE_OPTIONS -Wno-overlength-strings)
+
+# The landing's speeches and the opening of the Long Walk, as recorded (game/src/landing.cpp, Hud::narrate).
+set(_spoken long_walk)
+foreach(_who vayle oum brunna garrash ilvane tamsin sennet malvoren)
+    foreach(_k 1 2 3 4)
+        list(APPEND _spoken ${_who}_${_k})
+    endforeach()
+endforeach()
+foreach(_line ${_spoken})
+    if(NOT EXISTS "${CMAKE_SOURCE_DIR}/game/web/voice/spoken/${_line}.mp3")
+        message(FATAL_ERROR "game/web/voice/spoken/${_line}.mp3 is not there")
+    endif()
+endforeach()

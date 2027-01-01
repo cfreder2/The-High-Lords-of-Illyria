@@ -113,7 +113,7 @@ TEST(an_idle_human_garrison_takes_its_stations_when_a_foe_is_at_60_m) {
         rest.push_back(k.w->spawnUnit(0, p, -k.out, unitStats(t)));
     }
     const auto wall = k.grounded(World::GarrisonRole::Wall), foot = k.grounded(World::GarrisonRole::Foot);
-    CHECK(wall.size() >= 12 && foot.size() >= 24);
+    CHECK(wall.size() >= 6 && foot.size() >= 12);
     for (const EntityId id : wall) CHECK(!k.atEmbrasure(k.unit(id)));  // (they were sent down off the walk)
     std::vector<Vec3> footBefore;
     for (const EntityId id : foot) footBefore.push_back(k.unit(id).pos);
@@ -137,7 +137,7 @@ TEST(an_idle_human_garrison_takes_its_stations_when_a_foe_is_at_60_m) {
     // (Not every man: the yard behind the doors has not room for them all, and as the foes shift from one door to the other
     // a man or two is always on his way between them.)
     CHECK(manned * 4 >= static_cast<int>(wall.size()) * 3);
-    CHECK(formed * 4 >= static_cast<int>(foot.size()) * 3);
+    CHECK(formed * 3 >= static_cast<int>(foot.size()) * 2);  // (three in four when they were twice as many)
     CHECK(forward * 2 >= static_cast<int>(foot.size()));
     CHECK(given == 0);  // healers, casters and engines were never sent anywhere
 }
@@ -186,7 +186,7 @@ TEST(a_man_with_orders_in_hand_is_left_alone_while_his_idle_neighbours_are_stati
     Case k(0);
     k.scatter();
     const auto foot = k.grounded(World::GarrisonRole::Foot);
-    CHECK(foot.size() >= 24);
+    CHECK(foot.size() >= 12);
     // Half the foot are ordered on a walk with a second leg waiting; the others are idle.
     std::vector<Command> orders;
     std::vector<EntityId> busy, free;

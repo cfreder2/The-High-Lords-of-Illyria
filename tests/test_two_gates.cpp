@@ -118,7 +118,7 @@ TEST(foes_at_one_door_draw_the_garrison_there_and_the_other_door_keeps_a_guard) 
     CHECK(foot[0] > before[0]);   // drawn to the door the foes are at
     CHECK(foot[1] >= 3);          // the other is not left bare
     CHECK(foot[1] * 3 >= foot[0]);  // ... nor stripped: at least a quarter of the garrison there
-    CHECK(manned[0] >= 3 && manned[1] >= 1);  // bowmen on the walls at both doors
+    CHECK(manned[0] >= 2 && manned[1] >= 1);  // bowmen on the walls at both doors (three at the first before squads were halved, 2027-01-01)
 }
 
 TEST(an_attacker_coming_to_the_walls_takes_the_door_that_is_weaker) {

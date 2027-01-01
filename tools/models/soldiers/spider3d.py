@@ -12,7 +12,7 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
-LONG, ATTACK, HEIGHT = 2.96, 0.60, 1.30        # metres foot to foot along it; its blow; its height
+LONG, ATTACK, HEIGHT = 2.49, 0.60, 1.30        # metres foot to foot along it; its blow; its height
 
 
 def ease(x):
@@ -45,8 +45,8 @@ def scene(work, top):
         body.data.vertices.foreach_get('co', co)
         W = np.array(body.matrix_world)
         return co.reshape(-1, 3) @ W[:3, :3].T + W[:3, 3]
-    # Head toward +x: Tripo made it facing +y.
-    face = Matrix.Rotation(-math.pi / 2, 4, 'Z')
+    # (Its head is toward +x as Tripo made it. Turned a quarter round, as it once was here, it went sideways.)
+    face = Matrix()
     root.matrix_world = face
     bpy.context.view_layer.update()
     p = points()

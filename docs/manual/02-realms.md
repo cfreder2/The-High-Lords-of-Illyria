@@ -44,9 +44,9 @@ Every capital trains light infantry and its realm's own kinds, at twice the pace
 | The Moonward Order | Moonhaven | 300 | archers, pikemen | wizards, journeymen |
 | Lord Malvoren | Dreadspire | 350 | heavy infantry, wolf riders, catapults | spiders, minotaurs |
 
-Besides these every lord starts with twelve light infantry and twelve archers, all in one band with him in open country. No lord starts with a castle.
+Besides these every lord starts with six light infantry and six archers, all in one band with him in open country. No lord starts with a castle.
 
-**Fliers are out of the game for now**, until they can be balanced better: no griffins, pegasi, dragons or archons, on either side, in any game you start. Three realms had wings, and each has ground troops of the same strength in their place: the Throne's knights ride **unicorns** where they flew pegasi, the Dwarves keep the **minotaurs** of their deep halls where they flew griffins, and the Elves call a second band of **unicorns** where the pegasi came. Their levies are the same troops. A Conquest saved before this keeps the fliers it has, and they fight as they always did.
+**Fliers are out of the game for now**, until they can be balanced better: no griffins, pegasi, dragons or archons, on either side, in any game you start. (Only the [Sandbox](#sandbox) has them, to play with.) Three realms had wings, and each has ground troops of the same strength in their place: the Throne's knights ride **unicorns** where they flew pegasi, the Dwarves keep the **minotaurs** of their deep halls where they flew griffins, and the Elves call a second band of **unicorns** where the pegasi came. Their levies are the same troops. A Conquest saved before this keeps the fliers it has, and they fight as they always did.
 
 ### The Aurelian Throne <span class="swatch" style="background:#f4f1e8"></span> {#aurelian-throne}
 

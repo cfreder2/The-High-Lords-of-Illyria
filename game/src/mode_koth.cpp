@@ -139,7 +139,7 @@ void KothMode::think(Battle& b) {
     // Hold just outside it on their own side, meeting whoever comes at it past them, and step in as the holders fall. Its
     // bowmen shoot into the circle from their places; its horse rides at the foe's bowmen and at men wading by the circle.
     // With no foot left, or leading with nobody in the circle, every squad it has goes in.
-    constexpr int kHoldMen = 10;
+    constexpr int kHoldMen = 5;
     const V3 flag = toV3(hold_.at());
     const float radius = static_cast<float>(hold_.radiusM());
     const sim::PlayerId leader = hold_.leader();

@@ -89,7 +89,7 @@ TEST(the_men_of_a_town_of_the_darkness_walk_its_rounds) {
 }
 
 TEST(they_go_for_whoever_comes_near_and_never_run) {
-    int32_t towns = 0, met = 0, fell = 0, cost = 0;
+    int32_t towns = 0, met = 0, fell = 0, cost = 0, blood = 0;
     for (int32_t nth : {0, 1, 2}) {
         Village v(nth, {T::Hero, T::LightInfantry, T::Archers}, 80);
         if (v.town < 0) continue;
@@ -106,11 +106,12 @@ TEST(they_go_for_whoever_comes_near_and_never_run) {
         cost += static_cast<int32_t>(ours - v.men(v.band).size());
         int32_t hurt = 0;
         for (const Unit* u : v.men(v.band)) hurt += u->stats.maxHp - u->hp;
+        blood += hurt;
         std::printf("  (%d points of blood lost by those yet standing)\n", hurt);
         std::printf("  village %d: theirs %zu to %zu, a warband standing its ground %zu to %zu\n", v.town, theirs, v.men(v.guard).size(), ours, v.men(v.band).size());
     }
     CHECK(towns == 3 && met >= 1 && fell == 3);
-    CHECK(cost >= 1 && cost <= 15);  // (of 75: the first march is won with a few losses, and not for nothing)
+    CHECK(cost <= 6 && (cost >= 1 || blood >= 200));  // (of 39: the first march is won with wounds or a few losses, and not for nothing)
 }
 
 TEST(fewer_than_their_foe_they_form_a_line_facing_him_before_they_close) {
@@ -119,7 +120,7 @@ TEST(fewer_than_their_foe_they_form_a_line_facing_him_before_they_close) {
     if (v.town < 0) return;
     v.run(11);
     const auto men = v.men(v.guard), foes = v.men(v.band);
-    CHECK(men.size() == 8);
+    CHECK(men.size() == static_cast<size_t>(C::kLevyMen));
     double mx = 0, my = 0, fx = 0, fy = 0, facing = 0, wide = 0, deep = 0;
     for (const Unit* u : men) mx += m(u->pos.x) / static_cast<double>(men.size()), my += m(u->pos.y) / static_cast<double>(men.size());
     for (const Unit* u : foes) fx += m(u->pos.x) / static_cast<double>(foes.size()), fy += m(u->pos.y) / static_cast<double>(foes.size());
@@ -192,4 +193,24 @@ TEST(men_of_the_darkness_drawn_far_out_go_home_again_and_defend_it) {
     v.run(100);
     std::printf("  a band %.0f m off; put %.0f m out, %.0f m from home after 100 s\n", d / 1000, before, out());
     CHECK(put && before > 100 && out() < 45);
+}
+
+TEST(darkness_beasts_serve_it_or_are_their_own_selves) {
+    // In its towns and ruins they are corrupted; a lord's are not, nor a temple's guards, nor what is only wild.
+    for (T t : {T::WolfRiders, T::Spiders, T::Minotaurs, T::Giants}) CHECK(beast(t) && C::darkened(C::kNeutral, t) && !C::darkened(0, t));
+    for (T t : {T::Unicorns, T::Elephants, T::Griffins, T::Pegasi, T::Dragons, T::Bear, T::Hyena}) CHECK(beast(t) && !C::darkened(C::kNeutral, t));
+    for (T t : {T::Hero, T::Undead, T::Demons, T::Devils, T::HeavyCavalry}) CHECK(!beast(t) && !C::darkened(C::kNeutral, t));
+    // Some of the towns that have five armies have a pack in them, and some have pikes; and the pack knows no fear.
+    C::Setup setup{0, 0x02};
+    setup.landless = true;
+    C c(continent(), 7, setup);
+    int packs = 0, pikes = 0;
+    for (const C::Stack& s : c.stacks()) {
+        if (!s.garrison || s.armies.size() != 5) continue;
+        if (beast(s.armies.back().type)) ++packs;
+        else ++pikes;
+        for (size_t k = 0; k < 4; ++k) CHECK(!beast(s.armies[k].type));
+    }
+    std::printf("    %d towns with a pack, %d with pikes\n", packs, pikes);
+    CHECK(packs > 0 && pikes > 0);
 }

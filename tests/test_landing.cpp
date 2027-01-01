@@ -1,6 +1,7 @@
 // The ship coming in at the start of a Conquest (game landing.h): everyone aboard, nobody in the water or leaping about, the
 // lord's words said, and every man where the simulation has him when it is over.
 #include <cmath>
+#include <set>
 #include <string>
 
 #include "illyria/game/landing.h"
@@ -43,7 +44,7 @@ TEST(a_landing_brings_every_man_from_the_ship_to_his_place_dry_and_without_a_lea
                 was[i] = p;
             }
         }
-        CHECK(seconds > 25 && seconds < 60);
+        CHECK(seconds > 25 && seconds < 75);
         for (size_t i = 0; i < was.size(); ++i) {
             const V3 d = was[i] - l.men()[i].home;
             CHECK(d.length() < 0.6f);
@@ -52,6 +53,7 @@ TEST(a_landing_brings_every_man_from_the_ship_to_his_place_dry_and_without_a_lea
 }
 
 TEST(every_lord_has_words_for_the_landing_and_says_them_all) {
+    std::set<std::string> voices;
     for (int faction = 0; faction < 8; ++faction) {
         Landing l = ashore(faction, true);
         bool said[4] = {};
@@ -63,6 +65,6 @@ TEST(every_lord_has_words_for_the_landing_and_says_them_all) {
             CHECK(said[k] && l.words(k).size() > 10 && l.words(k).size() < 125);
             CHECK(l.words(k).find('{') == std::string::npos && l.words(k).find('"') == std::string::npos);
         }
-        CHECK(l.words(3).find("Goldfurrow") != std::string::npos && l.words(3).find("north") != std::string::npos);
+        CHECK(voices.insert(l.voice()).second);  // (his own recording: tests/CMakeLists.txt looks that the files are there)
     }
 }

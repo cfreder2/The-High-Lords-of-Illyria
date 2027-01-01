@@ -40,6 +40,7 @@ struct LandingSpeech {
     bool ashore = false;  // he does not come with the ship: he is waiting for it on the pier
 };
 const LandingSpeech& landingSpeech(int faction);
+const char* landingVoice(int faction);  // his recordings' name
 
 class Landing {
 public:
@@ -80,6 +81,7 @@ public:
     const std::string& words(int line) const { return lines_[static_cast<size_t>(line)]; }
     float shown() const;
     const LandingSpeech& speech() const { return *speech_; }
+    const char* voice() const;  // whose recordings (landingVoice)
 
     const std::vector<Man>& men() const { return men_; }
     // Where man i is drawn. `clock`, `phase`: as shipAt's, for he rides with her.

@@ -32,10 +32,15 @@ while IFS= read -r -d '' wav; do
         continue
     fi
     if [[ $name == snd_amb_* && $name != snd_amb_thunder_* && $name != snd_amb_swamp_frogs_* && $name != snd_amb_cave_drip_* ]]; then
-        ffmpeg -hide_banner -loglevel error -y -i "$wav" -af "loudnorm=I=-24:TP=-3:LRA=11" -ac 2 -ar 48000 \
+        # One gain for the whole loop: loudnorm in one pass rides the level, which is heard as a surge each time it comes round.
+        lufs=$(ffmpeg -nostdin -hide_banner -i "$wav" -af ebur128 -f null - 2>&1 | awk '/^ *I:/ {v=$2} END {print v}')
+        gain=$(python3 -c "print(round(-24 - ($lufs), 2))")
+        # The limiter comes last: it begins with 5 ms of silence, which ticks if it falls inside the loop.
+        # A tenth of a second of its end before it and of its beginning after it: an MP3's padding then lies outside the loop.
+        ffmpeg -nostdin -hide_banner -loglevel error -y -i "$wav" -filter_complex "[0:a]aresample=48000,aformat=channel_layouts=stereo,volume=${gain}dB,asplit=3[a][b][c];[a]areverse,atrim=0:0.1,areverse,asetpts=PTS-STARTPTS[x];[c]atrim=0:0.1,asetpts=PTS-STARTPTS[z];[x][b][z]concat=n=3:v=0:a=1,alimiter=limit=0.7:level=false" -ac 2 -ar 48000 \
             -codec:a libmp3lame -b:a 112k "$out/$name.mp3"
     else
-        ffmpeg -hide_banner -loglevel error -y -i "$wav" -af "$trim,loudnorm=I=-18:TP=-1:LRA=11,afade=t=in:d=0.003" -ac 1 -ar 48000 \
+        ffmpeg -nostdin -hide_banner -loglevel error -y -i "$wav" -af "$trim,loudnorm=I=-18:TP=-1:LRA=11,afade=t=in:d=0.003" -ac 1 -ar 48000 \
             -codec:a libmp3lame -b:a 72k "$out/$name.mp3"
     fi
     echo "sfx/$name.mp3"
@@ -50,7 +55,7 @@ have = set(json.load(open(path))) if os.path.exists(path) else set()
 json.dump(sorted(have | set(new)), open(path, "w"), indent=0)
 EOF
 echo "converted $count takes"
-# Loops recorded here have no wrapped padding: their loop points are the whole file.
+# Loops are written with a wrapped tenth of a second at each end (above): they play between the two.
 python3 - "$out/stats.json" "${names[@]}" <<'EOF'
 import json, os, subprocess, sys
 path, new = sys.argv[1], sys.argv[2:]
@@ -62,7 +67,7 @@ for rel in new:
     secs = len(pcm) / 96000
     s = {"seconds": round(secs, 3), "peak_db": -1.0, "lufs": -18.0, "dc": 0.0, "bytes": os.path.getsize(os.path.join(web, rel)), "recorded": True}
     if "/snd_amb_" in rel and not any(k in rel for k in ("thunder", "frogs", "cave_drip")):
-        s.update({"lufs": -24.0, "loop_start": 0.0, "loop_seconds": round(secs, 4)})
+        s.update({"lufs": -24.0, "loop_start": 0.1, "loop_seconds": round(secs - 0.2, 4)})
     stats[rel] = s
 json.dump(dict(sorted(stats.items())), open(path, "w"), indent=0)
 EOF

@@ -7,6 +7,7 @@
 - `illyria_balance speeds`: each type walks 100 m on flat ground; the time, and the speed against a man's 2.4 m/s.
 - `illyria_balance march`: a stack of one type is ordered from each of the 80 towns to its three nearest neighbours; the time is the Conquest's own `timeLeft` (a day is 120 s).
 - `illyria_balance matrix [seeds] [gold]`: equal gold a side (60), at the Conquest price per army (`Conquest::price`), 90 m apart on flat ground. Melee types march on the enemy line; shooters hold and fire. Eight fights a pair cover both ends of the field, both player numbers and both spawn orders: the world resolves player 0 and the first-spawned man first, so a side raised first strikes first, and without alternating them even a mirror match was lopsided (the clumpcheck mirror run shows the same). A cell is the share of fights the **row** won (a win is the side with more value left unbroken). `mean` is the row's average over every other type; `men` is what 60 gold buys.
+- `illyria_balance pikes [seeds]`: light and heavy horse and wolf riders at standing pikes, from the front, the end and the rear, by numbers.
 - `illyria_balance duel A B [seeds]` and `trace A B` for one pairing; `BAL_MEN_A` / `BAL_MEN_B` fix the numbers, to try a price before changing it.
 
 Fights are decided by morale in seconds (a side that loses a few men breaks wholesale), so cells are mostly 0 or 100 and a type's strength moves in steps: read rows and columns, not single cells. Columns, in order: Light Inf, Heavy Inf, Archers, Pikes, Light Cav, Heavy Cav, Wolf, Giants, Minotaurs, Spiders, Griffins, Pegasi, Elephants, Unicorns, Wizards, Dragons, Devils, Demons, Undead, Archons, Hero, Grenadiers, Journeymen, Warriors, Berserkers, Catapults, Hyena-folk. (The retired legion is left out.)
@@ -2276,7 +2277,8 @@ After Myth, where few men make each one matter. Rules and hosts: docs/GAME_DESIG
 Rules: docs/WILD_ILLYRIA.md. A band of 12 light infantry, 12 archers, a lord and the realm's rare troops.
 
 - **Encounters**, 1,500 rolls on one band by a shore: 54 met by day (32 wights, 22 brigands), 113 by night (70 wights, 33 other
-  dead). In play a lord then has a day and a half's peace, so he meets far fewer.
+  dead). In play a lord then has a day and a half's peace, so he meets far fewer. (2027-01-01: nights eased from one roll in 14 to one in
+  20. Reckoned from the odds with that peace, for an army half its time in open country: 4.0 an hour, from 4.6.)
 - **The first night**, Moonhaven's band standing idle in its camp: eight ghosts came, eight fell, nobody was lost, 32 seconds.
 - **Computer lords alone, 70 days**, four wars (`illyria_conquestsim 70 hard 1`, `hard 2`, `easy 1`, `mixed 3`): lords out of the war 5 (first
   on day 30), 5 (day 30), 2 (day 21), 2 (day 5, a lord lost with his only band before he held anything). None was won by day 70: a landless
@@ -2470,7 +2472,7 @@ One beast against him, his wins in percent: demon 60, giant 82, minotaur, devil,
 
 Twelve of a kind and he against twelve: foot win 97 to 100% (42 to 57% without him), light horse 70 to 76% (50%), wolf riders 75 to 87% (37%), heavy horse 65 to 86% (70%: he gives them little). Riders did badly with him before because his fall broke them (light horse won 10% then).
 
-**Reading it.** Pikes stop horse at any odds, standing, marching, struck in the side or from behind (every fight tried), are even with light foot and lose to every other sword. Horse ride down archers, and five or so beat six foot of any other kind. Heavy foot beat pikes, light foot and archers and are about even with warriors and berserkers, who have a shade the better of them; nothing on foot needs more than nine to beat six of another. Archers alone in the open lose to all but light foot and pikes: they are worth what stands before them.
+**Reading it.** Pikes stopped horse at any odds when this was measured (no longer: "Pikes and horse", 2027-01-01, below), are even with light foot and lose to every other sword. Horse ride down archers, and five or so beat six foot of any other kind. Heavy foot beat pikes, light foot and archers and are about even with warriors and berserkers, who have a shade the better of them; nothing on foot needs more than nine to beat six of another. Archers alone in the open lose to all but light foot and pikes: they are worth what stands before them.
 
 **Experience.** Twelve men of a rank against twelve recruits of their kind win 43 to 86%, elite 55 to 75% (archers 100%); recruits against recruits measured 42 to 70% in the same runs, so a rank is a small edge. It does not make up for numbers: ten elite against twelve recruits win from none to one in four (archers seven in ten), eight one in eight at best (archers one in five), and elite heavy horse still never get past recruit pikes.
 
@@ -2506,14 +2508,14 @@ Its foot and horse go at a whole squad together (the player's Attack), but never
 
 ## How long a game takes (2026-12-31)
 
-What Battle Mode, Horde Mode and Practice say beside each game, and where it comes from: the computer on every side, no pauses, at normal speed.
+What Battle Mode and Practice say beside each game (Horde Mode and The Long Walk are on the front page, which shows no times), and where it comes from: the computer on every side, no pauses, at normal speed.
 
 | Row | Says | Measured |
 |---|---|---|
 | King of the Hill | 5 min | 3:42 to 6:27, means by site (above) |
 | Capture the Flag | 15 min | 5:35, 13:56, 14:30 and 15:00, the limit |
 | Skirmish | 5 to 15 min | an open battle about 3, a capital's siege 12 to 17 |
-| Hold Your Ground | 30 min | ten waves: 19:31 and 23:49 on Easy, 29:58 on Normal |
+| Horde Mode | 30 min | ten waves: 19:31 and 23:49 on Easy, 29:58 on Normal |
 | The Long Walk | 45 min | an estimate: six battles (the walks below fought 1:41 to 4:49 each) and the camps between, never timed whole by a player |
 
 **Easy, Normal and Hard lords** in one war (`illyria_conquestsim 30 trio 1 2 3 4`, stopped at day 15): towns held, mean of the lords of each level, 2.4, 3.8 and 3.9 then. Normal is well over Easy and, so early, about level with Hard; a longer war is still to be run.
@@ -2546,3 +2548,103 @@ What it cost: a divided force that goes in piecemeal no longer wins by fright. W
 | 4 | **won** | 83 |
 
 The hard part is the middle: the field took 72 of 133 men in the worst walk. Four walks show that it can be won and lost, no more than that.
+
+**With recruits only in the three towns, and the frost demon at the end (2027-01-01).** The foe is now 40, 40, 34, 28, 30, 40 in a hundred of 450 gold, whatever the player buys. By the same plain orders, whole walks:
+
+| Level | Gold | Walks won | Men left at the end |
+|---|---|---|---|
+| Peasant | 600 | 5 of 5 | 144 to 184 |
+| Soldier | 450 | 3 of 3 | 64 to 88 |
+| Lord | 400 | 2 of 3 | 21 and 35 |
+
+The Peasant walks were played before the demon's last change (it stood idle once the garrison had given up, and now it hunts), the other six after it. At 300 gold Lord was lost both times. The demon alone, eight last battles at 450 and 300 gold: it fell in all eight, 10 to 69 seconds after it rose, and killed 1 to 25 men.
+
+## Pikes and horse; who turns how fast; how far men fly (2027-01-01)
+
+The owner: "the pikemen seem to really fuck up the horses. they also hit a tad early"; "it seemed the pikemen could turn in an instant"; "a pike up against a horse+rider will hit horse, will hit rider, will fail some % of the time"; "men really flying probably too far".
+
+**What was wrong.** A horse that ran onto a braced pike was struck without the pikeman spending a blow: no thrust was seen, one pike could stop any number of horse, and it never missed. Horse won no fight against pikes at any numbers from any side (24 heavy horse died to 12 pikes and killed none). A pike always struck the rider, never the horse.
+
+**Now.** A stop is a blow, shown as the horse arrives and spent for 1.6 s. Of 100 braced thrusts 25 miss, 45 find the horse, 30 the rider; four hits in ten only score. In a melee: 20, 45, 35. Since many thrusts now miss or strike the horse, those that land bite harder (the bonus against riders +150% before, +300% now). Horse behind a pikeman is not seen till about 5 m (7 m by veterans), and a pike comes round at 120 degrees a second whether or not its man is in the ranks.
+
+Fights horse won, in percent of 20, pikes standing (horse first):
+
+| | 3v3 | 6v6 | 9v6 | 12v12 | 18v12 | 24v12 |
+|---|---|---|---|---|---|---|
+| Light Cavalry, front | 15 | 0 | 70 | 0 | 65 | 100 |
+| Light Cavalry, end | 5 | 0 | 60 | 0 | 65 | 100 |
+| Light Cavalry, rear | 100 | 100 | 100 | 60 | 100 | 100 |
+| Heavy Cavalry, front | 60 | 80 | 100 | 55 | 100 | 100 |
+| Heavy Cavalry, end | 90 | 85 | 100 | 100 | 100 | 100 |
+| Heavy Cavalry, rear | 95 | 100 | 100 | 100 | 100 | 100 |
+| Wolf Riders, front | 5 | 0 | 20 | 0 | 35 | 95 |
+| Wolf Riders, end | 0 | 0 | 55 | 0 | 50 | 100 |
+| Wolf Riders, rear | 100 | 10 | 100 | 95 | 100 | 100 |
+
+At equal gold (24 heavy or 32 light horse at 40 pikes) pikes still win every fight from the front.
+
+**Who turns how fast.** By kind, drill and the man: docs/GAME_DESIGN.md, "Turning". A man with a foe at his back turns before he steps; done for a foe at his side too, men stepping round a foe kept stopping, and men posted won 95 of 200 against an even attack instead of 147. As it is they win 133.
+
+**How far men fly.** The most a charge can throw a man was 12 m/s and is 5: a light footman ridden down by heavy horse flew 22 m (the middle one of 166) and now 3.3 m; a rider off his horse at the pikes as much as 17 m, now 2.6 m, as he is no longer thrown twice. Giants (13.5 m) and blasts are as they were.
+
+**The ring does not do what "The computer's new orders" says.** Over 30 fights of twelve heavy foot between two sixes, a ring ends 111 men behind and two ranks 7 ahead on the rules before this, 94 behind and 152 ahead on these. It won when men broke and ran, for its men did not; now that they fight on, half of a ring stands with its back to the fight. Its blow at full strength does not mend it (101 behind). Not settled.
+
+**The Lab's square, and its odds.** "Horse all round" sent three heavy horse at each side of six pikes. On these rules heavy horse beat as many pikes, and the square won 19 of 80 (80 before), a line 5. It is light horse now: the square 78 of 80, the circle 79, two ranks 68, a line 27 (twelve a side: 74, 76, 51, 3). `game/src/lab_spread.inc` was measured again for every drill; "Riders at pikes", which the riders never won, they now win 37 times in 80.
+
+## Half the men (2027-01-01)
+
+The owner, of the Long Walk's army page: "12 men for Lyatry? I mean, I thought we had smaller squads." Decided: **six men to a squad of foot, four to a squad of horse, for both sides, at the same price a squad.** As in Myth, fewer men, so that each one counts.
+
+| Squad | Was | Now |
+|---|---|---|
+| Foot, bowmen, the dead | 12 | 6 |
+| Dwarves with axes, berserkers | 10 | 5 |
+| Horse, wolf riders | 8 | 4 |
+| Spiders | 6 | 3 |
+| Giants, griffins, pegasi, unicorns, minotaurs, archons, devils, healers | 3 or 4 | 2 |
+| Elephants, demons | 2 | 1 |
+| Grenadiers, engines | 2 | 2 |
+| Wizard, dragon, hero | 1 | 1 |
+
+A village's levy is one squad of six (it was eight). At four or five the first march cost nobody his life, for the lord alone is worth several men; at six it costs wounds: 116 to 168 points of blood in three villages, and still no death when the whole band stands together. Ruins, wild places and the fixed battles were halved with the squads. Horde Mode was small already: its first army goes from 8 warriors, 6 pikes and 8 bowmen to 6 of each, and its waves stay as they were. The computer alone held the hill through ten waves in six of six (Normal; with the old army five of six, the sixth stuck in its fourth wave when forty minutes ran out). Fire keeps its price a squad: 10 gold a bottle, 2 a fire arrow. Five dead wake a field (was ten). One man alone raises a banner on open land in half a day (was a day).
+
+**Every unit against every other** (120 gold a side, four seeds): most moved by less than ten points in a hundred. The mean of each kind's wins, before and after:
+
+| | Before | After |
+|---|---|---|
+| The hero | 37 | 58 |
+| Light infantry | 82 | 66 |
+| Heavy infantry | 84 | 76 |
+| Warriors | 81 | 83 |
+| Pikemen | 83 | 78 |
+| Archers | 40 | 49 |
+| Light cavalry | 88 | 91 |
+| Heavy cavalry | 89 | 95 |
+| Giants | 59 | 70 |
+| Minotaurs | 62 | 52 |
+| Grenadiers | 17 | 13 |
+
+One strong man gains when squads shrink, since fewer can reach him at once and one of his blows is a larger share of a squad. No price was changed for it.
+
+**Sieges** (three seeds). The player with an even purse stormed the capital twice in three, as before. The computer, besieging, took none of three with an even purse and one of three with the game's. The fixed siege was won in six of six when everybody went in at once, in four of six when they waited two and a half minutes at the breach.
+
+**The Long Walk.** The frost demon had 700 in a hundred of a demon's health; against half the men it has **420**. The foe's purse is now 34, 40, 28, 24, 28, 34 in a hundred of 450, and Lord begins with **425** gold (was 400). Whole walks by the plain orders of `marchOrders`:
+
+| Level | Gold | Walks won | Men left at the end |
+|---|---|---|---|
+| Peasant | 600 | 4 of 4 | 77 to 99 |
+| Soldier | 450 | 8 of 8 | 11 to 42 |
+| Lord | 425 | 5 of 8 | |
+
+Of the three Lord walks not won, one was lost at Grathmaw and two were undecided when the time for measuring ran out. At 400 gold two of eight were won.
+
+**Conquest.** Two whole wars of 40 days between the computer's lords, old sizes and new (with levies of four, the last number tried before six):
+
+| | Men on the island, day 40 | Fights | Lords out by day 40 | Most towns of one lord | Time to compute |
+|---|---|---|---|---|---|
+| Seed 1, old | 2641 | 45 | 2 | 14 | 435 s |
+| Seed 1, new | 1336 | 50 | 2 | 12 | 198 s |
+| Seed 2, old | 2698 | 48 | 4 | 14 | 467 s |
+| Seed 2, new | 1413 | 46 | 4 | 17 | 240 s |
+
+The pace of a war is the same, with half the men and in half the time.

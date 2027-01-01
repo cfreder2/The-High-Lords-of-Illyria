@@ -79,6 +79,95 @@
     "voice_id": "voice_vc_e73ffe29789c_46cff0d9a19d47199fcf55ee538cdd97"
    },
    "heard": "The preview's low, taunting Go on carried authority. In the replacement, holds and fallen are clear at 9.29 and 12.34 s. Powerful attack on They are coming at 15.14 s. The alarms climb higher and rougher than the reports. Bloodbath at 27.8 s has a hard opening and a cold stop. Strongest contrast between danger and verdict."
+  },
+  "film_maren": {
+   "state": "sample",
+   "voice": "Maren",
+   "voice_id": "voice_vc_e73ffe29789c_a0bef9d1e30c43f694f45af398591da5",
+   "heard": "The film's 21 lines and the opening of the Long Walk (docs/images/intro/voice, game/web/voice/spoken/long_walk.mp3). Same voice as Ilvane. The Long Walk changes register in the middle."
+  },
+  "lord_vayle": {
+   "state": "sample",
+   "voice": "Vayle",
+   "voice_id": "voice_vc_e73ffe29789c_591c09b26d414a3c9b099bd17d7b58db",
+   "heard": "The landing, game/web/voice/spoken/vayle_1 to _4. Two renders. The Oxford speaker clipped “right there” with a proprietary certainty that the lighter Edinburgh read lacked. First take changed speaker at line four. Kept that order and replaced 1–3 together with the same ID. The pauses are formal and the order is restrained."
+  },
+  "lord_oum": {
+   "state": "sample",
+   "voice": "Oum",
+   "voice_id": "voice_vc_e73ffe29789c_c828dc559a064dc38cdecc3a8929d776",
+   "heard": "The landing, game/web/voice/spoken/oum_1 to _4. One render. The Samoan teacher’s low, steady “feel the wood move” carried size more naturally than the thin gate lifter or the lively grandfather. No pitch processing. The silences carry much of the slowness."
+  },
+  "lord_brunna": {
+   "state": "sample",
+   "voice": "Brunna",
+   "voice_id": "voice_vc_e73ffe29789c_612a4efc22ed4f62be854e3b9fab1a34",
+   "heard": "The landing, game/web/voice/spoken/brunna_1 to _4. Two renders. The Melbourne alto’s brisk correction on “coming in late” beat the more playful Yorkshire chip dispute. Both attempts at line four sounded singular. I restored the plural on the stronger first take with the final s from her own “casks”."
+  },
+  "lord_garrash": {
+   "state": "sample",
+   "voice": "Garrash",
+   "voice_id": "voice_vc_e73ffe29789c_cf9eec4e23c3463b9564b1883260dc0b",
+   "heard": "The landing, game/web/voice/spoken/garrash_1 to _4. Two renders. The Sheffield bass had grit and a weary refusal in “take my name off your list” that the brighter Bronx delivery lacked. The original “Move” was low. The shouted replacement misread “Before”, so line four uses its two outer calls around the original middle command."
+  },
+  "lord_ilvane": {
+   "state": "sample",
+   "voice": "Ilvane",
+   "voice_id": "voice_vc_e73ffe29789c_a0bef9d1e30c43f694f45af398591da5",
+   "heard": "The landing, game/web/voice/spoken/ilvane_1 to _4. Two renders. The English naturalist’s quiet precision on “perfectly still” suited watchfulness better than the duchess’s expansive decree. The opening register drops noticeably. The replacement garbled line one, so I retained the original and used only the corrected clause in line three."
+  },
+  "lord_tamsin": {
+   "state": "sample",
+   "voice": "Tamsin",
+   "voice_id": "voice_vc_e73ffe29789c_16c0d2b87dae45b9937ee1055cc6e3c6",
+   "heard": "The landing, game/web/voice/spoken/tamsin_1 to _4. One render. Ffion’s Swansea lift on “top note” and sudden seriousness about Mum offered the change from delight to responsibility. The Lagos presenter was gentler and more intimate."
+  },
+  "lord_sennet": {
+   "state": "sample",
+   "voice": "Sennet",
+   "voice_id": "voice_vc_e73ffe29789c_0cda9d735c484b0db75882920c315c30",
+   "heard": "The landing, game/web/voice/spoken/sennet_1 to _4. Two renders. The Highlands mechanic gave “still at zero” a thoughtful pause. Bevan sounded more businesslike. The finished voice sounds younger and much less Scottish than the preview. Replaced the original deeper opening to match the other three."
+  },
+  "lord_malvoren": {
+   "state": "sample",
+   "voice": "Malvoren",
+   "voice_id": "voice_vc_e73ffe29789c_c440cd0f7abb4add902f3ce17d045e5a",
+   "heard": "The landing, game/web/voice/spoken/malvoren_1 to _4. One render. The Prague locksmith let air through his words on “little click”. That frailty suited the long wait on the pier better than Fergus’s brisk Dundee challenge. This is the closest and most breathy of the eight."
+  },
+  "archer": {
+   "state": "sample",
+   "voice": "Lachie",
+   "voice_id": "voice_vc_e73ffe29789c_19679c9d810046b09ae73c6c3acfd041"
+  },
+  "rider": {
+   "state": "sample",
+   "voice": "Rosario",
+   "voice_id": "voice_vc_e73ffe29789c_9900a0b73b9540e1a057afb637a271a1"
+  },
+  "hero": {
+   "state": "sample",
+   "voice": "Faisal",
+   "voice_id": "voice_vc_e73ffe29789c_f94b391c4e9941a2bdfc9e9075e573ef"
+  },
+  "wizard": {
+   "state": "sample",
+   "voice": "Wiry scholar",
+   "voice_id": "voice_vc_e73ffe29789c_e5a0b01258854e0cb32a68521a4035ac"
+  },
+  "berserker": {
+   "state": "sample",
+   "voice": "Whitby gull",
+   "voice_id": "voice_vc_e73ffe29789c_6368c76c7597409dbb95a6825d6eed07"
+  },
+  "engine": {
+   "state": "sample",
+   "voice": "Lafayette stage manager",
+   "voice_id": "voice_vc_e73ffe29789c_73ae458a11ba407e94b447e09bcf7995"
+  },
+  "archon": {
+   "state": "sample",
+   "voice": "Anaheim bass singer",
+   "voice_id": "voice_vc_e73ffe29789c_64eebab5c80640abb3a49cb23c361ae9"
   }
  }
 }

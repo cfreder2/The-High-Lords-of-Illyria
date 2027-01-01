@@ -43,7 +43,7 @@ TEST(every_living_soldier_of_every_stack_on_land_is_drawn_once_where_his_stack_i
         CHECK(ids.insert(m.id).second);  // each man once
     }
     CHECK(alive == want);
-    CHECK(want > 1000);  // every town's garrison, and the lords' armies
+    CHECK(want > 500);  // every town's garrison, and the lords' armies
     // Each of the living stands near his stack's middle (a column of squads is a hundred metres at most; the dead lie where
     // they fell, and in a stack that has fought a survivor may be a few hundred metres behind, catching up).
     std::map<uint32_t, std::pair<double, double>> middle;
@@ -161,7 +161,7 @@ TEST(men_asleep_in_a_town_stand_in_open_ground_inside_its_walls) {
     }
     std::printf("  %d men in %d towns, %d out of the open\n", men, towns, bad);
     CHECK(towns == 8 * 80);
-    CHECK(men > 8 * 80 * 12);
+    CHECK(men > 8 * 80 * 6);
     CHECK(bad == 0);
 }
 
@@ -181,7 +181,7 @@ TEST(stacks_standing_in_one_town_stand_side_by_side_not_on_each_other) {
         if (m.stack != b) continue;
         for (const Conquest::Soldier& o : men) shared += o.stack != b && std::hypot(m.x - o.x, m.y - o.y) < 0.9;
     }
-    CHECK(na == 12 && nb == 12);
+    CHECK(na == 6 && nb == 6);
     CHECK(shared == 0);
 }
 

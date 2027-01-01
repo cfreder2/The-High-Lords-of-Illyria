@@ -70,7 +70,7 @@
    "variants": 6,
    "record": "A recurve or longbow released without an arrow in a quiet room (dry fire can break a bow: use a blank arrow into a bale). Close mic, 30 cm.",
    "emitted_by": "game",
-   "level": -2,
+   "level": -7,
    "files": [
     "sfx/snd_weap_arrow_bowstring_release_1.mp3",
     "sfx/snd_weap_arrow_bowstring_release_2.mp3",
@@ -932,7 +932,7 @@
    "variants": 1,
    "record": "A summer marsh at dusk, or CC0 insect field recordings.",
    "emitted_by": "ambience",
-   "level": -22,
+   "level": -30,
    "files": [
     "sfx/snd_amb_swamp_insects_1.mp3"
    ]
@@ -952,20 +952,6 @@
     "sfx/snd_amb_swamp_frogs_2.mp3",
     "sfx/snd_amb_swamp_frogs_3.mp3",
     "sfx/snd_amb_swamp_frogs_4.mp3"
-   ]
-  },
-  {
-   "id": "snd_amb_carrion_flies",
-   "category": "ambience",
-   "title": "Carrion flies",
-   "when": "Over the dead (12 s after they fall), louder the more bodies lie near the view.",
-   "behaviour": "loop, stereo, panned",
-   "variants": 1,
-   "record": "Flies over rotting fruit in a bin, close mic.",
-   "emitted_by": "ambience",
-   "level": -20,
-   "files": [
-    "sfx/snd_amb_carrion_flies_1.mp3"
    ]
   },
   {
@@ -1068,7 +1054,7 @@
    "variants": 6,
    "record": "Four or five people walking out of step on packed earth or a lawn, coats on; cut 0.7 s pieces with no single clear step at the start.",
    "emitted_by": "game",
-   "level": -11,
+   "level": -15,
    "files": [
     "sfx/snd_move_foot_march_1.mp3",
     "sfx/snd_move_foot_march_2.mp3",
@@ -1087,7 +1073,7 @@
    "variants": 6,
    "record": "As the march, with a bag of chain, buckles and a few pan lids shaken in step.",
    "emitted_by": "game",
-   "level": -10,
+   "level": -14,
    "files": [
     "sfx/snd_move_foot_armor_1.mp3",
     "sfx/snd_move_foot_armor_2.mp3",
@@ -1161,7 +1147,7 @@
    "variants": 3,
    "record": "A loaded wheelbarrow or handcart pushed over gravel; an unoiled gate hinge worked slowly for the axle.",
    "emitted_by": "game",
-   "level": -8,
+   "level": -11,
    "files": [
     "sfx/snd_move_wheels_1.mp3",
     "sfx/snd_move_wheels_2.mp3",
@@ -1193,7 +1179,7 @@
    "variants": 5,
    "record": "Set a canvas bag of sand on earth, then strike a match or a flint and steel close to the mic.",
    "emitted_by": "game",
-   "level": -8,
+   "level": -11,
    "files": [
     "sfx/snd_weap_satchel_lay_1.mp3",
     "sfx/snd_weap_satchel_lay_2.mp3",

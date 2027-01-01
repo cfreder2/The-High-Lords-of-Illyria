@@ -5,6 +5,8 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <utility>
+#include <vector>
 
 #include "conquest_orders.h"
 #include "illyria/sim/conquest.h"
@@ -249,9 +251,61 @@ TEST(what_is_met_by_day_is_met_oftener_by_night) {
         }
     }
     std::printf("  of 1500 rolls: by day %d (%d drowned, %d dead, %d brigands), by night %d (%d drowned, %d dead, %d brigands)\n", met[0], drowned[0], dead[0], brigands[0], met[1], drowned[1], dead[1], brigands[1]);
-    CHECK(met[0] > 10 && met[1] > 2 * met[0]);
+    CHECK(met[0] > 10 && met[1] * 10 > met[0] * 13);  // (by the water, where the days are the worst: one in 34, and by night one in 20)
     CHECK(dead[0] == 0 && dead[1] > 0 && brigands[1] == 0);
     CHECK(heavy == 0);  // (never as many as they are)
+}
+
+// The Darkness's beasts are met now and then: wolves, spiders in the woods, a giant or a minotaur alone in the hills; rarer than the rest.
+TEST(corrupted_beasts_are_met_seldom_and_each_in_its_own_country) {
+    const Lay grounds[3] = {Lay::Plain, Lay::Forest, Lay::Hill};
+    for (int night = 0; night < 2; ++night)
+        for (const Lay ground : grounds) {
+            C c(continent(), 11, wildSetup(0x02));
+            for (uint8_t s = 0; s < c.sides().size(); ++s) c.setHuman(s, true);
+            C::Stack& band = ConquestOrders::stack(c, bandOf(c, 0)->id);
+            std::vector<std::pair<int32_t, int32_t>> spots;  // (all over the land: a beast cannot come at men on every crag)
+            for (int32_t cy = 3; cy < c.height() - 3; ++cy)
+                for (int32_t cx = 3; cx < c.width() - 3; ++cx) {
+                    if (c.terrainAt(cx, cy) != ground) continue;
+                    int32_t near = 1000;
+                    for (const C::CityState& t : c.cities()) near = std::min(near, apart(t.cx, t.cy, cx, cy));
+                    for (const C::Stack& o : c.stacks())
+                        if (o.id != band.id) near = std::min(near, apart(o.cx, o.cy, cx, cy));
+                    if (near >= 4) spots.push_back({cx, cy});
+                }
+            CHECK(spots.size() > 10);
+            int32_t all = 0, wolves = 0, spiders = 0, great = 0;
+            for (size_t roll = 0; roll < 6000; ++roll) {
+                const auto [cx, cy] = spots[roll * 7919 % spots.size()];
+                band.cx = cx, band.cy = cy, band.px = C::centre(cx) * 1000, band.py = C::centre(cy) * 1000;
+                ConquestOrders::tick(c) = static_cast<uint32_t>(night ? C::kNightAt + 300 : 600);
+                ConquestOrders::peace(c, 0, 0);
+                ConquestOrders::peace(c, 1, UINT32_MAX);
+                std::set<uint32_t> were;
+                for (const C::Stack& s : c.stacks()) were.insert(s.id);
+                ConquestOrders::encounter(c);
+                uint32_t came = 0;
+                for (const C::Stack& s : c.stacks())
+                    if (!were.count(s.id)) came = s.id;
+                if (!came) continue;
+                ++all;
+                const UnitType t = c.findStack(came)->armies.front().type;
+                const int32_t n = menOf(c, came);
+                if (t == UnitType::WolfRiders) CHECK(n >= 1 && n <= 3);
+                if (t == UnitType::Spiders) CHECK(n >= 1 && n <= 4);
+                if (t == UnitType::Giants || t == UnitType::Minotaurs) CHECK(n == 1);
+                wolves += t == UnitType::WolfRiders, spiders += t == UnitType::Spiders, great += t == UnitType::Giants || t == UnitType::Minotaurs;
+                ConquestOrders::begone(c, came);
+            }
+            const int32_t beasts = wolves + spiders + great;
+            std::printf("  %s, %s (%zu spots): %d met, %d wolves, %d spiders, %d great\n", night ? "night" : "day", ground == Lay::Plain ? "plain" : ground == Lay::Forest ? "woods" : "hills", spots.size(), all, wolves, spiders, great);
+            CHECK(all > 50 && beasts * 3 < all);
+            CHECK(night || ground != Lay::Plain ? beasts > 0 : beasts == 0);
+            CHECK(ground == Lay::Forest ? wolves == 0 : spiders == 0);
+            CHECK(ground == Lay::Hill || great == 0);
+            CHECK(great <= wolves);
+        }
 }
 
 TEST(a_wild_war_is_deterministic_and_saved_whole) {
@@ -293,14 +347,14 @@ struct AtRuin : AtPlace {
 }  // namespace
 
 TEST(a_ruins_guard_is_at_its_posts_before_anybody_is_near_and_some_stand_on_its_walls) {
-    AtRuin s(3);  // (the restless dead: 14 about it, 16 in the tomb)
+    AtRuin s(3);  // (the restless dead: 7 about it, 8 in the tomb)
     CHECK(s.waves() == 2 && !s.c->canSearch(s.band) && !ConquestOrders::search(*s.c, s.band));  // (no dice here)
     // Come up from a long way off, as an army does.
     s.standOff(300);
     s.steps(2 * C::kThinkTicks);
     CHECK(s.place().stack != 0 && s.place().wave == 1 && s.place().open == 0);
     const C::Stack* guard = s.c->findStack(s.place().stack);
-    CHECK(guard && guard->owner == C::kNeutral && guard->wild == C::Stack::Wild::Keeper && menOf(*s.c, s.place().stack) == 14);
+    CHECK(guard && guard->owner == C::kNeutral && guard->wild == C::Stack::Wild::Keeper && menOf(*s.c, s.place().stack) == 7);
     if (!guard) return;
     const World& w = *s.c->presentedWorld();
     int32_t high = 0;
@@ -313,7 +367,7 @@ TEST(a_ruins_guard_is_at_its_posts_before_anybody_is_near_and_some_stand_on_its_
             was[m.id] = u->pos;
             high += (u->pos.z - w.region()->terrain().heightAt(u->pos.x, u->pos.y)).toDouble() > 3;
         }
-    CHECK(high >= 10);
+    CHECK(high >= 5);
     // There they stay, up on the stone, while nobody comes near.
     s.steps(200);
     guard = s.c->findStack(s.place().stack);
@@ -345,7 +399,7 @@ TEST(what_is_in_a_ruins_tomb_waits_for_its_door_and_the_light_brings_the_allies)
     CHECK(s.place().opener == 0);
     for (int32_t t = 0; t < 1500 && !s.place().open; ++t) s.steps(1);
     CHECK(s.place().open != 0 && s.place().stack != 0 && s.place().wave == 2 && !s.c->tombFor(s.band));
-    CHECK(menOf(*s.c, s.place().stack) == 16 && told(*s.c, 0, "The tomb is opening"));
+    CHECK(menOf(*s.c, s.place().stack) == 8 && told(*s.c, 0, "The tomb is opening"));
     // All of them behind the door while it grinds; then out, one after another, and nobody left on the way.
     const World& w = *s.c->presentedWorld();
     const auto rushing = [&] {
@@ -355,10 +409,11 @@ TEST(what_is_in_a_ruins_tomb_waits_for_its_door_and_the_light_brings_the_allies)
                 for (const Man& m : a.men) n += m.unit && w.findUnit(m.unit) && w.findUnit(m.unit)->errand.kind == Unit::Errand::Kind::Rush;
         return n;
     };
-    CHECK(rushing() == 16);
+    CHECK(rushing() == 8);
     s.steps(C::kDoorTicks - C::kThinkTicks);
-    CHECK(rushing() == 16);
-    s.steps(400);
+    CHECK(rushing() == 8);
+    // (No longer than they take to come out: left to it, the band beats the eight of them and takes the place by itself.)
+    for (int32_t t = 0; t < 400 && rushing() > 0; ++t) s.steps(1);
     CHECK(rushing() == 0);
     s.keepersGone();
     s.steps(2 * C::kThinkTicks);
@@ -447,7 +502,7 @@ TEST(a_ruin_gives_nothing_to_men_without_a_hero_and_lets_a_marching_army_by) {
 }
 
 TEST(those_within_a_ruin_stand_on_its_floor_and_come_out_to_fight) {
-    AtRuin s(6);  // (18 about it, 10 wights within)
+    AtRuin s(6);  // (9 about it, 5 wights within)
     s.standOff(300);
     s.steps(2 * C::kThinkTicks);
     const World& w = *s.c->presentedWorld();
@@ -456,7 +511,7 @@ TEST(those_within_a_ruin_stand_on_its_floor_and_come_out_to_fight) {
     for (const Army& a : s.c->findStack(s.place().stack)->armies)
         for (const Man& m : a.men)
             if (a.type == UnitType::Wight) within += std::abs(w.findUnit(m.unit)->pos.z.toDouble() - ground - 2.64) < 0.1;
-    CHECK(within == 10);
+    CHECK(within == 5);
     s.standOff(28);
     int32_t down = 0;
     std::set<uint32_t> left;
@@ -468,8 +523,8 @@ TEST(those_within_a_ruin_stand_on_its_floor_and_come_out_to_fight) {
                     if (const Unit* u = m.unit ? w.findUnit(m.unit) : nullptr; u && a.type == UnitType::Wight && u->pos.z.toDouble() < ground + 1.2) left.insert(m.id);
     }
     down = static_cast<int32_t>(left.size());
-    std::printf("  %d of 10 came down into the court\n", down);
-    CHECK(down >= 7 || s.c->findStack(s.band) == nullptr);
+    std::printf("  %d of 5 came down into the court\n", down);
+    CHECK(down >= 4 || s.c->findStack(s.band) == nullptr);
 }
 
 TEST(a_ruins_guard_nobody_troubled_is_gone_when_the_army_is) {

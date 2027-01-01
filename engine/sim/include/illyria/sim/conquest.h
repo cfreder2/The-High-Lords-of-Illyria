@@ -121,7 +121,7 @@ public:
     // Travel times (stepTime, Stack::progress) are in hundredths of a tick.
     static constexpr int32_t kTimeScale = 100;
     static constexpr int32_t kClosed = INT32_MAX;  // a travel time: no way through
-    static constexpr int32_t kLevyMen = 8;  // the men of a village's own levy (a trained squad of light foot is twelve)
+    static constexpr int32_t kLevyMen = 6;  // the men of a village's own levy: a squad of them (at four or five, the first march cost nobody his life: the lord alone is worth several)
     static constexpr int32_t kMaxStack = 8;  // squads in a group that march together; how many stand in one place is not limited
     static constexpr uint8_t kNeutral = Continent::kNeutral;
     // Boats (conquest_sea.cpp), after Warlords' navies: built in ports, they
@@ -195,7 +195,7 @@ public:
         int32_t outpost = -1;  // the outpost tower in it (outposts()), or -1
     };
     // A banner men have raised on the open land, to hold it (conquest_banners.cpp): where (mm), whose, and how much of the work
-    // is done (kBannerWork, in one man's ticks: a day for a man alone, and each man more is as much quicker).
+    // is done (kBannerWork, in one man's ticks: half a day for a man alone, and each man more is as much quicker).
     struct LandBanner {
         uint32_t id = 0;
         uint8_t owner = kNeutral;
@@ -204,7 +204,7 @@ public:
         bool flying() const { return up >= kBannerWork; }
     };
     static constexpr int32_t kBannerPrice = 40;  // gold, paid when one is begun (to lend a hand at one costs nothing)
-    static constexpr int32_t kBannerWork = kTicksPerDay;
+    static constexpr int32_t kBannerWork = kTicksPerDay / 2;
     static constexpr int32_t kSightBanner = 180, kLandRemembered = kTicksPerDay;  // metres it keeps in sight; how long land left behind stays on the map
     const std::vector<LandBanner>& landBanners() const { return landBanners_; }
     // Whether a side may raise one there, and if not why, for the player to read.
@@ -372,11 +372,11 @@ public:
         std::string lord;      // the first hero to fall there
     };
     enum class Unrest : uint8_t { Quiet, Uneasy, Risen };  // Uneasy: crows and mist; they rise within kOmenTicks, or at the next nightfall
-    static constexpr int32_t kWakeLeast = 10;                       // fewer dead than this never wake
-    static constexpr int32_t kTormented = 3;                        // one blown apart or lost to the water counts as so many
+    static constexpr int32_t kWakeLeast = 5;                        // fewer dead than this never wake
+    static constexpr int32_t kTormented = 2;                        // one blown apart or lost to the water counts as so many
     static int32_t torment(const Field& f);                         // the field's dead, so counted
     static UnitType risesAs(const Fallen& d);                       // the lost as wights, the blown apart as ghosts, the rest as bones
-    static constexpr int32_t kLieMost = 36;                         // and no more than this rise
+    static constexpr int32_t kLieMost = 18;                         // and no more than this rise
     static constexpr int32_t kWakeDaysMost = 16, kWakeDaysLeast = 6;  // days unburied before they do: fewer, the more of them
     static constexpr int32_t kOmenTicks = 3 * kTicksPerDay;
     static constexpr int32_t kGraveTicks = 40 * kTicksPerSecond;    // one man's work to bury one
@@ -659,7 +659,7 @@ public:
     // Gold to train an army of this type (a levy's price for the rare ones).
     static int32_t price(UnitType t);
     // The fire option (units.h fireOption; docs/BALANCE.md, "Fire is bought"): gold for a squad's whole store, over the
-    // plain squad's price (0: the type takes none): eight riders' bottles, twelve archers' sixty fire arrows. Fire is a
+    // plain squad's price (0: the type takes none): four riders' bottles, six archers' thirty fire arrows. Fire is a
     // luxury: it is priced against what it burns (an engine train and its crew, a watchtower, a stretch of palisade),
     // not against the squad's own worth, and the squad with it costs three times the plain one. A squad's upkeep is the
     // plain squad's: oil and pitch eat nothing.

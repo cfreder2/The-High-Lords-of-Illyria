@@ -1194,5 +1194,688 @@
     "brief": "out/sound/b3-throw/BRIEF.md",
     "replaced": "synthesised",
     "status": "installed"
+  },
+  {
+    "file": "game/web/voice/spoken/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound VoiceCaster and extend_audio, cut",
+    "sources": [
+      "out/sound/takes/lords/*.wav",
+      "docs/images/intro/voice/*.wav"
+    ],
+    "brief": "out/sound/lords/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/soldier/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/soldier/*.wav"
+    ],
+    "brief": "out/sound/v-soldier/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed",
+    "note": "5 attack lines blocked, 5 misread"
+  },
+  {
+    "file": "game/web/voice/archer/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/archer/*.wav"
+    ],
+    "brief": "out/sound/v-archer/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/dwarf/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/dwarf/*.wav"
+    ],
+    "brief": "out/sound/v-dwarf/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed",
+    "note": "6 garbled takes left out (out/sound/garbled)"
+  },
+  {
+    "file": "game/web/voice/rider/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/rider/*.wav"
+    ],
+    "brief": "out/sound/v-rider/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/hero/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/hero/*.wav"
+    ],
+    "brief": "out/sound/v-hero/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed",
+    "note": "high_ground_3 blocked"
+  },
+  {
+    "file": "game/web/voice/wizard/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/wizard/*.wav"
+    ],
+    "brief": "out/sound/v-wizard/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/berserker/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/berserker/*.wav"
+    ],
+    "brief": "out/sound/v-berserker/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed",
+    "note": "3 charge lines blocked"
+  },
+  {
+    "file": "game/web/voice/archon/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/archon/*.wav"
+    ],
+    "brief": "out/sound/v-archon/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed",
+    "note": "61 lines blocked by the service and 3 misread: silent or the fallback's"
+  },
+  {
+    "file": "game/web/voice/engine/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/engine/*.wav"
+    ],
+    "brief": "out/sound/v-engine/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/brute/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/brute/*.wav"
+    ],
+    "brief": "out/sound/v-brute/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/undead/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/undead/*.wav"
+    ],
+    "brief": "out/sound/v-undead2/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed",
+    "note": "selected: see the CC0 entry"
+  },
+  {
+    "file": "game/web/voice/fiend/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/fiend/*.wav"
+    ],
+    "brief": "out/sound/v-fiend/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/beast/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/beast/*.wav"
+    ],
+    "brief": "out/sound/v-beast/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed",
+    "note": "wounded and victory: see the CC0 entry"
+  },
+  {
+    "file": "game/web/voice/light_infantry/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/light_infantry/*.wav"
+    ],
+    "brief": "out/sound/v-light_infantry/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/heavy_infantry/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/heavy_infantry/*.wav"
+    ],
+    "brief": "out/sound/v-heavy_infantry/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/pikemen/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/pikemen/*.wav"
+    ],
+    "brief": "out/sound/v-pikemen/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/warrior/*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound, cut",
+    "sources": [
+      "out/sound/takes/warrior/*.wav"
+    ],
+    "brief": "out/sound/v-warrior/BRIEF.md",
+    "replaced": "nothing (new)",
+    "status": "installed",
+    "note": "in_water blocked"
+  },
+  {
+    "file": "game/web/sfx/snd_boulder_crush_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_boulder_crush_*.wav"
+    ],
+    "brief": "out/sound/s-siege2/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_boulder_impact_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_boulder_impact_*.wav"
+    ],
+    "brief": "out/sound/s-siege2/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_boulder_launch_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_boulder_launch_*.wav"
+    ],
+    "brief": "out/sound/s-siege2/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_boulder_rumble_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_boulder_rumble_*.wav"
+    ],
+    "brief": "out/sound/s-siege2/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_impact_gate_break_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_impact_gate_break_*.wav"
+    ],
+    "brief": "out/sound/s-siege2/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_impact_gate_wood_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_impact_gate_wood_*.wav"
+    ],
+    "brief": "out/sound/s-siege2/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_impact_stone_smash_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_impact_stone_smash_*.wav"
+    ],
+    "brief": "out/sound/s-siege2/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_move_wheels_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_move_wheels_*.wav"
+    ],
+    "brief": "out/sound/s-siege2/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_impact_arrow_water_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_impact_arrow_water_*.wav"
+    ],
+    "brief": "out/sound/s-water/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_impact_stone_water_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_impact_stone_water_*.wav"
+    ],
+    "brief": "out/sound/s-water/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_move_foot_wet_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_move_foot_wet_*.wav"
+    ],
+    "brief": "out/sound/s-water/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_water_plop_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_water_plop_*.wav"
+    ],
+    "brief": "out/sound/s-water/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_water_splash_body_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_water_splash_body_*.wav"
+    ],
+    "brief": "out/sound/s-water/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_water_steam_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_water_steam_*.wav"
+    ],
+    "brief": "out/sound/s-water/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_water_wade_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_water_wade_*.wav"
+    ],
+    "brief": "out/sound/s-water/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_bed_day_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_bed_day_*.wav"
+    ],
+    "brief": "out/sound/s-air/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_cave_drip_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_cave_drip_*.wav"
+    ],
+    "brief": "out/sound/s-air/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_rain_heavy_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_rain_heavy_*.wav"
+    ],
+    "brief": "out/sound/s-air/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_rain_light_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_rain_light_*.wav"
+    ],
+    "brief": "out/sound/s-air/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_subterranean_rumble_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_subterranean_rumble_*.wav"
+    ],
+    "brief": "out/sound/s-air/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_swamp_frogs_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_swamp_frogs_*.wav"
+    ],
+    "brief": "out/sound/s-air/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_swamp_insects_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_swamp_insects_*.wav"
+    ],
+    "brief": "out/sound/s-air/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_thunder_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_thunder_*.wav"
+    ],
+    "brief": "out/sound/s-air/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_wind_mountain_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_wind_mountain_*.wav"
+    ],
+    "brief": "out/sound/s-air/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_wind_valley_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_wind_valley_*.wav"
+    ],
+    "brief": "out/sound/s-air/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_battle_far_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_battle_far_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_fire_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_fire_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_fire_roar_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_fire_roar_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_amb_march_column_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_amb_march_column_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_call_answer_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_call_answer_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_call_help_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_call_help_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_fire_catch_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_fire_catch_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_fire_tree_fall_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_fire_tree_fall_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_gore_blood_rain_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_gore_blood_rain_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_gore_flesh_burn_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_gore_flesh_burn_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_magic_heal_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_magic_heal_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_morale_rout_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_morale_rout_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_move_wings_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_move_wings_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_lightning_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_weap_lightning_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_weap_spear_scream_*.mp3",
+    "date": "2027-01-01",
+    "tool": "OpenAI Sound generate_audio, cut",
+    "sources": [
+      "out/sound/takes/sfx/snd_weap_spear_scream_*.wav"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/sfx/snd_gore_gib_burst_*.mp3",
+    "date": "2027-01-01",
+    "tool": "ffmpeg, mixed from the game's own recordings",
+    "sources": [
+      "game/web/sfx/snd_{weap_blunt_crush,gore_dismember_snap,water_splash_body,gore_blood_rain,gore_body_fall,move_foot_wet}_*.mp3"
+    ],
+    "brief": "out/sound/s-rest/BRIEF.md",
+    "replaced": "synthesised",
+    "status": "installed",
+    "note": "the service blocked a render of its own"
+  },
+  {
+    "file": "game/web/voice/beast/{wounded,victory}_*.mp3",
+    "date": "2027-01-01",
+    "tool": "tools/sound/free/creatures.py (ffmpeg, numpy): slowed and layered",
+    "sources": [
+      "https://opengameart.org/content/80-cc0-creature-sfx",
+      "https://opengameart.org/content/80-cc0-creture-sfx-2"
+    ],
+    "license": "CC0 (rubberduck, OpenGameArt): no credit needed",
+    "replaced": "nothing (new)",
+    "status": "installed"
+  },
+  {
+    "file": "game/web/voice/undead/selected_*.mp3",
+    "date": "2027-01-01",
+    "tool": "tools/sound/free/creatures.py (ffmpeg, numpy): slowed and layered",
+    "sources": [
+      "https://opengameart.org/content/80-cc0-creature-sfx",
+      "https://opengameart.org/content/80-cc0-creture-sfx-2"
+    ],
+    "license": "CC0 (rubberduck, OpenGameArt): no credit needed",
+    "replaced": "nothing (new)",
+    "status": "installed"
   }
 ]

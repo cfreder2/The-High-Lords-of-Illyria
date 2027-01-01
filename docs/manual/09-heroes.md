@@ -10,7 +10,7 @@ Heroes are what make the war more than a contest of production. A hero leads a s
 
 ## Heroes {#hero-rules}
 
-Every lord begins with one hero, its lord, named for its capital (*Lord of Kingshold*), in one band with twelve light infantry, twelve archers and the realm's own rare troops. More heroes come by **hire** (below). A hero:
+Every lord begins with one hero, its lord, named for its capital (*Lord of Kingshold*), in one band with six light infantry, six archers and the realm's own rare troops. More heroes come by **hire** (below). A hero:
 
 - is an army of one man, strength **3 + his level** (and a point for each battle artifact and blessing, never past 9);
 - rises a level with kills, in any fight: 3 kills for level 2, then 7, 12, 18, 25, 33, 42 and 52 for level 9. Each level is 13% more damage and 67 more hit points (chapter [](#hero-levels-in-battle));
@@ -33,14 +33,14 @@ Halt within about forty metres, or walk by closer than that, and they are roused
 
 | In the ruin | About it, on its walls and within | In its tomb |
 |---|---|---|
-| the bones of its old garrison | 8 skeletons | 4 skeletons |
-| a band of brigands | 10 light infantry | 3 berserkers |
-| two giants | 14 skeletons | 2 giants |
-| the restless dead | 14 skeletons | 8 wights and 8 ghosts |
-| great spiders | 5 spiders | 8 spiders |
-| minotaurs | 16 skeletons; 6 wights and 8 ghosts | 5 minotaurs |
-| demons | 18 skeletons; 10 wights | 2 demons and 8 ghosts |
-| the devils of the deep vault | 8 wights and 14 skeletons; 4 minotaurs and 8 ghosts | 4 devils and a demon |
+| the bones of its old garrison | 4 skeletons | 2 skeletons |
+| a band of brigands | 5 light infantry | 2 berserkers |
+| a giant | 7 skeletons | 1 giant |
+| the restless dead | 7 skeletons | 4 wights and 4 ghosts |
+| great spiders | 3 spiders | 4 spiders |
+| minotaurs | 8 skeletons; 3 wights and 4 ghosts | 3 minotaurs |
+| demons | 9 skeletons; 5 wights | 1 demon and 4 ghosts |
+| the devils of the deep vault | 4 wights and 7 skeletons; 2 minotaurs and 4 ghosts | 2 devils and a demon |
 
 **The tomb stays shut until you open it.** With the guard down, a button offers **Open the tomb of** the place; or right-click on the tomb itself. Take all the time you like first: bring up the rest, let the healers work, form a line well back from the steps. One man goes up to the door. It grinds open for three seconds, and what was behind it bursts out, down the stair at a run. The great ones, giants, minotaurs, demons and devils, **throw aside** whoever stands in their way; then they turn and fight, to the death.
 

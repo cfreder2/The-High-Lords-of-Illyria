@@ -37,22 +37,19 @@ key escape
 wait 0.3
 key escape
 wait 0.3
-# Horde Mode.
+# Horde Mode and The Long Walk: each opens its own page.
 key down
+shot menus-05-front-horde
 key return
 wait 0.3
-shot menus-05-horde
-key return
-wait 0.3
-shot menus-06-hold
+shot menus-06-horde
 key escape
 wait 0.3
 key down
+shot menus-07-front-walk
 key return
 wait 0.3
-shot menus-07-walk
-key escape
-wait 0.3
+shot menus-07b-walk
 key escape
 wait 0.3
 # Practice. (The Sandbox begins at once.)

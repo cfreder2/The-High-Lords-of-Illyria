@@ -135,7 +135,7 @@ void Hud::drawHordePage(Overlay& o, float w, float h) {
     if (const float most = winH_ / (ph + 16); most < menuZoom_) zoomTo(o, most), w = winW_ / most, h = winH_ / most;
     const float px = 16, py = std::max(8.0f, (h - ph) / 2), x = px + kPad;
     ui::panel(o, px, py, pw, ph);
-    o.title(x, py + 22, "Hold Your Ground", kOrange, 23);
+    o.title(x, py + 22, "Horde Mode", kOrange, 23);
     float y = py + 58;
     ui::section(o, x, y, inner, kRow * 5 + 20);
     ui::well(o, x + 10, y + 10, inner - 20, kRow * 5);

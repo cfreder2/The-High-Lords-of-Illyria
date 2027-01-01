@@ -4,6 +4,7 @@
 //   illyria_balance matrix [seeds] [gold]       equal-gold armies of every type against every other
 //   illyria_balance duel A B [seeds] [gold]     one pairing, seed by seed
 //   illyria_balance counters [seeds] [gold]     the counters: horse and archers, pikes and horse, braced foot, heavy and light foot
+//   illyria_balance pikes [seeds]               horse at standing pikes, from the front, their end and behind, by numbers
 //   illyria_balance tactics [seeds]             set pieces: the same horse sent in at the front, or left to ride round to the flank
 #include <algorithm>
 #include <cmath>
@@ -386,6 +387,63 @@ void counters(int seeds, int gold) {
     }
 }
 
+// Horse against pikes, by where the horse comes from and how many there are (docs/BALANCE.md, "Pikes and horse"). The pikes stand
+// in two ranks facing east with no order; the riders start 40 m off in front of them, off their end or behind them, and ride at the
+// man nearest their own file, as the player's attack sends them.
+void pikesAndHorse(int seeds) {
+    const UnitType horse[] = {UnitType::LightCavalry, UnitType::HeavyCavalry, UnitType::WolfRiders};
+    const int sizes[][2] = {{1, 1}, {1, 2}, {3, 3}, {3, 6}, {6, 6}, {6, 9}, {12, 12}, {12, 18}, {12, 24}};
+    const char* from[] = {"front", "end", "rear"};
+    std::printf("horse against pikes standing, %d fights each: fights the horse won in percent, and (riders lost / pikes lost) a fight\n", seeds);
+    for (const UnitType h : horse)
+        for (int side = 0; side < 3; ++side) {
+            std::printf("  %-14s %-5s", unitTypeName(h), from[side]);
+            for (const auto& z : sizes) {
+                double wins = 0;
+                int hLost = 0, pLost = 0;
+                for (int s = 0; s < seeds; ++s) {
+                    WorldConfig cfg;
+                    cfg.seed = 3000 + static_cast<uint64_t>(s);
+                    World w(cfg);
+                    const PlayerId pp = static_cast<PlayerId>(s % 2), hp = static_cast<PlayerId>(1 - s % 2);
+                    std::vector<EntityId> pikes;
+                    std::vector<Command> cmds;
+                    const int wide = std::max(1, (z[0] + 1) / 2), ranks = std::max(1, (z[1] + 1) / 2);
+                    for (int i = 0; i < z[0]; ++i) {
+                        pikes.push_back(w.spawnUnit(pp, {mm(-(i / wide) * 1.3), mm((i % wide - (wide - 1) / 2.0) * 1.3), m(0)}, kEast, unitStats(UnitType::Pikemen)));
+                        w.setSquad(pikes.back(), 1, musterFormation(UnitType::Pikemen));
+                    }
+                    for (int i = 0; i < z[1]; ++i) {
+                        const double a = (i % ranks - (ranks - 1) / 2.0) * 2.3, far = 40 + (i / ranks) * 3.0;
+                        const double x = side == 0 ? far : side == 1 ? a : -far, y = side == 1 ? far : a;
+                        const EntityId id = w.spawnUnit(hp, {mm(x), mm(y), m(0)}, side == 0 ? -kEast : side == 1 ? Vec3{m(0), m(-1), m(0)} : kEast, unitStats(h));
+                        w.setSquad(id, 2, musterFormation(h));
+                        size_t best = 0;
+                        const auto off = [&](size_t k) {
+                            const Vec3 d = w.findUnit(pikes[k])->pos - w.findUnit(id)->pos;
+                            return d.flat().length().toDouble();
+                        };
+                        for (size_t k = 1; k < pikes.size(); ++k)
+                            if (off(k) < off(best)) best = k;
+                        Command c;
+                        c.player = hp, c.unit = id, c.type = Command::Type::AttackUnit, c.targetUnit = pikes[best];
+                        cmds.push_back(c);
+                    }
+                    for (int t = 0; t < 90 * kTicksPerSecond; ++t) {
+                        w.step(t == 0 ? std::span<const Command>(cmds) : std::span<const Command>{});
+                        if (t % 15 == 0 && (alive(w, pp) == 0 || alive(w, hp) == 0)) break;
+                    }
+                    const int ph = alive(w, hp), pa = alive(w, pp);
+                    hLost += z[1] - ph, pLost += z[0] - pa;
+                    wins += pa == 0 && ph > 0 ? 1 : pa > 0 && ph > 0 ? 0.5 : 0;
+                }
+                std::printf("  %dv%d %3.0f%% (%.1f/%.1f)", z[1], z[0], 100 * wins / seeds, static_cast<double>(hLost) / seeds, static_cast<double>(pLost) / seeds);
+            }
+            std::printf("\n");
+            std::fflush(stdout);
+        }
+}
+
 int byName(const char* s) {
     for (int i = 0; i < kUnitTypeCount; ++i)
         if (std::strncmp(unitTypeName(typeAt(i)), s, std::strlen(s)) == 0) return i;
@@ -402,6 +460,7 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(mode, "trace") && argc > 3)
         trace(typeAt(byName(argv[2])), typeAt(byName(argv[3])), argc > 4 ? std::atoi(argv[4]) : 60);
     else if (!std::strcmp(mode, "counters")) counters(argc > 2 ? std::atoi(argv[2]) : 8, argc > 3 ? std::atoi(argv[3]) : 60);
+    else if (!std::strcmp(mode, "pikes")) pikesAndHorse(argc > 2 ? std::atoi(argv[2]) : 20);
     else if (!std::strcmp(mode, "map")) tacticsMap(argc > 2 && !std::strcmp(argv[2], "ford"), argc > 3 ? std::atoi(argv[3]) : 0, argc > 4 ? std::atoi(argv[4]) : 0);
     else if (!std::strcmp(mode, "tactics")) {
         tactics(argc > 2 ? std::atoi(argv[2]) : 8);

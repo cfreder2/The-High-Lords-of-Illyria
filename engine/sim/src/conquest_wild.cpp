@@ -285,16 +285,16 @@ void Conquest::initWild() {
                     break;
                 case Place::Kind::Wreck:
                     p.gold = 130 + roll2(0, 9) * 10;
-                    keep = {{T::Wight, 4 + roll2(1, 4)}};
+                    keep = {{T::Wight, 2 + roll2(1, 3)}};
                     break;
-                case Place::Kind::Mill: keep = {{T::Ghost, 4 + roll2(1, 3)}, {T::Wight, 3}}; break;
+                case Place::Kind::Mill: keep = {{T::Ghost, 2 + roll2(1, 2)}, {T::Wight, 2}}; break;
                 case Place::Kind::Hoard:
                     p.gold = 40 + roll2(0, 5) * 10;
-                    if (roll2(1, 2)) keep = {{T::Undead, 5 + roll2(2, 4)}};
+                    if (roll2(1, 2)) keep = {{T::Undead, 3 + roll2(2, 2)}};
                     break;
                 case Place::Kind::Cache:
                     p.gold = 30 + roll2(0, 4) * 10;
-                    if (roll2(1, 2)) keep = {{T::Undead, 4 + roll2(2, 4)}};
+                    if (roll2(1, 2)) keep = {{T::Undead, 2 + roll2(2, 3)}};
                     break;
                 case Place::Kind::Well:
                 case Place::Kind::Ruin: break;
@@ -542,7 +542,7 @@ void Conquest::encounter() {
         // (Not the sea by a lord's own port: a band that has only just landed is no likelier to be met than one inland.)
         for (const Port& p : ports_)
             if (p.side == side && sq(int64_t{s.px} - p.x, int64_t{s.py} - p.y) < int64_t{120000} * 120000) wet = false;
-        const uint32_t odds = night ? 14 : wet || dusk ? 34 : 56;  // one in so many
+        const uint32_t odds = night ? 20 : wet || dusk ? 34 : 56;  // one in so many
         if (rng_.nextBelow(odds) != 0) continue;
         const uint32_t roll = rng_.nextBelow(100);
         const Lay ground = terrain_[static_cast<size_t>(s.cy) * nx_ + s.cx];
@@ -554,14 +554,26 @@ void Conquest::encounter() {
         int32_t men = 0;
         for (const Army& a : s.armies) men += a.soldiers * weightOf(a.type);
         const int32_t share = men / (night ? 3 : 4);
-        const int32_t most = what == T::Bear ? 3 : what == T::Wight ? 9 : what == T::Ghost ? 10 : 16;
-        const int32_t n = std::clamp(share / weightOf(what), what == T::Bear ? 1 : 3, most);
+        // Now and then it is a beast of the Darkness's (darkened) in their stead: one time in five by night, one in ten by day and
+        // then only in the woods and the hills. Spiders in the woods, wolves elsewhere; one time in four in the hills a giant or
+        // a minotaur, alone, and only for a band that can deal with it.
+        const bool rough = ground == Lay::Forest || ground == Lay::Hill;
+        if ((night || rough) && rng_.nextBelow(night ? 5 : 10) == 0) {
+            const UnitType great = rng_.nextBelow(2) == 0 ? T::Giants : T::Minotaurs;
+            const bool alone = rng_.nextBelow(4) == 0 && ground == Lay::Hill && share >= weightOf(great);
+            const UnitType pack = alone ? great : ground == Lay::Forest ? T::Spiders : T::WolfRiders;
+            if (share >= weightOf(pack)) what = pack;
+        }
+        const bool great = what == T::Giants || what == T::Minotaurs, pack = what == T::WolfRiders || what == T::Spiders;
+        const int32_t most = great ? 1 : what == T::Bear ? 2 : what == T::WolfRiders ? 3 : what == T::Spiders ? 4 : what == T::Wight ? 5 : what == T::Ghost ? 5 : 8;
+        const int32_t n = std::clamp(share / weightOf(what), what == T::Bear || great || pack ? 1 : 2, most);
         // From 50 to 75 m off, where men can stand; the drowned out of the wet if there is any there.
         static constexpr int32_t kWays[16][2] = {{1000, 0}, {924, 383}, {707, 707}, {383, 924}, {0, 1000}, {-383, 924}, {-707, 707}, {-924, 383},
                                                  {-1000, 0}, {-924, -383}, {-707, -707}, {-383, -924}, {0, -1000}, {383, -924}, {707, -707}, {924, -383}};
         const uint32_t first = rng_.nextBelow(16);
         const int32_t off = 50 + static_cast<int32_t>(rng_.nextBelow(26));
         const Vec3 origin = region_->origin();
+        const Gait gait = unitStats(what).gait;
         int32_t x = 0, y = 0;
         bool placed = false;
         for (int pass = what == T::Wight && wet ? 0 : 1; pass < 2 && !placed; ++pass)
@@ -571,15 +583,19 @@ void Conquest::encounter() {
                 if (x < 0 || y < 0 || x / 1000 / kCell >= nx_ || y / 1000 / kCell >= ny_) continue;
                 const bool water = isWaterAt(x, y);
                 if (pass == 0 ? !water : water && what != T::Wight) continue;
-                placed = world_->standable({fixedMm(x) - origin.x, fixedMm(y) - origin.y, Fixed::zero()});
+                // (And with a way from there to them: a giant set down under a crag stood at the foot of it till his time was up.)
+                const Vec3 at{fixedMm(x) - origin.x, fixedMm(y) - origin.y, Fixed::zero()}, them{fixedMm(s.px) - origin.x, fixedMm(s.py) - origin.y, Fixed::zero()};
+                placed = world_->standable(at) && world_->reaches(at, them, gait);
             }
         if (!placed) continue;
         std::vector<std::pair<UnitType, int32_t>> foe{{what, n}};
-        if (what == T::LightInfantry && n >= 6) foe = {{T::LightInfantry, n - n / 3}, {T::Archers, n / 3}};
+        if (what == T::LightInfantry && n >= 3) foe = {{T::LightInfantry, n - n / 3}, {T::Archers, n / 3}};
         const uint32_t left = static_cast<uint32_t>(kDawnAt) - tick_ % static_cast<uint32_t>(kSunTicks);
-        const bool dead = what != T::Bear && what != T::LightInfantry;
+        const bool dead = what == T::Wight || what == T::Ghost || what == T::Undead;
         const uint32_t until = tick_ + (dead && night ? left : static_cast<uint32_t>(kTicksPerDay));
-        const uint32_t id = spawnWild(Stack::Wild::Roamer, x, y, foe, what == T::Bear ? "A bear" : what == T::Wight ? "The drowned" : what == T::Ghost ? "Lost souls" : what == T::Undead ? "The unquiet dead" : "Brigands");
+        const uint32_t id = spawnWild(Stack::Wild::Roamer, x, y, foe, what == T::Bear ? "A bear" : what == T::Wight ? "The drowned" : what == T::Ghost ? "Lost souls" : what == T::Undead ? "The unquiet dead"
+                                                                                             : what == T::WolfRiders ? "Wolves of the Darkness" : what == T::Spiders ? "Spiders of the Darkness"
+                                                                                             : what == T::Giants ? "A giant of the Darkness" : what == T::Minotaurs ? "A minotaur of the Darkness" : "Brigands");
         for (Stack& o : stacks_)
             if (o.id == id) o.until = until;
         sides_[side].peace = tick_ + static_cast<uint32_t>(kTicksPerDay + kTicksPerDay / 2);
@@ -589,6 +605,10 @@ void Conquest::encounter() {
             case T::Wight: deed(side, (wet ? "Wights are coming up out of the water near " : "Wights are coming at our men near ") + at); break;
             case T::Ghost: deed(side, "Something pale is drifting toward our men near " + at); break;
             case T::Undead: deed(side, "Bones are walking near " + at + ", and they have seen our men"); break;
+            case T::WolfRiders: deed(side, (n == 1 ? "A wolf with blue fire in its eyes has our scent near " : "Wolves with blue fire in their eyes have our scent near ") + at); break;
+            case T::Spiders: deed(side, (n == 1 ? "A great spider, frost on its back, is coming at our men near " : "Great spiders, frost on their backs, are coming at our men near ") + at); break;
+            case T::Giants: deed(side, "A giant the Darkness has taken is coming at our men near " + at); break;
+            case T::Minotaurs: deed(side, "A minotaur the Darkness has taken is coming at our men near " + at); break;
             default: deed(side, "Brigands have fallen on our men near " + at); break;
         }
     }

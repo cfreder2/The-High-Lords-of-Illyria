@@ -165,7 +165,7 @@ TEST(horde_reinforcements_between_rounds) {
     CHECK(h.flags(*b).size() == 1);
     int holders = 0;
     for (const sim::Unit& u : b->world().units()) holders += u.owner == HordeMode::kHolders;
-    CHECK(holders == 1 + 8 + 6 + 8 + 2);
+    CHECK(holders == 1 + 6 + 6 + 6 + 2);
     run(*b, 3 * sim::kTicksPerSecond);
     CHECK(h.phase() == HordeMode::Phase::Wave && h.wave() == 1 && h.enemiesLeft(*b) == h.enemiesThisWave() && h.enemiesThisWave() > 0);
     // Fight it out; watch the wounded and the hero as the wave ends.

@@ -65,6 +65,23 @@ void Hud::drawFilm(Overlay& o, float w, float h) {
     }
 }
 
+// What is spoken to the player just now: the lord's line at the landing, or Maren telling of the twins as the Long Walk is first
+// opened (once a visit: not again on coming back from choosing the army).
+void Hud::narrate() {
+    std::string now;
+    if (film_ || !notice_.empty()) now.clear();
+    else if (menu_) {
+        if (!roadPage_ && !skirmishPage_) walkTold_ = false;
+        const bool telling = roadPage_ && !skirmishPage_ && !marchPage_ && !read(illyria_march_state()).find("stage");
+        if (telling && (!walkTold_ || speaking_ == "long_walk")) now = "long_walk", walkTold_ = true;
+    } else if (landingUp()) {
+        now = read(illyria_landing()).str("voice");
+    }
+    if (now == speaking_) return;
+    speaking_ = now;
+    now.empty() ? audio::speakStop() : audio::speak(now);
+}
+
 bool Hud::landingUp() const { return !menu_ && notice_.empty() && illyria_landing()[1] != '}'; }
 
 // The landing at the start of a Conquest: the picture between two bars, who speaks and what they say on the lower one.

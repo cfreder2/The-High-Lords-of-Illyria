@@ -12,6 +12,7 @@ using namespace skinned;
 
 namespace {
 
+constexpr int kLastMountPart = kWeapon - 1;  // (its legs are the last of its parts)
 constexpr size_t kArrowFloats = 8;  // pos 3, dir 3, info 2
 
 // A vertex of the arrow: along it from the nock (0) to the point (1) in units of its length, across it in metres; its normal
@@ -151,6 +152,15 @@ const Skin* Renderer::struckSkin(const skinned::Model& m, const V3& way, float s
     return best;
 }
 
+void Renderer::pushShaft(const Shaft& a, const float* pose, const V3& middle, float yaw, bool bleeds, std::vector<float>& arrows) {
+    const float c = std::cos(yaw), n = std::sin(yaw);
+    const V3 at = posedPoint(pose, a.bone, a.at), to = posedPoint(pose, a.bone, a.at + a.way) - at;
+    V3 world = middle + V3{c * at.x - n * at.y, n * at.x + c * at.y, at.z};
+    const V3 dir = V3{c * to.x - n * to.y, n * to.x + c * to.y, to.z}.normalized();
+    if (!a.shield) world += dir * 0.06f;
+    arrows.insert(arrows.end(), {world.x, world.y, world.z, dir.x, dir.y, dir.z, static_cast<float>(a.tick) / static_cast<float>(sim::kTicksPerSecond), (a.shield || !bleeds ? 4.0f : 5.0f) + a.die});
+}
+
 void Renderer::pushBodyArrows(const Soldier& s, const Battle& battle, const ManView& v, const V3& middle, float yaw, const float* pose, std::vector<float>& arrows) {
     const sim::Unit& u = *v.unit;
     const skinned::Model& m = s.model;
@@ -163,7 +173,7 @@ void Renderer::pushBodyArrows(const Soldier& s, const Battle& battle, const ManV
     }
     Shafts& his = known != shafts_.end() ? known->second : shafts_[u.id];
     const uint32_t gen = battle.world().generation(u.id);
-    if (his.generation != gen || his.lodged > in.size() || his.shield > static_cast<size_t>(u.shieldArrows)) his = {}, his.generation = gen;
+    if (his.generation != gen || his.lodged > in.size() || his.shield > static_cast<size_t>(u.shieldArrows)) his = {}, his.generation = gen, his.body = v.body;
     const auto add = [&](const V3& way, float share, uint32_t seed, float after, uint32_t tick, bool shield) {
         const Skin* q = struckSkin(m, way, share, seed, shield);
         if (q == nullptr) return;
@@ -173,10 +183,21 @@ void Renderer::pushBodyArrows(const Soldier& s, const Battle& battle, const ManV
             to = V3{-q->normal[0], -q->normal[1], -q->normal[2]};
             to = (to + V3{0.5f * (part01(seed + 5) - 0.5f), 0.5f * (part01(seed + 6) - 0.5f), -0.3f * part01(seed + 7)}).normalized();
         }
-        his.all.push_back({tick, q->bone, {q->at[0], q->at[1], q->at[2]}, to, after, shield, arrowDie(seed)});
+        his.all.push_back({tick, q->bone, {q->at[0], q->at[1], q->at[2]}, to, after, shield, arrowDie(seed), q->part});
     };
+    if (his.body != v.body) {
+        // Out of the saddle, he is another model, with other bones in other places: what stood in his mount went with it
+        // (pushMounts), and what stood in him and his shield is given its place again.
+        std::vector<Shaft> old;
+        std::swap(old, his.all);
+        his.body = v.body;
+        uint32_t k = 0;
+        for (const Shaft& a : old)
+            if (a.part < skinned::kMount || a.part > kLastMountPart) add(a.way, 0.45f + 0.35f * part01(u.id * 977u + k), u.id * 7919u + k * 104729u, a.after, a.tick, a.shield), ++k;
+    }
     for (; his.lodged < in.size(); ++his.lodged) {
         const Battle::Lodged& l = in[his.lodged];
+        if (l.mounted && u.afoot) continue;  // (his mount's, and he was not seen in the saddle)
         add(l.way.normalized(), l.share, u.id * 7919u + static_cast<uint32_t>(his.lodged) * 104729u, 0, l.tick, false);
     }
     for (; his.shield < static_cast<size_t>(u.shieldArrows); ++his.shield) add({-1, 0, 0}, 0.5f, u.id * 6287u + static_cast<uint32_t>(his.shield) * 15731u, 0, battle.world().tick(), true);
@@ -196,12 +217,7 @@ void Renderer::pushBodyArrows(const Soldier& s, const Battle& battle, const ManV
     for (const Shaft& a : his.all) {
         if (!v.alive && v.died < a.after) continue;
         if (gone != 0 && !m.cuts.empty() && (gone & bit(m.cuts[static_cast<size_t>(a.bone)].part))) continue;
-        const V3 at = posedPoint(pose, a.bone, a.at), to = posedPoint(pose, a.bone, a.at + a.way) - at;
-        V3 world = middle + V3{c * at.x - n * at.y, n * at.x + c * at.y, at.z};
-        const V3 dir = V3{c * to.x - n * to.y, n * to.x + c * to.y, to.z}.normalized();
-        if (!a.shield) world += dir * 0.06f;
-        arrows.insert(arrows.end(), {world.x, world.y, world.z, dir.x, dir.y, dir.z, static_cast<float>(a.tick) / static_cast<float>(sim::kTicksPerSecond),
-                                     (a.shield || !u.stats.bleeds ? 4.0f : 5.0f) + a.die});
+        pushShaft(a, pose, middle, yaw, u.stats.bleeds, arrows);
     }
 }
 

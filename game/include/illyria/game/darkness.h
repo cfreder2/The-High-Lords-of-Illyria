@@ -8,7 +8,10 @@
 namespace illyria::game {
 
 // (In the Campaign, whoever holds a town that is no lord's; on the Long Walk, the whole of the other side: factions.h darkSide.)
-inline bool darkMan(uint8_t owner, sim::UnitType t) { return sim::Conquest::darkened(owner == darkSide() ? sim::Continent::kNeutral : owner, t); }
+inline bool darkMan(uint8_t owner, sim::UnitType t) {
+    if (owner == darkSide() && sim::beast(t)) return true;  // (any beast: a host of its own takes what it finds)
+    return sim::Conquest::darkened(owner == darkSide() ? sim::Continent::kNeutral : owner, t);
+}
 inline bool darkMan(const sim::Unit& u) { return darkMan(u.owner, static_cast<sim::UnitType>(u.stats.type)); }
 
 }  // namespace illyria::game

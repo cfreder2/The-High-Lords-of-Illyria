@@ -81,10 +81,17 @@ constexpr bool retired(UnitType type) { return type == UnitType::Dwarves; }
 constexpr bool winged(UnitType type) {
     return type == UnitType::Griffins || type == UnitType::Pegasi || type == UnitType::Dragons || type == UnitType::Archons;
 }
+// The beasts: every kind that is no man and no thing of hell. Any of them may be its natural self or the Darkness's
+// (Conquest::darkened): corrupted, and past fear.
+constexpr bool beast(UnitType type) {
+    return type == UnitType::WolfRiders || type == UnitType::Giants || type == UnitType::Minotaurs || type == UnitType::Spiders || type == UnitType::Griffins ||
+           type == UnitType::Pegasi || type == UnitType::Elephants || type == UnitType::Unicorns || type == UnitType::Dragons || type == UnitType::Hyena || type == UnitType::Bear;
+}
 // FLIERS ARE OUT OF THE GAME FOR NOW, until they can be balanced better (docs/UNITS.md, "Fliers"). This is the one switch:
 // nothing a player can start raises a flier, on either side, because every roster, muster, buying list, levy, reward,
 // wave and drill asks unitAvailable or fielded. Their rules, models and tests stay in the tree, and tests build them
-// directly. Set it true and they are back everywhere, in the places they had.
+// directly. Set it true and they are back everywhere, in the places they had. (The sandbox and the Muster Roll, where
+// nothing is won or lost, offer them all the same: game/app/app.cpp, illyria_sandbox_types.)
 inline constexpr bool kFliersInPlay = false;
 // Whether any game offers or fields this type: not retired, and not a flier while fliers are out.
 constexpr bool unitAvailable(UnitType type) { return !retired(type) && (kFliersInPlay || !winged(type)); }

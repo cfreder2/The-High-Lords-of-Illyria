@@ -22,8 +22,8 @@ constexpr int kTps = sim::kTicksPerSecond;
 // the ambient gap; grave news (4 and up) skips everything but its cooldown.
 constexpr uint32_t kSpeakerGap = 5 * kTps;
 constexpr uint32_t kAmbientGap = 3 * kTps / 2;
-// The herald has finished one report (the longest is 3 s) before he counts the dead again.
-constexpr uint32_t kReportGap = 7 * kTps / 2;
+// The herald does not count the dead again at once: two counts in four seconds talked over the cries for help.
+constexpr uint32_t kReportGap = 8 * kTps;
 constexpr uint32_t kWindow = 10 * kTps;
 constexpr size_t kWindowMax = 5;
 // Hearing: as the sound effects' (sfx.h hear).

@@ -41,7 +41,7 @@ void present();
 // What the battle sounds like: a voice cue, a sound effect, and the ambience layers.
 void voiceCue(const char* set, const char* situation, bool enemy, float pan, float gain, int priority, int speaker, int tick);
 void sfxCue(const char* id, float gain, float pan, float dist, float delay, float doppler, int priority, int count, int tick);
-void sfxAmbience(float windMountain, float windValley, float swamp, float swampPan, float flies, float fliesPan, float drums, float drumsPan,
+void sfxAmbience(float windMountain, float windValley, float swamp, float swampPan, float drums, float drumsPan,
                  float rain);
 // One more ambience loop by its id in sfx/sounds.json (the far battle's rumble, a marching column, the day's bed, fire), faded to
 // `level` (0..1; 0 stops it) and panned. The same call on both platforms: the list of loops is the manifest's, not the player's.

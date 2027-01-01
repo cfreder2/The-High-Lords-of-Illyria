@@ -38,6 +38,8 @@ constexpr Fixed kFoeNear = Fixed::fromInt(30);           // the foe pressing a c
 constexpr Fixed kWingOut = Fixed::fromInt(24), kWingBehind = Fixed::fromInt(10);
 constexpr uint32_t kWingReplan = 2 * kTicksPerSecond;
 constexpr uint32_t kAnswerLong = 60 * kTicksPerSecond;   // an answer not there by then is given up
+// Horse at the gallop behind a man braced for it: seen within this, when it is all but on him (to face about takes 1.5 s).
+constexpr Fixed kHeardBehind = Fixed::fromInt(5), kVeteranHeard = Fixed::fromInt(2);
 // Pikes stand to receive horse coming faster than this.
 constexpr Fixed kGallop = Fixed::fromRatio(5, 2);
 constexpr Fixed kWoundedReach = Fixed::fromInt(40);
@@ -451,6 +453,10 @@ bool World::braceFor(Unit& u, const Unit& foe) {
     const Vec3 to = (foe.pos - u.pos).flat();
     const Fixed dist = to.length();
     if (dist == Fixed::zero() || dist - u.stats.radius - foe.stats.radius <= u.stats.melee.reach) return false;  // (in reach: he strikes)
+    // (Horse coming up behind him he hears only when it is near: a ride round to the back of a hedge of pikes is worth making.)
+    // (Veterans look about them: they see it sooner. And one man of a squad always sees it before the next.)
+    const Fixed seen = kHeardBehind + (veteranGrade(u) >= 2 ? kVeteranHeard : Fixed::zero()) + Fixed::fromRatio((u.id * 2654435761u >> 20) % 3, 2);
+    if (u.facing.dot(to) < Fixed::zero() && dist > seen) return true;
     turnToward(u, to / dist);
     return true;
 }

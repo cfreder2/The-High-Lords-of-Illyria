@@ -20,7 +20,7 @@ Retired, no longer raised anywhere (the type number is kept for old saves; old s
 buying list, muster, levy, reward, wave or drill offers one, and where one stood a ground squad of the same strength
 stands in its place (by default Griffins by Minotaurs, Pegasi by Unicorns, Dragons by Demons, Archons by Devils; a realm may name its own, docs/manual/02-realms.md).
 An old Conquest save's fliers keep their wings and fight with them; what a save's towns and heroes offered of them
-is offered as the ground squad. Their rows below, their rules, models and tests are kept for when they return.
+is offered as the ground squad. The Sandbox and the Muster Roll alone offer them, to play with. Their rows below, their rules, models and tests are kept for when they return.
 
 HP of the mounted kinds is the rider's and his mount's, two lives: docs/GAME_DESIGN.md, "Rider and Mount".
 
@@ -29,7 +29,7 @@ HP of the mounted kinds is the rider's and his mount's, two lives: docs/GAME_DES
 | Light Infantry | 3 | 60 | 1.80 | 0.40 | 1.0 | 2.4 | 11 | slash | 1.30 s | 0.6 | 0 | 25% | 110% |  |
 | Heavy Infantry | 4 | 90 | 1.90 | 0.45 | 1.3 | 1.9 | 15 | slash | 1.50 s | 0.6 | 0 | 55% | 85% |  |
 | Archers | 4 | 45 | 1.80 | 0.40 | 1.0 | 2.4 | 5 | slash | 1.20 s | 0.5 | 0 |  | 110% |  |
-| Pikemen | 4 | 65 | 1.80 | 0.40 | 1.0 | 2.0 | 14 | pierce | 1.60 s | 2.2 | 0 |  | 90% | +150% vs mounted; +3% in the open;  |
+| Pikemen | 4 | 65 | 1.80 | 0.40 | 1.0 | 2.0 | 14 | pierce | 1.60 s | 2.2 | 0 |  | 90% | +300% vs mounted; +3% in the open;  |
 | Light Cavalry | 4 | 50 + 65 | 2.50 | 0.90 | 3.0 | 7.0 | 13 | slash | 1.20 s | 0.8 | 3 |  | 100% | mounted; +3% in the open;  |
 | Heavy Cavalry | 6 | 75 + 100 | 2.70 | 0.95 | 4.0 | 5.5 | 20 | pierce | 1.50 s | 0.8 | 5 | 40% | 80% | mounted; +5% in the open;  |
 | Wolf Riders | 5 | 40 + 60 | 1.90 | 0.80 | 2.0 | 7.5 | 12 | slash | 1.10 s | 0.6 | 2 |  | 100% | mounted;  |

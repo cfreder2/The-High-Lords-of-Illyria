@@ -37,8 +37,6 @@ constexpr float kWhistleReach = 7.0f;
 constexpr float kWhistleZoom = 140.0f;
 // The ambience is worked out every kAmbienceTicks.
 constexpr uint32_t kAmbienceTicks = kTps / 2;
-// Carrion flies find a body after this long.
-constexpr uint32_t kFliesAfter = 12 * kTps;
 
 struct Spec {
     const char* name;
@@ -766,33 +764,19 @@ void Sfx::updateAmbience(const sim::World& world, const sim::Continent& continen
         a.swampPan = wet > 0 ? std::clamp(side / static_cast<float>(wet) / 45.0f, -0.8f, 0.8f) : 0.0f;
     }
 
-    // Flies over the dead near the view, louder the more there lie.
-    float bodies = 0, side = 0;
     V3 nearestFoe;
     float foeD2 = 1e12f, contactD2 = 1e12f;
     for (const sim::Unit& u : world.units()) {
-        if (!u.present()) continue;  // (taken out of the world: not a body)
-        const V3 p = toV3(u.pos);
-        if (!u.alive()) {
-            if (!u.stats.bleeds || tick_ - u.death.tick < kFliesAfter) continue;
-            const V3 d = flat(p - at);
-            if (d.dot(d) > 45.0f * 45.0f) continue;
-            const float w = u.gibbed ? 0.6f : 1.0f;
-            bodies += w;
-            side += d.dot(listenRight_) * w;
-            continue;
-        }
+        if (!u.present() || !u.alive()) continue;
         if (u.owner == player_) continue;
         // The enemy: how near to the view, and to any of ours.
+        const V3 p = toV3(u.pos);
         const V3 d = flat(p - at);
         if (d.dot(d) < foeD2) {
             foeD2 = d.dot(d);
             nearestFoe = p;
         }
     }
-    a.flies = std::clamp(bodies / 14.0f, 0.0f, 1.0f) * (1.0f - zoomLift * 2.0f);
-    a.fliesPan = bodies > 0 ? std::clamp(side / bodies / 30.0f, -0.8f, 0.8f) : 0.0f;
-
     // War drums: the enemy coming on (beyond bowshot of us, not yet at grips), or his land.
     // (How near any of his comes to any of ours. Beyond 300 m the drums are silent, so no nearer is looked for than
     // that; ours are put in 32 m cells so that a foe looks only at those within the nearest found so far.)

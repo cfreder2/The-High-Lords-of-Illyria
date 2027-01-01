@@ -23,42 +23,42 @@ const LandingSpeech kSpeeches[8] = {
      {"Look at it. Every stone of that shore was ours, and it will be again.",
       "My house stood nearest the crown. It has lain in the dirt long enough, and I have come to pick it up.",
       "The dead walk here at night, and I will not have us sleep in a field like shepherds.",
-      "{village} lies {way} of us. We take it before dark. Now, over the side!"}},
+      "There is a village near. We take it before dark. Now, over the side!"}},
     {"Oum", "Eldest of Highcrag",
      {"Old shore. It was larger when I was small.",
       "The little people built here, and we let them. That is all I will say of it.",
       "The dark does not frighten stone. But you are not all stone. Stay near me.",
-      "{village}. It is {way}. Walk."}},
+      "There is a village. Walk."}},
     {"Brunna Karrak", "Lord of Deepforge",
      {"Mind those casks! What is in them is worth more than you are.",
       "There are mines in these hills with our marks still on the doors. We have come for what is ours.",
       "A dead dwarf digs nothing and is paid nothing. So keep breathing. That is an order.",
-      "Roofs first, then gold. {village} is {way}. Get this ship empty!"}},
+      "Roofs first, then gold. Get this ship empty!"}},
     {"Garrash", "Lord of Grathmaw",
      {"They let us sail last. Good. The last ones in are the angry ones.",
       "We told them what was coming, and they laughed. I am not here to tell them again.",
       "There is something in this land that is always hungry. So are we. Let us see who eats.",
-      "{village}! It is {way}! Before the sun goes down! Move!"}},
+      "There is a village! Before the sun goes down! Move!"}},
     {"Ilvane", "Lord of Sylvaris",
      {"Lower your voices. The trees here have long memories.",
       "I do not promise to save everyone in this land. I promise that the forest will outlive what has come to it.",
       "After sunset, trust nothing that walks toward you. Not even if you know its face.",
-      "There are roofs at {village}, {way} of here. We will be under them by dusk. Go softly."}},
+      "There are roofs not far from here. We will be under them by dusk. Go softly."}},
     {"Tamsin Rhee", "Lord of Sunreach",
      {"Breathe that in. That is grass! Enough of it to run on for a year.",
       "No ship is going back. I will not tell you otherwise. What we have is what stands on this deck.",
       "So we leave nobody behind. Not in the dark, and not for anything.",
-      "{village} is {way}, and the day is running. So run!"}},
+      "There is a village close by, and the day is running. So run!"}},
     {"Sennet Orrin", "Lord of Moonhaven",
      {"I have read everything that was ever written about this shore. It was kinder in the books.",
       "What lives in the dark here is old. But it can be understood, and that is half of beating it.",
       "I have been wrong before. I am not wrong about tonight. Do not be out in it.",
-      "{village} lies {way}. We shall ask for its roofs politely, once. Ashore, all of you."}},
+      "There is a village near. We shall ask for its roofs politely, once. Ashore, all of you."}},
     {"Malvoren", "Lord of Dreadspire",
      {"You came. I have written to your country for sixty years, and here you are.",
       "You will be afraid. That is sensible. I was afraid once, and I learned a great deal from it.",
       "What walks here at night was somebody. If it asks you for anything, do not answer.",
-      "Come ashore. {village} is {way}, and I should like to be there before it wakes."},
+      "Come ashore. There is a village near, and I should like to be there before it wakes."},
      true},
 };
 
@@ -68,6 +68,24 @@ std::string filled(std::string s, const std::string& what, const std::string& wi
 }
 
 }  // namespace
+
+// Each lord's recorded lines (game/web/voice/spoken/NAME_1.mp3 ...) and how many seconds each takes to say.
+struct Spoken {
+    const char* name;
+    float seconds[4];
+};
+constexpr Spoken kSpoken[8] = {
+    {"vayle", {5.5f, 7.8f, 6.5f, 5.5f}},
+    {"oum", {5.4f, 8.2f, 8.1f, 3.8f}},
+    {"brunna", {4.9f, 7.2f, 6.1f, 4.1f}},
+    {"garrash", {5.4f, 6.2f, 6.7f, 4.3f}},
+    {"ilvane", {4.8f, 8.4f, 5.9f, 6.6f}},
+    {"tamsin", {5.1f, 7.0f, 5.1f, 4.5f}},
+    {"sennet", {5.7f, 7.3f, 6.4f, 6.6f}},
+    {"malvoren", {6.7f, 7.9f, 7.1f, 7.5f}},
+};
+
+const char* landingVoice(int faction) { return kSpoken[faction & 7].name; }
 
 const LandingSpeech& landingSpeech(int faction) { return kSpeeches[faction & 7]; }
 
@@ -106,7 +124,7 @@ Landing::Landing(const Berth& berth, std::vector<Man> men, int faction, const st
         lines_[k] = std::move(s);
     }
     says_[0] = kSpeechAt;
-    for (size_t k = 0; k < 4; ++k) says_[k + 1] = says_[k] + std::max(3.2f, 1.6f + 0.058f * static_cast<float>(lines_[k].size()));
+    for (size_t k = 0; k < 4; ++k) says_[k + 1] = says_[k] + kSpoken[speech_ - kSpeeches].seconds[k] + 0.55f;
     const float off = std::max(says_[4] - 1.2f, kSail + 1.5f);
     size_t used = 0, order = 1;
     float lastHome = off;
@@ -149,6 +167,8 @@ int Landing::line() const {
         if (t_ >= says_[static_cast<size_t>(k)] && t_ < says_[static_cast<size_t>(k) + 1]) return k;
     return -1;
 }
+
+const char* Landing::voice() const { return kSpoken[speech_ - kSpeeches].name; }
 
 float Landing::shown() const {
     const int k = line();

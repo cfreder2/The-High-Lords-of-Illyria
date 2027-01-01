@@ -19,10 +19,12 @@ constexpr Fixed kFrontCos = Fixed::fromRatio(1, 2);
 // back is a backstab; a missile in the back finds less armour, but less so.
 constexpr int32_t kFlankBlowPct = 150, kRearBlowPct = 200;
 constexpr int32_t kFlankMissilePct = 130, kRearMissilePct = 160;
-// Turning on the spot, per tick at 30 Hz: a man 9 degrees (270 a second), a
-// horse, an elephant or anything as heavy 4 (120 a second). cos and sin.
-constexpr Fixed kQuickTurnCos = Fixed::fromRatio(98769, 100000), kQuickTurnSin = Fixed::fromRatio(15643, 100000);
-constexpr Fixed kSlowTurnCos = Fixed::fromRatio(99756, 100000), kSlowTurnSin = Fixed::fromRatio(6976, 100000);
+// Turning on the spot, degrees a tick at 30 Hz (World::turnDegrees): a man with a sword 9 (270 a second), a horse, an
+// elephant or anything as heavy 4 (120 a second). cos and sin of 3 to 12 degrees.
+constexpr int32_t kLeastTurn = 3, kMostTurn = 12, kQuickTurn = 9, kSlowTurn = 4;
+constexpr Fixed kTurnCos[] = {Fixed::fromRatio(99863, 100000), Fixed::fromRatio(99756, 100000), Fixed::fromRatio(99619, 100000), Fixed::fromRatio(99452, 100000), Fixed::fromRatio(99255, 100000), Fixed::fromRatio(99027, 100000), Fixed::fromRatio(98769, 100000), Fixed::fromRatio(98481, 100000), Fixed::fromRatio(98163, 100000), Fixed::fromRatio(97815, 100000)};
+constexpr Fixed kTurnSin[] = {Fixed::fromRatio(5234, 100000), Fixed::fromRatio(6976, 100000), Fixed::fromRatio(8716, 100000), Fixed::fromRatio(10453, 100000), Fixed::fromRatio(12187, 100000), Fixed::fromRatio(13917, 100000), Fixed::fromRatio(15643, 100000), Fixed::fromRatio(17365, 100000), Fixed::fromRatio(19081, 100000), Fixed::fromRatio(20791, 100000)};
+constexpr Fixed kLongArm = Fixed::fromInt(2);  // a weapon that reaches this far is a pike
 constexpr Fixed kHeavyMass = Fixed::fromInt(4);
 // A blow can be struck only within 45 degrees of facing the foe.
 constexpr Fixed kStrikeCos = Fixed::fromRatio(7071, 10000);
@@ -65,11 +67,17 @@ constexpr Fixed kChargeSpeedShare = Fixed::fromRatio(3, 5);
 // gallop on the flat: 5.5 x 4 x 1.2 = 26 on top of its blow), and the throw.
 constexpr Fixed kChargeDamage = Fixed::fromRatio(6, 5);
 constexpr Fixed kChargeKnock = Fixed::fromRatio(1, 3);
-// ... never faster than this (m/s), as a giant's club throws: an elephant at the run does not send a man out of the battle.
-constexpr Fixed kChargeThrowMost = Fixed::fromInt(12);
+// ... never faster than this (m/s): off his feet and down three or four metres away (at 12, until 2027-01-01, a light
+// footman flew 22). A giant's club throws farther.
+constexpr Fixed kChargeThrowMost = Fixed::fromInt(5);
 // (What a charge does to the nerve of the man ridden down, by where it lands: chargeShock, world_tactics.cpp.)
 // Braced pikes: their blow on the horse that runs onto them, in percent, and what it does to the rider's nerve.
 constexpr int32_t kBracedPct = 150, kBracedShock = 250;
+// A pike against horse and rider, of a hundred thrusts: so many go by, so many find the horse, and the rest the rider. One
+// braced for a charge meets them as they come, and goes by oftener; of its hits this share only score (two fifths of the harm: as a
+// rule he keeps his saddle). Veterans and the elite miss less.
+constexpr uint32_t kPikeMissPct = 20, kBracedMissPct = 25, kVeteranMissLess = 10, kPikeHorsePct = 45, kBracedGrazePct = 40;
+constexpr int32_t kGrazeShare = 40;
 // Any other foot standing formed (bracedFoot) and met head on: this share of the impact lands, and of the pike's shock on the rider.
 constexpr int32_t kBracedFootImpactPct = 25;
 // A lord on foot is not ridden down: this share of a charge lands on him, and it does not throw him off his feet.
@@ -218,10 +226,31 @@ int32_t World::plungePct(const Vec3& vel) {
     return 100 + std::clamp(floorPct((sine - kPlungeSine) * 100), 0, kPlungePctMax);
 }
 
+int32_t World::turnDegrees(const Unit& u) const {
+    // Horse, an elephant or anything as heavy: all alike.
+    if (u.stats.mounted || u.stats.mass >= kHeavyMass) return kSlowTurn;
+    int32_t deg = kQuickTurn;
+    switch (static_cast<UnitType>(u.stats.type)) {
+        case UnitType::Hero: deg = 11; break;
+        case UnitType::Berserker: deg = 10; break;
+        case UnitType::Dwarves: case UnitType::DwarfGrenadier: case UnitType::Journeyman: deg = 7; break;
+        case UnitType::HeavyInfantry: case UnitType::Undead: deg = 7; break;  // (mail and a great shield; old bones)
+        case UnitType::Wight: deg = 5; break;
+        default: break;
+    }
+    // (A long pike comes round no faster than a closed rank does, in the ranks or out of them.)
+    if (u.stats.melee.reach >= kLongArm || turnsSlowly(u)) deg = kSlowTurn;
+    // Veterans and the elite are quicker to it; and no two men are alike: a squad struck from behind does not turn as one.
+    if (veteranGrade(u) >= 2) ++deg;
+    // (In closed ranks none is slower than the rank: it wheels together.)
+    const int32_t own = static_cast<int32_t>((u.id * 2654435761u >> 16) % 3) - 1;
+    deg += turnsSlowly(u) ? std::max(0, own) : own;
+    return std::clamp(deg, kLeastTurn, kMostTurn);
+}
+
 bool World::turnToward(Unit& u, const Vec3& dir) const {
-    // (A formed body wheels as slowly as horse: its men keep their places as they turn.)
-    const bool heavy = u.stats.mounted || u.stats.mass >= kHeavyMass || turnsSlowly(u);
-    const Fixed c = heavy ? kSlowTurnCos : kQuickTurnCos, s = heavy ? kSlowTurnSin : kQuickTurnSin;
+    const int32_t deg = turnDegrees(u);
+    const Fixed c = kTurnCos[deg - kLeastTurn], s = kTurnSin[deg - kLeastTurn];
     if (u.facing.dot(dir) >= c) {
         u.facing = dir;
         return true;
@@ -494,6 +523,12 @@ void World::fight(Unit& u, Unit& enemy) {
         // The last of the way he runs, blade first; a bowman drawing steel does not. (Already running, to within a stride.)
         u.closing = !missileTroop(u.stats) && gap < kRushFrom && gap > m.reach + (u.running ? Fixed::one() : kRushLeast);
         if (shutGateBetween(u, enemy.pos)) return;  // not at a foe the other side of a shut gate (he holds his place)
+        // A foe near him at his back: he comes round to him before he goes at him (a step never spins a man about). Not one at
+        // his side: a man stepping round a foe to a free place by him has him there, and is not to stop for it.
+        if (!u.stats.mounted && !u.inAir() && gap < kRushFrom && u.facing.dot(dir) < -kFrontCos) {
+            turnToward(u, dir);
+            return;
+        }
         // A foe ringed by his full share: no pushing in behind them. He closes to a stand-off and waits his turn, facing him.
         if (!charging && gap <= m.reach + kStandOff && meleeFull(u, enemy)) {
             turnToward(u, dir);
@@ -550,6 +585,12 @@ void World::partingBlow(Unit& u) {
     landBlow(u, *enemy, dir, dist, dz);
 }
 
+bool World::pikeFinds(const Unit& pikeman, uint32_t missPct, Blow::Takes& takes) {
+    const uint32_t miss = missPct - (veteranGrade(pikeman) >= 2 ? kVeteranMissLess : 0), luck = rng_.nextBelow(100);
+    takes = luck < miss + kPikeHorsePct ? Blow::Takes::Mount : Blow::Takes::Rider;
+    return luck >= miss;
+}
+
 void World::landBlow(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) {
     const MeleeWeapon& m = u.stats.melee;
     // The time to the next blow is never quite the same (an eighth either way): two men trading blows do not strike on the
@@ -585,7 +626,10 @@ void World::landBlow(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz
         brokenThrough(enemy);
     // (A man in the water cannot keep his shield up.)
     // (Nor a man out of his order: his shield is where the press has left it. Heavy foot broken through die as light do.)
-    if (shieldBlocks(enemy, dir, his == Footing::Ford || enemy.disorder > 0 ? kMeleeBlockScale / 2 : kMeleeBlockScale)) {
+    // (A pike at a rider: past him, into his horse, or at himself. His shield is no cover to the horse.)
+    Blow::Takes takes = Blow::Takes::ByWeapon;
+    if (m.bonusVsMountedPct > 0 && enemy.mountHp > 0 && !pikeFinds(u, kPikeMissPct, takes)) return;
+    if (takes != Blow::Takes::Mount && shieldBlocks(enemy, dir, his == Footing::Ford || enemy.disorder > 0 ? kMeleeBlockScale / 2 : kMeleeBlockScale)) {
         impacts_.push_back({ImpactEvent::Kind::Blocked, at, dir, kNoEntity, enemy.id, false, {}, -1, m.damageType});
         return;
     }
@@ -593,7 +637,7 @@ void World::landBlow(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz
     const int32_t share = config_.fewMen && m.knockback < kFewGiantKnock ? kFewBlowPct : 100;
     const int32_t amount = scaledDamage(m.damage, std::max(10, blowPct(u, enemy, dist, dz) + formBlowPct(u, side) + formBluntedPct(u, enemy)),
                                         sidePct(side, false) * (100 + formStruckPct(enemy, side, false)) / 100 * share / 100);
-    const bool killed = damage(enemy, amount, &u, {m.damageType, dir, at});
+    const bool killed = damage(enemy, amount, &u, {m.damageType, dir, at, false, false, takes});
     if (killed) felled_.push_back(enemy.id);
     if (side != HitSide::Front) enemy.flankTick = tick_ + 1;
     shakeBySide(enemy, side, false);
@@ -663,14 +707,24 @@ void World::charge(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) 
     // Braced pikes, met head on: the charge runs onto their points.
     const MeleeWeapon& pike = enemy.stats.melee;
     // (Not pikes out of order, nor in water, mud or woods: no brace without firm ground and closed ranks.)
-    if (side == HitSide::Front && pike.bonusVsMountedPct > 0 && pike.damage > 0 && !enemy.inAir() && !enemy.offHisFeet() && enemy.disorder == 0 && footing(enemy) == Footing::Firm &&
-        (!enemy.hasMoveTarget || enemy.engageFoe != kNoEntity)) {
+    // (Nor a pike already spent: it stops one horse, and must be drawn back before it stops the next.)
+    const bool met = side == HitSide::Front && pike.bonusVsMountedPct > 0 && pike.damage > 0 && enemy.meleeCooldown <= 0 && !enemy.inAir() && !enemy.offHisFeet() && enemy.disorder == 0 && footing(enemy) == Footing::Firm &&
+        (!enemy.hasMoveTarget || enemy.engageFoe != kNoEntity);
+    bool slidBy = false, grazed = false;
+    Blow::Takes takes = Blow::Takes::ByWeapon;
+    if (met) {
+        enemy.meleeCooldown = attackTicks(enemy, pike.cooldownTicks);  // (his blow, as any other: seen, and spent)
+        enemy.foe = u.id;
+        slidBy = !pikeFinds(enemy, kBracedMissPct, takes);
+        grazed = !slidBy && rng_.nextBelow(100) < kBracedGrazePct;
+    }
+    if (met && !slidBy) {
         // The horse's own weight is what drives it on: the whole of the impact, and the pike's blow half again. The
         // charge is stopped cold (thrown back, his nerve shaken), and the pikeman takes nothing.
         const int32_t amount = scaledDamage(pike.damage, blowPct(enemy, u, dist, -dz), kBracedPct) + impact;
         const Vec3 at = u.pos + up(u.stats.height * 3 / 5);
-        const bool killed = damage(u, amount, &enemy, {pike.damageType, -dir, at});
-        knock(u, -dir, min(weight * kChargeKnock, kChargeThrowMost * u.stats.mass));
+        const bool killed = damage(u, grazed ? amount * kGrazeShare / 100 : amount, &enemy, {pike.damageType, -dir, at, false, false, takes});
+        if (!u.airborne) knock(u, -dir, min(weight * kChargeKnock, kChargeThrowMost * u.stats.mass));  // (out of the saddle is throw enough)
         shakeMorale(u, kBracedShock);
         tell(TacticEvent::Kind::Braced, enemy);
         impacts_.push_back({ImpactEvent::Kind::Hit, at, -dir, kNoEntity, u.id, killed, {}, -1, pike.damageType});
@@ -688,7 +742,7 @@ void World::charge(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) 
         const bool killed = damage(enemy, amount, &u, {u.stats.melee.damageType, dir, at});
         // (No shock to the man who stood: he has stopped a charge. The rider is in the press, his horse standing among
         // closed ranks: out of order for as long as that fight is likely to last.)
-        knock(u, -dir, weight * kChargeKnock / 2);  // (thrown back off the shields: he does not ride through)
+        if (!u.airborne) knock(u, -dir, weight * kChargeKnock / 2);  // (thrown back off the shields: he does not ride through)
         shakeMorale(u, kBracedShock);
         disorder(u, kStuckDisorder);
         impacts_.push_back({caught ? ImpactEvent::Kind::Blocked : ImpactEvent::Kind::Hit, at, dir, kNoEntity, enemy.id, killed, {}, -1, u.stats.melee.damageType});
@@ -736,7 +790,7 @@ void World::ontoPoints(Unit& u, const Vec3& going) {
     nearbyNotOf(u.owner, u.pos.x, u.pos.y, Fixed::fromInt(5), [&](uint32_t i) {
         Unit& o = units_[i];
         if (!o.alive() || o.inAir() || o.routed || o.owner == u.owner || o.stats.mounted) return;
-        const bool pikes = o.stats.melee.bonusVsMountedPct > 0 && o.stats.melee.damage > 0 && o.disorder == 0 && footing(o) == Footing::Firm &&
+        const bool pikes = o.stats.melee.bonusVsMountedPct > 0 && o.stats.melee.damage > 0 && o.meleeCooldown <= 0 && o.disorder == 0 && footing(o) == Footing::Firm &&
                            (!o.hasMoveTarget || o.engageFoe != kNoEntity);
         if (!pikes && !bracedFoot(o)) return;
         const Vec3 rel = (u.pos - o.pos).flat();

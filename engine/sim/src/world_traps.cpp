@@ -351,9 +351,45 @@ void World::callMeteor(const Vec3& at) {
 }
 
 void World::callLightning(const Vec3& at) { called_.push_back({0, at, {}, {}}); }
-void World::shove(const Vec3& at, Fixed radius, Fixed speed) { called_.push_back({1, at, radius, speed}); }
+void World::shove(const Vec3& at, Fixed radius, Fixed speed, EntityId spare) { called_.push_back({1, at, radius, speed, spare}); }
+
+void World::forsake(PlayerId owner) { called_.push_back({3, {}, Fixed::fromInt(owner), {}}); }
+
+void World::frostBurst(EntityId by, Fixed radius, int32_t harm) { called_.push_back({4, {}, radius, Fixed::fromInt(harm), by}); }
 
 void World::strikeCalled(const Called& c) {
+    if (c.kind == 4) {
+        const Unit* from = findUnit(c.by);
+        if (!from || !from->alive()) return;
+        const Vec3 at = from->pos;
+        const PlayerId owner = from->owner;
+        for (size_t i = 0; i < units_.size(); ++i) {
+            Unit& u = units_[i];
+            if (!u.present() || !u.alive() || u.owner == owner) continue;
+            const Fixed d = (u.pos - at).flat().length();
+            if (d >= c.a) continue;
+            const Fixed share = Fixed::one() - d / c.a * r(2, 3);
+            const Vec3 way = flatUnit(u.pos - at, u.facing);
+            knock(u, way, m(7) * share * u.stats.mass);
+            Blow blow;
+            blow.type = DamageType::Blunt;
+            blow.dir = way;
+            damage(u, std::max<int32_t>(1, static_cast<int32_t>((c.b * share).floorToInt())), mutableUnit(c.by), blow);
+        }
+        impacts_.push_back({ImpactEvent::Kind::Smash, {at.x, at.y, groundHeight(at.x, at.y)}, up(Fixed::one()), kNoEntity, kNoEntity, false, c.a / 2, -1, DamageType::Blunt});
+        return;
+    }
+    if (c.kind == 3) {
+        Blow blow;
+        blow.type = DamageType::Blunt;
+        for (size_t i = 0; i < units_.size(); ++i) {
+            if (Fixed::fromInt(units_[i].owner) != c.a) continue;
+            // (A rider's mount first, it may be: then himself.)
+            for (int k = 0; k < 4 && units_[i].alive(); ++k) units_[i].hp = 1, damage(units_[i], 40, nullptr, blow);
+        }
+        std::erase_if(brokenSides_, [&](PlayerId p) { return Fixed::fromInt(p) == c.a; });  // (whoever comes after them has given nothing up, and takes orders)
+        return;
+    }
     const Vec3 at = c.at;
     if (c.kind == 0) {
     const Vec3 on{at.x, at.y, groundHeight(at.x, at.y) + r(1, 2)};
@@ -367,7 +403,7 @@ void World::strikeCalled(const Called& c) {
     }
     const Fixed radius = c.a, speed = c.b;
     for (Unit& u : units_) {
-        if (!u.present()) continue;
+        if (!u.present() || (c.by != kNoEntity && u.id == c.by)) continue;
         const Fixed d = (u.pos - at).flat().length();
         if (d >= radius) continue;
         // (By speed, whatever he weighs, but the greatest beasts and engines half of it.)

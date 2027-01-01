@@ -221,7 +221,7 @@ TEST(leaving_the_town_abandons_the_banner) {
     const Conquest::CityState& t = c.cities()[static_cast<size_t>(town)];
     const UnitType hc = UnitType::HeavyCavalry;
     int32_t fx = 0, fy = 0;
-    const uint32_t id = raiseNear(c, town, {hc, hc, hc}, &fx, &fy);
+    const uint32_t id = raiseNear(c, town, {hc, hc, hc, hc, hc, hc}, &fx, &fy);  // (six squads of four: the riders three of eight were)
     CHECK(ConquestOrders::move(c, id, t.cx, t.cy));
     // (the men funnel in through the gate: the banner goes up when the first are in the courtyard, before the middle of them)
     // (They must first get in. Was within a day: the doors of an emptied seat were a plain gate's, 2000 points, down in

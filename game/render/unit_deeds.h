@@ -29,6 +29,7 @@ bool willLoose(const Battle& b, size_t i);
 
 // Ticks until soldier i's next hand blow, while he has a foe in reach to strike (0: this very tick; UINT32_MAX: none):
 // he fights one now, or is so near the one he goes at that he will be on him as his arm is ready.
+// (A pikeman who stands counts to the moment a rider at the gallop runs onto his point.)
 uint32_t ticksToBlow(const Battle& b, size_t i);
 
 }  // namespace illyria::game::deeds

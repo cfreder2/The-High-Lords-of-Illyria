@@ -1,6 +1,7 @@
 {
  "unit": "wolf_riders",
  "mount": {
+  "kind": "wolf",
   "body": "dire_wolf",
   "length_m": 2.5,
   "seat": 0.55,

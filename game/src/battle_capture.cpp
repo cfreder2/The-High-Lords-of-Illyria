@@ -151,6 +151,7 @@ std::vector<Battle::SiegeGate> Battle::siegeGates() const {
 
 std::string Battle::siegeLine() const {
     if (!capture_.active()) return "";
+    if (finale_.emptied) return finaleLine();
     if (capture_.neutral()) {
         const bool ours = capture_.attacker() == local_;
         const std::string flag = (ours ? "Your flag " : "Their flag ") + std::to_string(capture_.progress() * 100 / CapturePoint::kFull) + "%";
@@ -180,6 +181,7 @@ std::string Battle::siegeLine() const {
 
 std::string Battle::siegeResult() const {
     if (const std::string called = endingResult(); !called.empty()) return called;
+    if (finale_.emptied) return finale_.freed ? "The twins are free." : "The frost demon stands over the field.";
     if (brokeOff_) return "The besiegers break off.";
     if (siegeTimedOut()) return "The siege ran out of time.";
     if (!capture_.taken()) return "";

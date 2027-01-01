@@ -74,7 +74,7 @@ int main() {
                     "buying list, muster, levy, reward, wave or drill offers one, and where one stood a ground squad of the same strength\n"
                     "stands in its place (by default %s; a realm may name its own, docs/manual/02-realms.md).\n"
                     "An old Conquest save's fliers keep their wings and fight with them; what a save's towns and heroes offered of them\n"
-                    "is offered as the ground squad. Their rows below, their rules, models and tests are kept for when they return.\n\n",
+                    "is offered as the ground squad. The Sandbox and the Muster Roll alone offer them, to play with. Their rows below, their rules, models and tests are kept for when they return.\n\n",
                     out.c_str(), standIns.c_str());
     std::printf("| Unit | Strength | HP | Height | Radius | Mass | Speed | Melee dmg | Blow | Every | Reach | Knockback | Shield | Morale | Notes |\n");
     std::printf("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");

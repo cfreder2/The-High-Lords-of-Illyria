@@ -17,7 +17,7 @@ his hero, a squad of light infantry, a squad of archers and his realm's few rare
   nation is given one so that all together land as near their old capitals as may be. A port is a pier, a ship, stores and a banner: a place to land,
   which nobody holds, takes or burns. The east coast is all mountain and has none.
 - **Quiet water:** the sea by a lord's own port does not make the drowned likelier, as water elsewhere does.
-- **The first step is a village.** The lord names it as they land and says which way it lies. The warband starts a short march from an open village: eight men
+- **The first step is a village.** The lord names it as they land and says which way it lies. The warband starts a short march from an open village: six men
   of its levy hold the green. A village pays a little gold and raises light infantry, which takes days.
 - **The purse runs down** until you hold something. The band costs pay from the first dawn.
 - **Your seat** is the first walled town you take (deed: "We raise our seat at ..."). Take a capital, and your seat moves
@@ -75,14 +75,14 @@ search was a throw of dice in a line of news).
 
 | In the ruin | About it, on its walls and within | In its tomb |
 |---|---|---|
-| the bones of its old garrison | 8 skeletons | 4 skeletons |
-| a band of brigands | 10 light infantry | 3 berserkers |
-| two giants | 14 skeletons | 2 giants |
-| the restless dead | 14 skeletons | 8 wights and 8 ghosts |
-| great spiders | 5 spiders | 8 spiders |
-| minotaurs | 16 skeletons; 6 wights and 8 ghosts | 5 minotaurs |
-| demons | 18 skeletons; 10 wights | 2 demons and 8 ghosts |
-| the devils of the deep vault | 8 wights and 14 skeletons; 4 minotaurs and 8 ghosts | 4 devils and a demon |
+| the bones of its old garrison | 4 skeletons | 2 skeletons |
+| a band of brigands | 5 light infantry | 2 berserkers |
+| a giant | 7 skeletons | 1 giant |
+| the restless dead | 7 skeletons | 4 wights and 4 ghosts |
+| great spiders | 3 spiders | 4 spiders |
+| minotaurs | 8 skeletons; 3 wights and 4 ghosts | 3 minotaurs |
+| demons | 9 skeletons; 5 wights | 1 demon and 4 ghosts |
+| the devils of the deep vault | 4 wights and 7 skeletons; 2 minotaurs and 4 ghosts | 2 devils and a demon |
 
 - **A hero claims it**: with all of it down, a hero within 30 m, and nobody else's men there, has the treasure in four seconds. Men without
   a hero can clear a ruin, and another lord's hero can walk in after them.
@@ -103,7 +103,11 @@ search was a throw of dice in a line of news).
 An army in open country (150 m or more from any town) may be met on its way.
 
 - **By day** seldom: a bear, or brigands.
-- **By night** about four times as often (one roll in 14 against one in 56, every ten seconds): skeletons, wights, ghosts, a bear.
+- **By night** about three times as often (one roll in 20 against one in 56, every ten seconds): skeletons, wights, ghosts, a bear.
+  (One in 14 until 2027-01-01; the owner asked for easier nights.)
+- **Corrupted beasts**, in place of the rest and never on top of them: one meeting in five by night, one in ten by day and then only
+  in woods and hills. Spiders in the woods, wolves elsewhere, up to four spiders or three wolves; in the hills one time in four a giant or a minotaur, alone,
+  and only where a band is strong enough for it. They know no fear, and give up after a day.
 - **By water or marsh**, wights at any hour, and by day oftener than elsewhere (one in 34). Dusk is as bad.
 - **Sized to be won** by a band that is paying attention: reckoned from the men it has there, a quarter of their
   weight by day, a third by night. They come from 50 to 75 m off, and you are told, so there is time to turn and face them.

@@ -21,6 +21,10 @@ std::string nameOf(const Squad& q) { return q.name.empty() ? std::string(sim::un
 
 void Battle::judge() {
     if (conquest_) return;
+    if (stepFinale()) {
+        if (!decided() && outcome() != 0) decidedTick_ = world_->tick();
+        return;
+    }
     if (capture_.taken()) {
         world_->breakSide(capture_.attacker() == kPlayer ? kEnemy : kPlayer);  // the flag is up: they lay down their arms
     } else if (scenario_ != Scenario::Mode) {  // (an empty field is a test's or a match's: it is fought to the last man)
@@ -124,6 +128,7 @@ void Battle::callBattle() {
 }
 
 std::string Battle::endingLine() const {
+    if (finale_.emptied) return "";
     const uint32_t now = world_->tick();
     if (conquest_ || mode_ || ending_ != Ending::None || brokeOff_ || rout_.quitter() != sim::RoutRule::kNobody || outcome() != 0 || lull_.ticksLeft(now) == 0) return "";
     const int left = static_cast<int>((lull_.ticksLeft(now) + sim::kTicksPerSecond - 1) / sim::kTicksPerSecond);

@@ -201,6 +201,7 @@ Whether he is the worst of the eight or the best is for the player to decide. Ma
 | **Giant spiders** | They were always there. They moved out of the deep wood when something worse moved in |
 | **Hyena-folk** | They live on what war leaves. They are not corrupted. They are making a living |
 | **Bears** | A bear is a bear |
+| **Corrupted beasts** | Any beast can be taken as a man can. It asks them nothing, because they have nothing to ask for; it only comes in where they are cold. Wolves, spiders, minotaurs and giants keep its towns and ruins: hide gone in patches, rime on the back, the blue light behind the eyes, and no fear. One that comes over to a lord is itself again |
 | **Unicorns** | They stood in the king's stables and would not go near him after that winter. They can tell. They will not carry anybody who is lying |
 | **The men under the black banner** | Living men, sixty years on one watch. They kept what they had. They are frightened of you, and they are right |
 | **Brigands** | Children of those who would give nothing and keep nothing, and lived in the woods instead. They were right, and it has made them no kinder |

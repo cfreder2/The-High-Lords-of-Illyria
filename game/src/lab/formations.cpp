@@ -141,9 +141,9 @@ void add_formations(Lab& l) {
                 s.name = std::string(formationWord(f)) + (right ? ": right, ridden round" : ": ridden round");
                 s.shows = shows;
                 s.expect = right ? "a>=65" : "";
-                s.note = "Pikemen stand in the hold stance; " + std::to_string(riders) + " heavy horse before them and as many behind charge them together.";
+                s.note = "Pikemen stand in the hold stance; " + std::to_string(riders) + " light horse before them and as many behind charge them together.";
                 s.a = body(formationWord(f), T::Pikemen, n, f, hold());
-                s.b = side("horse before and behind", {squad(T::HeavyCavalry, riders, Formation::Line, 0, 0, {attack()}), squad(T::HeavyCavalry, riders, Formation::Line, 0, 100, {attack()}, 180)});
+                s.b = side("horse before and behind", {squad(T::LightCavalry, riders, Formation::Line, 0, 0, {attack()}), squad(T::LightCavalry, riders, Formation::Line, 0, 100, {attack()}, 180)});
                 s.apart = 50;
                 why.add(s);
             };

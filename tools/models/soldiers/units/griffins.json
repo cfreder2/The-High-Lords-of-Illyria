@@ -1,6 +1,7 @@
 {
  "unit": "griffins",
  "mount": {
+  "kind": "griffin",
   "body": "eagle_griffin",
   "length_m": 3.0,
   "heading_deg": 0,
