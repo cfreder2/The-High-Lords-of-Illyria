@@ -350,6 +350,7 @@ bool Renderer::buildPrograms() {
         s.p.sway = glGetUniformLocation(s.p.id, "uSway");
         s.p.ground = glGetUniformLocation(s.p.id, "uGround");
         s.p.road = glGetUniformLocation(s.p.id, "uRoad");
+        s.p.worn = glGetUniformLocation(s.p.id, "uWorn");
         s.p.waterTex = glGetUniformLocation(s.p.id, "uWaterTex");
         s.p.hole = glGetUniformLocation(s.p.id, "uHole");
         s.p.ruin = glGetUniformLocation(s.p.id, "uRuin");
@@ -675,6 +676,7 @@ float Renderer::pushScenery(const sim::Obstacle& o, uint32_t id, SceneryLists& o
 }
 
 void Renderer::uploadScenery(const Battle& battle) {
+    worn_ = battle.longWalk() ? 1.0f : 0.0f;
     const sim::Region& region = battle.region();
     std::vector<float> house, pillar, shadows;
     SceneryLists natural;
@@ -2320,6 +2322,7 @@ void Renderer::setCommon(const Program& p, const Camera& camera, double timeSeco
         glActiveTexture(GL_TEXTURE2);
         glBindTexture(GL_TEXTURE_2D, roadTex_);
         glUniform1i(p.road, 2);
+        if (p.worn >= 0) glUniform1f(p.worn, worn_);
         glActiveTexture(GL_TEXTURE0);
     }
 }
@@ -2515,7 +2518,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
 
     // An order being drawn (Battle::pressBegin): the line from the destination
     // the way they will face, and the arrangement standing there.
-    if (const Battle::Drag& drag = battle.drag(); drag.mode == Battle::Drag::Mode::Facing) {
+    if (const Battle::Drag& drag = battle.drag(); drag.mode == Battle::Drag::Mode::Facing && drag.aimed) {  // (nothing till it is dragged: a slow click is only a click)
         const float gold[3] = {1.0f, 0.82f, 0.32f};
         const auto mark = [&](const V3& p, float yaw, float size, float type) {
             decals.insert(decals.end(), {p.x, p.y, battle.floorAt(p), yaw, size, 0, type, gold[0], gold[1], gold[2], 0});

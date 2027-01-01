@@ -32,6 +32,7 @@ struct ConquestOrders {
     static Conquest::Stack& stack(Conquest& c, uint32_t id) { return *c.stackById(id); }
     static void take(Conquest& c, size_t i, uint8_t side) { c.take(c.places_[i], side); }
     static void encounter(Conquest& c) { c.encounter(); }
+    static void join(Conquest& c, uint32_t stack, UnitType type) { c.stackById(stack)->armies.push_back(c.makeArmy(type, "Joined")); }
     static void peace(Conquest& c, uint8_t side, uint32_t until) { c.sides_[side].peace = until; }
     static void bless(Conquest& c, int32_t city) { c.cities_[static_cast<size_t>(city)].frozen = false; }
     static void lose(Conquest& c, uint32_t stack, uint32_t army) {  // (an army gone, a hero too: no order does that)

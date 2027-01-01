@@ -4,6 +4,8 @@
 #include <memory>
 
 #include "illyria/game/battle.h"
+#include "illyria/game/camera.h"
+#include "illyria/game/gestures.h"
 #include "illyria/sim/continent.h"
 #include "illyria/sim/nav.h"
 #include "illyria/sim/region.h"
@@ -379,6 +381,57 @@ TEST(the_siege_train_batters_the_gate_when_ordered) {
     for (int i = 0; i < 300; ++i) b.advance(0.1);
     std::printf("  gate after 30 s of the siege train: %d hp (%.0f m away)\n", b.world().gates()[g].hp, best);
     CHECK(b.world().gates()[g].hp < b.region().gates()[g].maxHp);
+}
+
+// The owner's catapult that would not: a right click anywhere on the doors, near to or far off, quick or slow, or begun as a
+// drag, is the order to batter them; a line to face is laid on open ground only.
+TEST(a_right_click_on_a_gate_batters_it_however_it_is_pressed) {
+    using namespace illyria::game;
+    for (const float away : {45.0f, 140.0f})
+        for (int how = 0; how < 4; ++how) {  // a click; held still; held and dragged; at the edge of the doors
+            Battle b(1, Scenario::Siege);
+            b.setMouseScheme(true);
+            int train = -1, gate = -1;
+            for (size_t i = 0; i < b.squads().size(); ++i)
+                if (b.squads()[i].type == UnitType::Catapult && b.squads()[i].owner == Battle::kPlayer) train = static_cast<int>(i);
+            const V3 from = b.squadCentre(b.squads()[static_cast<size_t>(train)], false);
+            float best = 1e9f;
+            for (size_t i = 0; i < b.region().gates().size(); ++i)
+                if (const float d = (toV3(b.region().gates()[i].a) - from).length(); d < best) best = d, gate = static_cast<int>(i);
+            const Gate& g = b.region().gates()[static_cast<size_t>(gate)];
+            const V3 a = toV3(g.a), z = toV3(g.b), out = toV3(g.out);
+            V3 mid = (a + z) * 0.5f;
+            Camera cam;
+            cam.setBounds(Battle::kWorldSize);
+            cam.setViewport(1280, 720);
+            cam.setHeightFn([&b](float x, float y) { return b.heightAt(x, y); });
+            cam.lookAt(mid.x, mid.y, away);
+            cam.rotate(std::atan2(-out.y, -out.x) - cam.yaw());
+            V3 on = how == 3 ? a + (z - a) * 0.08f : mid;
+            on.z += (static_cast<float>(g.top.toDouble()) - on.z) * (how == 3 ? 0.15f : 0.5f);
+            float px, py;
+            CHECK(cam.project(on, px, py));
+            b.selectSquad(train);
+            Gestures hand(cam, [&](float x, float y) { b.selectTap(cam, x, y, 1.0f); });
+            hand.setSecondaryTap([&](float x, float y) { b.orderTap(cam, x, y, 1.0f); });
+            hand.setHold([&](float x, float y, bool box) { return b.pressBegin(cam, x, y, 1.0f, box); }, [&](float x, float y) { b.pressMove(cam, x, y); },
+                         [&](float x, float y, bool cancelled) { b.pressEnd(cam, x, y, cancelled, false); });
+            hand.setMouse(true);
+            hand.pointer(PointerEvent::Down, 1, px, py, 2, 1000);
+            if (how == 1 || how == 2) hand.update(1500);
+            const float dx = how == 2 ? 90.0f : 0.0f;
+            if (how == 2) hand.pointer(PointerEvent::Move, 1, px + dx, py, 2, 1550);
+            hand.pointer(PointerEvent::Up, 1, px + dx, py, 2, how == 1 || how == 2 ? 1700 : 1080);
+            b.advance(0.1);
+            b.advance(0.1);
+            int at = 0, men = 0;
+            for (const EntityId id : b.squads()[static_cast<size_t>(train)].members) {
+                const Unit& u = b.world().units()[id - 1];
+                ++men, at += u.hasAttackTarget && u.attackGate == gate;
+            }
+            std::printf("  %.0f m off, %s: %d of %d engines at the gate\n", static_cast<double>(away), how == 0 ? "a click" : how == 1 ? "held" : how == 2 ? "dragged" : "by the edge", at, men);
+            CHECK(men > 0 && at == men);
+        }
 }
 
 TEST(the_computer_attacker_batters_from_range_with_its_foot_in_line_then_masses_and_goes_in) {

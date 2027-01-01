@@ -19,7 +19,7 @@ Status: **animated, 2026-12-31** (see *As built*, below; in the game; Maren's vo
 |---|---|---|
 | 0:00 | The map | eight banners, eight peoples, each banner with its own sigil (the game's: `ui_banner.cpp`) |
 | 0:10 | The valley | the sky turns to blood as greed comes in |
-| 0:16 | Greed | two women and a loaf, each on a layer of her own: they haul at it, it tears, and they stagger apart with half each; a soldier has an old man by the hood and shakes him, and at each shake coins burst from the purse at his belt and skip in the mud, while others scrabble for them (the owner wanted this in place of a close view of the purse); two men meet before their armies, the one with his sword up, strike, break, and strike again. Each comes in on a blow, and the last goes to black |
+| 0:16 | Greed | two women and a loaf, each on a layer of her own: they haul at it, it tears, and they stagger apart with half each; a soldier has an old man by the hood and shakes him, and at each shake coins burst from the purse he clutches in his lap and skip in the mud, while others scrabble for them (the owner wanted this in place of a close view of the purse); two men meet before their armies, the one with his sword up, strike, break, and strike again. Each comes in on a blow, and the last goes to black |
 | 0:24 | The frozen lake | the ink takes the king; the girl's lamp goes out |
 | 0:48 | The Dark Lich | |
 | 1:08 | Into the towns | the darkness swallows the village, and cold blue eyes open in it |

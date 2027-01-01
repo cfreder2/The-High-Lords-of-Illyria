@@ -176,6 +176,7 @@ TEST(battle_end_the_pursuit_is_over_when_the_runners_are_away) {
     std::printf("  the runners were away %d ticks after they broke\n", ticks);
 }
 
+// (The Practice drills and the first battle only: a battle from the menu just starts.)
 TEST(battle_end_a_deployment_holds_the_clock_and_takes_orders) {
     illyria::game::SkirmishSetup setup;
     setup.budget = 100;

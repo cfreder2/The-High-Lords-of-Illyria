@@ -474,6 +474,8 @@ public:
     ManPick manAt(const Camera& camera, float x, float y, float tapPx) const;
     // The standing gate under the finger, or -1.
     int gateAt(const Camera& camera, float x, float y, float pixelScale) const;
+    // Whether a spot on the screen is on the gate's doors as they are seen.
+    bool onDoors(const Camera& camera, size_t gate, float x, float y, float pixelScale) const;
     // What the player looks at and cannot order: view-only, grey. One man not his (a unit of the world) or a gate; a tap on any of them with nothing selected looks at it, and any other tap lets it go.
     struct Inspected {
         enum class Kind : uint8_t { None, Unit, Man, Gate } kind = Kind::None;  // Man: in Conquest, by his id (Conquest::Man)
@@ -917,6 +919,7 @@ public:
         float pixelScale = 1;
         V3 anchor, facing{1, 0, 0};             // where they go, and the way they will face
         bool aimed = false;                     // dragged far enough to set a facing
+        bool target = false;                    // pressed on a foe, a gate or the like: an attack however long it is held, never a facing line
         V3 tip;                                 // where the finger is, on the ground
         std::vector<FormationSlot> ghost;       // the formation there, in battle coordinates
     };
@@ -1191,6 +1194,9 @@ public:
     // start is every seat's to agree, as a change of pace is (docs/NETCODE.md).
     void setDeploying(bool on) { deploy_ = on; }
     bool deploying() const { return deploy_; }
+    // One of the Long Walk's battles, and its road over this ground, from the gate (or the foe's end) back the way the army came.
+    bool longWalk() const { return longWalk_; }
+    const std::vector<sim::Polyline>& walk() const { return walk_; }
     void beginBattle() {
         if (deploy_) sfx_.ui(Sound::DeployBegin);
         deploy_ = false;
@@ -1335,6 +1341,9 @@ private:
     V3 siegeCentre_{}, siegeOut_{};
     float siegeRadius_ = 0;
     int siegeDoors_ = 0;
+    bool longWalk_ = false;  // one of the March's battles: its worn road (walk_), its army drawn up on it and waiting
+    const sim::Continent::City* walkTown_ = nullptr;
+    std::vector<sim::Polyline> walk_;
     std::string foeName_ = "Red Hand";
     bool darkFoe_ = false;      // the other side is the Darkness's (SkirmishSetup::dark)
     sim::UnitStats fielded(sim::PlayerId owner, sim::UnitType type, bool fire) const;  // (no fear in the Darkness's men)

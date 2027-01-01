@@ -590,12 +590,12 @@ void Hud::skirmishStart() {
     char buf[400];
     skirmishPage_ = false;
     if (skMarch_) {
-        std::snprintf(buf, sizeof buf, "{\"hard\":%d,\"deploy\":1,\"army\":\"%s\"}", skSkill_ > 0 ? 1 : 0, army.c_str());
+        std::snprintf(buf, sizeof buf, "{\"hard\":%d,\"army\":\"%s\"}", skSkill_ > 0 ? 1 : 0, army.c_str());
         marchSaved_ = -1;
         start("march", buf);
         return;
     }
-    std::snprintf(buf, sizeof buf, "{\"scenario\":%d,\"budget\":%d,\"defend\":%d,\"hard\":%d,\"deploy\":1,\"army\":\"%s\"}", skMap_, kPurses[skGold_], skDefend_ ? 1 : 0, skSkill_, army.c_str());
+    std::snprintf(buf, sizeof buf, "{\"scenario\":%d,\"budget\":%d,\"defend\":%d,\"hard\":%d,\"army\":\"%s\"}", skMap_, kPurses[skGold_], skDefend_ ? 1 : 0, skSkill_, army.c_str());
     start("skirmish", buf);
 }
 

@@ -1012,6 +1012,7 @@ float valueNoise(vec2 p) {
                mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
 }
 uniform sampler2D uGround;  // R8: ground type / 16, one texel per terrain cell
+uniform float uWorn;        // 1 on the Long Walk: its road is trodden by armies, and shows from high up
 uniform sampler2D uRoad;    // RG8, linear: R = metres from the road's middle / 16, G = its half width / 8 (road_field.h)
 
 // Plains, Road, Forest, Swamp, Shallows, DeepWater, Rock, Bridge, Mud.
@@ -1260,7 +1261,12 @@ void main() {
         dirt = mix(dirt, vec3(0.62, 0.57, 0.48), speck * 0.4);
         dirt *= 1.0 - 0.07 * (1.0 - smoothstep(0.05 * hw, 0.5 * hw, rd));  // worn a shade darker down the middle
         float fringe = smoothstep(0.45 * hw, hw + 0.3, e);
-        dirt = mix(dirt, mix(dirt, albedo, 0.7), fringe);  // grass blends in at the edge
+        // The Long Walk's: dry pale earth beaten flat, scuffed darker where most feet fall, grass trampled yellow along either side.
+        float worn = uWorn * smoothstep(3.2, 4.2, hw);
+        float scuff = (1.0 - smoothstep(0.15 * hw, 0.75 * hw, e)) * smoothstep(0.35, 0.65, valueNoise(p * 0.9 + 11.0) * 0.6 + valueNoise(p * 3.1) * 0.4);
+        dirt = mix(dirt, mix(vec3(0.60, 0.50, 0.35), vec3(0.72, 0.61, 0.44), valueNoise(p * 0.45 + 5.0)) * (0.9 + 0.2 * fine) * (1.0 - 0.20 * scuff), worn);
+        albedo = mix(albedo, mix(albedo, vec3(0.47, 0.42, 0.24), 0.7) * (0.9 + 0.2 * fine), worn * (1.0 - smoothstep(hw - 0.5, hw + 2.6, e)));
+        dirt = mix(dirt, mix(dirt, albedo, 0.7), fringe * (1.0 - 0.45 * worn));  // grass blends in at the edge
         roadShown = cover * clamp(road.g * 8.0, 0.0, 1.0);
         dirt = mix(dirt, dirt * vec3(1.18, 0.90, 0.70), climate.b);
         albedo = mix(albedo, dirt, roadShown);

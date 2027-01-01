@@ -552,10 +552,12 @@ class greed:                               # bread; coins; and then the armies
     def shaken(s):                         # the soldier with the old man by the hood: one painting; and how much of each shake each part of it takes
         g = Image.open(ART + 'shaken.png').convert('RGBA'); k = s.BIG; g = g.resize((round(g.width * k), round(g.height * k)), Image.LANCZOS); o = Image.new('RGBA', (W, H)); o.paste(g, s.STAND); s.two = np.asarray(o, np.float32) / 255
         x, y = (xx - s.STAND[0]) / k, (yy - s.STAND[1]) / k; arm = ease(x, 585, 705); man = ease(x, 628, 672); side = arm * (1 - ease(y, 270, 330)) + man * ease(y, 270, 330)
+        f = Image.new('L', (W, H)); ImageDraw.Draw(f).polygon([(a * k + s.STAND[0], b * k + s.STAND[1]) for a, b in ((729, 535), (741, 537), (753, 541), (751, 560), (749, 575), (750, 592), (745, 596), (725, 600), (716, 598), (712, 585), (713, 571), (718, 559), (724, 547))], fill=255)
+        s.hand = s.two.copy(); s.hand[..., 3] *= np.asarray(f.filter(ImageFilter.GaussianBlur(.8)), np.float32) / 255           # his own hand, to lie over the purse he holds
         s.take = (side * (1 - ease(y, 300, 585))).astype(np.float32); s.head = np.clip(1 - ease(np.hypot((x - 662) / 52, (y - 318) / 62), .8, 1.5), 0, 1)
     def jerk(s, u, late=0, hard=7.5, fast=19): return sum(np.exp(-(u - c - late) * hard) * np.sin((u - c - late) * fast) for c in s.JERKS if u > c + late)
     def shade(s, x, y, rx, ry, a): k = spot(x, y, rx, ry) * a; return np.dstack([np.zeros((H, W, 3), np.float32), k])       # where a man's feet darken the ground
-    STAND, MOUTH, GROUND = (14, 10), (786, 532), 668        # where the purse at his belt spills, and the mud it falls on
+    STAND, MOUTH, GROUND = (14, 10), (716, 592), 668        # where the purse in his hand spills, and the mud it falls on
     def coins(s, v, t, u):                 # he is shaken, and all he has falls out of him
         reach = s.handr * -10 * ease(np.sin(u * 2.9), -.6, .9) + s.handl * 9 * ease(np.sin(u * 2.5 + 1.4), -.6, .9); v = bent(s.road, reach + s.smoke * (5 * np.sin(yy * .035 + t * 1.6)), 2 * np.sin(u * 2.6) * s.handr)
         v = over(v, np.clip(drift(s.n1, -t * 20, t * 26) * .45 + .2, 0, .8) * s.smoke, np.array([.075, .045, .045])); v = v + (s.coin * np.clip(np.sin(s.n2 * 9 + xx * .21 + yy * .13 + t * 5.5) - .55, 0, 1) * 1.2)[..., None] * np.array([1, .66, .50])
@@ -564,11 +566,11 @@ class greed:                               # bread; coins; and then the armies
         img = lay(img, s.shade(450, 636, 180, 16, .55), cx, cy, w); img = lay(img, s.shade(800, 644, 190, 18, .6), cx, cy, w)
         p = np.dstack([s.two[..., :3] * s.two[..., 3:], s.two[..., 3]]); p = bent(p, s.take * 21 * pull + s.head * 9 * nod, s.take * (-9 * abs(pull)) + s.head * 5 * nod); p = np.dstack([p[..., :3] / np.maximum(p[..., 3:], 1e-3), p[..., 3]])
         img = lay(img, p, cx, cy, w, 0, 0, -.007 * pull, (440, 640))
-        mx, my = s.MOUTH; img = s.spill(img, box, u, 0); ox, oy = 14 * pull, -6 * abs(pull); img = s.purse(img, box, mx + ox, my + oy, .15 + .34 * s.jerk(u, .03, 5.5, 17)); return s.spill(img, box, u, 1)
-    def purse(s, img, box, x, y, turn):    # small, open, hung upside down at his belt: (x, y) is its mouth
+        mx, my = s.MOUTH; img = s.spill(img, box, u, 0); img = s.purse(img, box, mx - 7 + 2 * pull, my + 13 - 2.2 * pull, .05 + .10 * s.jerk(u, .03, 5.5, 17)); img = lay(img, s.hand, cx, cy, w, 0, 0, -.007 * pull, (440, 640)); return s.spill(img, box, u, 1)
+    def purse(s, img, box, x, y, turn):    # small, open, upside down in his lap with his hand on it: (x, y) is its mouth
         if not hasattr(s, 'little'): g = s.bag[40:420, 480:1000]; s.little = Image.fromarray((np.clip(np.dstack([g[..., :3] * g[..., 3:], g[..., 3]]), 0, 1) * 255).astype(np.uint8))
-        k = .41; g = s.little; c, n = np.cos(turn), np.sin(turn); q = VW / (box[2] - box[0]); e = 1 / (k * q); px, py, _ = seen(box, x + 108, y - 108); ax, ay = 395, 65          # it swings from its far end, where it is tied
-        m = np.asarray(g.transform((VW, VH), Image.AFFINE, (e * c, e * n, ax - e * (c * px + n * py), -e * n, e * c, ay - e * (-n * px + c * py)), Image.BICUBIC), np.float32) / 255; return img * (1 - m[..., 3:]) + m[..., :3] * .88
+        k = .25; g = s.little; c, n = np.cos(turn), np.sin(turn); q = VW / (box[2] - box[0]); e = 1 / (k * q); px, py, _ = seen(box, x + 66, y - 66); ax, ay = 395, 65          # it swings from its far end, where it is tied
+        m = np.asarray(g.transform((VW, VH), Image.AFFINE, (e * c, e * n, ax - e * (c * px + n * py), -e * n, e * c, ay - e * (-n * px + c * py)), Image.BICUBIC), np.float32) / 255; return img * (1 - m[..., 3:]) + m[..., :3] * np.array([.66, .60, .58], np.float32)
     def spill(s, img, box, u, near):       # the coins: a burst at each shake, a few between; they fall, skip once in the mud, and lie there
         if not hasattr(s, 'falls'):
             g = np.random.default_rng(77); s.falls = []
@@ -577,7 +579,7 @@ class greed:                               # bread; coins; and then the armies
         for c, vx, vy, a, b, kind, front, d in s.falls:
             T = u - c
             if T <= 0 or front != near: continue
-            pull = s.jerk(c); x0, y0 = s.MOUTH[0] + 14 * pull + 14 * (a - .5), s.MOUTH[1] - 6 * abs(pull) + 8 * b; floor = s.GROUND - 16 + 30 * d; g = 1150; fall = (-vy + np.sqrt(vy * vy + 2 * g * (floor - y0))) / g
+            pull = s.jerk(c); x0, y0 = s.MOUTH[0] + 2 * pull + 12 * (a - .5), s.MOUTH[1] - 2 * pull + 6 * b; floor = s.GROUND - 16 + 30 * d; g = 1150; fall = (-vy + np.sqrt(vy * vy + 2 * g * (floor - y0))) / g
             if T < fall: x, y, flat = x0 + vx * T, y0 + vy * T + g * T * T / 2, .22 + .78 * abs(np.cos(T * (13 + 8 * a) + 6 * b)); spin = 300 * T * (a - .5)
             else:
                 e = T - fall; hop = .22 + .10 * b; r = min(e, hop); x = x0 + vx * fall + vx * .5 * r; y = floor - (max(0, g * .5 * r * (hop - r))); flat = .34 + (.5 * abs(np.cos(e * 24)) if e < hop else 0); spin = 300 * fall * (a - .5) if e < hop else 0

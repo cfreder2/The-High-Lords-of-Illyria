@@ -506,3 +506,50 @@ TEST(a_cleared_conquest_world_leaves_no_unit_id_and_the_selection_comes_back_by_
     CHECK(w.b->selectionSize() == n);
     CHECK(w.b->holdsOnlyItsUnits());
 }
+
+// In the Campaign as in a siege: a catapult before a town of the Darkness, its doors clicked with the right button, quickly or
+// slowly or with Shift for a route, batters them.
+TEST(a_catapult_told_to_batter_a_towns_gate_in_the_campaign_does) {
+    for (int how = 0; how < 3; ++how) {
+        Island w;
+        const int hero = w.squadOf(UnitType::Hero);
+        const uint32_t stack = w.b->squads()[static_cast<size_t>(hero)].stack;
+        ConquestOrders::join(w.c, stack, UnitType::Catapult);
+        const World& world = *w.c.presentedWorld();
+        int gate = -1;
+        for (size_t i = 0; i < world.gates().size() && gate < 0; ++i) {
+            const Gate& g = world.region()->gates()[i];
+            const Vec3 at = (g.a + g.b) * Fixed::fromRatio(1, 2) + g.out * Fixed::fromInt(75);
+            if (world.gates()[i].holder != 0 && !world.gates()[i].broken() && world.standable(at) && world.reaches(at, (g.a + g.b) * Fixed::fromRatio(1, 2) + g.out * Fixed::fromInt(6), Gait::Wheeled)) gate = static_cast<int>(i);
+        }
+        CHECK(gate >= 0);
+        const Gate& g = world.region()->gates()[static_cast<size_t>(gate)];
+        const Vec3 o = ConquestOrders::origin(w.c), from = (g.a + g.b) * Fixed::fromRatio(1, 2) + g.out * Fixed::fromInt(75) + o;
+        ConquestOrders::standAt(w.c, stack, static_cast<int32_t>(from.x.toDouble() * 1000), static_cast<int32_t>(from.y.toDouble() * 1000));
+        w.tick(3);
+        const int train = w.squadOf(UnitType::Catapult);
+        CHECK(train >= 0);
+        if (train < 0 || gate < 0) return;
+        const Gate& d = w.b->region().gates()[static_cast<size_t>(gate)];
+        V3 mid = illyria::game::toV3(d.a + d.b) * 0.5f;
+        w.cam.lookAt(mid.x, mid.y, 70);
+        w.cam.rotate(std::atan2(static_cast<float>(-d.out.y.toDouble()), static_cast<float>(-d.out.x.toDouble())) - w.cam.yaw());
+        mid.z = (mid.z + static_cast<float>(d.top.toDouble())) * 0.5f;
+        float px = 0, py = 0;
+        CHECK(w.cam.project(mid, px, py));
+        w.b->setMouseScheme(true);
+        w.b->selectSquad(train);
+        const int before = world.gates()[static_cast<size_t>(gate)].hp;
+        if (how == 1) {
+            CHECK(w.b->pressBegin(w.cam, px, py, 1.0f, false));
+            w.b->pressEnd(w.cam, px, py, false);
+        } else {
+            if (how == 2) w.b->setPlanning(true);
+            w.b->orderTap(w.cam, px, py, 1.0f, how == 2);
+            if (how == 2) w.b->releasePlan();
+        }
+        w.tick(30 * 30, 30);
+        std::printf("  %s: the gate from %d to %d in 30 s\n", how == 0 ? "a click" : how == 1 ? "held" : "with Shift", before, world.gates()[static_cast<size_t>(gate)].hp);
+        CHECK(world.gates()[static_cast<size_t>(gate)].hp < before);
+    }
+}

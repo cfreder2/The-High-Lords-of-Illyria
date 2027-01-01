@@ -86,7 +86,8 @@ bool ordered(const Unit& u) {
     return u.hasMoveTarget || u.hasAttackTarget || (u.targetUnit != kNoEntity && !u.targetChosen);
 }
 
-bool idle(const Unit& u) { return !u.hasMoveTarget && !u.hasAttackTarget && u.targetUnit == kNoEntity && u.foe == kNoEntity && !u.engaged; }
+// (Nor one of an army drawn up and waiting for its first order: Unit::waiting. He is sent nowhere until the foe is on him.)
+bool idle(const Unit& u) { return !u.waiting && !u.hasMoveTarget && !u.hasAttackTarget && u.targetUnit == kNoEntity && u.foe == kNoEntity && !u.engaged; }
 
 }  // namespace
 
@@ -293,7 +294,7 @@ void World::keepDoors(const std::vector<size_t>& doors) {
             size_t who = men.size();
             Fixed whoD2;
             for (size_t m = 0; m < men.size(); ++m) {
-                if (men[m].door != over || men[m].u->engaged || men[m].u->foe != kNoEntity) continue;
+                if (men[m].door != over || men[m].u->waiting || men[m].u->engaged || men[m].u->foe != kNoEntity) continue;
                 // (A man on foot goes only where the ground leads him: a back door may lie behind walls from the front.)
                 if (!walk && (heads[under].empty() || !nav_->findPath(men[m].u->pos, heads[under].front(), scratch, men[m].u->stats.gait))) continue;
                 const Fixed d2 = (men[m].u->pos - mids[under]).flat().lengthSq();

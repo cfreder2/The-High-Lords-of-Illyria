@@ -75,4 +75,36 @@ std::shared_ptr<const Region> laidGround(const Region& window, const MadeGround&
     return std::make_shared<const Region>(std::move(rg));
 }
 
+// The window with these roads trodden into it (the Long Walk's): dry open ground under them is Ground::Road, and no tree, bush
+// or boulder stands on them. Water, bridges, rock and a castle's ditch stay as they are.
+std::shared_ptr<const Region> wornRoads(const Region& window, const std::vector<Polyline>& ways) {
+    Region rg = window;
+    const int32_t cells = rg.terrain_.cells();
+    const Fixed cell = rg.terrain_.cellSize();
+    const auto edge = [&](Fixed x, Fixed y) {  // metres outside the nearest way's edge (negative: on it)
+        Fixed best = Fixed::fromInt(1000);
+        for (const Polyline& way : ways)
+            for (size_t i = 0; i + 1 < way.points.size(); ++i) {
+                const Vec3 a = way.points[i], ab = (way.points[i + 1] - a).flat(), ap = (Vec3{x, y, a.z} - a).flat();
+                if (abs(ap.x) > abs(ab.x) + Fixed::fromInt(20) || abs(ap.y) > abs(ab.y) + Fixed::fromInt(20)) continue;
+                const Fixed len2 = ab.dot(ab);
+                const Fixed t = len2 > Fixed::zero() ? max(Fixed::zero(), min(Fixed::one(), ap.dot(ab) / len2)) : Fixed::zero();
+                best = min(best, (ap - ab * t).flat().length() - way.widthAt(i, t));
+            }
+        return best;
+    };
+    for (int32_t iy = 0; iy < cells; ++iy)
+        for (int32_t ix = 0; ix < cells; ++ix) {
+            Ground& g = rg.ground_[static_cast<size_t>(iy) * static_cast<size_t>(cells) + static_cast<size_t>(ix)];
+            if (g != Ground::Plains && g != Ground::Forest && g != Ground::Sand) continue;
+            if (edge(cell * ix + cell / 2, cell * iy + cell / 2) < Fixed::zero()) g = Ground::Road;
+        }
+    std::erase_if(rg.obstacles_, [&](const Obstacle& o) {
+        const bool grows = o.kind == Obstacle::Kind::Pine || o.kind == Obstacle::Kind::Oak || o.kind == Obstacle::Kind::Bush || (o.kind == Obstacle::Kind::Boulder && !o.standingStone());
+        return grows && edge(o.pos.x, o.pos.y) < o.radius + Fixed::one();
+    });
+    rg.roads_.insert(rg.roads_.end(), ways.begin(), ways.end());
+    return std::make_shared<const Region>(std::move(rg));
+}
+
 }  // namespace illyria::sim

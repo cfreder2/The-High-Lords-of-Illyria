@@ -348,3 +348,45 @@ TEST(march_stores_stay_spent_between_battles_and_the_camp_makes_them_up_for_gold
     const size_t wizard = static_cast<size_t>(find(m, "Magus of the Tower") - m.squads.data());
     CHECK(m.resupplyCost(wizard) > 0 && m.reinforce(wizard) == 0 && m.squads[wizard].men[0].ammo == 1);
 }
+
+// The owner, 2027-01-01: the army stands close on the Long Walk's road, and stands still until it is told something.
+TEST(march_every_battle_opens_with_the_army_close_on_a_worn_road_and_standing_still) {
+    for (int k = 0; k < March::kBattles; ++k) {
+        March m = March::begin({{UnitType::HeavyInfantry, 3}, {UnitType::Pikemen, 2}, {UnitType::Archers, 3}, {UnitType::LightCavalry, 1}, {UnitType::Catapult, 2}}, false);
+        m.stage = k;
+        Battle b(7 + static_cast<uint64_t>(k), m.scenario(), m.setup());
+        CHECK(b.longWalk() && !b.walk().empty());
+        std::vector<V3> at;
+        std::vector<illyria::sim::EntityId> ours;
+        for (const auto& u : b.world().units())
+            if (u.owner == Battle::kPlayer) ours.push_back(u.id), at.push_back(toV3(u.pos));
+        if (!March::stageInfo(k).defend) {
+            // Each man has another squad's or his own within a few strides, and some of them stand on the road itself.
+            int onRoad = 0;
+            float lonely = 0;
+            for (size_t i = 0; i < at.size(); ++i) {
+                float near = 1e9f;
+                for (size_t j = 0; j < at.size(); ++j)
+                    if (b.world().findUnit(ours[i])->squad != b.world().findUnit(ours[j])->squad) near = std::min(near, (at[i] - at[j]).length());
+                lonely = std::max(lonely, near);
+                onRoad += b.region().groundAt(toFixed(at[i].x), toFixed(at[i].y)) == illyria::sim::Ground::Road;
+            }
+            std::printf("  %s: %d of %zu on the road, the farthest man %.0f m from another squad\n", March::stageInfo(k).name, onRoad, at.size(), static_cast<double>(lonely));
+            CHECK(onRoad >= 4);
+            CHECK(lonely < 45);
+        }
+        for (int i = 0; i < 60; ++i) b.advance(0.1);
+        int strayed = 0;
+        for (size_t i = 0; i < at.size(); ++i) {
+            const auto* u = b.world().findUnit(ours[i]);
+            strayed += u != nullptr && u->alive() && u->waiting && (toV3(u->pos) - at[i]).length() > 7;
+        }
+        CHECK(strayed == 0);
+        // Told to go, he goes.
+        b.selectSquad(0);
+        const V3 c = b.squadCentre(b.squads()[0], false);
+        b.orderMove({c.x + 6, c.y, 0});
+        b.advance(0.2);
+        CHECK(!b.world().findUnit(b.squads()[0].members.front())->waiting);
+    }
+}

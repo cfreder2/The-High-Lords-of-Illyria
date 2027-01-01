@@ -669,6 +669,7 @@ void World::applyCommand(const Command& cmd) {
     // A broken unit too: orders always win (it runs only when it has none; updateUnit).
     // Not a side that is out of the match (its flag fallen: sideBroken).
     if (u == nullptr || !u->alive() || u->owner != cmd.player || sideBroken(u->owner)) return;
+    if (cmd.type != Command::Type::SetStance && cmd.type != Command::Type::HoldFire && cmd.type != Command::Type::SetFormation) u->waiting = false;  // (his first order)
     // A stance and the lord's Rally are no order of his own: what he has in hand, and what waits, stand.
     if (cmd.type == Command::Type::SetStance) {
         u->hold = cmd.hold;
@@ -1990,6 +1991,8 @@ void World::updateUnit(Unit& u) {
                 u.hasAttackTarget = u.torch = false;  // (one, and he is back to his own marks)
             }
         }
+    } else if (u.waiting && awaitOrders(u)) {
+        // Drawn up and not yet told anything: he stands.
     } else if (u.scav.raiding) {
         // A scavenger let loose runs his own fight (world_scavenge.cpp); else
         // he holds and fights like anyone.
@@ -2058,6 +2061,26 @@ void World::updateUnit(Unit& u) {
         turnToward(u, flatDirection(u.pos, t->pos, u.facing));
     }
     u.pos.z = standingHeight(u.pos.x, u.pos.y, u.pos.z);
+}
+
+bool World::awaitOrders(Unit& u) {
+    // Until a foe is on him, or a friend near by is hand to hand with one: then he is as any man with no order. (Looked for
+    // twice a second, each man on his own tick.)
+    if ((tick_ + u.id) % (kTicksPerSecond / 2) == 0) {
+        const Fixed near = Fixed::fromInt(25), help = Fixed::fromInt(50);
+        for (const Unit& o : units_) {
+            if (!o.alive() || o.id == u.id) continue;
+            const bool friendly = o.owner == u.owner;
+            if (friendly && !o.engaged) continue;
+            const Fixed reach = friendly ? help : near;
+            const Vec3 d = o.pos - u.pos;
+            if (abs(d.x) > reach || abs(d.y) > reach || d.flat().length() > reach) continue;
+            u.waiting = false;
+            return false;
+        }
+    }
+    if (u.stats.gait != Gait::Wheeled && armed(u) && !u.holdFire && u.satchels <= 0) shootNearby(u);
+    return true;
 }
 
 bool World::shootNearby(Unit& u) {
@@ -3685,6 +3708,7 @@ uint64_t World::checksum() const {
             h.addU64(u.layOrdered);
         }
         if (u.stats.ranged.ammo > 0) h.addI64(u.ammo);
+        if (u.waiting) h.addU64(0xA3A17);
         if (u.holdFire || u.detonate || u.torch) h.addU64(static_cast<uint64_t>(u.holdFire) | (static_cast<uint64_t>(u.detonate) << 1) | (static_cast<uint64_t>(u.torch) << 2));
         if (u.menacedBy != kNoEntity) h.addU64(u.menacedBy);
         if (u.guard != kNoEntity) {

@@ -522,6 +522,11 @@ void Battle::orderAttackObject(const Pick& pick) {
     if (pick.kind == Pick::Kind::Gate) {
         // Missile troops shoot the doors; the rest go through, hacking at them.
         const sim::Gate& g = worldRegion().gates()[static_cast<size_t>(pick.index)];
+        if (!world_->gates()[static_cast<size_t>(pick.index)].broken() &&
+            std::all_of(mine.begin(), mine.end(), [&](sim::EntityId id) { return isEngine(id) && !sim::World::armed(world_->units()[id - 1]); })) {
+            refuse(mine.size() == 1 ? "The catapult has no stones left" : "The catapults have no stones left");
+            return;
+        }
         std::vector<sim::EntityId> through;
         for (sim::EntityId id : mine) {
             const bool down = world_->gates()[static_cast<size_t>(pick.index)].broken();  // (a breach: nothing to shoot at)
@@ -624,7 +629,14 @@ Battle::Pick Battle::pickAt(const Camera& camera, float x, float y, float pixelS
     Pick p;
     const auto& units = world_->units();
     const ManPick man = manPick(camera, x, y, pixelScale);
-    if (man.kind == ManPick::Kind::Unit) {
+    // Engines alone, on a foe's doors: the doors, whoever stands over or before them.
+    const auto enginesAtDoors = [&] {
+        const int g = gateAt(camera, x, y, pixelScale);
+        if (g < 0 || gateIsOurs(g) || world_->gates()[static_cast<size_t>(g)].broken() || !onDoors(camera, static_cast<size_t>(g), x, y, pixelScale)) return false;
+        const std::vector<sim::EntityId> mine = selectedAlive();
+        return !mine.empty() && std::all_of(mine.begin(), mine.end(), [&](sim::EntityId id) { return isEngine(id); });
+    };
+    if (man.kind == ManPick::Kind::Unit && !(units[man.index].owner != local_ && enginesAtDoors())) {
         const size_t u = man.index;
         p.kind = units[u].owner == local_ ? Pick::Kind::Own : Pick::Kind::Enemy;
         p.index = static_cast<int>(u);

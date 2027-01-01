@@ -31,6 +31,8 @@ The Lich Eric has taken the twins, a boy and a girl. The girl is held at Briarwi
 
 The Darkness holds all of it. You see the land you must cross, never who waits on it: every place not yet won is a question mark. Buy an army with your gold, as for a skirmish; a lord and a magus walk with it. Then, in this order: you **storm Brackenford**, **hold Ashcombe** when they come to take it back, and fight in the **open field** and at **the Ford**; you **storm Briarwick**, and last the castle of **Grathmaw**. A town you storm must be taken in its time (eight minutes, thirteen for the castle; the clock is beside the map), or the battle is lost.
 
+Your army stands close together on the **long road**, the worn track that runs from the shore to each gate, and **stands still until you give an order**. Each squad waits for its first one; its bowmen still shoot what comes in their reach, and a squad the enemy reaches fights. The clock runs from the first moment.
+
 Each battle begins in the dark, and the Darkness's towns stand in frost. Win, and day breaks over the place, the frost goes, and its stretch of road is light on the map.
 
 - **The living go on.** After each battle the men left alive are your army for the next. Their wounds are half mended. They keep their kills and their rank: a soldier is a regular at 2 kills, a veteran at 5 and elite at 10, and living through two battles makes a regular, four a veteran. A rank is a few percent in a blow and a steadier man.
@@ -73,7 +75,7 @@ A squad is **spent** when it is under a fifth of its strength, or when every man
 
 ### Before and after {#deployment}
 
-A skirmish begins **paused**, on a view of the other host that glides to your own: *Place your line. Enter to begin*, with the objective under it. Orders given now are kept and obeyed when the battle begins. The first time you pick a kind of soldier a line over his squad's card says what the kind is for.
+A battle **just starts**: the view is on your own men, the clock is running, and the objective shows for its first seconds. To take your time, pause ([[Space]]) and give your orders; they are obeyed when you go on. The first time you pick a kind of soldier a line over his squad's card says what the kind is for.
 
 When the battle is decided the last blow is shown slowly and the fight stops. A sheet gives the time, the men killed and lost, each of your squads (men left, men it killed, whether it broke), the best squad and the heroes fallen, and three choices: **Again**, **Change army** (the Skirmish screen as you left it), **Menu**.
 

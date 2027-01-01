@@ -187,9 +187,11 @@ struct SiteLaid;
 class Region;
 std::shared_ptr<const Region> laidGround(const Region& window, const MadeGround& g);  // made_ground.h
 std::shared_ptr<const Region> siteGround(const Region& window, const SiteGround& g, SiteLaid* laid);  // made_ground.h
+std::shared_ptr<const Region> wornRoads(const Region& window, const std::vector<Polyline>& ways);  // made_ground.h
 
 class Region {
     friend std::shared_ptr<const Region> laidGround(const Region& window, const MadeGround& g);
+    friend std::shared_ptr<const Region> wornRoads(const Region& window, const std::vector<Polyline>& ways);
     friend std::shared_ptr<const Region> siteGround(const Region& window, const SiteGround& g, SiteLaid* laid);
 
 public:

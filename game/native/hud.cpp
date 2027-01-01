@@ -445,7 +445,7 @@ void Hud::marchAct(int what) {
             marchPage_ = false;
         } else {
             marchPage_ = roadPage_ = false;
-            start("march", "{\"deploy\":1}");
+            start("march", "{}");
         }
     } else if (what == kMarchGiveUp) {
         if (over || fighting) return;
@@ -1365,6 +1365,12 @@ void Hud::draw(Overlay& o, float w, float h) {
         o.rect(mid - bw / 2, 78, bw, brief.empty() ? 40 : 64, rgba(0x000000, 170));
         o.text(mid - o.width(t, 22) / 2, 86, t, kGold, 22);
         if (!brief.empty()) o.text(mid - o.width(brief, 14) / 2, 118, brief, kInk, 14);
+    } else if (const std::string brief = hud.str("brief"); hud.flag("opening") && !brief.empty() && hud.num("routed", -1) < 0 && !hud.find("result")) {
+        // The fight is on: what it is for, for its first seconds.
+        if (const Json* goal = hud.find("goal")) placeArrow(o, *goal, 110);
+        const float bw = o.width(brief, 20) + 36, mid = clearMid(bw);
+        o.rect(mid - bw / 2, 72, bw, 36, rgba(0x000000, 150));
+        o.text(mid - o.width(brief, 20) / 2, 79, brief, kGold, 20);
     } else if (const int routed = static_cast<int>(hud.num("routed", -1)); routed >= 0 && !hud.find("result")) {
         const bool mine = routed == static_cast<int>(hud.num("side"));
         const std::string t = mine ? "Your host has quit the field" : "The enemy has quit the field";
@@ -1694,7 +1700,7 @@ void Hud::draw(Overlay& o, float w, float h) {
         // Not under a sheet: the results, a town's screen, the keys (the menus and setup pages draw nothing of a battle).
         const bool sheetUp = hud.find("result") != nullptr || hud.find("guide") != nullptr || (conquest && camp.find("city") != nullptr) || hud.find("inspect") != nullptr || help_;
         if (!hintSeen_ && !sheetUp && sel > 0) {
-            const std::string hint = conquest ? "Right-click a town to march there. Hold the right button, then drag, to face." : "Right-click: march or attack. Twice: run there, whatever is in the way. Hold the right button, then drag, to face.";
+            const std::string hint = conquest ? "Right-click a town to march there, or its gate to attack it." : "Right-click: march or attack. Twice: run there, whatever is in the way.";
             const float hx = std::max((w - o.width(hint, 15)) / 2, about.empty() ? 12.0f : 12 + o.width(about, 14) + 60);
             ui::line(o, hx, cardsTop - 26, hint, rgba(0xEFE8D6, static_cast<uint8_t>(255 * (hintFade_ < 0 ? 1.0f : static_cast<float>(hintFade_) / 45.0f))), 15);
         }

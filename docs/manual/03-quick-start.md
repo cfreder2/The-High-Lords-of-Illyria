@@ -26,7 +26,7 @@ After that it opens on its main menu, which is short: **Campaign** (the war for 
 
 Choose **Battle Mode**, then **Skirmish**, then **Oakhaven Ford**. The rest of this part explains the ground.
 
-You are where the old east road crosses the Aldwater. Your host stands on the west bank in blue; across the river another host, much like yours, is forming in red on ground the image of your own. In the middle of the ford is an **isle** with a bare flagpole on it. Above and below the ford the river is too deep to wade, and further up and down stream a timber **bridge** crosses it. The battle waits for you: look, give your first orders, then press **Enter** (or **Begin**).
+You are where the old east road crosses the Aldwater. Your host stands on the west bank in blue; across the river another host, much like yours, is forming in red on ground the image of your own. In the middle of the ford is an **isle** with a bare flagpole on it. Above and below the ford the river is too deep to wade, and further up and down stream a timber **bridge** crosses it. The battle starts at once; press [[Space]] to pause it while you look round and give your first orders.
 
 ![The field at Oakhaven Ford as the battle opens: the two hosts either side of the river, the isle in the ford between them, a bridge up and down stream.](images/shots/ford_start.jpg)
 

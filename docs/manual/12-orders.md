@@ -19,7 +19,7 @@ As in *Myth*, every soldier is worth commanding on his own: you may move one man
 | Attack a friend (force attack) | [[Ctrl]] (or [[Cmd]]) + click him, or [[Z]] then click (or right-click) |
 | Shoot at, or march on, the ground | [[Z]], then click (a crosshair); or [[Ctrl]] + click the ground |
 | Roll a boulder through a formation | [[Z]]: an amber ring (where the stone will come down) and a line of dots (how it will roll, fading where it slows) follow the pointer; click. It rolls through your own men too |
-| Batter an enemy gate | right-click it (a target cursor) |
+| Batter an enemy gate | right-click anywhere on its doors (a target cursor), however long you hold the button |
 | Open or shut a gate of yours | click it (a gate cursor), or [[O]] |
 | Let a gate of yours go back to its habit | [[Shift]] + [[O]] |
 | Strike at a wall, a house or a tree | [[Z]] then click, or [[Ctrl]] + click |

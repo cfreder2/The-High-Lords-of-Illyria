@@ -666,6 +666,9 @@ struct Unit {
     // (Command::HoldFire), and whether the attack in hand is one direct shot (Command::Detonate).
     int32_t ammo = 0;
     bool holdFire = false;
+    // Stands where he was drawn up until his first order, or until the fight comes to him (World::awaitOrders): no walking up
+    // with the engines, no throwing at a gate unasked. A bowman still shoots what is in his reach.
+    bool waiting = false;
     bool detonate = false;
     // His attack on the ground is with a fire arrow (Command::AttackGround with `force`): one, and the order is done.
     bool torch = false;
@@ -1156,6 +1159,8 @@ public:
     const std::vector<HelpCall>& helpCalls() const { return helpCalls_; }
     // A man's squad and its formation, as he is raised (the game's squads, a Conquest's armies).
     void setSquad(EntityId id, uint32_t squad, FormationKind formation);
+    void setWaiting(EntityId id) { if (Unit* u = mutableUnit(id)) u->waiting = true; }
+    bool awaitOrders(Unit& u);
     // Formations (world_formation.cpp). Whether he fights in his formation now: he has one, squad-mates stand by him, he
     // is not broken and not disordered.
     bool formed(const Unit& u) const;

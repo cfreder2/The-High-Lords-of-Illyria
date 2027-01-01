@@ -67,6 +67,115 @@ V3 conqBefore(const sim::Region& rg, const sim::World& w, V3 gate, V3 out, float
     return gate + out * want;
 }
 
+// The Long Walk's road over this ground (the owner, 2027-01-01: "along a well worn foot / road path"): the land's own road as
+// the army comes in by it, out of the west and up to each gate of the town, or through the field from one host to the other,
+// as wide as an army's feet make it. Each way begins at the gate (the foe's end of the field).
+constexpr float kWalkHalfM = 4.5f;
+std::vector<sim::Polyline> walkRoads(const sim::Region& rg, const sim::Continent::City* town, const sim::Vec3& origin, bool field) {
+    const float size = Battle::kWorldSize;
+    const auto flat = [](const V3& v) { return V3{v.x, v.y, 0}; };
+    const auto within = [&](const V3& p) { return p.x > 0 && p.y > 0 && p.x < size && p.y < size; };
+    // The road nearest a point, where on it, and how far off.
+    const auto nearest = [&](const V3& p, int but, int& road, size_t& seg, V3& at) {
+        float best = 1e9f;
+        for (size_t r = 0; r < rg.roads().size(); ++r) {
+            if (static_cast<int>(r) == but) continue;
+            const std::vector<sim::Vec3>& pts = rg.roads()[r].points;
+            for (size_t i = 0; i + 1 < pts.size(); ++i) {
+                const V3 a = flat(toV3(pts[i])), ab = flat(toV3(pts[i + 1])) - a;
+                const float l2 = ab.dot(ab), t = l2 > 0 ? std::clamp((p - a).dot(ab) / l2, 0.0f, 1.0f) : 0.0f;
+                const V3 q = a + ab * t;
+                if (const float d = (q - p).length(); d < best) best = d, road = static_cast<int>(r), seg = i, at = q;
+            }
+        }
+        return best;
+    };
+    // On along road `r` from `at` on its segment `seg`, to its end or the window's, the way that leads farther west.
+    const auto follow = [&](std::vector<V3>& way, int r, size_t seg, const V3& at) {
+        std::vector<V3> legs[2];
+        const std::vector<sim::Vec3>& pts = rg.roads()[static_cast<size_t>(r)].points;
+        for (size_t i = seg + 1; i < pts.size(); ++i) {
+            legs[0].push_back(flat(toV3(pts[i])));
+            if (!within(legs[0].back())) break;
+        }
+        for (size_t i = seg + 1; i-- > 0;) {
+            legs[1].push_back(flat(toV3(pts[i])));
+            if (!within(legs[1].back())) break;
+        }
+        // (A few strides to a road's end is no way out.)
+        const auto reach = [&](const std::vector<V3>& l) { return l.empty() || (l.back() - at).length() < 20 ? 1e9f : l.back().x; };
+        const std::vector<V3>& take = reach(legs[0]) <= reach(legs[1]) ? legs[0] : legs[1];
+        way.push_back(at);
+        way.insert(way.end(), take.begin(), take.end());
+    };
+    const auto outWest = [&](std::vector<V3>& way, int r, size_t seg, const V3& at) {
+        follow(way, r, seg, at);
+        for (int joins = 0; joins < 4 && within(way.back()); ++joins) {
+            int next = -1;
+            if (nearest(way.back(), r, next, seg, way.emplace_back()) > 20) {
+                way.pop_back();
+                break;
+            }
+            const V3 on = way.back();
+            way.pop_back();
+            r = next;
+            follow(way, r, seg, on);
+        }
+    };
+    std::vector<std::vector<V3>> ways;
+    int road = -1;
+    size_t seg = 0;
+    V3 at;
+    if (town != nullptr) {
+        const sim::Continent::Castle::Ring& ring = town->castle.rings.front();
+        for (const size_t edge : {ring.gateEdge, ring.gateEdge2}) {
+            if (edge == sim::Continent::Castle::Ring::kNoEdge) continue;
+            const V3 gate = flat(toV3((ring.corners[edge] + ring.corners[(edge + 1) % ring.corners.size()]) * sim::Fixed::fromRatio(1, 2) - origin));
+            if (nearest(gate, -1, road, seg, at) > 40) continue;
+            ways.push_back({gate});
+            outWest(ways.back(), road, seg, at);
+        }
+    } else {
+        // The field: in by the road behind the player's host, through both hosts, and out to the road again behind the other. At
+        // the Ford the road runs straight through both as it is.
+        const float mid = size / 2;
+        std::vector<V3> way;
+        if (field) {
+            way = {{mid + 130, mid - 40, 0}, {mid + 95, mid - 10, 0}, {mid + 60, mid, 0}, {mid, mid + 2, 0}, {mid - 50, mid - 1, 0}};
+            if (nearest({mid + 150, mid - 68, 0}, -1, road, seg, at) < 60) way.insert(way.begin(), at);
+        }
+        if (nearest({field ? mid - 98 : size, mid, 0}, -1, road, seg, at) < 120) outWest(way, road, seg, at);
+        ways.push_back(std::move(way));
+    }
+    std::vector<sim::Polyline> out;
+    for (const std::vector<V3>& way : ways) {
+        sim::Polyline line{{}, toFixed(kWalkHalfM)};
+        for (const V3& p : way)
+            if (line.points.empty() || (toV3(line.points.back()) - p).length() > 1.0f) line.points.push_back(toSim(p));
+        if (line.points.size() > 1) out.push_back(std::move(line));
+    }
+    return out;
+}
+
+// The place on a way this far from its beginning as the crow flies, with open ground for an army about it; else `other`.
+V3 campOn(const sim::Region& rg, const sim::World& w, const std::vector<sim::Polyline>& ways, V3 gate, float want, V3 other) {
+    for (const sim::Polyline& way : ways) {
+        if ((toV3(way.points.front()) - V3{gate.x, gate.y, 0}).length() > 15) continue;
+        for (const float far : {want, want + 8, want - 8, want + 16, want - 16})
+            for (size_t i = 0; i + 1 < way.points.size(); ++i) {
+                const V3 a = toV3(way.points[i]), b = toV3(way.points[i + 1]);
+                for (int k = 0; k < 8; ++k) {
+                    const V3 p = a + (b - a) * (static_cast<float>(k) / 8);
+                    if (std::abs(V3{p.x - gate.x, p.y - gate.y, 0}.length() - far) > 2) continue;
+                    bool open = true;
+                    for (const V3 d : {V3{0, 0, 0}, V3{16, 0, 0}, V3{-16, 0, 0}, V3{0, 16, 0}, V3{0, -16, 0}}) open = open && openFor(rg, w, p + d);
+                    if (open) return p;
+                }
+            }
+    }
+    return other;
+}
+
 // The field of the open-ground skirmish: the continent's own (sim::Continent::field), open grass west of Oakhaven Ford with
 // a hill, a wood by each host's flank and a bog set on it, the same for both hosts (Continent::setGround).
 sim::Vec3 fieldCentre(const sim::Continent& c) {
@@ -128,6 +237,7 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     few_ = setup.few;
     captive_ = setup.captive, easyWalk_ = setup.easy;
     nameSeed_ = seed;
+    longWalk_ = setup.dark && !setup.roster.empty(), walkTown_ = town;
     if (scenario_ == Scenario::Field && setup.arena > 0) {
         arena_ = std::clamp(setup.arena, 1, kArenaCount);
         const sim::SiteGround ground = arenaGround(arena_);
@@ -139,6 +249,10 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     if (siege) setUpSiege(*town, setup);
     else if (scenario_ == Scenario::Field) setUpField(setup);
     else setUpFord(setup);
+    // The Long Walk's army stands as it was drawn up until it is told what to do (the owner, 2027-01-01).
+    if (longWalk_)
+        for (const sim::Unit& u : world_->units())
+            if (u.owner == kPlayer) world_->setWaiting(u.id);
     if (siege) {
         if (!setup.defend && setup.siegeSeconds > 0) siegeLimit_ = static_cast<uint32_t>(setup.siegeSeconds) * sim::kTicksPerSecond;
         const sim::PlayerId keeper = setup.defend ? kPlayer : kEnemy;
@@ -154,6 +268,10 @@ void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM, cons
     cfg.wind = {sim::Fixed::fromRatio(1, 2), -sim::Fixed::fromRatio(1, 2), sim::Fixed::zero()};
     cfg.maxRemains = kMaxRemains;
     region_ = std::make_shared<const sim::Region>(sim::Region::fromContinent(*continent_, centre, kTerrainCells));
+    if (longWalk_) {
+        walk_ = walkRoads(*region_, walkTown_, region_->origin(), scenario_ == Scenario::Field);
+        if (!walk_.empty()) region_ = sim::wornRoads(*region_, walk_);
+    }
     // A set piece: its own ground over the middle of the field, and still air (the tactics lab measures with none).
     if (ground != nullptr) {
         region_ = sim::laidGround(*region_, *ground);
@@ -514,7 +632,11 @@ void Battle::muster(sim::PlayerId owner, const std::vector<Buy>& army, V3 anchor
     // them, engines at the back; horse on the wings of the front. One squad to a place of kSlotM across.
     // `enginesFirst` (a siege's besiegers): the engines are the front rank, at their throw from the gate, and the army stands
     // behind them out of the walls' bowshot until the engines have done their work (World::escortSpot calls up their guard).
-    constexpr float kSlotM = 28.0f, kRowM = 24.0f;
+    // An army that marched here (the Long Walk's) stands close, as one body: squads are six men now, and at the old 28 m from one to
+    // the next a host was strewn over a quarter of a mile, in the houses and over the river (the owner, 2027-01-01).
+    const bool close = roster != nullptr && owner == kPlayer;
+    const float kSlotM = close ? 13.0f : 28.0f, kRowM = close ? 11.0f : 24.0f, kLook = close ? 5.0f : 10.0f;
+    std::vector<V3> taken;
     constexpr int kAcross = 5;
     const float hand = mirrored ? -1.0f : 1.0f;
     const V3 right{facing.y * hand, -facing.x * hand, 0};
@@ -522,8 +644,11 @@ void Battle::muster(sim::PlayerId owner, const std::vector<Buy>& army, V3 anchor
     // 10 m each way so a squad does not form up on a cliff's lip or in a wood.
     const auto settle = [&](V3 p) {
         const auto clear = [&](V3 q) {
-            for (const V3 d : {V3{0, 0, 0}, V3{10, 0, 0}, V3{-10, 0, 0}, V3{0, 10, 0}, V3{0, -10, 0}})
+            for (const V3 d : {V3{0, 0, 0}, V3{kLook, 0, 0}, V3{-kLook, 0, 0}, V3{0, kLook, 0}, V3{0, -kLook, 0}})
                 if (!openFor(*region_, *world_, q + d)) return false;
+            if (close)
+                for (const V3& t : taken)
+                    if (V3{t.x - q.x, t.y - q.y, 0}.length() < 10.0f) return false;  // (another squad's ground)
             return true;
         };
         if (clear(p)) return p;
@@ -563,6 +688,7 @@ void Battle::muster(sim::PlayerId owner, const std::vector<Buy>& army, V3 anchor
     }
     const auto count = [](const Item& it) { return it.carried ? static_cast<int>(it.carried->men.size()) : it.type == UnitType::Hero ? 1 : sim::Conquest::squadSize(it.type); };
     const auto raise = [&](const Item& it, V3 at) {
+        taken.push_back(at);
         spawnSquad(it.name, owner, it.type, count(it), at, facing, it.fire);
         if (it.carried) seatCarried(*it.carried);
     };
@@ -599,7 +725,7 @@ void Battle::muster(sim::PlayerId owner, const std::vector<Buy>& army, V3 anchor
         bows.clear();
     }
     if (enginesFirst) rank(engines);
-    rank(bows);  // skirmishers: the bowmen out in front, to open the battle (the player's to pull back as he sets his line)
+    rank(bows);  // skirmishers: the bowmen out in front, to open the battle
     const float footRow = row;
     rank(foot);
     // The horse on either wing of the front rank, outside the foot.
@@ -759,7 +885,11 @@ void Battle::setUpSiege(const sim::Continent::City& town, const SkirmishSetup& s
                 rosters[c.type == UnitType::Hero ? 0 : (c.type == UnitType::Catapult ? engine++ : other++) % camps.size()].push_back(c);
             }
             for (size_t d = 0; d < camps.size(); ++d)
-                if (!rosters[d].empty()) muster(besieger, {}, conqBefore(*region_, *world_, camps[d], faces[d], off[d]), faces[d] * -1.0f, false, true, &rosters[d]);
+                if (!rosters[d].empty()) {
+                    // (On the road they came by, looking up it at the gate.)
+                    const V3 camp = campOn(*region_, *world_, walk_, camps[d], off[d], conqBefore(*region_, *world_, camps[d], faces[d], off[d]));
+                    muster(besieger, {}, camp, V3{camps[d].x - camp.x, camps[d].y - camp.y, 0}.normalized(), false, true, &rosters[d]);
+                }
             return;
         }
         std::vector<std::vector<Buy>> byCamp(camps.size());
@@ -849,6 +979,20 @@ void Battle::holdGates(sim::PlayerId holder) {
     for (size_t i = 0; i < world_->gates().size(); ++i) world_->keepGate(i, holder, holder == kPlayer);
 }
 
+bool Battle::onDoors(const Camera& camera, size_t gate, float x, float y, float pixelScale) const {
+    const sim::Gate& g = worldRegion().gates()[gate];
+    const V3 a = toV3(g.a), b = toV3(g.b);
+    const float top = static_cast<float>(g.top.toDouble()), margin = 6.0f * pixelScale;
+    float x0 = 1e30f, x1 = -1e30f, y0 = 1e30f, y1 = -1e30f;
+    for (int k = 0; k < 4; ++k) {
+        const V3& at = k & 1 ? b : a;
+        float px, py;
+        if (!camera.project({at.x, at.y, k & 2 ? top : at.z}, px, py)) return false;
+        x0 = std::min(x0, px), x1 = std::max(x1, px), y0 = std::min(y0, py), y1 = std::max(y1, py);
+    }
+    return x >= x0 - margin && x <= x1 + margin && y >= y0 - margin && y <= y1 + margin;
+}
+
 int Battle::gateAt(const Camera& camera, float x, float y, float pixelScale) const {
     int best = -1;
     float bestD2 = kSquadTapRadiusPx * pixelScale * kSquadTapRadiusPx * pixelScale;
@@ -860,7 +1004,9 @@ int Battle::gateAt(const Camera& camera, float x, float y, float pixelScale) con
         c.z = (c.z + static_cast<float>(gates[i].top.toDouble())) * 0.5f;
         float px, py;
         if (!camera.project(c, px, py)) continue;
-        const float d2 = (px - x) * (px - x) + (py - y) * (py - y);
+        // Anywhere on its doors (near to, they are far wider than a finger), or near the middle of them from far off.
+        float d2 = (px - x) * (px - x) + (py - y) * (py - y);
+        if (d2 >= bestD2 && onDoors(camera, i, x, y, pixelScale)) d2 = bestD2 * 0.99f;
         if (d2 < bestD2) {
             bestD2 = d2;
             best = static_cast<int>(i);

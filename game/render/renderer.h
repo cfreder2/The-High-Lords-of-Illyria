@@ -216,6 +216,7 @@ private:
     bool showUnits_ = true;
     struct Program {
         GLuint id = 0;
+        GLint worn = -1;
         GLint viewProj = -1, eye = -1, heights = -1, cells = -1, cellSize = -1;
         GLint time = -1, gameSeconds = -1, camDist = -1, pxScale = -1, camRight = -1;
         GLint water = -1, sway = -1, ground = -1, road = -1, waterTex = -1, hole = -1, ruin = -1, graves = -1, gravesAll = -1;
@@ -297,6 +298,7 @@ private:
     std::vector<uint8_t> burn_;                    // RGBA
     std::vector<uint8_t> fireTileDirty_, fireTileDrawn_;
     std::vector<uint32_t> fireTiles_;              // the quads drawn
+    float worn_ = 0;  // uWorn: this battle is one of the Long Walk's
     bool bareGround_ = false;                      // a blast has bared some ground (the plants read the map)
     std::vector<uint32_t> hotCells_;               // the texels alight at the last tick sent
     struct WarmCell {

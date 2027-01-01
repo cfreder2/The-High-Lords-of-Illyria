@@ -1725,6 +1725,10 @@ bool Battle::pressBegin(const Camera& camera, float x, float y, float pixelScale
         return false;
     }
     drag_.mode = Drag::Mode::Facing;
+    // On something to attack, a press is that attack however slow the finger: no line is laid (a gate pressed for a third of a
+    // second was marched to, and not battered).
+    const Intent intent = turnInPlace ? Intent::None : intentAt(camera, x, y, pixelScale);
+    drag_.target = intent == Intent::Attack || intent == Intent::AttackObject;
     drag_.tip = drag_.anchor;
     // Until dragged: there, facing as they do now.
     drag_.facing = selKeep_ ? selectionShape().front : selectionFacing();
@@ -1741,7 +1745,7 @@ void Battle::updateGhost() {
 void Battle::pressMove(const Camera& camera, float x, float y) {
     drag_.x1 = x;
     drag_.y1 = y;
-    if (drag_.mode != Drag::Mode::Facing) return;
+    if (drag_.mode != Drag::Mode::Facing || drag_.target) return;
     V3 hit;
     if (!pickFloor(camera, x, y, hit)) return;
     drag_.tip = hit;
@@ -1766,6 +1770,7 @@ void Battle::pressEnd(const Camera& camera, float x, float y, bool cancelled, bo
         else selectInRect(camera, d.x0, d.y0, x, y, additive);
         return;
     }
+    if (d.target) return orderTap(camera, d.x0, d.y0, d.pixelScale, additive);
     const bool force = marchKey_ || orderMode_ == OrderMode::ForceMarch;
     orderMode_ = OrderMode::Normal;
     OrderScope scope(*this, additive);

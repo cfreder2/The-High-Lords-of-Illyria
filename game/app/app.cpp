@@ -316,6 +316,13 @@ void startOpening() {
     app->introStartMs = 0;
 }
 
+// A battle that just starts: the view on his own men, the horn, and the clock running.
+void startAtOnce() {
+    frameCamera();
+    app->battle->setDeploying(true);
+    app->battle->beginBattle();
+}
+
 // A short glide to a place, the view's height and heading kept (the first battle's next step is out of sight).
 void glideTo(const V3& at) {
     app->introFrom = app->camera.target();
@@ -354,7 +361,7 @@ void stepIntro(double now) {
 Scenario gScenario = Scenario::Ford;
 illyria::game::SkirmishSetup gSetup;  // the Skirmish screen's army and side, kept for a restart
 Battle::AiSkill gSkill = Battle::AiSkill::Normal;
-bool gDeploy = false;  // the skirmish waits for the player to set his line, and opens on the other host ("deploy":1)
+bool gDeploy = false;  // a battle that waits for the player to begin it ("deploy":1): the first battle and scripts only; from the menu a battle just starts
 // The March (march.h): the book kept between its battles; whether the battle on the screen is one of them, which, and
 // whether its end has been written into the book (settleMarch). A march's battle is fought once: there is no Again.
 std::unique_ptr<March> gMarch;
@@ -3208,7 +3215,7 @@ ILLYRIA_API void illyria_restart() {
     newBattle();
     app->renderer.reset(*app->battle);
     if (gDeploy) startOpening();
-    else frameCamera();
+    else startAtOnce();
 }
 // The deployment is done: the battle's clock starts (Enter on the desktop, the page's Begin).
 ILLYRIA_API void illyria_begin_battle() {
@@ -4942,7 +4949,10 @@ static void endState(const Battle& b, std::string& s) {
                   b.routedSide() == illyria::sim::RoutRule::kNobody ? -1 : static_cast<int>(b.routedSide()), b.pursuitSeconds(), b.over() ? "true" : "false", b.endingLine().c_str());
     s += buf;
     if (gFirst) s += ",\"first\":true";
-    if (!gFirst && b.deploying() && b.capturePoint().active() && b.capturePoint().neutral()) {  // where the flag is to go up, while he sets his line
+    // The first seconds of a battle: its objective in a line, and where the flag is to go up.
+    const bool opening = b.deploying() || (b.world().tick() < 8 * static_cast<uint32_t>(illyria::sim::kTicksPerSecond) && !b.over());
+    s += std::string(",\"opening\":") + (opening ? "true" : "false");
+    if (!gFirst && !b.mode() && !b.borrowing() && opening && b.capturePoint().active() && b.capturePoint().neutral()) {
         V3 at = toV3(b.capturePoint().at());
         at.z = b.heightAt(at.x, at.y) + 15.0f;
         float x = 0, y = 0;
@@ -5341,11 +5351,11 @@ static int startMode(const char* id, const char* options) {
         }
 #endif
         gSkill = gMarch->easy ? Battle::AiSkill::Easy : Battle::AiSkill::Normal;
-        gDeploy = optionNumber(opts, "deploy", 1) != 0;
+        gDeploy = optionNumber(opts, "deploy", 0) != 0;
         newBattle();
         app->renderer.reset(*app->battle);
         if (gDeploy) startOpening();
-        else frameCamera();
+        else startAtOnce();
         return 1;
     }
     gMarchBattle = false;
@@ -5389,7 +5399,7 @@ static int startMode(const char* id, const char* options) {
         newBattle();
         app->renderer.reset(*app->battle);
         if (gDeploy) startOpening();
-        else frameCamera();
+        else startAtOnce();
         return 1;
     }
     if (mode == "conquest") {
