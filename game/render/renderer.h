@@ -60,8 +60,8 @@ public:
     void setSunSky(int from, int to, float t);
     // The same over a single battle (a march's, under the Darkness): on, the sky set by setSunSky is this battle's too.
     void setBattleHour(bool on) { battleHour_ = on; }
-    // The unburied dead of old battlefields (sim::Conquest::Field), a Conquest's: the bones where each lies, with his blade
-    // in the ground by him; and, over a field that stirs, a pale light above each after dark.
+    // The unburied dead of old battlefields (sim::Conquest::Field), a Conquest's: the bones of each, lying as he fell with
+    // his arms by him (pushBones); and, over a field that stirs, a pale light above each after dark.
     struct Grave {
         V3 at;
         uint32_t seed = 0;
@@ -80,6 +80,7 @@ public:
     struct Digger {
         V3 at, to;            // where he digs, and where the earth goes
         bool resting = false;  // he stands by, leaning on it
+        bool hauling = false;  // no spade: he hauls on a rope made fast at `to` (a banner's pole)
     };
     void setDiggers(std::unordered_map<size_t, Digger> diggers) { diggers_ = std::move(diggers); }
     // The earth that has left their spades since this was last asked: where from, and how fast.
@@ -184,6 +185,9 @@ public:
         float height = 10, raised = 1, size = 3;
         V3 colour{1, 1, 1};
         float girth = 1;  // the pole's thickness, over what its height gives it
+        float lean = 0, leanTo = 0;  // how far over it lies (radians from upright), and which way
+        float fly = 1;    // how much of the cloth has shaken out of its roll; 0: none of it seen
+        float mound = 0;  // the earth heaped and trodden about its foot
     };
     void setFlags(const std::vector<Flag>& flags);
     // The towns under the Darkness's frost: where, how far it reaches, and how far out it has broken (0: not at all). Those
@@ -461,6 +465,16 @@ public:
         V3 at;
         float leanX = 0, leanY = 0, wide = 1, strength = 0, tall = 60;
     };
+    // What the towns' buildings wear (docs/BUILDING_TREES.md), put up as the work goes: `up`, how much of it stands.
+    struct Trim {
+        enum Kind : uint8_t { Targets, Tack, Forge, Wheels, Arms, Awning, Banner, Hoarding, Count };
+        Kind kind = Targets;
+        V3 at;           // the foot of it, on the wall
+        float yaw = 0;   // the way out of the wall
+        float wide = 1, tall = 1, up = 1;
+        V3 tint{1, 1, 1};
+    };
+    void setTrims(const std::vector<Trim>& trims);
     void setTombs(const std::vector<Tomb>& tombs, const std::vector<Beam>& beams);
     // For before/after comparisons: off, the sites are drawn as before the models.
     void enableModels(bool on) {
@@ -536,6 +550,8 @@ private:
         float load = 0;
     };
     std::vector<Spade> spades_;
+    std::vector<std::pair<V3, V3>> ropes_;  // in the hands of men hauling: from, to
+    std::vector<std::pair<V3, float>> mounds_;
     // Giants with boulders (sim::Unit::hurl): each from his stoop until his arms are down, and where his boulder was last drawn.
     struct Heaving {
         float beat = 0, share = 0;
@@ -595,6 +611,7 @@ private:
     std::unordered_map<uint32_t, MountShown> mounts_;
     void pushMounts(ManPass& pass);
     void pushChildren(ManPass& pass);  // the twins
+    void pushBones(ManPass& pass);     // the unburied dead of old fields (setGraves): each a skeleton lying as he fell
     struct ChildShown {
         skinned::Memory memory;
         float beat = 0;
@@ -723,7 +740,7 @@ private:
     void makeArrows();
     void uploadArrows(const Battle& battle, const Camera& camera, const std::vector<float>& arrows);
     void drawArrows(const Camera& camera, double timeSeconds, float gameSeconds);
-    static float arrowState(const Battle& battle, const V3& pos, const V3& dir);
+    static float landedArrow(const Battle& battle, V3& pos, const V3& dir);
     Batch nearArrows_;
     std::vector<float> nearArrowData_;
     GLuint arrowMesh_ = 0;
@@ -736,6 +753,8 @@ private:
     struct StoneLook {
         float q[4] = {0, 0, 0, 1};
         bool seen = false;
+        float blood = 0, mud = 0;    // what it has rolled through, and keeps where it stops (0 to 1; boulderSurface)
+        std::vector<uint32_t> men;   // whom it has struck
     };
     std::map<sim::EntityId, StoneLook> stoneLooks_;
     void trackStones(const Battle& battle, float dt);
@@ -821,13 +840,12 @@ public:
     // stands on dark land is dark.
     void liftFog(float share) { fogLift_ = share; }  // 1: the whole land shows, as if it had all been seen
     // What is picked or pointed at in a town: up to three boxes on the ground whose buildings shine (x, y, half widths, how much),
-    // the last of them the one building, roped off with dots; and the town's own ring (`r` 0: none).
+    // the last of them the one building. The light alone says it: no ring or dots (the owner, 2027-01-02).
     struct Glow {
         float x = 0, y = 0, hx = 0, hy = 0, k = 0;
     };
     struct TownPick {
         Glow glow[3];
-        float x = 0, y = 0, r = 0;
     };
     void setTownPick(const TownPick& p) { townPick_ = p; }
     void setFog(const std::vector<uint8_t>& squares, int cols, int rows, float cell, float x, float y);
@@ -913,7 +931,7 @@ private:
     // Cities, castles and the places heroes explore, across the whole continent.
     MeshBatch walls_, parapets_, towers_, banners_, cityHouses_, ruins_, temples_, sages_;
     MeshBatch drums_, keeps_, stairs_, galleries_;
-    // What stands about a town's houses (meshes.h well ... barrel): drawn only, a man walks through them.
+    // What stands about a town's houses (meshes.h well ... barrel): where Continent::yardOf has them, which a man walks round.
     enum Yard { kWell, kWoodpile, kCart, kStall, kFence, kBarrel, kYardKinds };
     MeshBatch yard_[kYardKinds];
     MeshBatch gates_, brokenGates_, leavesLeft_, leavesRight_;  // shut, broken, and the leaves of those swinging
@@ -939,6 +957,11 @@ private:
     GLuint territoryTex_ = 0;
     float territoryInfo_[4] = {0, 0, 0, 0};
     void makePorts();
+    MeshBatch trims_[Trim::Count];
+    // Those going up, a piece at a time: each its own mesh, drawn as far as it is built.
+    MeshBatch trimsRising_[6];
+    int risingKind_[6] = {-1, -1, -1, -1, -1, -1};
+    std::vector<Mesh> trimMeshes_;
     MeshBatch portBays_, portPlanks_, portShips_, portCloth_, portCrates_, portBarrels_;  // renderer_ports.cpp
     MeshBatch ships_, sails_, piers_;  // the conquest's boats and ports
     MeshBatch bridges_;  // every bridge on the continent, one world-space mesh
@@ -989,11 +1012,11 @@ private:
 // Order markers (renderer_orders.cpp): destinations, targets, attack lines.
 void pushOrderMarks(const Battle& battle, float seconds, std::vector<float>& decals);
 // How far the selected shooters reach: a ring of dots for each kind (renderer_orders.cpp).
-void pushRangeRings(const Battle& battle, float seconds, std::vector<float>& decals);
+void pushRangeRings(const Battle& battle, float seconds, float near, std::vector<float>& decals);
+void pushLeadRings(const Battle& battle, float seconds, float near, std::vector<float>& decals);
 void pushRallyRing(const Battle& battle, float seconds, std::vector<float>& decals);
 // A match's circle on the ground (BattleMode::ring): the holder's colour, or contested, or empty.
 void pushModeRing(const Battle& battle, float seconds, std::vector<float>& decals);
-void pushTownPick(const Battle& battle, const Renderer::TownPick& pick, float seconds, std::vector<float>& decals);
 void pushSatchelMarks(const Battle& battle, float seconds, std::vector<float>& decals);
 // Where the selected catapults' boulders would come down (a ring) and roll (a line of dots fading out to where each
 // would lie): Battle::stoneForecasts (renderer_orders.cpp).

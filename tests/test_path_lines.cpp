@@ -106,11 +106,9 @@ TEST(drawing_the_paths_changes_nothing_in_the_battle) {
     const std::vector<RouteLine> forced = b.pathLines(false, false);
     CHECK(!forced.empty());
     for (const RouteLine& l : forced) CHECK(l.stance == Stance::Move);
-    // Not selected, a moment after the order: still shown, fading; later, gone.
+    // Only the selected show theirs ("only show paths for selected", the owner, 2027-01-02): let go of, gone at once.
     b.clearSelection();
     b.advance(0.05);
-    CHECK(!b.pathLines(false, false).empty());
-    run(b, 4);
     CHECK(b.pathLines(false, false).empty());
 }
 

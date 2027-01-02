@@ -65,7 +65,7 @@ void Renderer::uploadTraps(const Battle& battle, float gameSeconds, std::vector<
                 for (int k = 0; k < left; ++k) {
                     const V3 p = ground(at + d * kPlace[k][0] + side * kPlace[k][1]);
                     const Quat q = mul(about(kUp, rnd(seed + static_cast<uint32_t>(k)) * 6.28f), about({1, 0, 0}, rnd(seed * 3 + static_cast<uint32_t>(k)) * 6.28f));
-                    put(boulders, p + V3{0, 0, 0.5f + kPlace[k][2]}, q.q, {1.15f, 1.15f, 1.15f}, {1, 1, 1});
+                    put(boulders, p + V3{0, 0, 0.5f + kPlace[k][2]}, q.q, {1.15f, 1.15f, 1.15f}, {1, 0, 0});
                 }
                 if (left > 0) shadow(at, 2.4f);
                 chock(0.95f, 2.0f);
@@ -73,7 +73,7 @@ void Renderer::uploadTraps(const Battle& battle, float gameSeconds, std::vector<
             }
             case sim::Trap::Kind::Giant:
                 if (left > 0) {
-                    put(boulders, at + V3{0, 0, 1.4f}, about({0.6f, 0.8f, 0}, rnd(seed) * 6.28f).q, {3.05f, 3.05f, 3.05f}, {1.02f, 0.99f, 0.95f});
+                    put(boulders, at + V3{0, 0, 1.4f}, about({0.6f, 0.8f, 0}, rnd(seed) * 6.28f).q, {3.05f, 3.05f, 3.05f}, {1, 0, 0});
                     shadow(at, 2.6f);
                 }
                 chock(1.6f, 1.3f);

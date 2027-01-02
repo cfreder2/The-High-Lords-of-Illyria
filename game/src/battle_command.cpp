@@ -1607,7 +1607,7 @@ void Battle::tap(const Camera& camera, float x, float y, float pixelScale, bool 
             case K::Obstacle: orderAttackObject(pick); return;
             case K::Piece:
             case K::Keg:
-            case K::Ground: orderAttackGround(pick.at); return;
+            case K::Ground: orderAttackGround(pick.at, !forceKey_); return;  // (Ctrl: arrows and stones alone)
             case K::None: return;
         }
     }

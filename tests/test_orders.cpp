@@ -221,6 +221,11 @@ TEST(the_catapults_boulder_forecast_is_shown_for_the_ground_they_are_ordered_to_
     // (Away from the town, which lies ahead of them: back the way they came.)
     const V3 front = illyria::game::toV3(b.world().units()[engines[0] - 1].facing);
     const V3 mark = at - front * 70.0f;
+    // (An order at the ground is one stone each: loaded, they throw it at once and there is no more to show. The next is
+    // shown for as long as they wind for it.)
+    b.orderAttackGround(mark);
+    b.advance(0.1);
+    CHECK(b.stoneForecasts().empty());
     b.orderAttackGround(mark);
     b.advance(0.1);
     const std::vector<Battle::StoneForecast> shown = b.stoneForecasts();
@@ -483,4 +488,76 @@ TEST(a_battle_with_a_queue_is_deterministic_and_hashes_the_queue_only_while_ther
     constexpr uint64_t kGolden = 0x6e0d20da8db25e19;  // (was 0x28b9d0a0bf4ad199 before squads marched as one body, the crescent and the circle, and the computer learning the new orders, 2026-12-31: docs/ORDERS_PLAN.md, steps 2 and 3; docs/BALANCE.md, "The computer's new orders") (was 0x8fc07ea23e745b39 before men on foot ran, each with his own pace and wind, and arrows hurt a running man more: docs/GAME_DESIGN.md, "Running and Wind") (was 0x30c7d5949b3ce239 before men closed up to go through a gap, held a breach they were not ordered through and planned their way anew when they got nowhere (Unit::stallAt is hashed), and an arrow a shield catches stayed in it: docs/GAME_DESIGN.md, "A crowd at a gap") (was 0x730f7d4d7c645fc6 before fire was bought: light cavalry and archers are raised plain, with no bottle and no fire arrows, and a squad is given fire for gold (the scene's one archer has no fire arrows: docs/BALANCE.md, "Fire is bought"); was 0x9e76becec350c7ef before the tactics lab (the men's turn in a tick by the toss of a coin, the time between blows swaying, closed ranks covering each other man to man, the wedge through one rank, softer squad shocks for a flank, a running man let go: docs/BALANCE.md); was 0xa13807e3b5d2af5c before bowmen carried fire arrows: docs/GAME_DESIGN.md §4.2.2.1; the first with a queue)
     if (play(true) != kGolden) std::printf("  queue checksum: 0x%016llx\n", static_cast<unsigned long long>(play(true)));
     CHECK(play(true) == kGolden);
+}
+
+TEST(a_click_on_the_ground_is_one_shot_each_and_spends_no_fire) {
+    Battle b(11);
+    std::vector<EntityId> men;
+    size_t bows = 0, throwers = 0;
+    for (const Unit& u : b.world().units())
+        if (u.owner == 0 && u.alive() && u.stats.ranged.muzzleSpeed > Fixed::zero()) {
+            men.push_back(u.id);
+            (u.stats.ranged.kind == ProjectileKind::Arrow || u.stats.ranged.kind == ProjectileKind::Stone ? bows : throwers) += 1;
+        }
+    CHECK(bows > 0);
+    CHECK(throwers > 0);
+    V3 at{};
+    for (const EntityId id : men) at = at + illyria::game::toV3(b.world().units()[id - 1].pos) * (1.0f / static_cast<float>(men.size()));
+    b.select(men);
+    b.orderAttackGround(at - illyria::game::toV3(b.world().units()[men[0] - 1].facing) * 60.0f, false);
+    b.advance(0.1);
+    size_t told = 0;
+    for (const EntityId id : men) {
+        const Unit& u = b.world().units()[id - 1];
+        const bool plain = u.stats.ranged.kind == ProjectileKind::Arrow || u.stats.ranged.kind == ProjectileKind::Stone;
+        CHECK(plain || !u.hasAttackTarget);
+        told += u.hasAttackTarget;
+    }
+    CHECK(told == bows);
+    for (int k = 0; k < 200; ++k) b.advance(0.1);
+    for (const EntityId id : men) {
+        const Unit& u = b.world().units()[id - 1];
+        if (u.hasAttackTarget) std::printf("  still at it: type %d, %.0f m from the mark, loosed %d\n", static_cast<int>(u.stats.type), (u.attackTarget - u.pos).flat().length().toDouble(), static_cast<int>(u.shotTick));
+        CHECK(!u.hasAttackTarget);
+    }
+}
+
+TEST(a_click_on_a_watchtower_is_at_the_men_up_on_it) {
+    // (The owner: "I'm trying to attack the archers up on archer towers, but it's just picking the tower?")
+    Battle b(11, illyria::game::Scenario::Siege);
+    auto& w = const_cast<illyria::sim::World&>(b.world());
+    int tower = -1;
+    for (size_t i = 0; i < w.works().size() && tower < 0; ++i)
+        if (w.works()[i].def.kind == illyria::sim::Work::Kind::Watchtower && w.works()[i].standing()) tower = static_cast<int>(i);
+    CHECK(tower >= 0);
+    if (tower < 0) return;
+    const auto& def = w.works()[static_cast<size_t>(tower)].def;
+    // One foe of theirs up there, and everyone else of theirs off it.
+    EntityId foe = kNoEntity;
+    std::vector<EntityId> bows, swords;
+    for (const Unit& u : w.units()) {
+        if (!u.alive()) continue;
+        if (u.owner != Battle::kPlayer && foe == kNoEntity) foe = u.id;
+        if (u.owner == Battle::kPlayer && u.stats.ranged.muzzleSpeed > illyria::sim::Fixed::zero() && u.stats.ranged.kind == illyria::sim::ProjectileKind::Arrow) bows.push_back(u.id);
+        if (u.owner == Battle::kPlayer && u.stats.ranged.muzzleSpeed <= illyria::sim::Fixed::zero()) swords.push_back(u.id);
+    }
+    CHECK(foe != kNoEntity && !bows.empty() && !swords.empty());
+    for (const Unit& u : w.units())
+        if (u.owner != Battle::kPlayer && u.id != foe && (u.pos - def.a).flat().length() < illyria::sim::Fixed::fromInt(4)) const_cast<Unit&>(u).hp = 0;
+    Unit& man = const_cast<Unit&>(w.units()[foe - 1]);
+    man.pos = def.a, man.pos.z = def.a.z + def.height, man.perch = tower;
+    const V3 foot = illyria::game::toV3(def.a), top = foot + V3{0, 0, static_cast<float>(def.height.toDouble())};
+    illyria::game::Camera cam;
+    cam.setBounds(Battle::kWorldSize);
+    cam.setViewport(800, 600);
+    cam.setHeightFn([&b](float x, float y) { return b.heightAt(x, y); });
+    cam.lookAt(foot.x, foot.y, 45);
+    float tx, ty, fx, fy;
+    CHECK(cam.project(top + V3{0.8f, 0, 0.1f}, tx, ty) && cam.project(foot + V3{0, 0, 0.3f}, fx, fy));
+    using K = Battle::Pick::Kind;
+    b.select(bows);
+    CHECK(b.pickAt(cam, tx, ty, 1.0f).index == static_cast<int>(foe) - 1);
+    CHECK(b.pickAt(cam, fx, fy, 1.0f).kind == K::Enemy);  // its legs: him too, for those who can shoot him
+    b.select(swords);
+    CHECK(b.pickAt(cam, fx, fy, 1.0f).kind == K::Work);   // those who cannot go at the timber
 }

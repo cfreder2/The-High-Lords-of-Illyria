@@ -53,7 +53,7 @@ std::vector<RouteLine> mergeRoutes(const std::vector<RouteIn>& routes, float tol
         Group* home = nullptr;
         float nearest = 1e30f;
         for (Group& g : groups) {
-            if (g.rep->stance != r.stance || g.rep->quarry != r.quarry || g.rep->number != r.number || g.rep->pending != r.pending) continue;
+            if (g.rep->stance != r.stance || (g.rep->quarry != r.quarry && tolerance < 20) || g.rep->number != r.number || g.rep->pending != r.pending) continue;
             const float d = flatDist(g.end, end);
             if (tol >= 0 && d <= tol && flatDist(g.mid, mid) <= (r.squad >= 0 && g.rep->squad == r.squad ? 4 : 2) * tol && d < nearest) {
                 home = &g;

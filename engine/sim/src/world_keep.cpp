@@ -53,6 +53,15 @@ constexpr Fixed kSlotTolerance = Fixed::fromInt(2);
 // An archer at an embrasure: this near it (flat) and this near its height.
 constexpr Fixed kEmbrasureTolerance = Fixed::fromRatio(6, 5);
 constexpr Fixed kEmbrasureHeight = Fixed::fromRatio(3, 2);
+// Shot at through a broken gate (World::answerShots). A man hit so lately is under fire; nobody hit for so long, it is over.
+// They go out at bowmen this near the door, if their strength is this much of what stands about the nearest of them, or, whatever
+// the odds, once they have been shot at so long; and keep at it so long.
+constexpr uint32_t kStungLately = 3 * kTicksPerSecond, kStungQuiet = 90 * kTicksPerSecond, kStungLong = 45 * kTicksPerSecond, kOutLong = 40 * kTicksPerSecond;
+constexpr Fixed kOutReach = Fixed::fromInt(90), kBowGroup = Fixed::fromInt(20);
+constexpr int64_t kOutOddsPct = 60;
+// Out of sight: in files beside the gateway, against the wall, so far past the barricade's end.
+constexpr Fixed kBesideGate = Fixed::fromInt(3);
+constexpr int32_t kBesideFiles = 6;
 // At most this many bowmen of a garrison stand forward on its outworks (a third of them, World::forwardPosts; a quarter
 // and ten before the watchtowers of every door were manned).
 constexpr size_t kForwardMost = 12;
@@ -197,6 +206,14 @@ void World::keepDoors(const std::vector<size_t>& doors) {
     // soon as they had a place there, and sent in again, to and fro in the bailey's doorway.)
     if (const Rampart* keep = lastStand(doors))
         std::erase_if(foot, [&](const Keeper& k) { return withinRing(*keep, k.u->pos) || (k.u->hasMoveTarget && withinRing(*keep, k.u->moveTarget)); });
+
+    if (config_.garrisonAnswers && gates_[doors.front()].recalls) {
+        std::vector<Unit*> men;
+        for (const Keeper& k : foot) men.push_back(k.u);
+        bool within = false;
+        for (size_t d = 0; d < nd; ++d) within = within || inside[d] > 0;
+        if (answerShots(doors, men, within)) foot.clear();
+    }
 
     // A door's horseshoe for n men: the places the wall or a house leaves free, the middle rank deepest, the wings bent in toward
     // the doors.
@@ -433,6 +450,105 @@ void World::keepDoors(const std::vector<size_t>& doors) {
         if (formedUp)
             st.openUntil = std::max(st.openUntil, tick_ + static_cast<uint32_t>(kLureOpenSeconds * kTicksPerSecond));
     }
+}
+
+bool World::answerShots(const std::vector<size_t>& doors, const std::vector<Unit*>& men, bool inside) {
+    // The owner, 2027-01-02: "the enemy just sits behind the gate and I just shoot them with arrows", "why don't they just leave
+    // the keep and attack me?" They stood in their horseshoe, in plain sight through the broken gate, till the last was dead.
+    const Region& rg = *config_.region;
+    GateState& lead = gates_[doors.front()];
+    const auto middle = [&](size_t d) { return (rg.gates()[d].a + rg.gates()[d].b) * Fixed::fromRatio(1, 2); };
+    size_t door = kNoGate;
+    for (const size_t d : doors)
+        if (door == kNoGate && gates_[d].broken()) door = d;
+    if (door == kNoGate || men.empty()) return false;
+    // The bowman who hit one of them lately (of several the one nearest the door).
+    const Vec3 mid = middle(door);
+    const Unit* bow = nullptr;
+    for (const Unit* m : men) {
+        if (m->shotTick == 0 || tick_ + 1 - m->shotTick > kStungLately) continue;
+        const Unit* by = findUnit(m->struckBy);
+        if (by == nullptr || !by->alive() || by->owner == lead.holder || !missileTroop(by->stats)) continue;
+        if (bow == nullptr || (by->pos - mid).flat().lengthSq() < (bow->pos - mid).flat().lengthSq()) bow = by;
+    }
+    if (lead.stungSince != 0 && tick_ - lead.stungTick > kStungQuiet && (lead.outTick == 0 || tick_ - lead.outTick > kOutLong)) lead.stungSince = lead.stungTick = lead.outTick = 0;
+    if (bow != nullptr) {
+        if (lead.stungSince == 0) lead.stungSince = tick_;
+        lead.stungTick = tick_;
+    }
+    if (lead.stungSince == 0 || inside) return false;  // (foes among them: the ordinary defence)
+    // Out at them?
+    bool out = lead.outTick != 0 && tick_ - lead.outTick <= kOutLong;
+    if (!out && tick_ - lead.stungSince > kStungLong) out = true, lead.outTick = tick_;  // (they will not be starved in a corner)
+    if (!out && bow != nullptr && (bow->pos - mid).flat().length() < kOutReach) {
+        int64_t ours = 0, theirs = 0;
+        for (const Unit* m : men) ours += fightingPower(*m);
+        nearbyNotOf(lead.holder, bow->pos.x, bow->pos.y, kBowGroup, [&](uint32_t i) {
+            const Unit& o = units_[i];
+            if (o.alive() && !o.routed && o.owner != lead.holder && (o.pos - bow->pos).flat().length() < kBowGroup) theirs += fightingPower(o);
+        });
+        out = ours * 100 >= theirs * kOutOddsPct;
+        if (out) lead.outTick = tick_;
+    }
+    if (out) {
+        for (Unit* m : men) {
+            if (m->waiting || m->engaged || m->foe != kNoEntity || m->targetUnit != kNoEntity) continue;
+            // A bowman first; any foe where there is none left.
+            Unit* mark = nullptr;
+            Fixed best;
+            nearbyNotOf(lead.holder, m->pos.x, m->pos.y, kOutReach, [&](uint32_t i) {
+                Unit& o = units_[i];
+                if (!o.alive() || o.routed || o.owner == lead.holder || o.inAir() || o.flight != Unit::Flight::Grounded || (o.pos - mid).flat().length() > kOutReach) return;
+                const Fixed d = (o.pos - m->pos).flat().length() + (missileTroop(o.stats) ? Fixed::zero() : Fixed::fromInt(30));
+                if (mark == nullptr || d < best || (d == best && o.id < mark->id)) mark = &o, best = d;
+            });
+            if (mark == nullptr) continue;
+            m->hasMoveTarget = false;
+            Command c{m->owner, m->id, Command::Type::AttackUnit, {}};
+            c.targetUnit = mark->id;
+            applyCommand(c);
+            m->stationed = true;
+        }
+        return true;
+    }
+    // Beside the gateway, half of them on each hand, facing its mouth: nobody outside sees them, and who comes in has them on
+    // both flanks.
+    const Gate& g = rg.gates()[door];
+    const Rampart& ring = rg.ramparts()[static_cast<size_t>(g.ring)];
+    const Fixed width = (g.b - g.a).flat().length();
+    const Vec3 along = (g.b - g.a).flat() / max(Fixed::fromRatio(1, 10), width);
+    std::vector<Vec3> places;
+    for (int32_t k = 0; k < static_cast<int32_t>(men.size()) * 4 && places.size() < men.size(); ++k) {
+        const int32_t file = k / 2 % kBesideFiles, rank = k / 2 / kBesideFiles;
+        const Fixed lateral = width / 2 + kBesideGate + kSlotGap * file;
+        Vec3 p = mid - g.out * (ring.halfThick * 2 + Fixed::fromRatio(3, 2) + kSlotGap * rank) + along * (k % 2 ? -lateral : lateral);
+        p.z = rg.terrain().heightAt(p.x, p.y);
+        if (courtyardSpot(ring, p)) places.push_back(p);
+    }
+    std::vector<Vec3> way;
+    std::vector<uint8_t> used(places.size(), 0);
+    std::vector<Unit*> seek;
+    for (Unit* m : men) {
+        size_t at = places.size();
+        for (size_t i = 0; i < places.size() && at == places.size(); ++i)
+            if (!used[i] && ((m->hasMoveTarget ? m->moveTarget : m->pos) - places[i]).flat().lengthSq() < kSlotTolerance * kSlotTolerance) at = i;
+        if (at < places.size()) used[at] = 1;
+        else seek.push_back(m);
+    }
+    for (Unit* m : seek) {
+        if (m->waiting || m->engaged || m->foe != kNoEntity) continue;
+        size_t best = places.size();
+        for (size_t i = 0; i < places.size(); ++i)
+            if (!used[i] && (best == places.size() || (places[i] - m->pos).flat().lengthSq() < (places[best] - m->pos).flat().lengthSq())) best = i;
+        if (best == places.size() || !nav_->findPath(m->pos, places[best], way, m->stats.gait)) continue;
+        used[best] = 1;
+        m->targetUnit = kNoEntity;
+        m->routeFrom = m->pos;
+        beginMove(*m, places[best], Fixed::zero(), mid - places[best]);
+        planPath(*m, places[best]);
+        m->stationed = true;
+    }
+    return true;
 }
 
 // ---------------------------------------------------------------- the keep's last stand

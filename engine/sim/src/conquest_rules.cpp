@@ -304,7 +304,7 @@ void Conquest::deliverTransits() {
         const CityState& cs = cities_[static_cast<size_t>(where)];
         Stack* home = nullptr;
         for (Stack& st : stacks_)
-            if (st.owner == t.owner && st.cx == cs.cx && st.cy == cs.cy && st.armies.size() < kMaxStack && st.path.empty()) home = &st;
+            if (st.owner == t.owner && st.cx == cs.cx && st.cy == cs.cy && st.armies.size() < kMaxStack && st.path.empty() && !st.garrison) home = &st;
         if (!home) home = &newStack(t.owner, cs.cx, cs.cy);
         home->armies.push_back(t.army);
     }
@@ -324,8 +324,8 @@ uint32_t Conquest::raise(uint8_t owner, int32_t cx, int32_t cy, const std::vecto
 
 int32_t Conquest::income(uint8_t side) const {
     int32_t gold = 0;
-    for (const CityState& c : cities_)
-        if (c.owner == side) gold += c.income;
+    for (size_t i = 0; i < cities_.size(); ++i)
+        if (cities_[i].owner == side) gold += pays(static_cast<int32_t>(i));
     // The land pays a little (conquest_territory.cpp).
     gold += hexesHeld(side) / kHexesPerGold;
     // Warlords' Knights "deliberately waste money": an Easy lord loses a fifth.

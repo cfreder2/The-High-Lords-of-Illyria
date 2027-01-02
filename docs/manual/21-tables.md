@@ -195,9 +195,9 @@ A boat sails at 6 m/s. A realm's armies march 15% quicker on foot over its own k
 | Attack mode | [[Z]] or [[Ctrl]] + click |
 | Force march | [[V]] or [[Alt]] + click |
 | Formation | keypad 1-8, shift + 1-8 |
-| Scatter / Hold / Find | [[X]] / [[B]] / [[C]] |
+| Scatter / Stop / Find | [[X]] / [[Space]] / [[C]] |
 | Cancel a mode | [[Esc]] |
-| Pause | [[Space]] or [[P]] |
+| Pause | [[Esc]] (with the menu) or [[P]] |
 | To the fiercest fighting | [[Enter]] |
 | A clean picture (hide the panels) | [[\\]] |
 | Full screen | [[Alt]] + [[Enter]] |

@@ -399,13 +399,27 @@ void board(Overlay& o, float x, float y, float w, float h, bool lit, float rim) 
         for (const float cy : {y + rim / 2, y + h - rim / 2}) o.image(rivet(o), cx - r / 2, cy - r / 2, r, r);
 }
 
+// The arrow on a Shift key, hollow as it is printed there, `s` high.
+static void shiftArrow(Overlay& o, float x, float y, float s, Colour c) {
+    const float mid = x + s / 2, neck = y + s * 0.52f, l = x + s * 0.27f, r = x + s * 0.73f, foot = y + s;
+    const float at[8][2] = {{mid, y}, {x + s, neck}, {r, neck}, {r, foot}, {l, foot}, {l, neck}, {x, neck}, {mid, y}};
+    for (int k = 0; k < 7; ++k) o.line(at[k][0], at[k][1], at[k + 1][0], at[k + 1][1], 1.5f, c);
+}
+
 void keycap(Overlay& o, float right, float foot, const std::string& key) {
     if (key.empty()) return;
-    const float size = key.size() > 5 ? 9.0f : 11.0f, w = std::max(17.0f, o.width(key, size) + (key.size() > 5 ? 5.0f : 9.0f)), h = 17, x = right - w, y = foot - h;
+    // ("Shift K": the arrow of the Shift key, and the letter.)
+    const bool shift = key.rfind("Shift ", 0) == 0;
+    const std::string say = shift ? key.substr(6) : key;
+    const float size = say.size() > 5 ? 9.0f : shift ? 12.0f : 11.0f, arrow = shift ? 11.0f : 0.0f, gap = shift ? 4.0f : 0.0f;
+    const float wide = arrow + gap + o.width(say, size), w = std::max(17.0f, wide + (say.size() > 5 ? 5.0f : 9.0f)), h = 17, x = right - w, y = foot - h;
+    const Colour ink = rgba(0x2A2116);
     o.rect(x - 1, y - 1, w + 2, h + 3, rgba(0x000000, 200));
     o.rect(x, y, w, h, rgba(0x8E8468));
     o.shade(x + 1.5f, y + 1, w - 3, h - 4, rgba(0xEDE3C6), rgba(0xC2B691));
-    o.text(x + (w - o.width(key, size)) / 2, y + 1, key, rgba(0x2A2116), size);
+    const float left = x + (w - wide) / 2;
+    if (shift) shiftArrow(o, left, y + 2.5f, arrow, ink);
+    o.text(left + arrow + gap, y + (shift ? 0.5f : 1), say, ink, size);
 }
 
 void signButton(Overlay& o, float x, float y, float s, art::Pic pic, const std::string& key, bool lit, bool on, bool off, const std::string& badge) {

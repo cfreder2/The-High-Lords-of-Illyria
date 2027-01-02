@@ -1,4 +1,5 @@
 #include "illyria/game/battle.h"
+#include "illyria/game/road_map.h"
 #include "illyria/game/darkness.h"
 #include "illyria/game/arena.h"
 
@@ -157,6 +158,58 @@ std::vector<sim::Polyline> walkRoads(const sim::Region& rg, const sim::Continent
     return out;
 }
 
+// ... and on out of it, to the next place (`leg`: the land's way there, road_map.h): from the gate round the foot of the wall, the
+// drier and then the shorter way about, and off across country. Won, the army has only to walk out and follow it (Battle::stayOn).
+sim::Polyline wayOn(const sim::Region& rg, const sim::Continent::City* town, const sim::Vec3& origin, const std::vector<RoadPoint>& leg) {
+    sim::Polyline out{{}, toFixed(kWalkHalfM)};
+    const float size = Battle::kWorldSize;
+    const V3 o = toV3(origin);
+    std::vector<V3> way;
+    V3 mid{size / 2, size / 2, 0};
+    float clear = 0;
+    if (town != nullptr) {
+        const sim::Continent::Castle::Ring& ring = town->castle.rings.front();
+        mid = {0, 0, 0};
+        for (const sim::Vec3& c : ring.corners) mid = mid + toV3(c - origin) * (1.0f / static_cast<float>(ring.corners.size()));
+        mid.z = 0;
+        for (const sim::Vec3& c : ring.corners) clear = std::max(clear, std::hypot(toV3(c - origin).x - mid.x, toV3(c - origin).y - mid.y) + 16);
+        V3 gate = toV3((ring.corners[ring.gateEdge] + ring.corners[(ring.gateEdge + 1) % ring.corners.size()]) * sim::Fixed::fromRatio(1, 2) - origin);
+        gate.z = 0;
+        way.push_back(gate);
+    }
+    std::vector<V3> beyond;
+    for (const RoadPoint& p : leg) {
+        const V3 at{p.x - o.x, p.y - o.y, 0};
+        if (at.x < 0 || at.y < 0 || at.x > size || at.y > size) break;
+        if (!beyond.empty() || std::hypot(at.x - mid.x, at.y - mid.y) > clear) beyond.push_back(at);
+    }
+    if (beyond.empty()) return out;
+    if (!way.empty()) {
+        const float from = std::atan2(way[0].y - mid.y, way[0].x - mid.x);
+        float turn = std::remainder(std::atan2(beyond[0].y - mid.y, beyond[0].x - mid.x) - from, 6.2831853f);
+        const auto wet = [&](float t) {
+            int n = 0;
+            for (int k = 0; k <= 24; ++k) {
+                const float a = from + t * static_cast<float>(k) / 24;
+                const sim::Ground g = rg.cellGround(static_cast<int32_t>(mid.x + std::cos(a) * clear) / 4, static_cast<int32_t>(mid.y + std::sin(a) * clear) / 4);
+                n += g == sim::Ground::DeepWater || g == sim::Ground::Shallows || g == sim::Ground::Swamp;
+            }
+            return n;
+        };
+        const float other = turn > 0 ? turn - 6.2831853f : turn + 6.2831853f;
+        if (wet(other) < wet(turn)) turn = other;
+        const int steps = std::max(1, static_cast<int>(std::fabs(turn) * clear / 8));
+        for (int k = 0; k < steps; ++k) {
+            const float a = from + turn * static_cast<float>(k) / static_cast<float>(steps);
+            way.push_back(mid + V3{std::cos(a) * clear, std::sin(a) * clear, 0});
+        }
+    }
+    way.insert(way.end(), beyond.begin(), beyond.end());
+    for (const V3& p : way)
+        if (out.points.empty() || (toV3(out.points.back()) - p).length() > 1.0f) out.points.push_back(toSim(p));
+    return out;
+}
+
 // The place on a way this far from its beginning as the crow flies, with open ground for an army about it; else `other`.
 V3 campOn(const sim::Region& rg, const sim::World& w, const std::vector<sim::Polyline>& ways, V3 gate, float want, V3 other) {
     for (const sim::Polyline& way : ways) {
@@ -237,7 +290,7 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     few_ = setup.few;
     captive_ = setup.captive, easyWalk_ = setup.easy;
     nameSeed_ = seed;
-    longWalk_ = setup.dark && !setup.roster.empty(), walkTown_ = town;
+    longWalk_ = setup.dark && !setup.roster.empty(), walkTown_ = town, walkStage_ = setup.walkStage;
     if (scenario_ == Scenario::Field && setup.arena > 0) {
         arena_ = std::clamp(setup.arena, 1, kPassArena);
         const sim::SiteGround ground = arenaGround(arena_);
@@ -250,9 +303,14 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     else if (scenario_ == Scenario::Field) setUpField(setup);
     else setUpFord(setup);
     // The Long Walk's army stands as it was drawn up until it is told what to do (the owner, 2027-01-01).
-    if (longWalk_)
-        for (const sim::Unit& u : world_->units())
+    if (longWalk_) {
+        float foes = 0;
+        for (const sim::Unit& u : world_->units()) {
             if (u.owner == kPlayer) world_->setWaiting(u.id);
+            else foeCame_ = foeCame_ + toV3(u.pos), ++foes;
+        }
+        foeCame_ = foeCame_ * (1 / std::max(1.0f, foes));
+    }
     if (siege) {
         if (!setup.defend && setup.siegeSeconds > 0) siegeLimit_ = static_cast<uint32_t>(setup.siegeSeconds) * sim::kTicksPerSecond;
         const sim::PlayerId keeper = setup.defend ? kPlayer : kEnemy;
@@ -270,6 +328,12 @@ void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM, cons
     region_ = std::make_shared<const sim::Region>(sim::Region::fromContinent(*continent_, centre, kTerrainCells));
     if (longWalk_) {
         walk_ = walkRoads(*region_, walkTown_, region_->origin(), scenario_ == Scenario::Field);
+        const RoadMap& road = roadMap(*continent_);
+        const size_t leg = static_cast<size_t>(walkStage_ + 1);
+        if (walkStage_ >= 0 && arena_ == 0 && leg < road.legs.size()) {
+            sim::Polyline on = wayOn(*region_, walkTown_, region_->origin(), road.legs[leg]);
+            if (on.points.size() > 1) walk_.push_back(std::move(on)), wayOn_ = true;
+        }
         if (!walk_.empty()) region_ = sim::wornRoads(*region_, walk_);
     }
     // A set piece: its own ground over the middle of the field, and still air (the tactics lab measures with none).
@@ -327,6 +391,7 @@ void Battle::build(uint64_t seed, const sim::Vec3& centre, float farReachM, cons
     for (sim::Fixed h : region_->terrain().samples()) heights_.push_back(static_cast<float>(h.toDouble()));
     cfg.region = region_;
     cfg.noWorks = bareWalls_;
+    cfg.garrisonAnswers = !conquest();
     cfg.fewMen = few_;
     ownWorld_ = std::make_unique<sim::World>(cfg);
     world_ = ownWorld_.get();
@@ -1182,25 +1247,26 @@ float Battle::landAt(float x, float y) const {
 }
 
 void Battle::advance(double seconds, double budgetMs) {
-    sfx_.setSpeed(decided() ? 1.0f : static_cast<float>(speed_));
+    if (longWalk_ && !stays_ && over() && outcome() == 1 && captive_ != Captive::Boy) stayOn();
+    sfx_.setSpeed(decided() && !stays_ ? 1.0f : static_cast<float>(speed_));
     const bool siege = scenario_ == Scenario::Siege || scenario_ == Scenario::Capital;
-    if (over() && !resultsCued_) {  // the results sheet: its own sound, and the field goes quiet under it
+    if (stopped() && !resultsCued_) {  // the results sheet: its own sound, and the field goes quiet under it
         resultsCued_ = true;
         sfx_.calm();
         sfx_.ui(Sound::Results);
     }
-    if (paused_ || deploy_ || over()) {
+    if (paused_ || deploy_ || stopped()) {
         // The player studies the field: there is air, though nothing steps.
-        if (!over() && stillFrames_++ % 30 == 0) sfx_.refreshAmbience(*world_, *continent_, origin(), siege);
+        if (!stopped() && stillFrames_++ % 30 == 0) sfx_.refreshAmbience(*world_, *continent_, origin(), siege);
         return;
     }
     stillFrames_ = 0;
-    const double scaled = std::min(seconds, 0.25) * (decided() ? kLastBlowPace : speed_ * slow_);
+    const double scaled = std::min(seconds, 0.25) * (decided() && !stays_ ? kLastBlowPace : speed_ * slow_);
     accumulator_ += scaled;
     int ticks = 0;
     const auto began = std::chrono::steady_clock::now();
     const auto spent = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count(); };
-    while (accumulator_ >= kTickSeconds && ticks < kMaxTicksPerFrame && !over() && (budgetMs <= 0 || ticks == 0 || spent() < budgetMs)) {
+    while (accumulator_ >= kTickSeconds && ticks < kMaxTicksPerFrame && !(over() && !stays_) && (budgetMs <= 0 || ticks == 0 || spent() < budgetMs)) {
         step();
         accumulator_ -= kTickSeconds;
         ++ticks;
@@ -1915,6 +1981,7 @@ void Battle::runEnemyAi() {
 int Battle::outcome() const {
     if (conquest_) return 0;  // (a fight in the conquest is not the end of anything: its own end is Conquest::winner)
     if (mode_) return mode_->outcome();
+    if (stays_) return 1;  // (won, and the walk goes on)
     if (finale_.emptied) return finaleOutcome();
     bool playerAlive = false, enemyAlive = false;
     for (const sim::Unit& u : world_->units()) {

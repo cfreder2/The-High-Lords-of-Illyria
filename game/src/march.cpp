@@ -77,6 +77,7 @@ SkirmishSetup March::setup() const {
     // (The twins: the girl is held at Briarwick, and her brother in the keep of Grathmaw.)
     s.captive = stage == kBattles - 1 ? SkirmishSetup::Captive::Boy : stage == kBattles - 2 ? SkirmishSetup::Captive::Girl : SkirmishSetup::Captive::None;
     s.town = st.town;
+    s.walkStage = stage;
     if (st.scenario == Scenario::Field) s.arena = kPassArena;  // (held against a host far too great for the field: arenas.cpp)
     s.dark = true;
     for (const Squad& q : squads) {
@@ -92,6 +93,8 @@ void March::settle(int outcome, const std::vector<CarriedSquad>& after) {
     if (over() || (outcome != 1 && outcome != 2)) return;
     const char* where = stageInfo(stage).name;
     last = {};
+    const std::vector<Squad> cameAs = squads;
+    const std::vector<std::string> goneBefore = gone;
     std::vector<Squad> left;
     for (size_t i = 0; i < squads.size(); ++i) {
         Squad& q = squads[i];
@@ -139,6 +142,7 @@ void March::settle(int outcome, const std::vector<CarriedSquad>& after) {
     squads = std::move(left);
     if (outcome != 1 || squads.empty()) {
         lost = true;
+        squads = cameAs, gone = goneBefore;  // (as they came to it, for another try: retry)
         return;
     }
     ++stage;
@@ -233,6 +237,13 @@ int March::reinforce(size_t squad) {
 
 bool March::siegeTrain(size_t squad) const {
     return squad < squads.size() && sim::unitStats(squads[squad].type, squads[squad].fire).ranged.kind == sim::ProjectileKind::Stone;
+}
+
+bool March::retry() {
+    if (!lost || squads.empty()) return false;
+    lost = false;
+    last = {};
+    return true;
 }
 
 int March::reinforceAll() {

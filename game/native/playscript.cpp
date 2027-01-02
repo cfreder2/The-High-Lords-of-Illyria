@@ -18,6 +18,7 @@ int scancodeOf(const std::string& raw) {
         if (c == '/') return 56;
         if (c == '-') return 45;
         if (c == '=') return 46;
+        if (c == '[') return 47;
     }
     static const struct {
         const char* name;

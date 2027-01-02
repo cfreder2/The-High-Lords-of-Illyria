@@ -252,9 +252,28 @@ void World::callForHelp() {
     }
 }
 
+constexpr uint32_t kStandOut = kTicksPerSecond;
+constexpr Fixed kBroad = Fixed::fromRatio(4, 5);  // (an engine, a giant, an elephant)
+
+bool World::placeTaken(const Unit& u, const Vec3& place) const {
+    if (u.stats.radius < kBroad) return false;
+    bool taken = false;
+    nearby(place.x, place.y, u.stats.radius * 2 + Fixed::fromInt(2), [&](uint32_t i) {
+        const Unit& o = units_[i];
+        if (taken || o.id == u.id || !o.alive() || o.inAir() || o.hasMoveTarget) return;
+        const Fixed room = u.stats.radius + o.stats.radius + Fixed::fromRatio(1, 2);
+        taken = (o.pos - place).flat().lengthSq() < room * room;
+    });
+    return taken;
+}
+
 bool World::returnToPost(Unit& u) {
     if (!u.posted || u.hold) return false;
     const Fixed off = (u.postAt - u.pos).flat().lengthSq();
+    // (A shooter who has come up to a bowshot of a foe stays there while there is one, though a friend or a wall is in his
+    // way just now: he went back, came up again, and turned about every tick.)
+    if (armed(u) && !u.holdFire && !u.stats.mounted && u.stats.ranged.autoRange > Fixed::zero() && off < kPostLeash * kPostLeash)
+        if (const Unit* foe = nearestEnemy(u, autoReach(u)); foe != nullptr && !foe->routed) return false;
     bool there = off < Fixed::fromRatio(4, 25);
     if (!there && off < Fixed::fromInt(4)) {
         // A step or two off it, pushed by those who came to theirs after him: back into it, so the rank is straight and the
@@ -267,11 +286,25 @@ bool World::returnToPost(Unit& u) {
             there = there || (o.id != u.id && o.alive() && !o.inAir() && (o.pos - u.postAt).flat().lengthSq() < u.stats.radius * u.stats.radius * 2);
         });
     }
+    // What is as broad as an engine is pushed off farther than that by one that stands there, or too near it: then here is its
+    // post. (Two trains sent to one place ground at each other for good, turning about every tick.)
+    if (!there && off < Fixed::fromInt(64) && placeTaken(u, u.postAt)) u.postAt = u.pos, there = true;
     if (there) {
         // Back at his post with nothing to fight: to his order's front again. (A posted man who had turned to help the
         // man beside him stood turned for good: a line that had helped once faced every way.)
+        u.homing = false;
         if (u.postFacing != Vec3{} && u.facing != u.postFacing) turnToward(u, u.postFacing);
         return false;
+    }
+    // Gone out to a friend's help and the foe down: he waits a moment for the next before he turns his back, and then goes all the
+    // way. (Each step back put him where he might go out again, each step out where he might not: a whole line turned about many
+    // times a second. The owner, 2027-01-02: "all units did that, like, shimmying dance".)
+    if (u.engaged) u.homing = false;
+    if (!u.homing && off >= Fixed::fromInt(4)) {
+        if (u.idleTick + 1 != tick_) u.idleSince = tick_;
+        u.idleTick = tick_;
+        if (tick_ - u.idleSince < kStandOut) return true;
+        u.homing = true;
     }
     walk(u, u.postAt);
     return true;

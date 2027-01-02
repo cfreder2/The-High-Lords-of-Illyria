@@ -23,6 +23,7 @@ const char* illyria_march_save();
 int illyria_march_reinforce(int squad);
 int illyria_march_resupply(int squad);  // a squad's satchels and missiles made up, nothing else (a train's stones; 1: done)
 int illyria_march_fire(int squad);  // the fire option in camp: given to the squad, or its spent stores made up (1: done)
+int illyria_march_retry();
 void illyria_march_end();
 const char* illyria_mode_hud();    // a match's own state ("{}" with none); the Tactics Lab's: mode_lab.h
 const char* illyria_lab_drills();  // the Tactics Lab's list
@@ -138,6 +139,8 @@ void illyria_conquest_speed();
 void illyria_conquest_select(unsigned id);
 void illyria_conquest_open_city(int city);  // a tap on a town's marker or name: its army picked, its panel opened
 void illyria_conquest_close_city();
+void illyria_conquest_build(int trade, int branch);  // the building picked: made a workshop (branch 0), or a step along a branch
+void illyria_conquest_unbuild();                     // ... taken back a fork
 void illyria_conquest_produce(int city, int option);  // a town trains an option (-1: stops)
 void illyria_conquest_produce_fire(int city, int option, int on);  // ... with the fire option (0: plain again)
 void illyria_conquest_refit(int stack, int army);  // a squad in a town of ours: given the fire option, or its spent stores made up

@@ -64,6 +64,8 @@ add_library(illyria_sim
     src/conquest_ports.cpp
   src/conquest_ruins.cpp
   src/conquest_banners.cpp
+  src/conquest_trees.cpp
+  src/town_trees.cpp
   src/conquest_garrison.cpp
     src/conquest_fog.cpp
     src/edges.cpp

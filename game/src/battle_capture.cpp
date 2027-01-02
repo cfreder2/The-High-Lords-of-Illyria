@@ -145,6 +145,9 @@ std::vector<Battle::SiegeGate> Battle::siegeGates() const {
             if (gates[i].ring != stage.ring) continue;
             const char* name = stage.ring != outer ? "Keep gate" : doors < 2 ? "Gate" : gates[i].side ? "Side gate" : "Road gate";
             out.push_back({name, world_->gates()[i].hp * 100 / std::max(1, gates[i].maxHp)});
+            // (Carts and timber thrown across a battered gate from within: the owner, 2027-01-02, "why is there a second barrier?")
+            for (const sim::WorkState& w : world_->works())
+                if (w.gate == static_cast<int32_t>(i) && w.barring && w.standing()) out.push_back({"Barricade", std::max(1, w.hp * 100 / std::max(1, w.def.maxHp))});
         }
     return out;
 }

@@ -74,8 +74,7 @@ TEST(markers_show_only_for_those_selected_and_their_current_orders) {
         if (m.unit != squad[0]) CHECK(m.opacity < 1.0f && m.opacity > 0.0f);
     run(b, 1.0);
     now = slots(b);
-    CHECK(now.size() == 1);
-    CHECK(!now.empty() && now.front().unit == squad[0] && now.front().opacity == 1.0f);
+    CHECK(now.empty());  // and then his too: where they will stand is shown as they are told, not for ever
     // A new order replaces his old marker (one marker, at the new place).
     V3 again = to + V3{0, -20, 0};
     again.z = b.heightAt(again.x, again.y);

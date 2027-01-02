@@ -93,7 +93,7 @@ void Hud::drawWar(Overlay& o, const Json& camp, float w, float h, float floor) {
     }
 
     // Over the well of a town of his that is still frozen: what to do about it, or how far it is along.
-    if (const Json* bless = camp.find("bless"); bless && bless->flag("on")) {
+    if (const Json* bless = camp.find("bless"); bless && bless->flag("on") && !camp.find("tree")) {
         const int share = static_cast<int>(bless->num("share"));
         const std::string name = bless->str("name");
         const std::string head = share > 0 ? "Blessing " + name + ": " + std::to_string(static_cast<int>(bless->num("left"))) + " s" : bless->flag("any") ? "Bless " + name : name + " is frozen";

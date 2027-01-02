@@ -56,6 +56,7 @@ add_executable(illyria_tests
     test_works.cpp
     test_garrison.cpp
     test_conquest_banners.cpp
+    test_conquest_trees.cpp
     test_houses.cpp
     test_garrison_fire.cpp
     test_garrison_keep.cpp

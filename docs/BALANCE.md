@@ -277,7 +277,7 @@ A catapult (150 m throw, nearest 30 m) outranges every archer (70 m). The review
 | Engine ordered to march to within 40 m of a foe's standing gate | walks up to the doors | marches until the gate is within its throw (6 m inside the 150 m), then batters it from there (`World::engineGateInReach`) | engines stand off at their own reach, out of archer range; one rule for Skirmish and Conquest |
 | Engine with no order and a foe's gate in its autoRange (140 m) | does nothing (throws at men only) | batters the gate, never walking up to it | an engine left in reach does its work |
 | Stone against a gate | 500% of 100 (average about 170 a stone, 12 stones for a 2000 hp gate) | 900% (about 300 a stone, 6 or 7 stones) | two catapults open a gate in about 40 s, not 80 |
-| Selected shooters | no reach shown | a dotted ring at the weapon's furthest reach (and the engines' nearest) for each kind selected (`Battle::rangeRings`, `pushRangeRings`) | you can see what is out of the archers' reach |
+| Selected shooters | no reach shown | a dotted ring at the weapon's furthest reach (and the engines' nearest) when one kind alone is selected (`Battle::rangeRings`, `pushRangeRings`) | you can see what is out of the archers' reach |
 
 Archers' own kill rate is unchanged: they cannot reach an engine that holds its stand-off, and an engine walked in still dies as before. Measured with `tools/playtest/siege-catapults-first.txt` (the two catapults alone, then foot and sappers once the doors are down): gate down by 54 s, all 72 alive at that point, won with 50/72. `08-siege-all-in.txt` (the rush, select all): won with 65/72, the engines now throwing from their reach as the army goes in. The rush is still the cheaper win against this garrison. A foot escort, the rally and the suppression rules followed (the next section). Not done: a mark for who is shooting at the selected unit.
 
@@ -555,7 +555,7 @@ runs past 20:00: the same line counts from 18:00.
 | The Ford with a flag on the pole | the host whose flag it is not: the flag is given the day as it stands | "No fighting. Your flag wins in 0:45" / "Their flag wins" |
 | The open field, and the Ford with a bare pole | the host with fewer men standing unbroken (alike: the one that has lost more) quits the field, and is ridden down as any beaten host | "No fighting. Their host quits in 0:45" / "Your host quits" |
 | The limit | the same, by mode | "Time is up. Attackers withdraw in 1:59" |
-| The March's sieges | their own clocks stand (8 and 13 minutes), and the lull runs beside them | |
+| The Long Walk | their own clocks stand (8 and 13 minutes). The lull never calls a battle against the player: his army waits for its orders, and may (2027-01-02) | none against him |
 | A Conquest's fights | not called: the war goes on. The causes above are the World's rules and reach it (an empty cart no longer holds a stack before a gate; men hack a barrier in their way); a stack beaten quits the field as before | |
 
 A player who hides is given nothing by the count: a besieger who sits has his siege called off at 2:39 (village) and
@@ -2658,3 +2658,19 @@ Of the three Lord walks not won, one was lost at Grathmaw and two were undecided
 | Seed 2, new | 1413 | 46 | 4 | 17 | 240 s |
 
 The pace of a war is the same, with half the men and in half the time.
+
+## What a town's buildings cost (2027-01-02)
+
+The trees of docs/BUILDING_TREES.md, tried in wars between computer lords (`illyria_conquestsim`, 40 to 50 days; seven on the
+new rules, seven on the old).
+
+- **A market costs by what it brings**: five days of the town's gold, ten for the second step (`Conquest::stepPrice`). At 50 for
+  all, a capital's paid for itself in two days and a walled town's in four: it was no choice. The other prices are as designed.
+- **Lords put gold by.** At first they built only markets and the two barracks branches, for they spend to the bone on men and
+  never had the price of more. Now a lord who wants a building trains fewer men until he has it (`ConquestAi::builds`, `saving_`;
+  from day 8, never for more than five days' gold, never with a foe near).
+- **Villages open their one workshop** and a third of the border villages are made strongholds: by day 40 most lords hold few
+  walled towns, and with workshops kept to those there were none at all.
+- **The pace held.** On day 40 the leader had 10 to 19 towns of 80, 14.6 on average, and on the old rules 10 to 17, 13.1 on average. By then
+  the lords between them had 4 to 7 ranges, 1 to 6 stables, 1 to 5 smithies, 4 to 19 markets and up to 2 strongholds.
+- **Not seen in these wars**: a Hall of Lords and the second steps, which need walled towns. They are checked by tests only.

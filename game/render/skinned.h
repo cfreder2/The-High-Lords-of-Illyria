@@ -170,6 +170,9 @@ bool delve(const Model& model, float beat, float rest, float side, float share, 
 // as it leaves him .. 1.4 his arms come down after it. Both hands on it, his feet where they were. Laid over `pose` by
 // `share`; `ball` is its middle in his own axes. False, and nothing done, if he has not a man's bones.
 bool heave(const Model& model, float beat, float radius, float share, float* pose, float* ball);
+// Hauling on a rope that comes down to him from before him, hand over hand: `beat` through one pull of each hand. `hand`: where
+// the rope leaves his upper hand.
+bool haul(const Model& model, float beat, float share, float* pose, float* hand);
 // Where in his clip a man is who favours one leg, `share` of the way through its loop (0 .. 1).
 float limping(float share, float uneven);
 

@@ -253,7 +253,7 @@ void Input::key(const SDL_KeyboardEvent& k) {
         return;
     }
 
-    if (hud_.rollOpen() && c != SDL_SCANCODE_SPACE && c != SDL_SCANCODE_P) {  // (the pause is the game's own)
+    if (hud_.rollOpen() && c != SDL_SCANCODE_P) {  // (the pause is the game's own)
         switch (c) {
             case SDL_SCANCODE_UP: case SDL_SCANCODE_W: hud_.rollKey(Key::Up); break;
             case SDL_SCANCODE_DOWN: case SDL_SCANCODE_S: hud_.rollKey(Key::Down); break;
@@ -302,6 +302,7 @@ void Input::key(const SDL_KeyboardEvent& k) {
         // fight, the camera goes to where it is fiercest.
         if (hud_.deploying()) illyria_begin_battle();
         else if (hud_.resultOpen()) hud_.afterBattle(Hud::After::Again);
+        else if (hud_.recruitHere()) return;
         else if (hud_.actHere()) return;  // (a Conquest: what the sign with Enter on it does)
         else if (!illyria_hot_spot()) hud_.say("No fighting to see yet");
         return;
@@ -361,7 +362,7 @@ void Input::key(const SDL_KeyboardEvent& k) {
         case SDL_SCANCODE_I: hud_.toggleStats(); break;    // the developer line: frame rate and where the frame went
         case SDL_SCANCODE_T: illyria_special(); break;   // archers: the next click is where their fire arrows go; a grenadier's next tap lays a satchel (Shift+tap: a line); the hyena-folk raid
         case SDL_SCANCODE_L: illyria_detonate(); break;  // the next tap is the satchel to set off
-        case SDL_SCANCODE_B: illyria_stop(); break;
+        case SDL_SCANCODE_SPACE: illyria_stop(); break;  // they drop what they were told and stand where they are
         case SDL_SCANCODE_K:  // Hold: keep their place (again: back to support). With Shift: hold fire (again: at will)
             if (shift) illyria_hold_fire();
             else illyria_hold();
@@ -401,7 +402,7 @@ void Input::key(const SDL_KeyboardEvent& k) {
             if (orderMode_ || illyria_order_mode()) setMode(0);
             else hud_.openMenu();
             break;
-        case SDL_SCANCODE_SPACE: case SDL_SCANCODE_P: {  // the key everyone reaches for when the fight gets away from them
+        case SDL_SCANCODE_P: {  // (Esc pauses too, with the menu)
             const bool on = !hud_.paused();
             hud_.setPaused(on);
             awayPaused_ = false;

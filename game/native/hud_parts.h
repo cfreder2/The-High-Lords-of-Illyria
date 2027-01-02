@@ -52,6 +52,7 @@ constexpr int kHordeRow = 1300, kHordeLess = 1320, kHordeMore = 1340;
 constexpr int kMarchGo = 9500, kMarchQuit = 9501;  // the March's camp, and its map: on to the battle; give it up
 constexpr int kRoadHit = 9600;  // the Long Walk's map: + what its button does (hud_road.cpp)
 constexpr int kReinforce = 11000, kReinforceReady = 11200, kReinforceRecall = 11201, kModeAgain = 11210, kModeMenu = 11211;  // over a Horde being fought; a match's end
+constexpr int kTreeNode = 11400 /* + trade * 4 + branch */, kTreeTrain = 11440 /* + the option */, kTreeUndo = 11470, kTreeEnd = 11471;  // presses on a building's tree (hud_tree.cpp)
 constexpr int kWarSearch = 11300, kWarDisband = 11301, kWarBoat = 11302, kWarHire = 11303, kWarDecline = 11304, kWarBury = 11306, kWarTomb = 11307, kWarBless = 11308, kWarBanner = 11309;  // over the Conquest's island
 constexpr int kTownSwallow = 7105;                   // a sheet: it takes the press and does nothing
 

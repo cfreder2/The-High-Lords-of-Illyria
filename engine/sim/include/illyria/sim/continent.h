@@ -365,6 +365,19 @@ public:
     // The well of a town, between its keep and its first house and out of the straight way between them (z: the ground it
     // stands on). False: no room for one there. Where it is drawn, and where men drink (Conquest::mendStep).
     bool wellOf(size_t city, Vec3& at) const;
+    // What stands about a town's houses, as it is drawn and as it stands in a man's way (Region: every one of them solid). `along`
+    // is its model's +x, one of the axes but for a cart and a stall; halfX, halfY its footprint on the ground's own axes;
+    // `size` a fence's half length, a barrel's scale.
+    struct YardThing {
+        enum class Kind : uint8_t { Well, Woodpile, Cart, Stall, Fence, Barrel };
+        Kind kind;
+        Vec3 pos;     // where its model stands (z: the ground)
+        Vec3 along;
+        Vec3 middle;  // of its footprint
+        Fixed halfX, halfY, height, size = Fixed::one();
+        bool round = false;  // a disc of radius halfX
+    };
+    std::vector<YardThing> yardOf(size_t city) const;
     const std::vector<Polyline>& roads() const { return roads_; }
     const std::vector<Area>& swamps() const { return swamps_; }
     const std::vector<Area>& forests() const { return forests_; }

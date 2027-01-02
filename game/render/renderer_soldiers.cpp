@@ -280,6 +280,7 @@ bool Renderer::bodyAt(size_t index, V3& at) const {
 
 void Renderer::beginSoldiers(const Camera& camera, size_t men) {
     spades_.clear();
+    ropes_.clear();
     raised_.clear();
     if (soldierMemory_.size() != men) soldierMemory_.resize(men);
     if (going_.size() != men) going_.resize(men);
@@ -320,6 +321,18 @@ void Renderer::delve(const Soldier& s, const ManView& v, const ManPass& pass, fl
     d.share = std::min(d.share, 1.0f);
     if (told != diggers_.end()) d.how = told->second;
     d.yaw += nearer(d.yaw, toward(d.how)) * (1 - std::exp(-dt * 6));
+    if (d.how.hauling) {
+        d.beat += dt * (0.62f + 0.1f * own);
+        d.beat -= std::floor(d.beat);
+        float hand[3];
+        const float size = going_[v.index].own.size, in = d.share * d.share * (3 - 2 * d.share);
+        if (!skinned::haul(s.model, d.beat, in, pose, hand)) return;
+        facing += nearer(facing, d.yaw) * in;
+        const float c = std::cos(facing), n = std::sin(facing);
+        if (d.share > 0.6f && told != diggers_.end()) ropes_.push_back({at + V3{c * hand[0] - n * hand[1], n * hand[0] + c * hand[1], hand[2]} * size, d.how.to});
+        skinned::carve(s.model, s.model.parts & ~(skinned::bit(skinned::kWeapon) | skinned::bit(skinned::kShield)), pose);
+        return;
+    }
     // (He finishes a stroke he has begun before he rests, or changes his hands over.)
     const float before = d.beat;
     if (d.rest < 0.02f || !d.how.resting) d.beat += dt * (1 - d.rest) * (0.36f + 0.06f * own);
@@ -595,13 +608,14 @@ void Renderer::pushSoldier(const Soldier& of, const ManView& v, float yaw, float
         skinned::advance(m, s->model, clip, shown_.at, yaw, pass.sinceLastDraw);
         poseOf(*s, v.index, pose);
         facing = m.yaw;
-        if (down > 0) {
-            // Lying on a hillside he lies along it, all of him: the ground's slope over his length, not at each inch of him.
-            const float under = pass.battle.heightAt(v.pos.x, v.pos.y), r = 0.5f * s->model.height, c = std::cos(facing), n = std::sin(facing);
+        const bool rolls = v.alive && v.type == static_cast<int>(sim::UnitType::Catapult);
+        if (const float flat = rolls ? 1.0f : down; flat > 0) {
+            // An engine stands on its four wheels, whatever the ground does. Lying on a hillside he lies along it, all of him: the ground's slope over his length, not at each inch of him.
+            const float under = pass.battle.heightAt(v.pos.x, v.pos.y), r = rolls ? 1.2f : 0.5f * s->model.height, c = std::cos(facing), n = std::sin(facing);
             if (std::fabs(v.pos.z - under) < 0.5f) {
                 const auto at = [&](float x, float y) { return pass.battle.heightAt(v.pos.x + c * x - n * y, v.pos.y + n * x + c * y); };
-                const V3 slope = V3{-(at(r, 0) - at(-r, 0)) / (2 * r) * down, -(at(0, r) - at(0, -r)) / (2 * r) * down, 1}.normalized();
-                ragdoll::tilt(pose, s->model.bones, slope, ((at(r, 0) + at(-r, 0) + at(0, r) + at(0, -r)) / 4 - under) * 0.5f * down);
+                const V3 slope = V3{-(at(r, 0) - at(-r, 0)) / (2 * r) * flat, -(at(0, r) - at(0, -r)) / (2 * r) * flat, 1}.normalized();
+                ragdoll::tilt(pose, s->model.bones, slope, ((at(r, 0) + at(-r, 0) + at(0, r) + at(0, -r)) / 4 - under) * (rolls ? 1.0f : 0.5f) * flat);
             }
         }
     }
@@ -749,6 +763,41 @@ void Renderer::pushChildren(ManPass& pass) {
         std::vector<SoldierInstance>& g = soldierGroups_[{static_cast<int>(kind), manSide(Battle::kPlayer), std::min(lod, static_cast<int>(s->lods.size()) - 1)}];
         g.push_back({pos.x, pos.y, pos.z, m.memory.yaw, static_cast<float>(row), 0, c.boy ? 0.3f : 0.6f, 0.0f, 0.0f});
         pass.decals.insert(pass.decals.end(), {pos.x, pos.y, pos.z, c.yaw, 0.4f, 0, 1 /* (a shadow: renderer.cpp, kDecalShadow) */, 0.8f, 1, 0, 0});
+    }
+}
+
+void Renderer::pushBones(ManPass& pass) {
+    const Battle& battle = pass.battle;
+    constexpr int kind = static_cast<int>(ModelKind::Undead);
+    for (const Grave& g : graves_) {
+        if (!g.bones || g.mound) continue;
+        const float far = (g.at - soldierEye_).length();
+        if (far > 220 || soldierRows_ >= kMaxMen) continue;
+        const auto it = soldiers_.find(kind);
+        if (it == soldiers_.end()) return askModel(ModelKind::Undead);
+        const Soldier& s = it->second;
+        // One of the ways he may have gone down, as it ends: and his arms lie by him.
+        int ways[3], n = 0;
+        for (const char* name : {"die_back", "die_front", "die_crumple"})
+            if (const int k = s.model.find(name); k >= 0) ways[n++] = k;
+        if (!n) return;
+        const int clip = ways[g.seed / 3u % static_cast<uint32_t>(n)];
+        V3 at = g.at;
+        at.z = battle.heightAt(at.x, at.y);
+        if (g.dug > 0.5f) {
+            const float t = laidShare(g.dug), over = t * t * (3 - 2 * t);
+            at = lerp(at, g.pit, over);
+            at.z = battle.heightAt(at.x, at.y) + 0.5f * std::sin(3.1416f * std::min(t * 1.4f, 1.0f)) - 0.8f * std::max(0.0f, t - 0.6f) / 0.4f;
+        }
+        const float yaw = static_cast<float>(g.seed % 628u) * 0.01f, r = 0.5f * s.model.height, c = std::cos(yaw), w = std::sin(yaw);
+        const int row = soldierRows_;
+        float* pose = newRow(s.model.bones);
+        s.model.sample(clip, s.model.clips[static_cast<size_t>(clip)].seconds, pose);
+        const auto high = [&](float x, float y) { return battle.heightAt(g.at.x + c * x - w * y, g.at.y + w * x + c * y); };
+        ragdoll::tilt(pose, s.model.bones, V3{-(high(r, 0) - high(-r, 0)) / (2 * r), -(high(0, r) - high(0, -r)) / (2 * r), 1}.normalized(), 0);
+        const int lod = skinned::lodFor(s.model.height * soldierPx_ / std::max(far, 0.1f));
+        soldierGroups_[{kind, manSide(sim::Conquest::kNeutral), std::min(lod, static_cast<int>(s.lods.size()) - 1)}].push_back(
+            {at.x, at.y, at.z, yaw, static_cast<float>(row), 0, static_cast<float>(g.seed % 97u) / 97, -1.0f, 0.0f});
     }
 }
 

@@ -240,7 +240,8 @@ bool World::creepToWall(Unit& u) {
     // An engine with nothing in reach and the garrison's men on the wall-walks a little beyond it: closer, to its own reach and no
     // nearer (the walls' archers shoot 70 m and more from their height: at its 72 m the crew is under their bows, and wants
     // its escort's shields before it: escortSpot). The men behind the walls cannot be hit from outside.
-    if (!isEngine(u) || u.hasMoveTarget || u.hasAttackTarget) return false;
+    // (Not one that was told where to stand: drawn back from the walls by its player, it rolled up to them again every time.)
+    if (!isEngine(u) || u.hasMoveTarget || u.hasAttackTarget || u.posted || u.hold) return false;
     const Unit* mark = wallShooter(u, autoReach(u) + kCreepMore);
     if (mark == nullptr) return false;
     // (Its stones spent, or the mark in its reach already and not worth one of them: it stands where it is.)

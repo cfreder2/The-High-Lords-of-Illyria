@@ -86,6 +86,15 @@ void Conquest::fell(const Stack& s, const Army& a, const Man& m) {
                 });
         return;
     }
+    // Who falls under his lord's Hall of the Fallen is not lost (conquest_trees.cpp): no body lies there to rise.
+    if (a.hero() && s.owner < kNeutral)
+        if (const int32_t hall = hallOf(s.owner); hall >= 0 && stepAt(hall, Trade::Keep, kHall) == 2)
+            if (Building* b = building(hall, -1); b && !b->spent) {
+                b->spent = true;
+                returns_.push_back({s.owner, day() + 3, a.rank, a.kills, a.blessings, a.name});
+                deed(s.owner, a.name + " has fallen, and will wake in the hall at " + continent_.cities()[static_cast<size_t>(hall)].name + " in three days");
+                return;
+            }
     if (!rises(a.type)) return;
     // Townsfolk bury those who fall inside their town.
     for (const Continent::City& c : continent_.cities()) {

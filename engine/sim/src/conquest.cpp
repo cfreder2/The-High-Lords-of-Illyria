@@ -120,7 +120,8 @@ int32_t Conquest::firePrice(UnitType t) {
 }
 
 int32_t Conquest::refillPrice(UnitType t, int32_t spent) {
-    const int32_t whole = squadSize(t) * fireStores(t);
+    const int32_t whole = squadSize(t) * fireStores(t);  // (a store twice the size: each at the same price)
+    if (spent > whole && whole > 0) return firePrice(t) + refillPrice(t, spent - whole);
     return whole <= 0 || spent <= 0 ? 0 : (firePrice(t) * std::min(spent, whole) + whole - 1) / whole;
 }
 
@@ -145,7 +146,7 @@ int32_t Conquest::keptFire(uint8_t side, UnitType t) const {
 void Conquest::fireLoad(const Army& a, int32_t& carried, int32_t& full) {
     carried = full = 0;
     if (!a.fire) return;
-    const int32_t each = fireStores(a.type);
+    const int32_t each = fireStores(a.type) * (a.drill & kDrillFireTwice ? 2 : 1);
     const bool bottles = a.type == T::LightCavalry;  // (a rider's store is his missile, Man::ammo; an archer's his fire arrows)
     for (const Man& m : a.men) {
         if (!m.alive()) continue;
@@ -234,7 +235,17 @@ void Conquest::resupply() {
         const int32_t city = cityAt(s.cx, s.cy);
         if (city < 0 || cities_[static_cast<size_t>(city)].owner != s.owner) continue;
         for (Army& a : s.armies) {
-            if (a.fire) continue;  // (a rider's bottle and an archer's fire arrows are bought again: refit)
+            if (a.fire) {  // (a rider's bottle and an archer's fire arrows are bought again, refit, but where a range or a stable makes them)
+                const bool free = (a.type == T::Archers && stepAt(city, Trade::Range, kFireBows) > 0) || (a.type == T::LightCavalry && stepAt(city, Trade::Stables, kRaiders) > 0);
+                if (!free) continue;
+                for (Man& m : a.men) {
+                    int32_t& left = a.type == T::LightCavalry ? m.ammo : m.arrows;
+                    if (left < 0) continue;
+                    left = -1;
+                    if (m.unit && world_) world_->restoreLoad(m.unit, -1, INT32_MAX, INT32_MAX);
+                }
+                continue;
+            }
             for (Man& m : a.men) {
                 if (m.satchels < 0 && m.ammo < 0) continue;
                 m.satchels = m.ammo = -1;
@@ -276,6 +287,7 @@ Conquest::Conquest(const Continent& continent, uint64_t seed, Setup setup) : con
     armiesRaised_.assign(sides_.size(), 0);
     initCities();
     initRare();
+    initTrees();
     initSites();
     initSea();
     if (setup_.landless) initWarbands();
@@ -365,6 +377,8 @@ void Conquest::initTerrain() {
         }
     }
 }
+
+Conquest::Option Conquest::optionFor(UnitType t) { return trained(t); }
 
 void Conquest::initCities() {
     const uint64_t sc = noise::nextSeed(continent_.seed() ^ 0xC17E5);
@@ -583,7 +597,7 @@ void Conquest::commandMen(const Order& o) {
         return;
     }
     for (Stack& s : stacks_) {
-        if (s.owner != o.side) continue;
+        if (s.owner != o.side || s.garrison) continue;  // (a stronghold's watch never leaves it)
         for (const Army& a : s.armies)
             for (const Man& m : a.men)
                 if (m.unit == o.command.unit && m.alive()) {
@@ -667,6 +681,17 @@ void Conquest::applyPending() {
                     }
                 break;
             case Order::Kind::RaiseBanner: raiseBanner(o); break;
+            case Order::Kind::Build: {
+                const int32_t house = (o.b & 255) - 1, trade = o.b >> 8 & 15, branch = o.b >> 12;
+                if (!ownCity(o.a) || trade >= kTrades) break;
+                const Building* b = buildingAt(o.a, house);
+                if (!(b && b->working)) build(o.side, o.a, house, static_cast<Trade>(trade), branch);
+                sendBuilders(o, house);  // (to one begun already too: more hands)
+                break;
+            }
+            case Order::Kind::Unbuild:
+                if (ownCity(o.a)) unbuild(o.side, o.a, o.b);
+                break;
             case Order::Kind::Hire: hire(o.side, o.a != 0); break;
             case Order::Kind::BuildBoat:
                 if (ownCity(o.a)) buildBoat(o.a);
@@ -693,6 +718,7 @@ void Conquest::step() {
     if (tick_ % kThinkTicks == 0) bannerStep();  // conquest_capture.cpp
     if (tick_ % kThinkTicks == 0) endRealms();   // conquest_capture.cpp
     if (tick_ % kThinkTicks == 0) landBannerStep();  // conquest_banners.cpp
+    if (tick_ % kThinkTicks == 0) buildStep();       // conquest_trees.cpp
     if (fog_ && tick_ % kThinkTicks == 0) fogStep();  // conquest_fog.cpp
     if (tick_ % kTerritoryTicks == 0) territoryStep();  // conquest_territory.cpp
 }
@@ -733,6 +759,7 @@ void Conquest::newDay() {
     deliverTransits();
     questsNewDay();
     resupply();
+    treesNewDay();
     // Training: one army at a time per city, paid for when it starts.
     for (size_t i = 0; i < cities_.size(); ++i) {
         CityState& c = cities_[i];
@@ -740,23 +767,38 @@ void Conquest::newDay() {
         if (c.producing < 0 || c.owner == kNeutral || c.banner != kNeutral) continue;
         const Option& o = c.options[static_cast<size_t>(c.producing)];
         const bool sent = c.vectorTo >= 0;
-        const bool fire = c.fire && fireOption(o.type);
-        const int32_t cost = o.cost + (fire ? firePrice(o.type) : 0);  // (the fire option is paid with the squad)
+        const bool levy = o.left > 0;
+        const int32_t at = static_cast<int32_t>(i);
+        // (A range that deals in fire, and raiders' stables, give it with the squad.)
+        const bool given = (o.type == T::Archers && stepAt(at, Trade::Range, kFireBows) > 0) || (o.type == T::LightCavalry && stepAt(at, Trade::Stables, kRaiders) > 0);
+        const bool fire = (c.fire || given) && fireOption(o.type);
+        const int32_t cost = o.cost + (fire && !given ? firePrice(o.type) : 0);  // (the fire option is paid with the squad)
         if (c.progress == 0) {
             if (atCap(c.owner, o.type)) continue;  // the realm keeps its fill of them: waits for a place
             if (sides_[c.owner].gold < cost) continue;  // waits for the money
             sides_[c.owner].gold -= cost;
         }
         // A capital's yards train at twice a town's pace (two days' drill in one), so the first weeks are not spent waiting.
-        c.progress += continent_.cities()[i].capital ? 2 : 1;
+        const int32_t muster = levy ? 0 : stepAt(at, Trade::Barracks, kMuster), drilled = levy ? 0 : stepAt(at, Trade::Barracks, kVeterans);
+        c.progress += (continent_.cities()[i].capital ? 2 : 1) * (muster > 0 ? 2 : 1);
         if (c.progress < o.days) continue;
         c.progress = 0;
         const int32_t n = ++armiesRaised_[c.owner];
         const char* suffix = n % 10 == 1 && n % 100 != 11 ? "st" : n % 10 == 2 && n % 100 != 12 ? "nd" : n % 10 == 3 && n % 100 != 13 ? "rd" : "th";
-        const bool levy = o.left > 0;
         Army army = levy ? makeArmy(o.type, continent_.cities()[i].name + " " + unitTypeName(o.type) + " (levy)")
                          : makeArmy(o.type, std::to_string(n) + suffix + " " + continent_.cities()[i].name + " " + unitTypeName(o.type));
         army.fire = fire;
+        army.drill = levy ? uint16_t{0} : drillAt(at, o.type);
+        army.rank = drilled;
+        for (Man& m : army.men) m.rank = drilled;
+        // (A double muster: another beside it, if there is the gold for it and a place.)
+        std::vector<Army> raised{army};
+        if (muster > 1 && sides_[c.owner].gold >= cost && !atCap(c.owner, o.type)) {
+            sides_[c.owner].gold -= cost;
+            Army twin = makeArmy(o.type, army.name);
+            twin.fire = army.fire, twin.drill = army.drill, twin.rank = army.rank;
+            raised.push_back(std::move(twin));
+        }
         if (levy && --c.options[static_cast<size_t>(c.producing)].left == 0) {
             // The levy is spent: the option goes, and the city stops.
             c.options.erase(c.options.begin() + c.producing);
@@ -764,15 +806,17 @@ void Conquest::newDay() {
         }
         if (sent) {
             // LOC: it reaches the other city two days later.
-            transits_.push_back({c.owner, static_cast<int32_t>(i), c.vectorTo, day() + 2, army});
+            for (const Army& a : raised) transits_.push_back({c.owner, static_cast<int32_t>(i), c.vectorTo, day() + 2, a});
             continue;
         }
         // Into a stack of its own side in the city, or a new one.
-        Stack* home = nullptr;
-        for (Stack& st : stacks_)
-            if (st.owner == c.owner && st.cx == c.cx && st.cy == c.cy && st.armies.size() < kMaxStack && st.path.empty()) home = &st;
-        if (!home) home = &newStack(c.owner, c.cx, c.cy);
-        home->armies.push_back(army);
+        for (const Army& a : raised) {
+            Stack* home = nullptr;
+            for (Stack& st : stacks_)
+                if (st.owner == c.owner && !st.garrison && st.cx == c.cx && st.cy == c.cy && st.armies.size() < kMaxStack && st.path.empty()) home = &st;
+            if (!home) home = &newStack(c.owner, c.cx, c.cy);
+            home->armies.push_back(a);
+        }
     }
     stacks_.erase(std::remove_if(stacks_.begin(), stacks_.end(), [](const Stack& s) { return s.armies.empty(); }), stacks_.end());
     if (day() >= kCouncilFrom && day() % kCouncilEvery == 0) council();  // (a lord who bends the knee today gives no orders)
@@ -831,7 +875,7 @@ void Conquest::arrive(Stack& s) {
     // Join a friendly stack already standing here, as a group of eight at most
     // (a group is what marches together; any number may stand in a place).
     for (Stack& o : stacks_) {
-        if (&o == &s || o.owner != s.owner || o.cx != s.cx || o.cy != s.cy || !o.path.empty() || o.boat || s.boat) continue;
+        if (&o == &s || o.owner != s.owner || o.garrison || s.garrison || o.cx != s.cx || o.cy != s.cy || !o.path.empty() || o.boat || s.boat) continue;
         while (!s.armies.empty() && o.armies.size() < kMaxStack) {
             o.armies.push_back(s.armies.back());
             s.armies.pop_back();
@@ -919,6 +963,7 @@ uint64_t Conquest::checksum() const {
             h.addU64(a.foughtTick);
             h.addI64(a.blessings);
             h.addU64(a.temples | (a.ally ? 0x100u : 0u));
+            if (a.drill) h.addU64(a.drill + 0xD0000u);
             if (a.fire) h.addU64(0xF14E);  // (only a squad with the fire option, so conquests without it hash as before)
             for (uint8_t k : a.artifacts) h.addU64(k);
             for (const Man& m : a.men) {
@@ -941,6 +986,7 @@ uint64_t Conquest::checksum() const {
     }
     hashQuests(h);
     hashTerritory(h);
+    hashTrees(h);
     for (const LandBanner& b : landBanners_) h.addU64(b.id), h.addU64(b.owner), h.addI64(b.x), h.addI64(b.y), h.addI64(b.up);  // (none: as before)
     hashDead(h);
     hashWild(h);

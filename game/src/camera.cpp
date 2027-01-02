@@ -85,6 +85,7 @@ V3 Camera::eyeAt(const V3& aside) const {
     e = e + aside;
     // Never dip below the hills between the camera and its target.
     e.z = std::max(e.z, groundAt(e.x, e.y) + kEyeAboveGround);
+    if (roofFn_ && !shot_ && distance_ < 400) e.z = std::max(e.z, roofFn_(e.x, e.y));
     return e;
 }
 

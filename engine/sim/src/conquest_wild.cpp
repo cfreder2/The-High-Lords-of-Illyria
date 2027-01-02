@@ -151,24 +151,6 @@ std::vector<Obstacle> Conquest::placeStones() const {
     return out;
 }
 
-// The towns' wells (drawn with the town): stone a man walks round.
-std::vector<Obstacle> Conquest::wells() const {
-    std::vector<Obstacle> out;
-    const Vec3 origin = region_->origin().flat();
-    for (size_t i = 0; i < continent_.cities().size(); ++i) {
-        Obstacle o;
-        if (!continent_.wellOf(i, o.pos)) continue;
-        o.kind = Obstacle::Kind::Pillar;
-        o.variant = Obstacle::kSiteStone;
-        o.pos = o.pos.flat() - origin;
-        o.pos.z = region_->terrain().heightAt(o.pos.x, o.pos.y);
-        o.radius = o.halfX = o.halfY = Fixed::one();
-        o.height = Fixed::fromRatio(17, 20);
-        out.push_back(o);
-    }
-    return out;
-}
-
 std::string Conquest::near(int32_t xMm, int32_t yMm) const {
     const Continent::City* best = nullptr;
     int64_t far = INT64_MAX;

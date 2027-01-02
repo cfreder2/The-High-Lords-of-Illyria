@@ -178,6 +178,10 @@ struct UnitStats {
     // Fire arrows carried (bowmen): loosed of his own accord only at timber (works, engines, wooden gates: world_works.cpp),
     // and at the ground when ordered (Unit::torch).
     int32_t fireArrows = 0;
+    // What the smithies and stables of a Conquest's town add (town_trees.h): the share of a missile's and of a hand blow's harm
+    // that gets through, a horse in armour (a pike finds it half as often), a pike that comes round twice as fast.
+    int32_t arrowPct = 100, blowPct = 100;
+    bool barded = false, nimble = false;
 };
 
 // A body part's soldier type unknown (arrows, and parts from before it was kept).
@@ -276,7 +280,7 @@ struct Command {
     // the way he walked.
     Vec3 face = {};
     // Move: a force march, deaf to the enemy on the way. AttackGround: with fire: a bowman looses one fire arrow at the spot
-    // and the ground burns where it falls (Unit::torch; one with none left does nothing). LaySatchel: laid beforehand (the deployment, before the battle
+    // and the ground burns where it falls (Unit::torch; one with none left does nothing); with `engage`: one shot, and the order is done (Unit::single). LaySatchel: laid beforehand (the deployment, before the battle
     // begins: Battle sets it only then): the charge lies there at once, if the place is within World::kPrepareReach of
     // him and no foe is within World::kPrepareClear of it; else he walks there and lays it as ever.
     bool force = false;
@@ -456,7 +460,7 @@ struct Unit {
     // Veterancy, earned by kills (World::promote). Soldiers rise from recruit
     // (0) through regular and veteran to elite (3); a hero's rank is their
     // level less one (0-8). Each rank hits harder, blocks more often and
-    // shoots tighter; a hero also leads (see kLeadershipReach).
+    // shoots tighter; a hero also leads (see kLeadReach).
     int32_t rank = 0;
     int32_t kills = 0;
     int32_t blessings = 0;  // from temples, each like one more rank in a fight
@@ -544,6 +548,10 @@ struct Unit {
     // is free again, and goes where the support stance takes him).
     bool posted = false;
     Vec3 postAt;
+    // Off it with nothing more to do there: since when he has stood so, the tick he last did, and whether he is on his way back
+    // (then he goes all the way, unless a foe is on him: World::returnToPost).
+    uint32_t idleSince = 0, idleTick = 0;
+    bool homing = false;
     Vec3 postFacing;  // the way he faced when his march ended there: he turns back to it once his fight there is done
     // A rider who has charged home wheels away to re-form and come again: ticks of it left, and the way he rides.
     int32_t wheel = 0;
@@ -676,6 +684,7 @@ struct Unit {
     bool detonate = false;
     // His attack on the ground is with a fire arrow (Command::AttackGround with `force`): one, and the order is done.
     bool torch = false;
+    bool single = false;  // ... or is one shot of whatever he throws (Command::AttackGround with `engage`)
     // A dwarf or a wizard with a foe closing on him (World::shyAway): who. His friends near him come to it (supportFoe).
     EntityId menacedBy = kNoEntity;
     // Guarding (Command::Guard, world_guard.cpp): a man of the squad he guards, and that squad's number (when the man
@@ -1075,6 +1084,10 @@ struct GateState {
     // ... and also takes in its idle men standing outside the doors within 70 m (fled and rallied, or driven out). A human
     // holder's men are free to stand where they were put: his gate keeps only the men inside his walls.
     bool recalls = true;
+    int32_t strongPct = 100;  // a stronghold's doors: of what strikes them, so much less is felt (World::strengthenGate)
+    // The garrison's foot shot at from outside (World::answerShots; kept on the first of its ring's doors): since when, when
+    // last, and when they last went out at the bowmen (0: never).
+    uint32_t stungSince = 0, stungTick = 0, outTick = 0;
     bool broken() const { return hp <= 0; }
     bool opened() const { return mode == Mode::Open; }
     bool passable() const { return broken() || mode == Mode::Open; }
@@ -1099,6 +1112,9 @@ struct WorldConfig {
     // The region's timber works are left out and its iron-bound doors are plain doors (its ditches stay in the ground):
     // for measuring what the works are worth (tools/balance_siege.cpp). No game sets it.
     bool noWorks = false;
+    // A computer's garrison in its castle answers bowmen who shoot its foot down through a broken gate (World::answerShots).
+    // (Not in the Conquest: a town's men there answer as its own rule has it, Conquest::underFire.)
+    bool garrisonAnswers = false;
     // A battle of few men (docs/GAME_DESIGN.md 4.1.4a): each is worth keeping. A man's blow in a melee and an arrow do about half the
     // harm (a giant's blow, a charge and a blast do all of theirs), shocks shake him less, he is promoted at 1, 3 and 6
     // kills, and each rank makes his blows and shots quicker (kFew* in the sources).
@@ -1399,6 +1415,9 @@ public:
     // Battle setup: whose town each gate belongs to, and a gate already battered.
     void setGateHolder(size_t gate, PlayerId holder);
     void setGateHp(size_t gate, int32_t hp);
+    // How strong its doors are beside the plain (150: half as strong again); and new doors hung where the old lie broken.
+    void strengthenGate(size_t gate, int32_t pct);
+    void mendGate(size_t gate);
     // A garrison keeps the gate (keepGates, world_keep.cpp); the pin is the holder's hand on it (Command::SetGate).
     void setGateGarrisoned(size_t gate, bool on, bool recallsOutside = true);
     void setGatePin(size_t gate, Command::GatePin pin);
@@ -1609,6 +1628,12 @@ public:
     // Whether a man should sally against the engine `mark`: horse of a garrison, with an engine in reach and weakly guarded.
     bool sortieWorth(const Unit& rider, const Unit& mark) const;
     // Whether a man can stand at `p`: not inside a building, a wall or deep water (the nav grid).
+    // Poles standing in the open that were not there when the land was made (the Conquest's raised banners): solid, a hand's
+    // breadth across. Set anew each tick by whoever owns them, in the region's metres; no part of a save.
+    static constexpr Fixed kPostRadius = Fixed::fromRatio(1, 4);
+    void setPosts(std::vector<Vec3> posts) { posts_ = std::move(posts); }
+    // standable, and no tree, rock or pole within `room` of it: where a man may be set down.
+    bool roomAt(const Vec3& p, Fixed room) const;
     bool standable(const Vec3& p) const { return !nav_ || !nav_->blocked(p); }
     // Whether one of this gait has any way from one place to another.
     bool reaches(const Vec3& from, const Vec3& to, Gait gait) const {
@@ -1985,6 +2010,9 @@ private:
     // The garrison of one ring's doors (all of them, the first of the ring's gates thinking for the rest): shared among the
     // doors by where the foes are, each door's keepers in their stations.
     void keepDoors(const std::vector<size_t>& doors);
+    // The foot `men` of a garrison shot at through a passable door: out at the bowmen, or beside the gateway out of their
+    // sight. True: they are about it, and have no place in the horseshoe this beat.
+    bool answerShots(const std::vector<size_t>& doors, const std::vector<Unit*>& men, bool inside);
     // The gates (in the world's order) of the ring this gate opens: a castle may have more than one door.
     std::vector<size_t> doorsOfRing(size_t gate) const;
     // garrisonPosts for the one door.
@@ -2256,7 +2284,7 @@ private:
     // ... degrees a tick: by his kind and arms, his drill, and the man he is; slow in closed ranks.
     int32_t turnDegrees(const Unit& unit) const;
     // A pike thrust at a rider: does it find him, and which of the two (his horse or himself)?
-    bool pikeFinds(const Unit& pikeman, uint32_t missPct, Blow::Takes& takes);
+    bool pikeFinds(const Unit& pikeman, const Unit& rider, uint32_t missPct, Blow::Takes& takes);
     // Melee damage multiplier (percent) of a blow from `attacker` to `target`,
     // before facing: ground, high ground, prowess, the bonus against riders.
     int32_t blowPct(const Unit& attacker, const Unit& target, Fixed dist, Fixed dz) const;
@@ -2404,7 +2432,7 @@ private:
     // Posted and away from his post (helping, answering): what is at hand is his to fight, within kPostFar of it (a rider: kPostFarRide).
     bool outFromPost(const Unit& u, const Unit& foe) const {
         const Fixed far = u.stats.mounted ? kPostFarRide : kPostFar;
-        return (u.pos - u.postAt).flat().lengthSq() > Fixed::fromInt(16) && (foe.pos - u.postAt).flat().lengthSq() <= far * far;
+        return !u.homing && (u.pos - u.postAt).flat().lengthSq() > Fixed::fromInt(16) && (foe.pos - u.postAt).flat().lengthSq() <= far * far;
     }
     bool withinTether(const Unit& u, const Unit& foe) const {
         const Fixed reach = u.stats.mounted ? kPostRide : kPostHelp;
@@ -2412,6 +2440,8 @@ private:
     }
     // A posted man with nothing to fight who is off his post walks back to it (true: he walks).
     bool returnToPost(Unit& u);
+    // For what is as broad as an engine: another stands on that place, or too near it to let him stand there.
+    bool placeTaken(const Unit& u, const Vec3& place) const;
     // A man answering: true while he is on his way (his march), false once he is there (support takes him in) or it is over.
     bool answering(Unit& u);
     // Pikes with no order stand to receive horse coming at the gallop: turned to it, braced (true: he stands).
@@ -2746,6 +2776,7 @@ private:
     uint32_t nextMount_ = 1;
     std::vector<TestBlow> testBlows_;  // (testBlow)
     ObstacleGrid obstacleGrid_;
+    std::vector<Vec3> posts_;
     Fixed obstacleReach_;  // the largest obstacle's reach from its middle (grid queries look this far)
     SpatialHash remainGrid_{4};
     UnitGrid unitGrid_;

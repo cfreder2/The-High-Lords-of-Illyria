@@ -17,6 +17,7 @@
 #include "../render/renderer.h"
 #include "platform.h"
 #include "illyria/game/landing.h"
+#include "illyria/game/roofs.h"
 #include "illyria/game/first_battle.h"
 #include "illyria/game/arena.h"
 #include "illyria/game/battle.h"
@@ -105,11 +106,30 @@ constexpr float kStackView = 583.0f;
 constexpr float kStartView = 38.0f;  // a war begins among his own men, near enough to tell one from another
 
 struct App {
+    illyria::game::Roofs roofs;  // what the camera's eye goes over (roofs.h)
     std::unique_ptr<Battle> battle;
     Camera camera;
     std::unique_ptr<Gestures> gestures;
     Renderer renderer;
     PoleSet poles;  // the flag poles' changeovers (flag_poles.h)
+    // A banner going up on the land, as it is shown: the hole dug (to kPoleDug), the pole drawn up by ropes (to kPoleUp), the
+    // banner hauled up it. Never quicker than ten seconds from first to last, however many men are at it.
+    static constexpr float kPoleDug = 0.36f, kPoleUp = 0.60f, kPoleTall = 8.0f;
+    std::unordered_map<uint32_t, float> landPoles;
+    float landPole(uint32_t id, int32_t up, float dt = 0) {
+        const float is = std::clamp(static_cast<float>(up) / illyria::sim::Conquest::kBannerWork, 0.0f, 1.0f);
+        const auto [it, fresh] = landPoles.try_emplace(id, is < 0.15f ? 0.0f : is);
+        // (The count comes twice a second: shown a little behind it, so that it runs on evenly.)
+        const float rate = std::clamp(std::fabs(is - it->second) * 1.2f, 0.004f, 0.1f) * dt;
+        it->second += std::clamp(is - it->second, -rate, rate);
+        return it->second;
+    }
+    // How far over the pole lies: on the ground to the west of its hole till that is dug, and up with a last sway.
+    float poleLean(const V3& foot, float done) const {
+        const float t = std::clamp((done - kPoleDug) / (kPoleUp - kPoleDug), 0.0f, 1.0f);
+        const float flat = 1.5f - std::atan2(battle->heightAt(foot.x - kPoleTall, foot.y) - battle->heightAt(foot.x, foot.y), kPoleTall);
+        return flat * (1 - t * t * (3 - 2 * t)) + (done > kPoleUp && done < 0.9f ? 0.012f * std::sin(done * 90) : 0.0f);
+    }
     double lastMs = 0;
     float pixelRatio = 1;
     double maxPixelRatio = kMaxPixelRatio;  // lowered by the graphics settings
@@ -160,6 +180,11 @@ struct App {
         std::vector<float> pierYaw;
         std::map<uint32_t, float> heading;  // each boat's last course, so it turns smoothly
         // What the renderer was last given: the towns' holders (tower banners) and the land's reckoning.
+        std::vector<std::vector<Renderer::Trim>> trims;  // what each town's buildings wear, as he last saw them (townTrims)
+        std::vector<V3> forges;                          // and the chimneys of the smithies among them, on the land
+        std::vector<int32_t> forgeCity;
+        uint64_t trimsShown = 0;
+        float forgeWait = 0;
         std::vector<uint8_t> owners, keepsBare;
         int64_t territoryTick = -1;
         std::vector<uint32_t> bodies;  // the dead picked out to be buried (Conquest::Fallen::man)
@@ -223,6 +248,12 @@ struct App {
 };
 
 App* app = nullptr;
+// What the camera stands on: the ground, and over the roofs and the walls of this battle's land.
+void standCamera() {
+    app->roofs.build(app->battle->region());
+    app->camera.setHeightFn([](float x, float y) { return app->battle->heightAt(x, y); });
+    app->camera.setRoofFn([](float x, float y) { return app->roofs.at(x, y); });
+}
 #ifdef ILLYRIA_DEV_HOOKS
 double shaderTimeSkew = 0;  // illyria_set_shader_time
 #endif
@@ -380,7 +411,7 @@ void newBattle() {
     // The whole continent, in battle-local coordinates.
     const V3 o = app->battle->origin();
     app->camera.setBounds(-o.x, -o.y, illyria::sim::Continent::kWidth - o.x, illyria::sim::Continent::kHeight - o.y);
-    app->camera.setHeightFn([](float x, float y) { return app->battle->heightAt(x, y); });
+    standCamera();
 }
 
 // A march's battle has stopped: the survivors, their wounds and ranks go into the book, once.
@@ -420,7 +451,7 @@ void walkLight() {
         if (st.defend || st.road() || c.name != st.town) continue;
         const float reach = static_cast<float>(c.radius.toDouble()) * 1.25f + 10.0f;
         const float broken = outcome == 1 ? illyria::game::thawReach(static_cast<uint32_t>(since * 30)) : 0.0f;
-        if (broken < reach) frost.push_back({static_cast<float>(c.pos.x.toDouble()) - o.x, static_cast<float>(c.pos.y.toDouble()) - o.y, reach, broken});
+        if (broken < reach * 1.5f + 60.0f) frost.push_back({static_cast<float>(c.pos.x.toDouble()) - o.x, static_cast<float>(c.pos.y.toDouble()) - o.y, reach, broken});
     }
     // As the twins see each other, and again when they are free (wherever the demon fell), the view goes to them in two
     // seconds; then it is the player's again.
@@ -815,6 +846,9 @@ void placeDead() {
             for (const C::Fallen& d : f.lie) {
                 // (While his body itself still lies there, ten minutes, there are no bones to see.)
                 const illyria::sim::Unit* body = d.unit ? app->battle->world().findUnit(d.unit) : nullptr;
+#ifdef ILLYRIA_DEV_HOOKS
+                if (std::getenv("ILLYRIA_BONES")) body = nullptr;  // (test hook: the bones at once)
+#endif
                 Renderer::Grave g;
                 g.at = placeOf(d);
                 g.seed = d.man * 2654435761u >> 8;
@@ -854,7 +888,8 @@ void placeDead() {
     if (app->camp.on && app->camp.c) {
         const V3 o = app->battle->origin();
         for (const auto& b : app->camp.c->landBanners()) {
-            if (b.flying() || b.hands == 0) continue;
+            const float done = app->landPole(b.id, b.up);
+            if (done >= 1 || b.hands == 0) continue;
             const V3 pole{static_cast<float>(b.x) / 1000.0f - o.x, static_cast<float>(b.y) / 1000.0f - o.y, 0};
             int spades = 0;
             for (const auto& u : app->battle->world().units()) {
@@ -863,10 +898,44 @@ void placeDead() {
                 const V3 d{static_cast<float>(u.pos.x.toDouble()) - pole.x, static_cast<float>(u.pos.y.toDouble()) - pole.y, 0};
                 const float far = std::hypot(d.x, d.y);
                 if (far > 3.0f || far < 0.2f) continue;
-                diggers[u.id - 1] = {pole + d * (0.6f / far), pole + V3{-d.y, d.x, 0} * (1.6f / far) + d * (1.2f / far), 2 * b.up > illyria::sim::Conquest::kBannerWork};
+                if (done < App::kPoleDug) {
+                    diggers[u.id - 1] = {pole + d * (0.6f / far), pole + V3{-d.y, d.x, 0} * (1.6f / far) + d * (1.2f / far), false};
+                } else {
+                    // The pole drawn up by ropes, then its banner hauled up it.
+                    const V3 foot{pole.x, pole.y, app->battle->heightAt(pole.x, pole.y)};
+                    const float lean = app->poleLean(foot, done);
+                    const float up = 0.92f * App::kPoleTall;
+                    diggers[u.id - 1] = {pole, foot + V3{-std::sin(lean) * up, 0, std::cos(lean) * up}, false, true};
+                }
                 ++spades;
             }
         }
+    }
+    // Those at work on a town's building (Conquest::buildStep): some haul the timbers up its wall on ropes, others dig its footings.
+    if (app->camp.on && app->camp.c) {
+        const C& c = *app->camp.c;
+        const V3 o = app->battle->origin(), eye = app->camera.target();
+        for (size_t i = 0; i < c.cities().size(); ++i)
+            for (const C::Building& b : c.cities()[i].buildings) {
+                if (!b.working || b.hands == 0) continue;
+                const C::Site3 w = c.siteOf(static_cast<int32_t>(i), b.house);
+                const V3 mid{static_cast<float>(w.x) / 1000.0f - o.x, static_cast<float>(w.y) / 1000.0f - o.y, 0};
+                if (std::hypot(mid.x - eye.x, mid.y - eye.y) > 300.0f) continue;
+                const V3 ux{static_cast<float>(w.ux) / 1000.0f, static_cast<float>(w.uy) / 1000.0f, 0}, uy{-ux.y, ux.x, 0};
+                const float hx = static_cast<float>(w.hx) / 1000.0f, hy = static_cast<float>(w.hy) / 1000.0f;
+                const auto& castle = c.continent().cities()[i].castle;
+                const float tall = b.house < 0 ? 0.55f * static_cast<float>(castle.keepHeight.toDouble()) : 0.9f * static_cast<float>(castle.houses[static_cast<size_t>(b.house)].height.toDouble());
+                for (const auto& u : app->battle->world().units()) {
+                    if (!u.alive() || u.owner != c.cities()[i].owner || u.hasMoveTarget || u.engaged || illyria::sim::NavGrid::mountedGait(u.stats.gait)) continue;
+                    const V3 p{static_cast<float>(u.pos.x.toDouble()), static_cast<float>(u.pos.y.toDouble()), 0}, d = p - mid;
+                    const float x = d.x * ux.x + d.y * ux.y, y = d.x * uy.x + d.y * uy.y;
+                    const float wx = std::clamp(x, -hx, hx), wy = std::clamp(y, -hy, hy), off = std::hypot(x - wx, y - wy);
+                    if (off > 4.5f || off < 0.1f) continue;
+                    const V3 wall = mid + ux * wx + uy * wy, out = (p - wall) * (1.0f / off);
+                    if (u.id % 2) diggers[u.id - 1] = {wall, wall + V3{0, 0, app->battle->heightAt(p.x, p.y) + tall}, false, true};
+                    else if (off < 2.0f) diggers[u.id - 1] = {p - out * 0.7f, p + V3{-out.y, out.x, 0} * 1.5f, false};
+                }
+            }
     }
     if (app->digDemo)  // (`deaths dig`: every man of the player's digs where he stands)
         for (const auto& u : app->battle->world().units())
@@ -1081,6 +1150,106 @@ void placeTombs(float dt) {
     app->renderer.setTombs(tombs, shafts);
 }
 
+// What the towns' buildings wear (docs/BUILDING_TREES.md): a range its targets, a stronghold its timber galleries. Each
+// piece goes up as the men work at it; a town out of sight is left as it was last seen.
+void townTrims(App* app, float dt) {
+    using Trim = Renderer::Trim;
+    namespace sim = illyria::sim;
+    using C = sim::Conquest;
+    App::ConquestView& cv = app->camp;
+    const C& c = *cv.c;
+    const auto num = [](const auto& f) { return static_cast<float>(f.toDouble()); };
+    const size_t n = c.cities().size();
+    if (cv.trims.size() != n) cv.trims.assign(n, {}), cv.forges.clear(), cv.forgeCity.clear();
+    for (size_t i = 0; i < n; ++i) {
+        const C::CityState& cs = c.cities()[i];
+        if (cs.owner != c.localSide() && !c.seesCity(c.localSide(), static_cast<int32_t>(i))) continue;
+        std::vector<Trim>& out = cv.trims[i];
+        out.clear();
+        for (size_t f = cv.forges.size(); f-- > 0;)
+            if (cv.forgeCity[f] == static_cast<int32_t>(i)) cv.forges.erase(cv.forges.begin() + static_cast<long>(f)), cv.forgeCity.erase(cv.forgeCity.begin() + static_cast<long>(f));
+        const sim::Continent::Castle& k = c.continent().cities()[i].castle;
+        const V3 cloth = factionColor(cs.owner);
+        for (const C::Building& b : cs.buildings) {
+            const int32_t need = c.workNeeded(static_cast<int32_t>(i), b);
+            const float done = b.working ? std::clamp(static_cast<float>(b.work) / static_cast<float>(std::max(1, need)), 0.0f, 1.0f) : 0.0f;
+            // How much stands of the shop itself (0), of its first step (1) and its second (2).
+            const auto stands = [&](int step) {
+                if (step == 0) return b.made ? 1.0f : done;
+                if (b.step >= step) return 1.0f;
+                return b.made && b.working && b.step + 1 == step ? done : 0.0f;
+            };
+            const auto put = [&](Trim::Kind kind, V3 at, float yaw, float up, float wide = 1, float tall = 1) {
+                if (up > 0.01f) out.push_back({kind, at, yaw, wide, tall, up, kind == Trim::Banner ? cloth : V3{1, 1, 1}});
+            };
+            if (b.house < 0) {
+                const int way = b.step ? b.branch : b.next;
+                const float half = num(k.keepHalf), high = num(k.keepHeight), turn = std::atan2(num(k.keepAxis.y), num(k.keepAxis.x));
+                const V3 mid{num(k.keep.x), num(k.keep.y), num(k.keep.z)};
+                for (int side = 0; side < 4; ++side) {
+                    const float up = stands(side % 2 ? 2 : 1), yaw = turn + 1.5707963f * static_cast<float>(side);
+                    const V3 o{std::cos(yaw), std::sin(yaw), 0}, u{-o.y, o.x, 0};
+                    const V3 face = mid + o * (half * 0.965f);
+                    if (way == sim::kMarket) put(Trim::Awning, face, yaw, up, half * 0.8f);
+                    if (way == sim::kStronghold) put(Trim::Hoarding, face + V3{0, 0, high * 0.8f}, yaw, up, half * 0.72f, high * 0.05f);
+                    if (way == sim::kHall)
+                        for (float s : {-0.68f, 0.68f}) put(Trim::Banner, face + u * (half * s) + V3{0, 0, high * 0.8f}, yaw, up, half * 0.14f, high * 0.5f);
+                }
+                continue;
+            }
+            if (b.house >= static_cast<int32_t>(k.houses.size())) continue;
+            const sim::Continent::Castle::House& h = k.houses[static_cast<size_t>(b.house)];
+            const float hx = num(h.halfX), hy = num(h.halfY), high = num(h.height);
+            const float lengthwise = std::max(hx, hy), across = std::min(hx, hy), front = (hx > hy ? 1.5707963f : 0.0f) + 3.1415927f;  // (the side away from its door first)
+            const V3 mid{num(h.pos.x), num(h.pos.y), num(h.pos.z)};
+            Trim::Kind kind = Trim::Arms;
+            float span = 1.7f;  // half its own width
+            switch (b.trade) {
+                case sim::Trade::Range: kind = Trim::Targets, span = 1.7f; break;
+                case sim::Trade::Stables: kind = Trim::Tack, span = 2.45f; break;
+                case sim::Trade::Smithy: kind = Trim::Forge, span = 1.85f; break;
+                case sim::Trade::Workshop: kind = Trim::Wheels, span = 2.1f; break;
+                default: break;
+            }
+            const auto wall = [&](float yaw, float far) { return mid + V3{std::cos(yaw), std::sin(yaw), 0} * far; };
+            const float fit = std::min(1.25f, lengthwise * 0.92f / span), tall = std::min(1.0f, high * 0.86f / 2.9f);
+            put(kind, wall(front, across), front, stands(0), fit, tall);
+            // Its first step dresses the gables (a smithy's with the arms it makes); its second hangs the lord's cloth by its door.
+            const bool arms = b.trade == sim::Trade::Smithy;
+            for (float s : {-1.5707963f, 1.5707963f}) put(arms ? Trim::Arms : kind, wall(front + s, lengthwise), front + s, stands(1), std::min(1.1f, across * 0.92f / (arms ? 1.7f : span)), tall);
+            const float door = front + 3.1415927f;
+            for (float s : {-0.72f, 0.72f}) put(Trim::Banner, wall(door, across) + V3{-std::sin(door), std::cos(door), 0} * (lengthwise * s) + V3{0, 0, high * 0.86f}, door, stands(2), 0.5f, high * 0.62f);
+            if (b.trade == sim::Trade::Smithy && b.made) {
+                const V3 off = hx > hy ? V3{-0.47f * hx, 0.34f * hy, 0} : V3{0.34f * hx, 0.47f * hy, 0};  // (meshes::house: its chimney)
+                cv.forges.push_back(mid + off + V3{0, 0, high * 1.95f}), cv.forgeCity.push_back(static_cast<int32_t>(i));
+            }
+        }
+    }
+    const V3 o = app->battle->origin(), eye = app->camera.target();
+    std::vector<Trim> shown;
+    uint64_t sum = 1469598103934665603ull;
+    const auto mix = [&sum](float v) {
+        uint32_t bits;
+        std::memcpy(&bits, &v, 4);
+        sum = (sum ^ bits) * 1099511628211ull;
+    };
+    for (const auto& town : cv.trims)
+        for (Trim t : town) {
+            t.at = t.at - V3{o.x, o.y, 0};
+            for (float v : {t.at.x, t.at.y, t.at.z, t.yaw, t.wide, t.tall, t.up, t.tint.x, t.tint.y, t.tint.z, static_cast<float>(t.kind)}) mix(v);
+            shown.push_back(t);
+        }
+    if (sum != cv.trimsShown) cv.trimsShown = sum, app->renderer.setTrims(shown);
+    // The smithies' chimneys smoke.
+    cv.forgeWait += dt;
+    if (cv.forgeWait < 0.28f) return;
+    cv.forgeWait = 0;
+    for (const V3& f : cv.forges) {
+        const V3 at = f - V3{o.x, o.y, 0};
+        if (std::hypot(at.x - eye.x, at.y - eye.y) < 260.0f) app->battle->smoke(at, {0.35f, 0.15f, 1.5f}, 3.4f, 0.5f);
+    }
+}
+
 // The flags on poles, every frame: on the conquest map the banners rising
 // over towns being taken (the old colours coming down as the new go up) and
 // the outposts' flags, with the towns' tower banners and the land in their
@@ -1115,13 +1284,14 @@ void placeFlags(float dt) {
             cv.keepsBare = flying;
             app->renderer.setCityColours(townLooks(owners), flying);
         }
+        townTrims(app, dt);
         std::vector<illyria::game::Renderer::Frost> frost;
         for (size_t i = 0; i < c.cities().size(); ++i) {
             const C::CityState& cs = c.cities()[i];
             const illyria::sim::Continent::City& town = c.continent().cities()[i];
             const float reach = static_cast<float>(town.radius.toDouble()) * 1.25f + 10.0f;
             const float broken = cs.frozen ? 0.0f : cs.thawed == 0 ? 1e9f : illyria::game::thawReach(c.tick() - cs.thawed);
-            if (broken < reach) frost.push_back({static_cast<float>(town.pos.x.toDouble()) - o.x, static_cast<float>(town.pos.y.toDouble()) - o.y, reach, broken});
+            if (broken < reach * 1.5f + 60.0f) frost.push_back({static_cast<float>(town.pos.x.toDouble()) - o.x, static_cast<float>(town.pos.y.toDouble()) - o.y, reach, broken});
         }
 #ifdef ILLYRIA_DEV_HOOKS
         if (std::getenv("ILLYRIA_NO_FROST")) frost.clear();  // test hook: what the frost costs to draw
@@ -1198,7 +1368,14 @@ void placeFlags(float dt) {
             V3 base{wx - o.x, wy - o.y, 0};
             base.z = app->battle->heightAt(base.x, base.y);
             const float tall = std::max(8.0f, 40 * s * (s > 0.41f ? 1.0f : 0.0f));
-            put(kLandPole + b.id, {base, tall, static_cast<float>(std::max(0, b.up)) / C::kBannerWork, tall * 0.4f, bannerColor(b.owner)});
+            // The hole dug, the pole drawn up into it, the banner hauled up that, and shaken out at the top.
+            const float done = app->landPole(b.id, b.up, dt), dug = App::kPoleDug, up = App::kPoleUp;
+            Renderer::Flag f{base, tall, std::clamp((done - up) / (0.94f - up), 0.0f, 1.0f), tall * 0.4f, bannerColor(b.owner)};
+            f.girth = tall < 8.5f ? 0.55f : 1.0f;
+            f.mound = std::clamp(done / dug, 0.0f, 1.0f);
+            f.lean = app->poleLean(base, done), f.leanTo = 3.1415927f;
+            f.fly = done < up ? 0.0f : 0.16f + 0.84f * std::clamp((done - 0.9f) / 0.1f, 0.0f, 1.0f);
+            flags.push_back(f);
         }
         // Whose ship lies at each port: its nation's banner by the pier's foot, a man's height or five of cloth and pole.
         for (const C::Port& p : c.ports()) {
@@ -1284,7 +1461,7 @@ bool pickStackIn(int town) {
     const C::Stack* lord = nullptr;
     int standing = 0, lords = 0;
     for (const C::Stack& st : c.stacks()) {
-        if (st.owner != c.localSide() || st.armies.empty() || c.cityAt(st.cx, st.cy) != town) continue;
+        if (st.owner != c.localSide() || st.garrison || st.armies.empty() || c.cityAt(st.cx, st.cy) != town) continue;
         ++standing;
         only = &st;
         if (std::any_of(st.armies.begin(), st.armies.end(), [](const illyria::sim::Army& a) { return a.hero(); })) ++lords, lord = &st;
@@ -1357,7 +1534,50 @@ int houseUnder(int32_t town, float px, float py) {
     return best;
 }
 
-// What is picked or pointed at in the player's towns, for the renderer: the town ringed, its houses warm, the one clicked bright.
+// The keep of a town, among the houses' numbers (App::ConquestView::house).
+constexpr int kKeepPicked = 1 << 28;
+
+// What of a town is under a point of the screen: a house (its obstacle), its keep, or -1.
+int buildingUnder(int32_t town, float px, float py) {
+    const illyria::sim::Region* ground = app->battle->world().region();
+    if (!ground || town < 0) return -1;
+    const illyria::sim::Continent::City& ct = app->camp.c->continent().cities()[static_cast<size_t>(town)];
+    const V3 o = app->battle->origin();
+    const float kx = static_cast<float>(ct.castle.keep.x.toDouble()) - o.x, ky = static_cast<float>(ct.castle.keep.y.toDouble()) - o.y, z = app->battle->heightAt(kx, ky);
+    const float half = static_cast<float>(ct.castle.keepHalf.toDouble()), tall = static_cast<float>(ct.castle.keepHeight.toDouble());
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    bool seen = true;
+    for (int k = 0; k < 8 && seen; ++k) {
+        float sx, sy;
+        seen = app->camera.project({kx + (k & 1 ? half : -half), ky + (k & 2 ? half : -half), z + (k & 4 ? tall : 0)}, sx, sy);
+        x0 = std::min(x0, sx), x1 = std::max(x1, sx), y0 = std::min(y0, sy), y1 = std::max(y1, sy);
+    }
+    const int house = houseUnder(town, px, py);
+    if (!seen || px < x0 || px > x1 || py < y0 || py > y1) return house;
+    // (Both there: the one whose middle is nearer.)
+    if (house >= 0) {
+        const illyria::sim::Obstacle& h = ground->obstacles()[static_cast<size_t>(house)];
+        float hx, hy;
+        if (app->camera.project({static_cast<float>(h.pos.x.toDouble()), static_cast<float>(h.pos.y.toDouble()), static_cast<float>((h.pos.z + h.height / 2).toDouble())}, hx, hy) &&
+            std::hypot(px - hx, py - hy) < std::hypot(px - (x0 + x1) / 2, py - (y0 + y1) / 2))
+            return house;
+    }
+    return kKeepPicked;
+}
+
+// Which of the town's buildings that is, as the Conquest counts them (-1: the keep; -2: none of them).
+int32_t pickedHouse(int32_t town, int picked) {
+    if (picked == kKeepPicked) return -1;
+    const auto& all = app->battle->world().region()->obstacles();
+    if (picked < 0 || picked >= static_cast<int>(all.size())) return -2;
+    const auto& houses = app->camp.c->continent().cities()[static_cast<size_t>(town)].castle.houses;
+    const illyria::sim::Vec3 at = all[static_cast<size_t>(picked)].pos + app->battle->world().region()->origin();
+    for (size_t k = 0; k < houses.size(); ++k)
+        if (std::fabs((houses[k].pos.x - at.x).toDouble()) < 0.5 && std::fabs((houses[k].pos.y - at.y).toDouble()) < 0.5) return static_cast<int32_t>(k);
+    return -2;
+}
+
+// What is picked or pointed at in the player's towns, for the renderer: its houses warm, the one clicked bright.
 void showTownPick() {
     Renderer::TownPick p;
     if (app->camp.on) {
@@ -1369,17 +1589,21 @@ void showTownPick() {
             const float r = std::max(26.0f, static_cast<float>(ct.radius.toDouble()));
             return Renderer::Glow{static_cast<float>(ct.pos.x.toDouble()) - o.x, static_cast<float>(ct.pos.y.toDouble()) - o.y, r, r, strength};
         };
-        const auto house = [&](int i, float strength) {
+        const auto house = [&](int i, float strength, int32_t city) {
+            if (i == kKeepPicked) {
+                const illyria::sim::Continent::Castle& k = cv.c->continent().cities()[static_cast<size_t>(city)].castle;
+                const float r = static_cast<float>(k.keepHalf.toDouble()) + 1.2f;
+                return Renderer::Glow{static_cast<float>(k.keep.x.toDouble()) - o.x, static_cast<float>(k.keep.y.toDouble()) - o.y, r, r, strength};
+            }
             const illyria::sim::Obstacle& h = all[static_cast<size_t>(i)];
             return Renderer::Glow{static_cast<float>(h.pos.x.toDouble()), static_cast<float>(h.pos.y.toDouble()), static_cast<float>(h.halfX.toDouble()) + 0.7f, static_cast<float>(h.halfY.toDouble()) + 0.7f, strength};
         };
         if (cv.city < 0) cv.house = -1;
         if (cv.city >= 0) {
-            p.glow[0] = town(cv.city, 0.3f);
-            p.x = p.glow[0].x, p.y = p.glow[0].y, p.r = p.glow[0].hx + 3;
-            if (cv.house >= 0 && cv.house < static_cast<int>(all.size())) p.glow[2] = house(cv.house, 1.0f);
+            if (cv.house < 0) p.glow[0] = town(cv.city, 0.3f);
+            if (cv.house == kKeepPicked || (cv.house >= 0 && cv.house < static_cast<int>(all.size()))) p.glow[2] = house(cv.house, cv.house == kKeepPicked ? 0.35f : 0.8f, cv.city);
         }
-        if (cv.overHouse >= 0 && cv.overHouse < static_cast<int>(all.size())) p.glow[1] = house(cv.overHouse, 0.6f);
+        if (cv.overCity >= 0 && (cv.overHouse == kKeepPicked || (cv.overHouse >= 0 && cv.overHouse < static_cast<int>(all.size())))) p.glow[1] = house(cv.overHouse, cv.overHouse == kKeepPicked ? 0.2f : 0.5f, cv.overCity);
         else if (cv.overCity >= 0 && cv.overCity != cv.city) p.glow[1] = town(cv.overCity, 0.3f);
     }
     app->renderer.setTownPick(p);
@@ -1403,12 +1627,18 @@ bool townTap(float px, float py) {
     // Nothing of ours under the tap, but a town: its panel. (A man or a gate under it is the battle's to select or look at.)
     const Battle::Pick pick = app->battle->pickAt(app->camera, px, py, app->pixelRatio);
     if (town < 0 || (pick.kind != Battle::Pick::Kind::Ground && pick.kind != Battle::Pick::Kind::Wall && pick.kind != Battle::Pick::Kind::Obstacle && pick.kind != Battle::Pick::Kind::Work)) return false;
+    // A building: what it can become, whoever is selected (they are the hands for it).
+    const int house = buildingUnder(town, px, py);
+    if (house >= 0 && (app->mouse || !holding)) {
+        cv.city = town;
+        cv.house = house;
+        return true;
+    }
+    cv.house = -1;
     // The army standing in the town is picked with the tap (pickStackIn).
-    const int house = houseUnder(town, px, py);
-    if (pickStackIn(town)) return cv.house = house, true;
+    if (pickStackIn(town)) return true;
     if (holding) return false;
     cv.city = town;
-    cv.house = house;
     return true;
 }
 
@@ -1427,6 +1657,11 @@ void clickAt(float x, float y) {
                 return;
             }
         if (!::app->shift && pick.kind == Battle::Pick::Kind::Ground) ::app->camp.bodies.clear();
+    }
+    if (::app->camp.on && ::app->camp.house >= 0) {  // (a click past a building's tree shuts it, and may open another's; it does nothing else)
+        const int32_t town = ::app->camp.city;
+        ::app->camp.city = ::app->camp.house = -1;
+        if (town >= 0 && ::app->mouse && buildingUnder(town, x, y) < 0) return;
     }
     if (::app->camp.on && townTap(x, y)) return;
     if (::app->mouse) ::app->battle->selectTap(::app->camera, x, y, ::app->pixelRatio, ::app->shift);
@@ -1458,7 +1693,7 @@ void startConquest(std::unique_ptr<illyria::sim::Conquest> conquest) {
         app->battle = std::make_unique<Battle>(kBattleSeed, centre, cv.continent);
         const V3 o = app->battle->origin();
         app->camera.setBounds(-o.x, -o.y, illyria::sim::Continent::kWidth - o.x, illyria::sim::Continent::kHeight - o.y);
-        app->camera.setHeightFn([](float x, float y) { return app->battle->heightAt(x, y); });
+        standCamera();
         app->renderer.reset(*app->battle);
         app->battle->borrow(cv.c.get());
         cv.c->onWorldStep([] { app->battle->beforeWorldStep(); }, [] { app->battle->afterWorldStep(); }, [] { app->battle->forgetMen(); });
@@ -1495,16 +1730,33 @@ void startConquest(std::unique_ptr<illyria::sim::Conquest> conquest) {
     if (const char* how = std::getenv("ILLYRIA_AT_TOWN"))
         for (size_t i = 0; i < cv.c->cities().size(); ++i) {
             const C::CityState& town = cv.c->cities()[i];
-            if (town.owner != C::kNeutral || cv.c->continent().cities()[i].walled != (*how == '3')) continue;
+            if (town.owner != C::kNeutral || cv.c->continent().cities()[i].walled != (*how == '3' || *how == '7')) continue;
             if (const char* named = std::getenv("ILLYRIA_TOWN"); named && cv.c->continent().cities()[i].name != named) continue;
             for (const C::Stack& s : cv.c->stacks())
-                if ((*how == '1' || *how == '4') && std::abs(s.cx - town.cx) < 6 && std::abs(s.cy - town.cy) < 6) const_cast<C::Stack&>(s).armies.clear();
+                if ((*how == '1' || *how == '4' || *how == '7') && std::abs(s.cx - town.cx) < 6 && std::abs(s.cy - town.cy) < 6) const_cast<C::Stack&>(s).armies.clear();
             using T = illyria::sim::UnitType;
-            first = cv.c->raise(cv.c->localSide(), town.cx + (*how == '1' || *how == '4' ? 0 : *how == '5' || *how == '6' ? 1 : 90 / C::kCell), town.cy, {T::Hero, T::HeavyInfantry, T::Warrior});
+            first = cv.c->raise(cv.c->localSide(), town.cx + (*how == '1' || *how == '4' || *how == '7' ? 0 : *how == '5' || *how == '6' ? 1 : 90 / C::kCell), town.cy, {T::Hero, T::HeavyInfantry, T::Warrior});
             if (*how == '1') for (const auto& a : cv.c->findStack(first)->armies)
                 for (const auto& m : a.men) const_cast<int32_t&>(m.hp) = 25;
             const auto& at = cv.c->continent().cities()[i];
             if (*how == '4') const_cast<C::CityState&>(cv.c->cities()[i]).owner = cv.c->localSide();  // (freed, and frozen yet: to be blessed)
+            if (*how == '7') {  // (=7: a walled town of ours, thawed, and gold to build with)
+                C::CityState& ours = const_cast<C::CityState&>(cv.c->cities()[i]);
+                ours.owner = cv.c->localSide(), ours.frozen = false;
+                if (const char* grown = std::getenv("ILLYRIA_GROWN")) {  // (its keep's branch, and every trade in its houses, all at their second step)
+                    ours.buildings.clear();
+                    for (int t = 1, at = -1; t < illyria::sim::kTrades; ++t, ++at) {
+                        C::Building b;
+                        b.house = at, b.trade = static_cast<illyria::sim::Trade>(t), b.step = 2, b.branch = t == 1 ? static_cast<uint8_t>(*grown - '0') : 1;
+                        ours.buildings.push_back(b);
+                        if (at >= 0) {
+                            const auto& h = cv.c->continent().cities()[i].castle.houses[static_cast<size_t>(at)];
+                            std::printf("house %d at %.1f %.1f, %.1f by %.1f, %.1f high\n", at, h.pos.x.toDouble(), h.pos.y.toDouble(), h.halfX.toDouble(), h.halfY.toDouble(), h.height.toDouble());
+                        }
+                    }
+                }
+                const_cast<C::Side&>(cv.c->sides()[cv.c->localSide()]).gold = 900;
+            }
             std::printf("town at %.0f %.0f\n", at.pos.x.toDouble(), at.pos.y.toDouble());
             for (const C::Stack& s : cv.c->stacks())
                 if (*how == '6' && s.garrison && s.cx == town.cx && s.cy == town.cy) {  // (=6: with one more of each kind, to be looked at)
@@ -1821,7 +2073,7 @@ bool startOtherMode(const std::string& id, const std::string& options) {
         const V3 z = app->battle->zoneCentre();
         app->camera.setCircle(z.x, z.y, r + 30, std::max(300.0f, r * 2.6f));
     }
-    app->camera.setHeightFn([](float x, float y) { return app->battle->heightAt(x, y); });
+    standCamera();
     app->renderer.reset(*app->battle);
     app->renderer.setShowUnits(true);
     // Over the local player's army.
@@ -1867,7 +2119,7 @@ bool startLab(const std::string& opts) {
     // The camera stays over the made ground, framed on the two set-ups from behind the side he commands.
     const V3 mid = lab.middle();
     app->camera.setCircle(Battle::kWorldSize / 2, Battle::kWorldSize / 2, 190, 420);
-    app->camera.setHeightFn([](float x, float y) { return app->battle->heightAt(x, y); });
+    standCamera();
     app->renderer.reset(*app->battle);
     app->renderer.setShowUnits(true);
     // From behind the side he commands, turned up to half a right angle if that brings the view nearer, and as near as
@@ -2088,7 +2340,7 @@ bool frame() {
         settleMarch();
         playCues();
         playSounds(app->battle->sfx(), app->ambienceSeen);
-        pauseSounds(app->battle->paused() && !app->battle->over());
+        pauseSounds(app->battle->paused() && !app->battle->stopped());
     }
     app->simMs += (simMs - app->simMs) * blend;
     app->ticksPerFrame += (ticks - app->ticksPerFrame) * blend;
@@ -2307,9 +2559,10 @@ ILLYRIA_API int illyria_hover(float x, float y) {
         App::ConquestView& cv = app->camp;
         V3 hit;
         cv.overCity = cv.overHouse = -1;
-        if (app->battle->selectionSize() == 0 && app->camera.pickGround(x * s, y * s, hit)) {
+        if (app->camera.pickGround(x * s, y * s, hit)) {
             cv.overCity = townAt(hit);
-            cv.overHouse = houseUnder(cv.overCity, x * s, y * s);
+            cv.overHouse = buildingUnder(cv.overCity, x * s, y * s);
+            if (cv.overHouse < 0 && app->battle->selectionSize() > 0) cv.overCity = -1;
         }
     }
     return static_cast<int>(app->battle->intentAt(app->camera, x * s, y * s, s));
@@ -3980,10 +4233,32 @@ ILLYRIA_API void illyria_conquest_open_city(int city) {
     const bool ours = app->camp.c->cities()[static_cast<size_t>(city)].owner == app->camp.c->localSide();
     if (app->camp.vectorFrom >= 0) return sendNewArmiesTo(ours ? city : -1);
     if (!ours) return;
+    app->camp.house = -1;
     if (!pickStackIn(city)) app->camp.city = city;
 }
 ILLYRIA_API void illyria_conquest_close_city() {
-    if (app) app->camp.city = -1;
+    if (app) app->camp.city = app->camp.house = -1;
+}
+// The building picked becomes `trade`, or goes on along `branch`; whoever is selected does the work, else the town's idle men.
+// (illyria_conquest_state's "tree" says what can be had.)
+ILLYRIA_API void illyria_conquest_build(int trade, int branch) {
+    if (!app || !app->camp.on || app->camp.city < 0) return;
+    const int32_t house = pickedHouse(app->camp.city, app->camp.house);
+    if (house < -1) return;
+    illyria::sim::Conquest::Order o;
+    o.kind = illyria::sim::Conquest::Order::Kind::Build;
+    o.side = app->camp.c->localSide();
+    o.a = app->camp.city;
+    o.b = illyria::sim::Conquest::buildCode(house, static_cast<illyria::sim::Trade>(trade), branch);
+    for (const Squad& q : app->battle->squads())
+        if (app->battle->controllable(q))
+            for (const auto id : q.members)
+                if (app->battle->isSelected(id)) o.dead.push_back(id);
+    app->camp.c->submit(o);
+}
+ILLYRIA_API void illyria_conquest_unbuild() {
+    if (!app || !app->camp.on || app->camp.city < 0) return;
+    if (const int32_t house = pickedHouse(app->camp.city, app->camp.house); house >= -1) submitOrder(illyria::sim::Conquest::Order::Kind::Unbuild, 0, app->camp.city, house);
 }
 ILLYRIA_API void illyria_conquest_pause() {
     if (app) app->camp.paused = !app->camp.paused;
@@ -4018,6 +4293,89 @@ static int32_t marchTimeLeft(const illyria::sim::Conquest& c, const illyria::sim
     if (legs > 0) total += total / legs * cells;
     else if (cells == 1) total = std::max<int64_t>(0, c.stepTime(s, s.cx, s.cy, s.path[0].first, s.path[0].second));
     return static_cast<int32_t>(std::min<int64_t>(total, C::kClosed - 1));
+}
+
+// What the building picked is, can become and trains ("tree" of illyria_conquest_state): where its roof is on the screen;
+// "nodes", each {"to": trade, "branch", "step", "name", "line", "price", "state": built, doing, can, dear, closed or no,
+// "why"}; "trains", the kinds of soldiers that are its own.
+static void treeJson(std::string& s) {
+    using C = illyria::sim::Conquest;
+    using illyria::sim::Trade;
+    using T = illyria::sim::UnitType;
+    const App::ConquestView& cv = app->camp;
+    const C& c = *cv.c;
+    const C::CityState& cs = c.cities()[static_cast<size_t>(cv.city)];
+    const int32_t house = pickedHouse(cv.city, cv.house);
+    if (house < -1 || cs.owner != c.localSide()) return;
+    const uint8_t me = c.localSide();
+    const illyria::sim::Continent::City& town = c.continent().cities()[static_cast<size_t>(cv.city)];
+    const C::Site3 at = c.siteOf(cv.city, house);
+    const V3 o = app->battle->origin();
+    V3 top{static_cast<float>(at.x) / 1000 - o.x, static_cast<float>(at.y) / 1000 - o.y, 0};
+    top.z = app->battle->heightAt(top.x, top.y) + static_cast<float>((house < 0 ? town.castle.keepHeight : town.castle.houses[static_cast<size_t>(house)].height).toDouble()) + 1.5f;
+    float x = 0, y = 0;
+    if (!app->camera.project(top, x, y)) return;
+    const C::Building* b = c.buildingAt(cv.city, house);
+    const Trade trade = b ? b->trade : Trade::House;
+    char buf[400];
+    std::snprintf(buf, sizeof buf, ",\"tree\":{\"x\":%.1f,\"y\":%.1f,\"trade\":%d,\"name\":\"%s\",\"line\":\"%s\",\"undo\":%d,\"undoes\":\"%s\",\"working\":%s", x / app->pixelRatio, y / app->pixelRatio,
+                  static_cast<int>(trade), illyria::sim::tradeName(trade), illyria::sim::tradeLine(trade), c.canUnbuild(me, cv.city, house) ? c.unbuildGold(cv.city, house) : -1,
+                  !b ? "" : b->working ? "Stop the work" : b->step > 0 ? "Undo the branch" : "Make it a house again", b && b->working ? "true" : "false");
+    s += buf;
+    if (b && b->working) {
+        const int32_t whole = c.workNeeded(cv.city, *b);
+        // Nobody at it yet, but men with their way to it: they are coming.
+        int coming = 0;
+        if (b->hands == 0) {
+            const C::Site3 w = c.siteOf(cv.city, house);
+            const double near = 6.0 + static_cast<double>(std::max(w.hx, w.hy)) / 1000.0 * 1.45;
+            const V3 o = app->battle->origin();
+            for (const auto& u : app->battle->world().units())
+                coming += u.alive() && u.owner == me && u.hasMoveTarget && std::hypot(u.moveTarget.x.toDouble() + o.x - static_cast<double>(w.x) / 1000.0, u.moveTarget.y.toDouble() + o.y - static_cast<double>(w.y) / 1000.0) < near;
+        }
+        std::snprintf(buf, sizeof buf, ",\"coming\":%d,\"share\":%d,\"hands\":%d,\"left\":%d", coming, 100 * b->work / whole, b->hands, b->hands ? ((whole - b->work) / b->hands + illyria::sim::kTicksPerSecond - 1) / illyria::sim::kTicksPerSecond : 0);
+        s += buf;
+    }
+    s += ",\"nodes\":[";
+    bool first = true;
+    const auto node = [&](Trade to, int32_t branch, int32_t step, const char* name, const char* line, int32_t price) {
+        std::string why;
+        const bool built = b && b->made && branch > 0 && b->branch == branch && b->step >= step;
+        const bool doing = b && b->working && (b->made ? b->next == branch && b->step + 1 == step : branch == 0);
+        const bool gone = b && b->step > 0 && branch > 0 && b->branch != branch;
+        const bool later = b && !built && step == 2 && !(b->branch == branch && b->step == 1);  // (the first step comes first)
+        if (later && !town.walled) why = "Only a walled town can build this";
+        const bool can = !built && !doing && !gone && !later && c.canBuild(me, cv.city, house, to, branch, &why);
+        const char* state = built ? "built" : doing ? "doing" : gone ? "closed" : can ? "can" : later ? "later" : why == "Not enough gold" ? "dear" : "no";
+        std::snprintf(buf, sizeof buf, "%s{\"to\":%d,\"branch\":%d,\"step\":%d,\"name\":\"%s\",\"line\":\"%s\",\"price\":%d,\"state\":\"%s\",\"why\":\"%s\"}", first ? "" : ",", static_cast<int>(to), branch, step, name, line,
+                      price, state, can || built || doing ? "" : gone ? "Closed: this building went another way" : why.c_str());
+        s += buf;
+        first = false;
+    };
+    if (!b || !b->made) {
+        for (int32_t t = static_cast<int32_t>(Trade::Range); t < illyria::sim::kTrades; ++t)
+            if (!b || b->trade == static_cast<Trade>(t)) node(static_cast<Trade>(t), 0, 0, illyria::sim::tradeName(static_cast<Trade>(t)), illyria::sim::tradeLine(static_cast<Trade>(t)), illyria::sim::tradePrice(static_cast<Trade>(t)));
+    } else {
+        for (int32_t k = 1; k <= illyria::sim::branchesOf(trade); ++k)
+            for (int32_t step = 1; step <= 2; ++step) {
+                const illyria::sim::TreeStep& st = illyria::sim::treeStep(trade, k, step);
+                node(trade, k, step, st.name, st.line, c.stepPrice(cv.city, trade, k, step));
+            }
+    }
+    s += "],\"trains\":[";
+    first = true;
+    for (size_t k = 0; b && b->made && k < cs.options.size(); ++k) {
+        const C::Option& op = cs.options[k];
+        const Trade of = op.type == T::Archers ? Trade::Range : op.type == T::LightCavalry || op.type == T::HeavyCavalry ? Trade::Stables : op.type == T::HeavyInfantry || op.type == T::Pikemen ? Trade::Smithy
+                         : op.type == T::DwarfGrenadier || op.type == T::Catapult ? Trade::Workshop : Trade::Barracks;
+        if (of != trade) continue;
+        const int pace = town.capital ? 2 : 1, half = op.left <= 0 && c.stepAt(cv.city, Trade::Barracks, illyria::sim::kMuster) > 0 ? 2 : 1;
+        std::snprintf(buf, sizeof buf, "%s{\"option\":%zu,\"type\":\"%s\",\"cost\":%d,\"days\":%d,\"on\":%s,\"share\":%d,\"levy\":%d}", first ? "" : ",", k, illyria::sim::unitTypeName(op.type), op.cost,
+                      (op.days + pace * half - 1) / (pace * half), cs.producing == static_cast<int32_t>(k) ? "true" : "false", cs.producing == static_cast<int32_t>(k) ? 100 * cs.progress / std::max(1, op.days) : 0, std::max(0, op.left));
+        s += buf;
+        first = false;
+    }
+    s += "]}";
 }
 
 // Everything the conquest HUD shows, as JSON: the day and the treasury, every
@@ -4310,7 +4668,7 @@ ILLYRIA_API const char* illyria_conquest_state() {
                       ",\"city\":{\"index\":%d,\"name\":\"%s\",\"defense\":%d,\"income\":%d,\"producing\":%d,\"progress\":%d,\"fire\":%s,\"paid\":%s,"
                       "\"port\":%s,\"boatDays\":%d,\"boats\":%d,\"boatCost\":%d,\"boatTime\":%d,\"boatUpkeep\":%d,"
                       "\"vectorTo\":\"%s\",\"choosing\":%s,\"options\":[",
-                      cv.city, c.continent().cities()[static_cast<size_t>(cv.city)].name.c_str(), cs.defense, cs.income, cs.producing, capitalPace ? cs.progress / 2 : cs.progress,
+                      cv.city, c.continent().cities()[static_cast<size_t>(cv.city)].name.c_str(), cs.defense, c.pays(cv.city), cs.producing, capitalPace ? cs.progress / 2 : cs.progress,
                       cs.fire ? "true" : "false", cs.progress > 0 ? "true" : "false",
                       cs.port ? "true" : "false", cs.boatDays, docked, C::kBoatCost, C::kBoatDays, C::kBoatUpkeep,
                       cs.vectorTo >= 0 ? c.continent().cities()[static_cast<size_t>(cs.vectorTo)].name.c_str() : "",
@@ -4382,6 +4740,7 @@ ILLYRIA_API const char* illyria_conquest_state() {
                       cs.banner < C::kNeutral ? c.bannerContest(cv.city, cs.banner) : 0);
         s += buf;
     }
+    if (cv.city >= 0) treeJson(s);
     s += "}";
     return s.c_str();
 }
@@ -4947,7 +5306,7 @@ static void endState(const Battle& b, std::string& s) {
                                                            : "Rout the " + b.foeName() + ".";
     // (`ending`: the count of a battle nobody is fighting, or of its limit, in the battle's own words: Battle::endingLine.)
     std::snprintf(buf, sizeof buf, ",\"deploy\":%s,\"brief\":\"%s\",\"routed\":%d,\"pursuit\":%d,\"over\":%s,\"ending\":\"%s\"", b.deploying() ? "true" : "false", brief.c_str(),
-                  b.routedSide() == illyria::sim::RoutRule::kNobody ? -1 : static_cast<int>(b.routedSide()), b.pursuitSeconds(), b.over() ? "true" : "false", b.endingLine().c_str());
+                  b.stays() || b.routedSide() == illyria::sim::RoutRule::kNobody ? -1 : static_cast<int>(b.routedSide()), b.pursuitSeconds(), b.over() ? "true" : "false", b.endingLine().c_str());
     s += buf;
     if (gFirst) s += ",\"first\":true";
     // The first seconds of a battle: its objective in a line, and where the flag is to go up.
@@ -5008,7 +5367,7 @@ static void endState(const Battle& b, std::string& s) {
             s += buf;
         }
     }
-    if (!b.over()) return;
+    if (!b.stopped()) return;
     const Battle::Result r = b.result();
     static const char* kHow[] = {"wiped", "rout", "flag"};
     // How it came, in a line (both HUDs print it under the word).
@@ -5064,6 +5423,26 @@ static void marchHud(std::string& s) {
     s += buf;
     marchReport(s);
     s += "}";
+    // Won, and the army still on the field: whether men are to be had here, whether it has gone on up the road, and, once it has had a
+    // moment to look about it, where the road goes on.
+    const Battle& b = *app->battle;
+    if (!b.stays()) return;
+    s += std::string(",\"stays\":true,\"supplied\":") + (gMarch->supplied() ? "true" : "false") + ",\"marched\":" + (b.marchedOn() ? "true" : "false");
+    static const Battle* whose = nullptr;
+    static double since = 0;
+    if (whose != &b || b.outcome() != 1) whose = &b, since = platform::nowMs();
+    V3 at = b.walkOn();
+    at.z += 12;
+    float x = 0, y = 0;
+    bool there = app->camera.project(at, x, y);
+    if (!there) {  // (behind the view: toward the foot of the screen, on its own side)
+        const V3 over = app->camera.target() * 2.0f - at;
+        if (app->camera.project({over.x, over.y, at.z}, x, y)) y = 1e5f, there = true;
+    }
+    if (platform::nowMs() - since > 6000 && there) {
+        std::snprintf(buf, sizeof buf, ",\"goal\":{\"x\":%.0f,\"y\":%.0f}", static_cast<double>(x / app->pixelRatio), static_cast<double>(y / app->pixelRatio));
+        s += buf;
+    }
 }
 
 // HUD state as JSON, polled by the page a few times a second.
@@ -5085,7 +5464,7 @@ ILLYRIA_API const char* illyria_hud() {
         const std::string edges = b.selectionEdges();
         // (`mine`: the flag on the pole is the viewer's side's, so the bar is his colour: a siege's attacker, the isle's raiser.)
         std::snprintf(buf, sizeof buf, "\"capture\":{\"on\":%s,\"p\":%d,\"att\":%d,\"def\":%d,\"taken\":%s,\"blocked\":%s,\"mine\":%s,\"text\":\"%s\",\"gates\":[",
-                      cap.active() ? "true" : "false", b.finaleBegun() ? b.frostDemonPct() : cap.progress() * 100 / CapturePoint::kFull, cap.attackersIn(), cap.defendersIn(),
+                      cap.active() && !b.stays() ? "true" : "false", b.finaleBegun() ? b.frostDemonPct() : cap.progress() * 100 / CapturePoint::kFull, cap.attackersIn(), cap.defendersIn(),
                       cap.taken() ? "true" : "false", cap.blocked() && !b.finaleBegun() ? "true" : "false", !b.finaleBegun() && cap.attacker() == b.localSide() || cap.bare() ? "true" : "false", b.siegeLine().c_str());
         s += buf;
         // The doors of the besieged town, with what is left of each.
@@ -5538,6 +5917,8 @@ ILLYRIA_API int illyria_march_fire(int squad) {
     if (!gMarch || (gMarchBattle && !gMarchSettled) || squad < 0) return 0;
     return gMarch->buyFire(static_cast<size_t>(squad)) ? 1 : 0;
 }
+// The lost battle again, with the army as it came to it (then illyria_start "march" {}): 0 when there is none to fight.
+ILLYRIA_API int illyria_march_retry() { return gMarch && gMarch->retry() ? 1 : 0; }
 // The march given up, or put away once over.
 ILLYRIA_API void illyria_march_end() {
     gMarch.reset();

@@ -38,7 +38,15 @@ int32_t perMetre(Gait gait, Ground g) {
 
 }  // namespace
 
-NavGrid::NavGrid(const Region& region) : terrain_(&region.terrain()), decks_(region.decks()) {
+bool NavGrid::inKeep(const Vec3& p) const {
+    Vec3 way;
+    const Fixed clear = gaitClearance(Gait::Foot);
+    for (const Region::KeepBlock& k : keeps_)
+        if (abs(p.x - k.centre.x) < (k.half + clear) * 2 && abs(p.y - k.centre.y) < (k.half + clear) * 2 && k.depth(p, clear, way) > Fixed::zero()) return true;
+    return false;
+}
+
+NavGrid::NavGrid(const Region& region) : keeps_(region.keeps()), terrain_(&region.terrain()), decks_(region.decks()) {
     const Terrain& t = region.terrain();
     if (!region.walls().empty()) cell_ = kCastleCellSize;
     sub_ = static_cast<int32_t>(cell_ / t.cellSize().floorToInt());
@@ -818,9 +826,20 @@ void NavGrid::openGate(size_t gate, bool forGood) {
         for (int gi = 0; gi < kGaitCount; ++gi)
             if (!cost_[static_cast<size_t>(gi)].empty()) cost_[static_cast<size_t>(gi)][static_cast<size_t>(c.first)] = cellCost(static_cast<Gait>(gi), c.first);
     }
-    if (forGood) gateShut_[gate].clear();
+    if (forGood) {
+        if (gateBroken_.size() < gateCells_.size()) gateBroken_.resize(gateCells_.size());
+        gateBroken_[gate] = gateCells_[gate].empty() ? gateShut_[gate] : gateCells_[gate];
+        gateShut_[gate].clear();
+    }
     else gateShut_[gate] = gateCells_[gate];
     gateCells_[gate].clear();
+}
+
+void NavGrid::mendGate(size_t gate) {
+    if (gate >= gateBroken_.size() || gateBroken_[gate].empty()) return;
+    gateShut_[gate] = std::move(gateBroken_[gate]);
+    gateBroken_[gate].clear();
+    shutGate(gate);
 }
 
 void NavGrid::shutGate(size_t gate) {
@@ -876,7 +895,7 @@ void NavGrid::setWorkBars(int32_t cell, uint8_t bars) {
 
 bool NavGrid::groundBlocked(const Vec3& p) const { return open_[static_cast<size_t>(index(cellOf(p.x), cellOf(p.y)))] == 0; }
 
-bool NavGrid::blocked(const Vec3& p) const { return groundBlocked(p) || floorAt(p, false) >= 0 || inSite(p, gaitClearance(Gait::Foot)); }
+bool NavGrid::blocked(const Vec3& p) const { return groundBlocked(p) || inKeep(p) || floorAt(p, false) >= 0 || inSite(p, gaitClearance(Gait::Foot)); }
 
 bool NavGrid::clearLine(const Vec3& from, const Vec3& to, Gait gait) const {
     if (floors_.empty()) return groundClear(from, to, gait);

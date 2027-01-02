@@ -24,13 +24,20 @@ void Renderer::setFlags(const std::vector<Flag>& flags) {
     // climbs the pole as the flag is raised. The cloth is `size` long; the
     // pole is scaled by its height, the cloth by its length.
     std::vector<float> poles, cloths;
+    mounds_.clear();
     for (const Flag& f : flags) {
         push(poles, f.base, kFlyYaw, {f.height * f.girth, f.height * f.girth, f.height}, {1, 1, 1});
+        if (f.mound > 0) mounds_.push_back({f.base, f.mound});
+        if (f.lean > 0) {  // (not up yet: turned over about its foot)
+            const float half = f.lean / 2, q[4] = {-std::sin(f.leanTo) * std::sin(half), std::cos(f.leanTo) * std::sin(half), 0, std::cos(half)};
+            std::copy(q, q + 4, poles.end() - 10);
+        }
+        if (f.fly <= 0) continue;
         const float s = f.size / meshes::kBannerClothLength, drop = meshes::kBannerClothDrop * s;
         // Its top edge: under the collar when fully raised, its foot on the ground when down.
         const float top = f.height * 0.93f;
         const float z = drop + (top - drop) * std::clamp(f.raised, 0.0f, 1.0f);
-        push(cloths, f.base + V3{0, 0, z}, kFlyYaw, {s, s, s}, f.colour);
+        push(cloths, f.base + V3{0, 0, z}, kFlyYaw, {s * f.fly, s * f.fly, s}, f.colour);
     }
     uploadMeshInstances(poles_, poles);
     uploadMeshInstances(cloths_, cloths);

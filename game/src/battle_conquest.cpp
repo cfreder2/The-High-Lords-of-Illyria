@@ -85,10 +85,11 @@ void Battle::presentConquest(const std::vector<sim::Conquest::Soldier>& men) {
     struct Of {
         const sim::Army* army;
         uint32_t stack;
+        bool watch;  // a town's own guards (a Stronghold's): nobody's to order
     };
     std::map<uint32_t, Of> armies;
     for (const sim::Conquest::Stack& s : c.stacks())
-        for (const sim::Army& a : s.armies) armies[a.id] = {&a, s.id};
+        for (const sim::Army& a : s.armies) armies[a.id] = {&a, s.id, s.garrison};
 
     for (size_t i = 0; i < squads_.size(); ++i) {  // (the squads are made afresh)
         armyMemo_[squads_[i].army] = {squads_[i].formation, squads_[i].facing};
@@ -98,6 +99,7 @@ void Battle::presentConquest(const std::vector<sim::Conquest::Soldier>& men) {
     squadOfArmy_.clear();
     squadOfUnit_.assign(n, -1);
     manOfUnit_.assign(n, 0);
+    foreign_.assign(n, 0);
     // The selection and the one looked at, as men, found again among the men now.
     const auto chosen = [&](uint32_t id) { return std::binary_search(selMen_.begin(), selMen_.end(), id); };
     std::vector<sim::EntityId> units;
@@ -147,11 +149,12 @@ void Battle::presentConquest(const std::vector<sim::Conquest::Soldier>& men) {
         }
         if (!m.alive) continue;
         Squad& q = squads_[static_cast<size_t>(squad)];
-        const bool mine = chosen(m.id) && m.owner == local_;
+        const bool mine = chosen(m.id) && m.owner == local_ && !(of && of->watch);
         if (m.unitId && m.unitId <= n) {
             q.members.push_back(m.unitId);
             squadOfUnit_[m.unitId - 1] = squad;
             manOfUnit_[m.unitId - 1] = m.id;
+            if (of && of->watch) foreign_[m.unitId - 1] = 1;
             if (mine) units.push_back(m.unitId);
             if (inspected_.kind == Inspected::Kind::Man && inspected_.id == m.id) inspectedUnit_ = m.unitId;
         } else {

@@ -21,6 +21,15 @@ struct ConquestOrders {
     static void transfer(Conquest& c, int32_t city, uint8_t side) { c.transfer(city, side); }
     static void runAi(Conquest& c, uint8_t side) { c.runAi(side); }
     static void questsDawn(Conquest& c) { c.questsNewDay(); }  // (purses, and a hero for hire now and then)
+    static bool build(Conquest& c, uint8_t side, int32_t city, int32_t house, Trade to, int32_t branch) { return c.build(side, city, house, to, branch); }
+    static bool unbuild(Conquest& c, uint8_t side, int32_t city, int32_t house) { return c.unbuild(side, city, house); }
+    static void finish(Conquest& c, int32_t city, int32_t house) { c.finish(city, *c.building(city, house)); }  // (the work on hand, done)
+    static void fall(Conquest& c, uint32_t stack, size_t army) {  // the first man of an army killed, as release tells it
+        Conquest::Stack& s = *c.stackById(stack);
+        c.fell(s, s.armies[army], s.armies[army].men[0]);
+        lose(c, stack, s.armies[army].id);
+    }
+    static void treesDawn(Conquest& c) { c.treesNewDay(); }
     static void council(Conquest& c) { c.council(); }  // (as at a tenth dawn)
     // A side's chest, and a man of a stack's army, to set a scene (tests/test_fire_option.cpp).
     static int32_t& gold(Conquest& c, uint8_t side) { return c.sides_[side].gold; }

@@ -133,8 +133,59 @@ def s_split(d, P, u):  # one road become two
         d.line(P(50, 60, 50 + 27 * s, 30), fill=255, width=int(11 * u)); d.polygon(P(50 + 41 * s, 8, 50 + 42 * s, 40, 50 + 13 * s, 20), fill=255)
 def s_idle(d, P, u):  # an hour glass
     d.rectangle(P(20, 6, 80, 17), fill=255); d.rectangle(P(20, 83, 80, 94), fill=255); d.polygon(P(28, 19, 72, 19, 53, 50, 72, 81, 28, 81, 47, 50), fill=255); d.polygon(P(38, 25, 62, 25, 55, 34, 45, 34), fill=0)
+# What a town's buildings become (docs/BUILDING_TREES.md).
+def s_house(d, P, u):
+    d.polygon(P(4, 50, 50, 10, 96, 50, 88, 58, 50, 25, 12, 58), fill=255); d.polygon(P(20, 56, 50, 30, 80, 56, 80, 92, 20, 92), fill=255); d.rectangle(P(42, 64, 58, 92), fill=0)
+def s_keep(d, P, u):
+    d.polygon(P(18, 92, 24, 34, 76, 34, 82, 92), fill=255)
+    d.polygon(P(14, 36, 14, 8, 28, 8, 28, 18, 43, 18, 43, 8, 57, 8, 57, 18, 72, 18, 72, 8, 86, 8, 86, 36), fill=255)
+    d.pieslice(P(38, 58, 62, 82), 180, 360, fill=0); d.rectangle(P(38, 70, 62, 92), fill=0)
+def s_bowmen(d, P, u):  # a bow and the arrow on it
+    d.arc(P(-6, 6, 62, 94), -80, 80, fill=255, width=int(8 * u)); d.line(P(34, 8, 22, 50, 34, 92), fill=255, width=int(3 * u))
+    d.line(P(20, 50, 88, 50), fill=255, width=int(5 * u)); d.polygon(P(98, 50, 82, 41, 82, 59), fill=255)
+def s_shoe(d, P, u):  # a horseshoe
+    d.arc(P(16, 8, 84, 84), 130, 410, fill=255, width=int(17 * u)); d.polygon(P(20, 62, 38, 62, 42, 92, 24, 92), fill=255); d.polygon(P(80, 62, 62, 62, 58, 92, 76, 92), fill=255)
+    for a in (160, 205, 250, 290, 335, 380): d.ellipse(P(*[c for c in (50 + 25.5 * math.cos(math.radians(a)) - 3, 46 + 29.5 * math.sin(math.radians(a)) - 3, 50 + 25.5 * math.cos(math.radians(a)) + 3, 46 + 29.5 * math.sin(math.radians(a)) + 3)]), fill=0)
+def s_anvil(d, P, u):
+    d.polygon(P(4, 30, 30, 26, 92, 26, 92, 46, 66, 54, 62, 70, 78, 80, 78, 92, 24, 92, 24, 80, 40, 70, 38, 54, 26, 48, 10, 40), fill=255)
+def s_wheel(d, P, u):
+    d.ellipse(P(6, 6, 94, 94), fill=255); d.ellipse(P(19, 19, 81, 81), fill=0)
+    for i in range(4):
+        a = math.pi * i / 4; d.line(P(50 - 36 * math.cos(a), 50 - 36 * math.sin(a), 50 + 36 * math.cos(a), 50 + 36 * math.sin(a)), fill=255, width=int(8 * u))
+    d.ellipse(P(36, 36, 64, 64), fill=255); d.ellipse(P(45, 45, 55, 55), fill=0)
+def s_swords(d, P, u):
+    for s in (-1, 1):
+        d.polygon(P(50 + 40 * s, 6, 50 + 42 * s, 16, 50 - 18 * s, 78, 50 - 26 * s, 70), fill=255); d.line(P(50 - 34 * s, 60, 50 - 10 * s, 84), fill=255, width=int(7 * u)); d.line(P(50 - 24 * s, 74, 50 - 38 * s, 90), fill=255, width=int(8 * u))
+def s_crown(d, P, u):
+    d.polygon(P(8, 30, 30, 52, 50, 16, 70, 52, 92, 30, 84, 76, 16, 76), fill=255); d.rectangle(P(16, 80, 84, 90), fill=255)
+    for x, y in ((8, 26), (50, 12), (92, 26)): d.ellipse(P(x - 7, y - 7, x + 7, y + 7), fill=255)
+def s_scales(d, P, u):
+    d.line(P(50, 8, 50, 86), fill=255, width=int(6 * u)); d.line(P(14, 24, 86, 24), fill=255, width=int(6 * u)); d.rectangle(P(30, 84, 70, 93), fill=255)
+    for x in (18, 82):
+        d.line(P(x, 24, x - 15, 58), fill=255, width=int(3 * u)); d.line(P(x, 24, x + 15, 58), fill=255, width=int(3 * u)); d.pieslice(P(x - 18, 40, x + 18, 74), 0, 180, fill=255)
+def s_drum(d, P, u):
+    d.polygon(P(14, 40, 86, 40, 80, 84, 20, 84), fill=255); d.ellipse(P(14, 28, 86, 54), fill=255); d.ellipse(P(20, 74, 80, 94), fill=255); d.ellipse(P(20, 32, 80, 50), fill=0)
+    for x in (22, 42, 62): d.line(P(x, 56, x + 9, 84, x + 18, 56), fill=0, width=int(3 * u))
+    d.line(P(12, 6, 46, 38), fill=255, width=int(6 * u)); d.line(P(88, 6, 56, 38), fill=255, width=int(6 * u))
+def s_chevrons(d, P, u):
+    for y in (8, 34, 60): d.polygon(P(50, y, 88, y + 22, 88, y + 38, 50, y + 16, 12, y + 38, 12, y + 22), fill=255)
+def s_armour(d, P, u):
+    d.polygon(P(24, 10, 38, 8, 50, 24, 62, 8, 76, 10, 94, 32, 80, 44, 76, 92, 24, 92, 20, 44, 6, 32), fill=255); d.line(P(50, 30, 50, 90), fill=0, width=int(3 * u)); d.line(P(28, 62, 72, 62), fill=0, width=int(3 * u))
+def s_pikes(d, P, u):
+    for x0, x1 in ((18, 34), (50, 50), (82, 66)): d.line(P(x1, 95, x0, 24), fill=255, width=int(5 * u)); d.polygon(P(x0 - 8, 28, x0, 3, x0 + 8, 28), fill=255)
+def s_lance(d, P, u):
+    d.polygon(P(94, 4, 24, 84, 14, 76), fill=255); d.line(P(8, 92, 30, 68), fill=255, width=int(7 * u)); d.polygon(P(24, 52, 46, 76, 34, 80, 20, 66), fill=255); d.polygon(P(66, 24, 30, 16, 44, 30, 34, 44, 54, 38), fill=255)
+def s_barrel(d, P, u):
+    d.polygon(P(26, 10, 74, 10, 84, 50, 74, 92, 26, 92, 16, 50), fill=255)
+    for y in (26, 74): d.line(P(18, y, 82, y), fill=0, width=int(4 * u))
+    d.ellipse(P(42, 42, 58, 58), fill=0)
+def s_engine(d, P, u):
+    d.line(P(8, 78, 92, 78), fill=255, width=int(8 * u)); d.line(P(30, 78, 52, 34, 74, 78), fill=255, width=int(7 * u)); d.line(P(78, 66, 22, 20), fill=255, width=int(7 * u)); d.ellipse(P(8, 6, 32, 30), fill=255)
+    for x in (22, 78): d.ellipse(P(x - 12, 72, x + 12, 96), fill=255); d.ellipse(P(x - 4, 80, x + 4, 88), fill=0)
 SIGNS = [("Banner", s_banner), ("Disband", s_disband), ("Fireball", s_fireball), ("FireArrow", s_firearrow), ("Satchel", s_satchel), ("Detonate", s_detonate), ("Hold", s_hold), ("Rally", s_rally),
-         ("Bless", s_bless), ("Bury", s_bury), ("Tomb", s_tomb), ("Boat", s_boat), ("Search", s_search), ("Help", s_help), ("Flag", s_flag), ("Shield", s_shield), ("Idle", s_idle), ("Split", s_split)]
+         ("Bless", s_bless), ("Bury", s_bury), ("Tomb", s_tomb), ("Boat", s_boat), ("Search", s_search), ("Help", s_help), ("Flag", s_flag), ("Shield", s_shield), ("Idle", s_idle), ("Split", s_split),
+         ("House", s_house), ("Keep", s_keep), ("Bow", s_bowmen), ("Shoe", s_shoe), ("Anvil", s_anvil), ("Wheel", s_wheel), ("Swords", s_swords), ("Crown", s_crown), ("Scales", s_scales), ("Drum", s_drum),
+         ("Chevrons", s_chevrons), ("Armour", s_armour), ("Pikes", s_pikes), ("Lance", s_lance), ("Barrel", s_barrel), ("Engine", s_engine)]
 
 def sky(kind):
     n = SKY
@@ -237,7 +288,7 @@ out.append("inline constexpr Size kPicSize[] = {" + ", ".join(f"{{{p.shape[1]}, 
 out.append("}  // namespace illyria::native::art")
 (ROOT / "game/native/ui_art.h").write_text("\n".join(out) + "\n")
 if len(sys.argv) > 1:
-    sh = Image.new("RGB", (14 * 100, 420), (46, 40, 33))
+    sh = Image.new("RGB", (34 * 84, 420), (46, 40, 33))
     for i, p in enumerate(back): sh.paste(Image.fromarray(p, "RGBA"), (i % 14 * 100 + 2, i // 14 * 100 + 2), Image.fromarray(p, "RGBA"))
     x = 4
     for i, p in enumerate(back2):

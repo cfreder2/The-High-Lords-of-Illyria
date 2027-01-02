@@ -7,10 +7,10 @@ sandbox squad 1 1 24 0 -14
 sandbox fight 0 1
 sandbox fight 1 1
 wait 3
-key space
+key p
 wait 0.4
 shot 01-paused
-key space
+key p
 wait 3
 key return
 wait 1

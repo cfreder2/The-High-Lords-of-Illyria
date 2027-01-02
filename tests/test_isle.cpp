@@ -374,7 +374,8 @@ TEST(a_field_battle_is_the_same_on_the_web_as_on_the_desktop) {
     // (was 0x64c5c92eb0390750 before men held in every mode, a flank shock counted in full and a marching man passed a foe over his head, 2026-12-31: docs/BALANCE.md, "Men hold")
     // (was 0xf8c530edb4cab69d before pikes could miss, or find the horse, and spent a blow on each rider, men turned each at his own pace and a charge threw men less far, 2027-01-01)
     // (was 0xaaa4ae22dc3d7726 before squads were halved, 2027-01-01: docs/BALANCE.md, "Half the men")
-    constexpr uint64_t kGolden = 0xedda575950532ed0;  // (was 0xbcd1209fa658e0fa before squads marched as one body, the crescent and the circle, and the computer learning the new orders, 2026-12-31: docs/ORDERS_PLAN.md, steps 2 and 3; docs/BALANCE.md, "The computer's new orders")
+    // (was 0xedda575950532ed0 before two bodies sent to one place stood still, and men back from a fight went all the way home, 2027-01-02)
+    constexpr uint64_t kGolden = 0xff2ed68a7a604efc;  // (was 0xbcd1209fa658e0fa before squads marched as one body, the crescent and the circle, and the computer learning the new orders, 2026-12-31: docs/ORDERS_PLAN.md, steps 2 and 3; docs/BALANCE.md, "The computer's new orders")
     if (b.world().checksum() != kGolden) std::printf("  ford checksum: 0x%016llx\n", static_cast<unsigned long long>(b.world().checksum()));
     CHECK(b.world().checksum() == kGolden);
 }

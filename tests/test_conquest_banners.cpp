@@ -270,3 +270,36 @@ TEST(a_lord_with_no_town_and_no_hero_is_out_of_the_war_at_once) {
     CHECK(c->winner() == 2 && told("the war is over for us"));
     CHECK(std::none_of(c->stacks().begin(), c->stacks().end(), [](const C::Stack& s) { return s.owner == 0; }));
 }
+
+TEST(nobody_stands_in_a_raised_banner) {
+    auto c = war();
+    int32_t x, y;
+    CHECK(openGround(*c, x, y));
+    const uint32_t id = host(*c, 0, x, y, {T::HeavyInfantry});
+    CHECK(raiseWith(*c, id, 12, x + 8000, y, C::kTicksPerDay) > 0);
+    // Every man of them sent to the very foot of the pole, and then clean across it.
+    const Vec3 o = c->world()->region()->origin();
+    const Vec3 pole{Fixed::fromRatio(x + 8000, 1000) - o.x, Fixed::fromRatio(y, 1000) - o.y, Fixed::zero()};
+    const std::vector<uint32_t> men = menOf(*c, id);
+    Fixed nearest = Fixed::fromInt(1000);
+    for (const int leg : {0, 1}) {
+        for (const uint32_t man : men) {
+            C::Order go;
+            go.kind = C::Order::Kind::Command, go.side = 0;
+            go.command.player = 0, go.command.unit = man, go.command.type = Command::Type::Move;
+            go.command.target = pole + Vec3{Fixed::fromInt(leg * 12), Fixed::zero(), Fixed::zero()};
+            c->submit(go);
+        }
+        for (int t = 0; t < 12 * kTicksPerSecond; ++t) {
+            c->step();
+            for (const uint32_t man : men)
+                if (const Unit* u = c->world()->findUnit(man); u && u->alive()) nearest = min(nearest, (u->pos - pole).flat().length() - u->stats.radius);
+        }
+    }
+    int past = 0;
+    for (const uint32_t man : men)
+        if (const Unit* u = c->world()->findUnit(man)) past += u->pos.x > pole.x + Fixed::fromInt(5);
+    std::printf("  the nearest came %.2f m from the middle of the pole; %d of %zu got past it\n", nearest.toDouble(), past, men.size());
+    CHECK(nearest > Fixed::fromRatio(1, 5));
+    CHECK(past == static_cast<int>(men.size()));
+}

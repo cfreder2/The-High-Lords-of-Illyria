@@ -20,6 +20,7 @@ enum class Key { Up, Down, Left, Right, Enter, Back };
 class Hud {
 public:
     bool actHere();    // Enter in a Conquest: search, open, bury, bless or board, as the sign over the cards says; false: nothing to do here
+    bool recruitHere();  // in a town set free on the Long Walk: the page where men are had (false: not there)
     void bannerKey();  // raise a banner (again: no)
     // Where the conquest is kept between runs (empty: not saved).
     void setSaveFile(std::string path) { savePath_ = std::move(path); }
@@ -174,6 +175,9 @@ private:
     void marchAct(int what);
     void marchCamp();
     void saveMarch() const;
+    bool walkOn(Overlay& o, const Json& hud, float w, float h);
+    uint64_t leftMs_ = 0, cameMs_ = 0;
+    bool marchRetry();  // the lost battle again (false: there is none)
     // The Long Walk's map (hud_road.cpp): the real land from the shore to the castle, over which the walk is shown.
     void drawRoad(Overlay& o, float w, float h);
     void roadKey(Key k);
@@ -184,6 +188,9 @@ private:
     int skirmishSpent() const;
     int skirmishRows() const { return 4 + static_cast<int>(offers_.size()) + 2; }  // map, side, gold, difficulty, each squad, start, back
     void townAction(int what);  // a press on the open town's screen
+    void drawTree(Overlay& o, const Json& camp, const Json& tree, float w, float h, float floor);  // what the building picked can become (hud_tree.cpp)
+    void treeClick(int what);
+    unsigned long long undoMs_ = 0;  // its undo pressed once
     void drawTown(Overlay& o, const Json& city, int gold, float w, float h);  // the open town's sheet
     void drawMinimap(Overlay& o, float w, float h);
     void act(Overlay& o, art::Pic pic, const std::string& key, const std::string& label, int hit, bool can, bool on = false, const std::string& badge = "", bool off = false);  // one order's sign in the row over the cards
@@ -369,6 +376,9 @@ private:
     std::vector<Rect> hits_;
     int town_ = -1;  // the town whose screen is open (drawTown), for the presses on it
     int cardSelected_ = -1;  // the squad selected last frame: a new one turns the strip to its page
+    int lastCard_ = 0;  // the card last pressed, and when (cardTwice)
+    uint64_t lastCardMs_ = 0;
+    void cardTwice(int what);
     int cardPage_ = 0, cardPages_ = 1;  // the page of squad cards shown when there are too many for the strip
     bool stripPaged_ = false;
     float stripX_ = 0, stripY_ = 0, stripW_ = 0, stripH_ = 0;  // the strip of cards, for the wheel

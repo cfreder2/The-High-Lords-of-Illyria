@@ -43,11 +43,13 @@ void pushOrderMarks(const Battle& battle, float seconds, std::vector<float>& dec
                 const bool seen = std::any_of(ringed.begin(), ringed.end(), [&](const V3& r) {
                     return (r.x - m.pos.x) * (r.x - m.pos.x) + (r.y - m.pos.y) * (r.y - m.pos.y) < 0.04f;
                 });
-                if (!seen) {
+                if (seen) break;  // (one line to it, from the first of them)
+                {
                     ringed.push_back(m.pos);
                     mark(m.pos, 0, m.size * pulse, kDecalRing, kRed);
                     if (m.kind == Battle::OrderMark::Kind::Target) mark(m.pos, 0, m.size * 0.62f, kDecalRing, kRed);
                 }
+                if (m.kind == Battle::OrderMark::Kind::Target) break;  // (pushPathLines draws the way to him)
                 // The line, from just outside the attacker to the ring's edge.
                 const V3 d{m.pos.x - m.from.x, m.pos.y - m.from.y, 0};
                 const float len = d.length();
@@ -70,7 +72,8 @@ void pushOrderMarks(const Battle& battle, float seconds, std::vector<float>& dec
 
 // A ring of dots on the ground, as far as the selected shooters reach: the bowmen's, the engines' (and the engines' nearest throw,
 // within which they cannot shoot). They creep round slowly. The dots lie on the floor each stands on.
-void pushRangeRings(const Battle& battle, float seconds, std::vector<float>& decals) {
+// `near`: how large a dot is, of its full size (from close by they would be plates on the ground).
+void pushRangeRings(const Battle& battle, float seconds, float near, std::vector<float>& decals) {
     constexpr float kBlue[3] = {0.4f, 0.9f, 1.0f};
     constexpr float kDotSpacing = 4.0f;
     constexpr int kMaxDots = 360;
@@ -82,7 +85,7 @@ void pushRangeRings(const Battle& battle, float seconds, std::vector<float>& dec
                 const float a = 6.2831853f * (static_cast<float>(i) + 0.15f * seconds) / static_cast<float>(dots);
                 V3 p{ring.centre.x + std::cos(a) * radius, ring.centre.y + std::sin(a) * radius, 0};
                 p.z = battle.floorAt(p);
-                decals.insert(decals.end(), {p.x, p.y, p.z, 0, radius > ring.inner ? 0.9f : 0.6f, 0, kDecalDot, kBlue[0], kBlue[1], kBlue[2], radius == ring.radius ? 0.1f : 0.35f});
+                decals.insert(decals.end(), {p.x, p.y, p.z, 0, (radius > ring.inner ? 0.9f : 0.6f) * near, 0, kDecalDot, kBlue[0], kBlue[1], kBlue[2], radius == ring.radius ? 0.1f : 0.35f});
             }
         }
     }
@@ -102,6 +105,12 @@ void pushDotRing(const Battle& battle, V3 centre, float radius, const float c[3]
     }
 }
 
+// As far as a hero who is picked leads: gold, as the light on the men within it.
+void pushLeadRings(const Battle& battle, float seconds, float near, std::vector<float>& decals) {
+    constexpr float kGold[3] = {1.0f, 0.78f, 0.25f};
+    for (const Battle::RangeRing& ring : battle.leadRings()) pushDotRing(battle, ring.centre, ring.radius, kGold, seconds, near, false, decals);
+}
+
 void pushRallyRing(const Battle& battle, float seconds, std::vector<float>& decals) {
     const Battle::RallyRing ring = battle.rallyRing();
     if (!ring.on) return;
@@ -119,26 +128,6 @@ void pushModeRing(const Battle& battle, float seconds, std::vector<float>& decal
     const float held[3] = {ring.colour.x, ring.colour.y, ring.colour.z};
     const float pulse = ring.contested ? 1.0f + 0.35f * std::sin(seconds * 8.0f) : 1.0f;
     pushDotRing(battle, ring.centre, ring.radius, ring.contested ? kContested : ring.held ? held : kEmpty, seconds, 1.7f * pulse, ring.contested, decals);
-}
-
-// A town of the player's that is picked: a ring of gold about it, and the building itself roped off.
-void pushTownPick(const Battle& battle, const Renderer::TownPick& pick, float seconds, std::vector<float>& decals) {
-    constexpr float kGold[3] = {1.0f, 0.82f, 0.32f};
-    if (pick.r > 0) pushDotRing(battle, {pick.x, pick.y, 0}, pick.r, kGold, seconds, 1.0f, false, decals);
-    const Renderer::Glow& g = pick.glow[2];
-    if (g.k < 0.9f) return;
-    const float hx = g.hx + 0.9f, hy = g.hy + 0.9f, round = 4 * (hx + hy);
-    const int dots = std::max(16, static_cast<int>(round / 0.9f));
-    for (int i = 0; i < dots; ++i) {
-        float d = std::fmod(round * (static_cast<float>(i) / static_cast<float>(dots)) + seconds * 0.6f, round);
-        V3 p{g.x, g.y, 0};
-        if (d < 2 * hx) p.x += d - hx, p.y -= hy;
-        else if (d < 2 * hx + 2 * hy) p.x += hx, p.y += d - 2 * hx - hy;
-        else if (d < 4 * hx + 2 * hy) p.x += hx - (d - 2 * hx - 2 * hy), p.y += hy;
-        else p.x -= hx, p.y += hy - (d - 4 * hx - 2 * hy);
-        p.z = battle.floorAt(p);
-        decals.insert(decals.end(), {p.x, p.y, p.z, 0, 0.42f, 0, kDecalDot, kGold[0], kGold[1], kGold[2], 0.1f});
-    }
 }
 
 // The charges the viewer's side has laid (Battle::satchelMarks): a mark on each and a ring of dots as wide as its blast, amber;
@@ -217,8 +206,7 @@ const float* colourOf(const RouteLine& line) {
 }  // namespace
 
 size_t pushPathLines(const Battle& battle, const Camera& camera, float seconds, std::vector<float>& decals) {
-    const bool close = camera.distance() < 60.0f && battle.selectionSize() <= 12;
-    const std::vector<RouteLine> lines = battle.pathLines(close, camera.distance() > 600.0f);
+    const std::vector<RouteLine> lines = battle.pathLines(false, false);
     if (lines.empty()) return 0;
     const V3 eye = camera.eye();
     const float perPixel = 2.0f * std::tan(Camera::kFovY * 0.5f) / std::max(1.0f, camera.height());
@@ -228,7 +216,7 @@ size_t pushPathLines(const Battle& battle, const Camera& camera, float seconds, 
     for (const RouteLine& line : lines) {
         if (line.points.size() < 2) continue;
         const float* rgb = colourOf(line);
-        const float fade = 1.0f - line.opacity * (close ? 0.75f : 1.0f);
+        const float fade = 1.0f - line.opacity;
         const auto mpp = [&](const V3& p) { return std::max(1e-4f, (p - eye).length() * perPixel); };
         const auto put = [&](const V3& at, float yaw, float sizePx, float type, float digit = 0) {
             if (pushed + 2 > kMaxPathDecals) return;

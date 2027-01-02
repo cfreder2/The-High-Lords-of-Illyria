@@ -229,13 +229,22 @@ void Battle::orderAttackUnit(sim::EntityId target) {
     if (t->owner == local_) say("Attacking our own!");
 }
 
-void Battle::orderAttackGround(const V3& at) {
+void Battle::orderAttackGround(const V3& at, bool powers) {
     if (marchOrder(at)) return answer(Situation::Attack, selection_);
-    const std::vector<sim::EntityId> mine = selectedAlive();
+    std::vector<sim::EntityId> mine = selectedAlive();
     if (mine.empty()) return;
+    // One shot each, and it is done (the owner, 2027-01-02: "it keeps attacking it and uses all your special units' powers"). Who
+    // throws fire (a wizard, a dwarf, a rider with a bottle) is left out of it unless that is what was asked for.
+    if (!powers) {
+        std::erase_if(mine, [&](sim::EntityId id) {
+            const auto& r = world_->units()[id - 1].stats.ranged;
+            return r.muzzleSpeed > sim::Fixed::zero() && r.kind != sim::ProjectileKind::Arrow && r.kind != sim::ProjectileKind::Stone;
+        });
+        if (mine.empty()) return refuse("Press Z, then click, to throw fire");
+    }
     std::vector<sim::EntityId> march;
     for (sim::EntityId id : mine) {
-        if (world_->units()[id - 1].stats.ranged.muzzleSpeed > sim::Fixed::zero()) issue(local_, id, sim::Command::Type::AttackGround, at);
+        if (world_->units()[id - 1].stats.ranged.muzzleSpeed > sim::Fixed::zero()) issue(local_, id, sim::Command::Type::AttackGround, at), pending_.back().engage = true;
         else march.push_back(id);
     }
     // The rest march there, fighting whoever they meet on the way.
@@ -673,14 +682,40 @@ Battle::Pick Battle::pickAt(const Camera& camera, float x, float y, float pixelS
     p.at = ground;
     if (!conquest_ && pickPiece(camera, x, y, ground, pixelScale, p)) return p;
     // A timber work at the tap: its footprint, or a watchtower's platform on the screen.
+    // (Foes up on a watchtower are what a click on it means, its platform or its legs: the one nearest the pointer. Its timber
+    // is for those who can do nothing to a man up there, for a click on its legs in attack mode, and for fire arrows.)
+    const auto manUp = [&](int w, bool deck) {
+        const sim::WorkState& t = world_->works()[static_cast<size_t>(w)];
+        const OrderMode mode = forceKey_ ? OrderMode::Attack : orderMode_;
+        if (!t.standing() || t.def.kind != sim::Work::Kind::Watchtower || mode == OrderMode::FireArrows || (mode == OrderMode::Attack && !deck)) return false;
+        const std::vector<sim::EntityId> mine = selectedAlive();
+        if (std::none_of(mine.begin(), mine.end(), [&](sim::EntityId id) { return units[id - 1].stats.ranged.muzzleSpeed > sim::Fixed::zero() && !isEngine(id); })) return false;
+        float best = 1e30f;
+        for (size_t i = 0; i < units.size(); ++i) {
+            const sim::Unit& u = units[i];
+            if (!u.present() || !u.alive() || u.owner == local_ || !sees(u.owner, static_cast<float>(u.pos.x.toDouble()), static_cast<float>(u.pos.y.toDouble()))) continue;
+            const V3 off = toV3(u.pos) - toV3(t.def.a);
+            if (off.z < 2.0f || flat(off).length() > static_cast<float>(t.def.halfThick.toDouble()) * 1.5f + 0.5f) continue;
+            float px, py;
+            if (!camera.project(unitPosition(i) + V3{0, 0, 1.0f}, px, py)) continue;
+            const float d2 = (px - x) * (px - x) + (py - y) * (py - y);
+            if (d2 >= best) continue;
+            best = d2;
+            p.kind = Pick::Kind::Enemy, p.index = static_cast<int>(i), p.squad = squadOfUnit_[i], p.at = unitPosition(i);
+        }
+        return best < 1e30f;
+    };
     if (const int32_t w = world_->workAt(toSim(ground), sim::Fixed::fromRatio(3, 2)); w >= 0) {
+        const bool deck = onDeck(camera, w, x, y, pixelScale);
+        if (manUp(w, deck)) return p;
         p.kind = Pick::Kind::Work;
         p.index = w;
-        p.deck = onDeck(camera, w, x, y, pixelScale);
+        p.deck = deck;
         return p;
     }
     for (size_t i = 0; i < world_->works().size(); ++i) {
         if ((toV3(world_->works()[i].def.a) - ground).length() > 40.0f || !onDeck(camera, static_cast<int>(i), x, y, pixelScale)) continue;
+        if (manUp(static_cast<int>(i), true)) return p;
         p.kind = Pick::Kind::Work;
         p.index = static_cast<int>(i);
         p.deck = true;
@@ -913,6 +948,9 @@ std::vector<Battle::OrderMark> Battle::orderMarks() const {
             m.opacity = opacity;
             out.push_back(m);
         } else if (u.hasMoveTarget) {
+            // (Where each will stand shows for a moment after the order; then the one line says where they go.)
+            const uint32_t since = i < orderTick_.size() && orderTick_[i] != UINT32_MAX ? world_->tick() - orderTick_[i] : kMarkTicks;
+            if (since >= kMarkTicks) continue;
             const V3 dest = toV3(u.moveTarget);
             const float size = std::max(0.7f, static_cast<float>(u.stats.radius.toDouble()) * 1.6f);
             // As good as there (jostled just off his place): no marker.
@@ -929,7 +967,7 @@ std::vector<Battle::OrderMark> Battle::orderMarks() const {
             const float floor = floorAt(flies ? V3{dest.x, dest.y, dest.z + 1000.0f} : dest);
             OrderMark m{OrderMark::Kind::Slot, u.id, {dest.x, dest.y, floor}, face, at};
             m.size = size;
-            m.opacity = opacity;
+            m.opacity = opacity * std::min(1.0f, static_cast<float>(kMarkTicks - since) / static_cast<float>(sim::kTicksPerSecond));
             out.push_back(m);
         }
     }
@@ -966,8 +1004,31 @@ std::vector<Battle::StoneForecast> Battle::stoneForecasts() const {
     return out;
 }
 
+// Whether all who are picked are of one kind: only then is their reach ringed (with a whole army picked every kind's ring lay over
+// the next: "there are just rings everywhere", the owner, 2027-01-02).
+bool Battle::oneKindPicked() const {
+    int kind = -1;
+    for (const sim::Unit& u : world_->units()) {
+        if (!u.alive() || u.owner != local_ || !isSelected(u.id)) continue;
+        if (kind >= 0 && kind != u.stats.type) return false;
+        kind = u.stats.type;
+    }
+    return kind >= 0;
+}
+
+std::vector<Battle::RangeRing> Battle::leadRings() const {
+    std::vector<RangeRing> out;
+    if (!oneKindPicked()) return out;
+    const auto& units = world_->units();
+    for (size_t i = 0; i < units.size(); ++i)
+        if (const sim::Unit& u = units[i]; u.alive() && u.owner == local_ && u.stats.type == static_cast<uint8_t>(UnitType::Hero) && isSelected(u.id))
+            out.push_back({unitPosition(i), static_cast<float>(sim::kLeadReach.toDouble()), 0});
+    return out;
+}
+
 std::vector<Battle::RangeRing> Battle::rangeRings() const {
     std::vector<RangeRing> out;
+    if (!oneKindPicked()) return out;
     std::vector<int> count;
     std::vector<uint8_t> kind;
     const auto& units = world_->units();
@@ -1024,7 +1085,7 @@ void Battle::queuedRoutes(std::vector<RouteIn>& routes) const {
     for (size_t i = 0; i < units.size(); ++i) {
         const sim::Unit& u = units[i];
         if (u.owner != local_ || !u.alive() || u.queue.empty()) continue;
-        const float opacity = markOpacity(i);
+        const float opacity = isSelected(u.id) ? 1.0f : 0.0f;
         if (opacity <= 0.0f) continue;
         V3 from = unitPosition(i);
         for (const RouteIn& r : routes)
@@ -1121,7 +1182,9 @@ void Battle::plannedRoutes(std::vector<RouteIn>& routes) const {
 
 std::vector<RouteLine> Battle::pathLines(bool perMan, bool faintMarches) const {
     using Stance = sim::World::Stance;
-    constexpr float kMergeMetres = 8.0f;  // routes ending this close (and a fiftieth of their length more) are one line
+    // Routes ending this close (and a fiftieth of their length more) are one line: a whole army sent to one place is one, not one for
+    // each squad ("paths upon paths", the owner, 2027-01-02). Only for those picked.
+    constexpr float kMergeMetres = 30.0f;
     constexpr float kFaint = 0.3f;
     const auto& units = world_->units();
     std::vector<RouteIn> routes;
@@ -1145,7 +1208,7 @@ std::vector<RouteLine> Battle::pathLines(bool perMan, bool faintMarches) const {
         if (u.owner != local_ || !(u.hasMoveTarget || u.targetUnit != sim::kNoEntity)) continue;
         const Stance stance = sim::World::stanceOf(u);
         if (stance == Stance::Idle) continue;
-        const float opacity = markOpacity(i);
+        const float opacity = isSelected(u.id) ? 1.0f : 0.0f;
         if (opacity <= 0.0f) continue;
         if (stance != Stance::Hunt && i < squadOfUnit_.size() && squadOfUnit_[i] >= 0)
             if (const uint32_t stack = squads_[static_cast<size_t>(squadOfUnit_[i])].stack; marching(stack) != nullptr) {

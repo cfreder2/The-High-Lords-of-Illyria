@@ -55,6 +55,7 @@ constexpr const char* kMagic8 = "ILC8.";
 constexpr uint32_t kFormat = Conquest::kSaveLayout;
 constexpr uint32_t kFormatBanners = 22;  // banners raised on the open land (conquest_banners.cpp)
 constexpr uint32_t kFormatHire = 23;  // the level of a hero for hire
+constexpr uint32_t kFormatTrees = 24;  // the towns' buildings, what squads were taught, heroes on their way back (conquest_trees.cpp)
 constexpr uint32_t kFormatPorts = 20;
 constexpr uint32_t kFormatFrost = 21;  // which towns are frozen yet (conquest_darkness.cpp); in an older save, those nobody holds
 constexpr uint32_t kFormatSouls = 18;
@@ -731,6 +732,18 @@ std::string Conquest::save(uint32_t layout) {
     }
     if (layout >= kFormatHire)
         for (const Offer& o : offers_) w.i(o.rank);
+    if (layout >= kFormatTrees) {
+        for (const CityState& c : cities_) {
+            w.u(c.buildings.size());
+            for (const Building& b : c.buildings)
+                w.i(b.house), w.u(static_cast<uint64_t>(b.trade)), w.u(b.branch), w.u(b.step), w.u(b.next), w.b(b.working), w.b(b.made), w.b(b.spent), w.i(b.work), w.i(b.paidTrade), w.i(b.paidBranch), w.i(b.rent);
+        }
+        for (const Stack& s : stacks_)
+            for (const Army& a : s.armies) w.u(a.drill);
+        for (const Transit& t : transits_) w.u(t.army.drill);
+        w.u(returns_.size());
+        for (const Return& x : returns_) w.u(x.side), w.u(x.day), w.i(x.rank), w.i(x.kills), w.i(x.blessings), w.str(x.name);
+    }
     w.u(checksum());
     // And the bytes' own hash, for damage to what the checksum does not cover (names, the news).
     std::vector<uint8_t> bytes = w.bytes();
@@ -1209,6 +1222,35 @@ std::unique_ptr<Conquest> Conquest::load(const Continent& continent, const std::
             o.rank = r.i32();
             if (o.rank < 0 || o.rank > 8) return fail("damaged (offers)");
         }
+    c->returns_.clear();
+    if (format >= kFormatTrees) {
+        for (size_t i = 0; i < c->cities_.size(); ++i) {
+            CityState& cs = c->cities_[i];
+            const int32_t houses = static_cast<int32_t>(c->continent_.cities()[i].castle.houses.size());
+            cs.buildings.resize(r.count());
+            for (Building& b : cs.buildings) {
+                b.house = r.i32();
+                const uint8_t trade = r.u8();
+                b.branch = r.u8(), b.step = r.u8(), b.next = r.u8(), b.working = r.b(), b.made = r.b(), b.spent = r.b();
+                b.work = r.i32(), b.paidTrade = r.i32(), b.paidBranch = r.i32(), b.rent = r.i32();
+                if (trade == 0 || trade >= kTrades || b.house < -1 || b.house >= houses) return fail("damaged (the buildings)");
+                b.trade = static_cast<Trade>(trade);
+                if (b.branch > branchesOf(b.trade) || b.next > branchesOf(b.trade) || b.step > 2 || (b.step > 0) != (b.branch > 0) || b.work < 0 ||
+                    (b.working && b.made && (b.next == 0 || b.step > 1)))
+                    return fail("damaged (the buildings)");
+            }
+        }
+        for (Stack& s : c->stacks_)
+            for (Army& a : s.armies) a.drill = static_cast<uint16_t>(r.u32() & kDrillAll);
+        for (Transit& t : c->transits_) t.army.drill = static_cast<uint16_t>(r.u32() & kDrillAll);
+        c->returns_.resize(r.count());
+        for (Return& x : c->returns_) {
+            x.side = r.u8(), x.day = r.u32(), x.rank = r.i32(), x.kills = r.i32(), x.blessings = r.i32(), x.name = r.str();
+            if (x.side >= c->sides_.size()) return fail("damaged (the heroes)");
+        }
+    } else {
+        c->initTrees();  // (a war from before the trees: a workshop for each kind a town trains)
+    }
     r.u();  // (the saving build's checksum of the Conquest: see below)
     if (!r.ok() || !r.done()) return fail("damaged (cut short)");
     if (redrawn) c->settleOnRedrawnLand();

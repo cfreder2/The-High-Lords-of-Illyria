@@ -43,11 +43,11 @@ Each battle begins in the dark, and the Darkness's towns stand in frost. Win, an
 - **The purse.** Each battle won pays a little gold. In a town it fills the gaps in a squad with recruits (**Fill what the purse can** spends it on the most worn squads first). It never buys a new squad, and it is never enough to replace everything.
 - **Never replaced:** the lord, the magus, dwarves.
 - **The other side grows** with every battle.
-- **The results sheet** says who goes on, who was promoted and who is gone for good. **Next battle** opens the road; **March On** sets out, **The Army** opens the camp.
+- **It is one walk.** Win, and the night breaks, the frost goes out of the place, and whatever is left of the Darkness there falls. Nothing stops: your army is still yours to command. Gather it, look about, and in a town with stores press [[Enter]] (or the coin over the cards) to recruit. When you are ready, march up the road: the gold arrow shows where it goes on. Once half your men are there, the next place lies ahead.
 - **The last castle.** When Grathmaw falls silent, go in to the boy. Then bring down the frost demon. When the ground whitens around it, get back: the cold is about to burst. Spread your men out and shoot it from range.
-- **Lose a battle and the walk is over.** Win all six and the sheet lists who came through.
+- **Lose a battle** and there are two buttons: **Retry** fights it again with the army you brought to it; **Quit** leaves. Win all six and the sheet lists who came through.
 
-The march is saved in the camp, between battles. A battle left half fought is fought again from its start.
+The march is saved each time you win. A battle left half fought is fought again from its start.
 
 ## Skirmish {#skirmish}
 
@@ -76,7 +76,7 @@ A squad is **spent** when it is under a fifth of its strength, or when every man
 
 ### Before and after {#deployment}
 
-A battle **just starts**: the view is on your own men, the clock is running, and the objective shows for its first seconds. To take your time, pause ([[Space]]) and give your orders; they are obeyed when you go on. The first time you pick a kind of soldier a line over his squad's card says what the kind is for.
+A battle **just starts**: the view is on your own men, the clock is running, and the objective shows for its first seconds. To take your time, pause ([[P]]) and give your orders; they are obeyed when you go on. The first time you pick a kind of soldier a line over his squad's card says what the kind is for.
 
 When the battle is decided the last blow is shown slowly and the fight stops. A sheet gives the time, the men killed and lost, each of your squads (men left, men it killed, whether it broke), the best squad and the heroes fallen, and three choices: **Again**, **Change army** (the Skirmish screen as you left it), **Menu**.
 

@@ -149,6 +149,7 @@ void Conquest::handOver(int32_t city, uint8_t side) {
     c.fire = false;
     c.progress = 0;
     c.vectorTo = -1;
+    treesChangeHands(city, side);  // what was built is his; what was being built is not
     holdGates(city);  // its gates are the new lord's now: his men do not hack at them
     for (CityState& o : cities_)
         if (o.vectorTo == city) o.vectorTo = -1;
@@ -173,7 +174,7 @@ void Conquest::transfer(int32_t city, uint8_t side) {
         const int32_t lost = sides_[loser].gold / owned;
         sides_[loser].gold -= lost;
         // The sack: what the town's own coffers held, kSackDays of its income (a lord's town; a neutral one has only its levy).
-        sides_[side].gold += lost / 2 + c.income * kSackDays;
+        sides_[side].gold += lost / 2 + pays(city) * kSackDays;
         deed(loser, name + " fell to " + sides_[side].name);
     }
     fights_.push_back({side, loser, city, day()});

@@ -339,4 +339,95 @@ bool Continent::wellOf(size_t city, Vec3& at) const {
     return true;
 }
 
+namespace {
+// A roll of a house's own, 0 to 1 (the game drew its yard by the same dice before the yard was solid).
+Fixed rollOf(uint32_t v) {
+    v ^= v >> 16;
+    v *= 0x7feb352dU;
+    v ^= v >> 15;
+    v *= 0x846ca68bU;
+    v ^= v >> 16;
+    return Fixed::fromRatio(v & 0xFFFF, 65535);
+}
+}  // namespace
+
+std::vector<Continent::YardThing> Continent::yardOf(size_t city) const {
+    using K = YardThing::Kind;
+    std::vector<YardThing> out;
+    const City& c = cities_[city];
+    const Castle& k = c.castle;
+    const auto f = [](int64_t a, int64_t b) { return Fixed::fromRatio(a, b); };
+    // Nothing is set where it would shut a way: between houses, at the foot of a ramp, against the wall or the keep.
+    const auto room = [&](const YardThing& t, size_t own) {
+        const Fixed reach = max(t.halfX, t.halfY), pass = f(8, 5);
+        for (size_t i = 0; i < k.houses.size(); ++i) {
+            const Castle::House& h = k.houses[i];
+            if (i != own && abs(t.middle.x - h.pos.x) < h.halfX + t.halfX + pass && abs(t.middle.y - h.pos.y) < h.halfY + t.halfY + pass) return false;
+        }
+        if ((t.middle - k.keep).flat().length() < k.keepHalf * f(71, 50) + reach + pass) return false;
+        Fixed at;
+        for (const Castle::Ramp& r : k.ramps)
+            if (sqrt(segDistSq(t.middle.x, t.middle.y, r.foot, r.head, at)) < r.halfWidth + reach + f(5, 2)) return false;
+        for (const Castle::Ring& r : k.rings)
+            for (size_t i = 0; i < r.corners.size(); ++i)
+                if (sqrt(segDistSq(t.middle.x, t.middle.y, r.corners[i], r.corners[(i + 1) % r.corners.size()], at)) < r.thick / 2 + reach + f(5, 2)) return false;
+        for (const YardThing& o : out)
+            if (o.kind != K::Barrel && abs(t.middle.x - o.middle.x) < t.halfX + o.halfX && abs(t.middle.y - o.middle.y) < t.halfY + o.halfY) return false;
+        return true;
+    };
+    for (size_t hi = 0; hi < k.houses.size(); ++hi) {
+        const Castle::House& h = k.houses[hi];
+        // Its door looks out of a long side; `ridge` runs along the house.
+        const bool wideX = h.halfX > h.halfY;
+        const Vec3 door = wideX ? Vec3{Fixed::zero(), Fixed::one(), Fixed::zero()} : Vec3{Fixed::one(), Fixed::zero(), Fixed::zero()};
+        const Vec3 ridge = wideX ? Vec3{Fixed::one(), Fixed::zero(), Fixed::zero()} : Vec3{Fixed::zero(), Fixed::one(), Fixed::zero()};
+        const Fixed deep = min(h.halfX, h.halfY), wide = max(h.halfX, h.halfY);
+        const uint32_t id = static_cast<uint32_t>(city) * 7919u + static_cast<uint32_t>(hi) * 104729u;
+        const auto roll = [&](uint32_t n) { return rollOf(id + n * 2654435761u); };
+        // `a` out from the wall, `b` along it: its half sizes.
+        const auto put = [&](K kind, Vec3 pos, Vec3 along, Vec3 middle, Fixed a, Fixed b, Fixed height, Fixed size, bool round) {
+            YardThing t{kind, pos, along, middle, wideX ? b : a, wideX ? a : b, height, size, round};
+            t.pos.z = t.middle.z = h.pos.z;
+            if (room(t, hi)) out.push_back(t);
+        };
+        if (roll(2) < f(1, 2)) {
+            const Vec3 at = h.pos - door * deep + ridge * ((roll(3) - f(1, 2)) * (wide - f(6, 5)));
+            put(K::Woodpile, at, -door, at - door * f(63, 100), f(63, 100), f(3, 5), f(4, 5), Fixed::one(), false);
+        }
+        if (roll(4) < f(11, 20)) {
+            const Fixed end = roll(5) < f(1, 2) ? -Fixed::one() : Fixed::one();
+            const auto barrel = [&](Fixed off, Fixed along, uint32_t turn, Fixed size) {
+                const Vec3 at = h.pos + door * (deep + off) + ridge * (end * along);
+                put(K::Barrel, at, roll(turn) < f(1, 2) ? door : ridge, at, f(19, 50) * size, f(19, 50) * size, f(9, 10) * size, size, true);
+            };
+            barrel(f(21, 50), wide * f(18, 25), 6, Fixed::one());
+            if (roll(7) < f(1, 2)) barrel(f(9, 20), wide * f(18, 25) - f(4, 5), 8, f(17, 20));
+        }
+        if (roll(9) < f(2, 5)) {  // a length of fence from a back corner, along the house's line
+            const Fixed end = roll(10) < f(1, 2) ? -Fixed::one() : Fixed::one();
+            const Vec3 at = h.pos - door * deep + ridge * (end * (wide + Fixed::fromInt(2)));
+            put(K::Fence, at, ridge, at, f(2, 25), Fixed::fromInt(2), Fixed::one(), Fixed::fromInt(2), false);
+        }
+        if (roll(11) < (c.walled ? f(3, 25) : f(3, 10))) {
+            const Vec3 at = h.pos - door * (deep + f(13, 10)) + ridge * ((roll(12) - f(1, 2)) * wide);
+            const Vec3 way = ridge + door * ((roll(13) - f(1, 2)) / 2);
+            put(K::Cart, at, way / way.length(), at + ridge * f(3, 10), f(4, 5), f(3, 2), f(6, 5), Fixed::one(), false);
+        }
+    }
+    Vec3 well;
+    if (wellOf(city, well)) {
+        const Castle::House& first = k.houses.front();
+        const Vec3 way = (first.pos - k.keep).flat();
+        const Fixed len = way.length();
+        const Vec3 dir = way / len, across{-dir.y, dir.x, Fixed::zero()};
+        out.push_back({K::Well, well, dir, well, Fixed::one(), Fixed::one(), f(17, 20), Fixed::one(), true});
+        if (c.walled && len > k.keepHalf * f(71, 50) + max(first.halfX, first.halfY) + Fixed::fromInt(9)) {
+            const Vec3 at = well - across * f(11, 2);
+            YardThing t{K::Stall, at, across, at, f(23, 20), f(23, 20), Fixed::fromInt(2), Fixed::one(), true};
+            if (room(t, k.houses.size())) out.push_back(t);
+        }
+    }
+    return out;
+}
+
 }  // namespace illyria::sim

@@ -107,17 +107,43 @@ void Renderer::uploadArrows(const Battle& battle, const Camera& camera, const st
         if (close({arrows[i], arrows[i + 1], arrows[i + 2]})) nearArrowData_.insert(nearArrowData_.end(), arrows.begin() + static_cast<long>(i), arrows.begin() + static_cast<long>(i + kArrowFloats));
     for (const sim::Remain& r : battle.world().remains()) {
         if (r.kind != sim::RemainKind::Arrow) continue;
-        const V3 pos = toV3(r.pos);
+        V3 pos = toV3(r.pos);
         if (!close(pos)) continue;
         const V3 dir = toV3(r.dir);
-        nearArrowData_.insert(nearArrowData_.end(), {pos.x, pos.y, pos.z, dir.x, dir.y, dir.z, static_cast<float>(r.tick) / static_cast<float>(sim::kTicksPerSecond), arrowState(battle, pos, dir)});
+        const float state = landedArrow(battle, pos, dir);
+        nearArrowData_.insert(nearArrowData_.end(), {pos.x, pos.y, pos.z, dir.x, dir.y, dir.z, static_cast<float>(r.tick) / static_cast<float>(sim::kTicksPerSecond), state});
     }
     uploadDynamic(nearArrows_, nearArrowData_);
 }
 
-float Renderer::arrowState(const Battle& battle, const V3& pos, const V3& dir) {
-    // Embedded in a tree or wall, stuck in the ground, or lying loose.
-    return pos.z > battle.heightAt(pos.x, pos.y) + 0.3f ? 4.0f : dir.z < -0.2f ? 1.0f : 2.0f;
+// Whether what an arrow up at `p` was stuck in has come down since: a tree burnt or blown over, or works broken. (It fell with it.)
+static bool heldByWhatFell(const sim::World& w, const V3& p) {
+    const auto& obstacles = w.region()->obstacles();
+    for (const sim::SceneryFire& f : w.sceneryFires()) {
+        if (f.state == sim::SceneryFire::State::Burning) continue;
+        const sim::Obstacle& o = obstacles[f.obstacle];
+        const V3 at = toV3(o.pos);
+        const float reach = static_cast<float>(o.radius.toDouble()) + 0.5f;
+        if ((at.x - p.x) * (at.x - p.x) + (at.y - p.y) * (at.y - p.y) < reach * reach) return true;
+    }
+    for (const sim::WorkState& k : w.works()) {
+        if (k.standing()) continue;
+        const V3 a = toV3(k.def.a), ab = toV3(k.def.b) - a;
+        const float len2 = ab.x * ab.x + ab.y * ab.y;
+        const float t = len2 > 0 ? std::clamp(((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / len2, 0.0f, 1.0f) : 0.0f;
+        const float dx = a.x + ab.x * t - p.x, dy = a.y + ab.y * t - p.y;
+        if (dx * dx + dy * dy < 2.5f * 2.5f) return true;
+    }
+    return false;
+}
+
+float Renderer::landedArrow(const Battle& battle, V3& pos, const V3& dir) {
+    // Embedded in a tree or wall, stuck in the ground, or lying loose: on the ground, as it is now, the men stand on (the height
+    // map the shaders read is the battlefield's alone, and over a Conquest's land had arrows hang in the air, or under it).
+    const float ground = battle.heightAt(pos.x, pos.y);
+    if (pos.z > ground + 0.3f && !heldByWhatFell(battle.world(), pos)) return 4.0f;
+    pos.z = ground;
+    return dir.z < -0.2f ? 1.0f : 2.0f;
 }
 
 void Renderer::drawArrows(const Camera& camera, double timeSeconds, float gameSeconds) {

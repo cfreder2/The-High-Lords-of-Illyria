@@ -79,6 +79,11 @@ const Temper& temperOf(Difficulty d) { return d == Difficulty::Hard ? kHard : d 
 
 }  // namespace
 
+namespace {
+constexpr int32_t kUnitTypes = static_cast<int32_t>(UnitType::Count);
+constexpr int32_t kMixed = 320;  // how much a kind he has enough of counts against another of it (economy)
+}  // namespace
+
 class ConquestAi {
 public:
     ConquestAi(Conquest& c, uint8_t side)
@@ -90,6 +95,7 @@ public:
         survey();  // the stacks have changed
         defend();
         attack();
+        builds();
         economy();
         c_.stacks_.erase(std::remove_if(c_.stacks_.begin(), c_.stacks_.end(), [&](const Conquest::Stack& s) {
                              return s.armies.empty();
@@ -150,7 +156,7 @@ private:
     int32_t staging_ = -1;                // our city nearest the next prize
 
     bool chance(int32_t percent) { return percent > 0 && static_cast<int32_t>(c_.aiRng_.nextBelow(100)) < percent; }
-    bool ours(const C::Stack& s) const { return s.owner == side_ && !s.armies.empty(); }
+    bool ours(const C::Stack& s) const { return s.owner == side_ && !s.garrison && !s.armies.empty(); }  // (a stronghold's watch is no lord's to send)
     bool foe(const C::Stack& s) const { return s.owner != side_ && s.owner != C::kNeutral && !s.garrison && !s.armies.empty(); }
     static std::vector<const Army*> viewOf(const std::vector<Army>& armies) {
         std::vector<const Army*> v;
@@ -791,6 +797,79 @@ private:
         if (best >= 0) march(k, c_.cities_[static_cast<size_t>(best)].cx, c_.cities_[static_cast<size_t>(best)].cy);
     }
 
+    // What his buildings become (conquest_trees.cpp): one work begun a day at the most, and two under way in the realm, with
+    // gold he can spare from the men. A town near a foe is made a stronghold, a quiet one a market, his seat the lords'
+    // hall; a town that trains little gets the workshop he has fewest of; then the branches, and last the second steps. The
+    // Knight builds what takes his fancy. Each has his idle men of the town for hands, so there must be some.
+    static constexpr uint32_t kBuildDay = 8;  // (the first week's gold is the race's for the villages)
+    int32_t saving_ = 0;                      // gold put by for a building today
+    void builds() {
+        const int32_t gold = c_.sides_[side_].gold;
+        int32_t shops[kTrades] = {}, underWay = 0;
+        for (const CityView& v : mine_)
+            for (const C::Building& b : c_.cities_[static_cast<size_t>(v.index)].buildings) ++shops[static_cast<size_t>(b.trade)], underWay += b.working;
+        if (underWay >= 2) return;
+        struct Plan {
+            int32_t city, house, branch, score, price;
+            Trade to;
+        };
+        std::vector<Plan> plans;
+        const int32_t seat = c_.seatOf(side_);
+        const int32_t spare = gold - std::max(20, c_.upkeepOf(side_)), most = 5 * std::max(20, c_.income(side_));  // (he puts by for no more than five days' gold)
+        const auto add = [&](int32_t city, int32_t house, Trade to, int32_t branch, int32_t score) {
+            std::string why;
+            const int32_t price = c_.buildPrice(city, house, to, branch);
+            if (price <= most && (c_.canBuild(side_, city, house, to, branch, &why) || why == C::kDear)) plans.push_back({city, house, branch, score, price, to});
+        };
+        for (const CityView& v : mine_) {
+            const C::CityState& cs = c_.cities_[static_cast<size_t>(v.index)];
+            const Continent::City& town = c_.continent_.cities()[static_cast<size_t>(v.index)];
+            if (threatened(v) || c_.armiesAt(side_, cs.cx, cs.cy) == 0) continue;
+            bool busy = false;
+            int32_t largest = -1;
+            int64_t size = 0;
+            for (const C::Building& b : cs.buildings) busy = busy || b.working;
+            if (busy) continue;
+            for (size_t h = 0; h < town.castle.houses.size(); ++h) {
+                if (c_.buildingAt(v.index, static_cast<int32_t>(h))) continue;
+                const C::Site3 at = c_.siteOf(v.index, static_cast<int32_t>(h));
+                if (at.hx * at.hy > size) size = at.hx * at.hy, largest = static_cast<int32_t>(h);
+            }
+            for (const C::Building& b : cs.buildings) {
+                const int32_t late = b.step == 1 ? 25 : 0;  // (a second step waits for the first ones)
+                switch (b.trade) {
+                    case Trade::Keep:
+                        // (What a market brings back, by the day, against its price: a rich town's first.)
+                        if (v.index == seat && town.walled && mine_.size() >= 4) add(v.index, -1, b.trade, kHall, 75 - late);
+                        else if (v.frontier && (town.walled || v.index % 3 == 0)) add(v.index, -1, b.trade, kStronghold, (town.walled ? 65 : 52) - late);  // (a third of his border villages: six men who cost him nothing)
+                        else add(v.index, -1, b.trade, kMarket, 50 + cs.income / 2 - late);
+                        if (b.step == 1) add(v.index, -1, b.trade, b.branch, 30);
+                        break;
+                    case Trade::Barracks:
+                        for (int32_t k : {kMuster, kVeterans}) add(v.index, b.house, b.trade, k, (v.frontier == (k == kMuster) ? 48 : 40) - late);
+                        break;
+                    default: {
+                        // (Which way a workshop goes is the town's own: half of them the one, half the other.)
+                        const int32_t k = b.branch ? b.branch : 1 + (v.index + b.house) % 2;
+                        add(v.index, b.house, b.trade, k, 42 - late);
+                    }
+                }
+            }
+            if (largest >= 0)
+                for (int32_t t = static_cast<int32_t>(Trade::Range); t < kTrades; ++t)
+                    add(v.index, largest, static_cast<Trade>(t), 0, (town.walled ? 62 : 56) - 90 * shops[t] / static_cast<int32_t>(mine_.size()) - (t == static_cast<int32_t>(Trade::Workshop) ? 20 : 0));
+        }
+        if (plans.empty()) return;
+        size_t best = 0;
+        if (chance(t_.whim)) best = c_.aiRng_.nextBelow(static_cast<uint32_t>(plans.size()));
+        else
+            for (size_t k = 1; k < plans.size(); ++k)
+                if (plans[k].score > plans[best].score) best = k;
+        const Plan& p = plans[best];
+        if (p.price <= spare) c_.build(side_, p.city, p.house, p.to, p.branch);
+        else if (t_.thrifty && c_.day() >= kBuildDay) saving_ = p.price;  // (not yet: what he trains waits for it, where no foe is near)
+    }
+
     // Gold: train by need, keep the upkeep inside the income, disband rather
     // than see armies desert, raise the walls where the enemy is near.
     void economy() {
@@ -848,6 +927,12 @@ private:
             for (const Army& a : s.armies)
                 if (const int32_t cost = a.fire ? c_.refitPrice(s.id, a.id) : 0; cost > 0 && cost * 5 <= side.gold) c_.refit(s.id, a.id);
         }
+        // What he keeps of each kind: the more of one, the less he wants another of it (a host all of one kind is beaten by
+        // whatever beats that kind).
+        int32_t kinds[kUnitTypes] = {}, all = 0;
+        for (const C::Stack& s : c_.stacks_)
+            if (ours(s))
+                for (const Army& a : s.armies) ++kinds[static_cast<size_t>(a.type)], ++all;
         for (const CityView& v : mine_) {
             C::CityState& cs = c_.cities_[static_cast<size_t>(v.index)];
             const bool danger = threatened(v);
@@ -864,7 +949,8 @@ private:
                 // comes out on top.)
                 const int32_t s = warlordsStrength(op.type), w = s * 100 / (10 - std::min(s, 9));
                 const int32_t score = danger || !t_.thrifty ? 1000 - op.days * 100 + s  // the quickest
-                                                            : w * 20 / (op.days * op.days) - op.cost;  // the best fighting for the days
+                                                            : w * 20 / (op.days * op.days) - op.cost  // the best fighting for the days
+                                                                  - kMixed * kinds[static_cast<size_t>(op.type)] / (all + 3);
                 if (score > bestScore) {
                     bestScore = score;
                     want = static_cast<int32_t>(o);
@@ -911,7 +997,7 @@ private:
             // Can we afford to keep another? (A city with nobody home always trains.)
             if (want >= 0 && !danger && home >= 1) {
                 const C::Option& op = cs.options[static_cast<size_t>(want)];
-                if (upkeep + C::upkeep(op.type) > allowed || side.gold < op.cost) want = -1;
+                if (upkeep + C::upkeep(op.type) > allowed || side.gold - saving_ < op.cost) want = -1;
             }
             if (want < 0) fireWant = UnitType::Count;
             if (want != cs.producing && (cs.progress == 0 || cs.producing < 0)) {
@@ -924,6 +1010,7 @@ private:
                 if (cs.fire) fireGold += C::firePrice(fireWant), ++(fireWant == UnitType::Archers ? fireBows : fireHorse);
             }
             if (want >= 0) upkeep += C::upkeep(cs.options[static_cast<size_t>(want)].type);
+            if (want >= 0) ++kinds[static_cast<size_t>(cs.options[static_cast<size_t>(want)].type)], ++all;
             // LOC: a quiet rear city sends what it trains to the front.
             int32_t to = -1;
             if (t_.vector && !v.frontier && !danger && staging_ >= 0 && staging_ != v.index && home >= 1 && cityDays10(v.index, staging_) > 20) to = staging_;

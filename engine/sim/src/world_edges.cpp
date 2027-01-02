@@ -22,7 +22,6 @@
 namespace illyria::sim {
 
 namespace {
-constexpr Fixed kLeadReach = Fixed::fromInt(30);
 // Open ground and hills, for the types' liking for them (as world_combat.cpp's melee terrain).
 constexpr Fixed kOpenSlope = Fixed::fromRatio(3, 50);
 constexpr Fixed kHillsSlope = Fixed::fromRatio(3, 20);

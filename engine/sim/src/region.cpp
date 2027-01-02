@@ -833,7 +833,7 @@ void Region::scatterScenery(uint64_t seed, size_t buildings, const Vec3& clearCe
             if (flatDist(x, y, clearCentre) < clearRadius) continue;
             bool cleared = false;
             for (const Vec3& c : clearings) cleared = cleared || flatDist(x, y, {c.x, c.y, Fixed::zero()}) < c.z;
-            if (cleared) continue;
+            if (cleared || inKeep({x, y, Fixed::zero()}, m(5))) continue;  // (nor in a keep, nor its boughs through the wall)
             // (Each test first rules out the far ones by a box round them, which
             // changes nothing but the time: a window of the whole continent has
             // eighty castles, a thousand decks and thousands of houses to test.)
@@ -1127,6 +1127,7 @@ Region Region::fromContinent(const Continent& c, const Vec3& centre, int32_t cel
             // The keep: four walls nobody walks on.
             const Vec3 kc = toLocal(k.keep), ax = k.keepAxis, ay{-ax.y, ax.x, Fixed::zero()};
             const Fixed hk = k.keepHalf;
+            rg.keeps_.push_back({{kc.x, kc.y, city.pos.z}, ax, hk, city.pos.z + k.keepHeight});
             const Vec3 corner[4] = {kc + (ax + ay) * hk, kc + (ax - ay) * hk, kc - (ax + ay) * hk, kc - (ax - ay) * hk};
             for (int i = 0; i < 4; ++i) {
                 Vec3 a = corner[i], b = corner[(i + 1) % 4];
@@ -1518,6 +1519,23 @@ Region Region::fromContinent(const Continent& c, const Vec3& centre, int32_t cel
     for (const Vec3& k : c.waterKeepouts()) {
         const Vec3 at = toLocal(k);
         if (at.x > -k.z && at.y > -k.z && at.x < cell * cells + k.z && at.y < cell * cells + k.z) keepouts.push_back({at.x, at.y, k.z});
+    }
+    // What stands about the towns' houses (Continent::yardOf): low, and solid like the houses.
+    for (size_t ci = 0; ci < c.cities().size(); ++ci) {
+        const Vec3 at = toLocal(c.cities()[ci].pos);
+        const Fixed size = c.cities()[ci].radius * 2;
+        if (at.x < -size || at.y < -size || at.x > cell * cells + size || at.y > cell * cells + size) continue;
+        for (const Continent::YardThing& t : c.yardOf(ci)) {
+            Obstacle o;
+            o.kind = t.round ? Obstacle::Kind::Pillar : Obstacle::Kind::House;
+            o.variant = Obstacle::kSiteStone;
+            o.pos = toLocal(t.middle);
+            if (o.pos.x < t.halfX || o.pos.y < t.halfY || o.pos.x > cell * cells - t.halfX || o.pos.y > cell * cells - t.halfY) continue;
+            o.pos.z = c.cities()[ci].pos.z;
+            o.radius = t.round ? t.halfX : Fixed::zero();
+            o.halfX = t.halfX, o.halfY = t.halfY, o.height = t.height;
+            rg.obstacles_.push_back(o);
+        }
     }
     rg.scatterScenery(sceneryContinentSeed(c.seed()), rg.obstacles_.size(), shrine, m(15), clearings, &keepouts);
     return rg;

@@ -208,6 +208,7 @@ void hashStats(StateHasher& h, const UnitStats& s) {
     }
     // Only for those with a store of missiles, so battles without them hash as before.
     if (s.ranged.ammo > 0) h.addI64(s.ranged.ammo);
+    if (s.arrowPct != 100 || s.blowPct != 100 || s.barded || s.nimble) h.addI64(s.arrowPct * 1000 + s.blowPct * 4 + s.barded * 2 + s.nimble);
     if (s.fireArrows > 0) h.addI64(s.fireArrows + 0xF1A0);  // (bowmen with fire arrows: world_works.cpp)
     // Only for scavengers, so battles without them hash as before.
     if (s.scavenge.sight > Fixed::zero()) {
@@ -740,9 +741,10 @@ void World::startOrder(Unit& unit, const Command& cmd) {
     u->layOrdered = false;  // every order replaces the last
     u->scav.fetching = false;
     u->detonate = false;
-    u->torch = false;
+    u->torch = u->single = false;
     u->stationed = false;   // ... and an order is not a garrison's station
     u->occupying = false;   // ... nor ground to occupy, unless it says so (Move, below)
+    u->homing = false;
     u->posted = false;       // ... nor a post: the next order's end is the next post (Stop: none, he is free)
     u->stepTicks = 0;        // ... nor a step aside for a clear shot (world_friends.cpp)
     u->heldFor = 0;
@@ -853,6 +855,7 @@ void World::startOrder(Unit& unit, const Command& cmd) {
                 if (u->fireArrows <= 0) return;
                 u->torch = true;
             }
+            u->single = cmd.type == Command::Type::AttackGround && cmd.engage;
             if (!armed(*u)) return;  // (nothing to throw, or nothing left: a rider whose one bottle is gone is a swordsman)
             u->hasAttackTarget = true;
             u->hasMoveTarget = false;
@@ -897,7 +900,24 @@ void World::startOrder(Unit& unit, const Command& cmd) {
     }
 }
 
-Vec3 World::clearOfStone(const Vec3& p, const UnitStats& stats) const {
+bool World::roomAt(const Vec3& p, Fixed room) const {
+    if (!standable(p)) return false;
+    for (const Vec3& post : posts_)
+        if ((p - post).flat().length() < kPostRadius + room) return false;
+    bool clear = true;
+    if (config_.region)
+        obstacleGrid_.query(p.x, p.y, room + obstacleReach_, [&](uint32_t k) {
+            const Obstacle& o = config_.region->obstacles()[k];
+            const Vec3 d = (p - o.pos).flat();
+            if (o.kind == Obstacle::Kind::House) clear = clear && !(abs(d.x) < o.halfX + room && abs(d.y) < o.halfY + room);
+            else clear = clear && d.length() >= o.radius + room;
+        });
+    return clear;
+}
+
+Vec3 World::clearOfStone(const Vec3& told, const UnitStats& stats) const {
+    Vec3 p = told;
+    for (const Vec3& post : posts_) outOfDisc(p, post, kPostRadius, stats.radius + Fixed::fromRatio(1, 10));
     if (!config_.region || !nav_ || !nav_->nearSite(p) || nav_->floorAt(p, false) >= 0) return p;
     const Fixed keep = stoneStandoff(stats.radius);
     const auto& obstacles = config_.region->obstacles();
@@ -1636,6 +1656,10 @@ bool World::walk(Unit& u, const Vec3& bound, Fixed speedScale) {
                 found = true;
                 centre = o.pos;
             });
+            for (const Vec3& post : posts_) {
+                const Fixed reach = kPostRadius + u.stats.radius;
+                if (!found && (p - post).flat().lengthSq() < reach * reach) found = true, centre = post;
+            }
             return found;
         };
         Vec3 c;
@@ -1948,7 +1972,8 @@ void World::updateUnit(Unit& u) {
         if (u.inStep > Fixed::zero()) pace = u.inStep;  // keeping rank with the rest (world_band.cpp, keepRanks)
         // (Stopped to fight or to shoot on the way: he makes it up at his own pace.)
         if (u.behind > 0) --u.behind, pace = max(pace, Fixed::one());
-        if (followPath(u, pace)) {
+        // (A broad one bound for a place where another stands already is there when he comes up to him.)
+        if (followPath(u, pace) || ((u.moveTarget - u.pos).flat().lengthSq() < Fixed::fromInt(36) && u.errand.kind == Unit::Errand::Kind::None && placeTaken(u, u.moveTarget))) {
             u.hasMoveTarget = false;
             u.path.clear();
             // Where an order sent him is ground he keeps (world_tactics.cpp, "posted"). Not an answer's end: he is there to
@@ -1985,14 +2010,15 @@ void World::updateUnit(Unit& u) {
         if (range > shotRange(u, u.stats.ranged.maxRange, u.attackTarget)) {
             walk(u, u.attackTarget);  // close to range before loosing
         } else if (range >= u.stats.ranged.minRange && readyToLoose(u) && !stillHolding(u)) {
+            // (One shot, and friends in the way of it all this while: he lets it be.)
+            if (u.single && tick_ - u.orderTick > 10 * kTicksPerSecond) u.hasAttackTarget = u.single = false;
             Vec3 aim = u.attackTarget;
             const bool atWalk = u.attackGate < 0 && aimHigh(u, aim, Fixed::fromRatio(9, 5));  // a man up there
             // Ordered there, and still held for a friend where it would come down, shot by shot (world_friends.cpp).
             if (holdsForFriends(u) && friendsInShot(u, u.pos, aim, atWalk, {}) && holdsShot(u)) heldFire(u, nullptr, true);
-            else if (const size_t before = projectiles_.size(); fireAt(u, aim, atWalk) && u.torch && projectiles_.size() > before) {
-                projectiles_.back().fire = projectiles_.back().kindles = true;
-                --u.fireArrows;
-                u.hasAttackTarget = u.torch = false;  // (one, and he is back to his own marks)
+            else if (const size_t before = projectiles_.size(); fireAt(u, aim, atWalk) && (u.torch || u.single) && projectiles_.size() > before) {
+                if (u.torch) projectiles_.back().fire = projectiles_.back().kindles = true, --u.fireArrows;
+                u.hasAttackTarget = u.torch = u.single = false;  // (one, and he is back to his own marks)
             }
         }
     } else if (u.waiting && awaitOrders(u)) {
@@ -2298,6 +2324,7 @@ void World::separateBodies() {
             }
         };
         offObstacles(false);
+        for (const Vec3& post : posts_) outOfDisc(u.pos, post, kPostRadius, u.stats.radius);
         keepOutOfGates(u);
         // Castle walls: out of the slab, unless walking along its top (or
         // under the stone over a gate passage).
@@ -2313,6 +2340,12 @@ void World::separateBodies() {
             Vec3 n;
             Fixed push;
             if (wl.within(u.pos, u.stats.radius, n, push)) u.pos += n * push;
+        }
+        // Nobody is in a keep: it has no door. Put out of it by the nearest side, whoever was set down there.
+        for (const Region::KeepBlock& k : config_.region->keeps()) {
+            if (abs(u.pos.x - k.centre.x) > k.half * 2 || abs(u.pos.y - k.centre.y) > k.half * 2 || u.pos.z > k.top - Fixed::one()) continue;
+            Vec3 way;
+            if (k.depth(u.pos, Fixed::zero(), way) > Fixed::zero()) u.pos += way * k.depth(u.pos, Fixed::one() + u.stats.radius, way);
         }
         offBases();
         // A ruin's stair is solid to the ground too: one shoved in under it is
@@ -2636,7 +2669,9 @@ bool World::damage(Unit& target, int32_t amount, Unit* attacker, const Blow& blo
     if (attacker != nullptr && attacker->stats.dread > 0 && attacker->owner != target.owner) shakeMorale(target, attacker->stats.dread);
     // A raider shot at knows where from, seen or not (world_scavenge.cpp).
     if (target.scav.raiding && blow.missile && attacker != nullptr && attacker->owner != target.owner) target.scav.shotBy = attacker->id;
-    const int32_t dealt = defendedDamage(target, amount);
+    // (Plate: an arrow, or a blow, for so much of its harm. Not a blast nor a fire.)
+    const int32_t through = blow.blast || blow.type == DamageType::Explosive || blow.type == DamageType::Fire ? 100 : blow.missile ? target.stats.arrowPct : target.stats.blowPct;
+    const int32_t dealt = defendedDamage(target, through == 100 ? amount : std::max(1, amount * through / 100));
     if (target.mountHp > 0) {
         // A rider: the blow is his, his mount's or both's; and if it is the end of either, they part.
         const Blow::Takes takes = struckOf(target, attacker, blow);
@@ -3688,6 +3723,7 @@ uint64_t World::checksum() const {
             hashVec(h, u.wheelDir);
         }
         if (u.posted) hashVec(h, u.postAt), hashVec(h, u.postFacing);
+        if (u.homing) h.addU64(u.homing);
         if (u.helpFlank) h.addU64(0xF1A);
         h.addU64(u.hasMoveTarget);
         hashVec(h, u.moveTarget);
@@ -3726,7 +3762,7 @@ uint64_t World::checksum() const {
             h.addI64(u.hurlCooldown);
             hashVec(h, u.hurlAt);
         }
-        if (u.holdFire || u.detonate || u.torch) h.addU64(static_cast<uint64_t>(u.holdFire) | (static_cast<uint64_t>(u.detonate) << 1) | (static_cast<uint64_t>(u.torch) << 2));
+        if (u.holdFire || u.detonate || u.torch || u.single) h.addU64((static_cast<uint64_t>(u.single) << 3) | static_cast<uint64_t>(u.holdFire) | (static_cast<uint64_t>(u.detonate) << 1) | (static_cast<uint64_t>(u.torch) << 2));
         if (u.menacedBy != kNoEntity) h.addU64(u.menacedBy);
         if (u.guard != kNoEntity) {
             h.addU64(u.guard);
@@ -3891,6 +3927,7 @@ uint64_t World::checksum() const {
         h.addU64(static_cast<uint64_t>(g.mode));
         h.addU64(g.since);
         h.addU64(g.openUntil);
+        if (g.stungSince != 0) h.addU64(g.stungSince), h.addU64(g.stungTick), h.addU64(g.outTick);
         h.addU64(static_cast<uint64_t>(g.pin) | (g.garrisoned ? 4u : 0u) | (g.garrisoned && !g.recalls ? 8u : 0u));
     }
     // (Only where there has been fire: a world with none hashes as it did before there was any.)

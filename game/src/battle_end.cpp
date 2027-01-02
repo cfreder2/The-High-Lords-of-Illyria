@@ -19,8 +19,54 @@ std::string nameOf(const Squad& q) { return q.name.empty() ? std::string(sim::un
 
 }  // namespace
 
+void Battle::stayOn() {
+    stays_ = true;
+    world_->forsake(kEnemy);  // (the dark is purged, and what it held up falls)
+    for (size_t g = 0; g < world_->gates().size(); ++g) world_->setGateGarrisoned(g, false);
+    // Where the road leaves the field for the next place: along the land's own road from here, clear of the town and its walls. (The
+    // pass is a ground of its own: the way the enemy came.)
+    const V3 o = origin();
+    walkCentre_ = walkTown_ ? toV3(walkTown_->pos) - o : V3{kWorldSize / 2, kWorldSize / 2, 0};
+    const float far = walkTown_ ? static_cast<float>(walkTown_->radius.toDouble()) * 1.25f + 45 : 130.0f;
+    walkOn_ = foeCame_;
+    if (wayOn_)
+        for (const sim::Vec3& p : walk_.back().points) {
+            const V3 at = toV3(p);
+            if (at.x < 30 || at.y < 30 || at.x > kWorldSize - 30 || at.y > kWorldSize - 30) break;
+            walkOn_ = {at.x, at.y, 0};
+            if (std::hypot(at.x - walkCentre_.x, at.y - walkCentre_.y) > far) break;
+        }
+    // (Some already there, riding the beaten down: the road is longer.)
+    V3 way = walkOn_ - walkCentre_;
+    way.z = 0;
+    way = way * (1 / std::max(1.0f, way.length()));
+    for (int k = 0; k < 4 && goneOn(); ++k) walkOn_ = walkOn_ + way * 60;
+    walkOn_.x = std::clamp(walkOn_.x, 20.0f, kWorldSize - 20), walkOn_.y = std::clamp(walkOn_.y, 20.0f, kWorldSize - 20);
+    walkOn_.z = heightAt(walkOn_.x, walkOn_.y);
+}
+
+bool Battle::goneOn() const {
+    V3 way = walkOn_ - walkCentre_;
+    way.z = 0;
+    const float far = way.length();
+    way = way * (1 / std::max(1.0f, far));
+    int men = 0, gone = 0;
+    for (const sim::Unit& u : world_->units()) {
+        if (u.owner != kPlayer || !u.alive()) continue;
+        ++men;
+        const V3 d = toV3(u.pos) - walkCentre_;
+        const float on = d.x * way.x + d.y * way.y, aside = std::fabs(d.y * way.x - d.x * way.y);
+        gone += (on > far - 25 && aside < 120) || std::hypot(d.x - way.x * far, d.y - way.y * far) < 40;
+    }
+    return men > 0 && gone * 2 >= men;
+}
+
 void Battle::judge() {
     if (conquest_) return;
+    if (stays_) {
+        if (!marched_ && world_->tick() % 10 == 0) marched_ = goneOn();
+        return;
+    }
     if (stepFinale()) {
         if (!decided() && outcome() != 0) decidedTick_ = world_->tick();
         return;
@@ -63,10 +109,20 @@ void Battle::judge() {
             const int32_t flag = capture_.active() ? capture_.progress() + CapturePoint::kFull * static_cast<int32_t>(capture_.stage()) : 0;
             // (A town's flag: only higher than it has ever been. Sinking is nobody's work, and a flag that goes up a
             // little and comes down again, over and over, is no storm. The isle's: any hand on it.)
-            lull_.step(*world_, capture_.neutral() ? flag != lastFlag_ : flag > bestFlag_, gap, poised);
+            // (And a man of the side that would be called off striking or shooting one of the other's is fighting, whether he
+            // kills or not: the owner, 2027-01-02, "it says no fighting, I'm literally hitting them with my archers".)
+            bool blows = false;
+            sim::PlayerId idle = kEnemy;
+            if (lullVerdict(idle) != Ending::None)
+                for (const sim::Unit& u : world_->units()) {
+                    if (blows || u.owner == idle || u.owner > kEnemy || u.struckBy == sim::kNoEntity || u.struckTick + 10 < world_->tick()) continue;
+                    const sim::Unit* by = world_->findUnit(u.struckBy);
+                    blows = by != nullptr && by->owner == idle;
+                }
+            lull_.step(*world_, blows || (capture_.neutral() ? flag != lastFlag_ : flag > bestFlag_), gap, poised);
             lastFlag_ = flag;
             bestFlag_ = std::max(bestFlag_, flag);
-            if (lull_.called(world_->tick())) callBattle();
+            if (lull_.called(world_->tick()) && !mayWait()) callBattle();
         }
     }
     if (world_->tick() % 5 == 0) {
@@ -102,6 +158,15 @@ Battle::Ending Battle::lullVerdict(sim::PlayerId& loser) const {
     return Ending::Field;
 }
 
+// On the Long Walk the player's army stands until it is told something, and its battles keep clocks of their own: for taking
+// his time he is not counted out (the owner, 2027-01-02: "I was just fiddling around and I lost the long walk?"). The limit stands.
+bool Battle::mayWait() const {
+    if (!longWalk_ || world_->tick() + sim::LullRule::kLimitCountTicks >= sim::LullRule::kLimitTicks) return false;
+    sim::PlayerId loser = kEnemy;
+    lullVerdict(loser);
+    return loser == kPlayer;
+}
+
 void Battle::callBattle() {
     sim::PlayerId loser = kEnemy;
     ending_ = lullVerdict(loser);
@@ -130,7 +195,7 @@ void Battle::callBattle() {
 std::string Battle::endingLine() const {
     if (finale_.emptied) return "";
     const uint32_t now = world_->tick();
-    if (conquest_ || mode_ || ending_ != Ending::None || brokeOff_ || rout_.quitter() != sim::RoutRule::kNobody || outcome() != 0 || lull_.ticksLeft(now) == 0) return "";
+    if (conquest_ || mode_ || ending_ != Ending::None || brokeOff_ || rout_.quitter() != sim::RoutRule::kNobody || outcome() != 0 || lull_.ticksLeft(now) == 0 || mayWait()) return "";
     const int left = static_cast<int>((lull_.ticksLeft(now) + sim::kTicksPerSecond - 1) / sim::kTicksPerSecond);
     const std::string in = " in " + std::to_string(left / 60) + ":" + (left % 60 < 10 ? "0" : "") + std::to_string(left % 60);
     sim::PlayerId loser = kEnemy;

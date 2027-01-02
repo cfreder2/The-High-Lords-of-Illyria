@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <string>
 
+#include "illyria/sim/fixed.h"
 #include "illyria/sim/gait.h"
 
 namespace illyria::sim {
@@ -56,6 +57,8 @@ struct Edges {
 // A hero leads the armies beside him by his strength, as in Warlords'
 // leadership points (4-6: one, 7-8: two, 9: three), each worth 2%.
 int32_t heroLeadPct(int32_t heroStrength);
+// ... and this far from him (the ring drawn round a hero who is picked, too).
+inline constexpr Fixed kLeadReach = Fixed::fromInt(30);
 // Ground a gait is at home on: clearly quicker over it than a man on foot
 // (elves and wolves in the woods, dwarves on the rocks, giants in the mud
 // and fords, the dead in the swamp). Plains, roads and bridges are anyone's.

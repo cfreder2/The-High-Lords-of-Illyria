@@ -191,6 +191,8 @@ struct SkirmishSetup {
     bool dark = false;
     // ... and which of the twins is held in the town's heart. The boy's keep has an end of its own (battle_finale.cpp).
     enum class Captive : uint8_t { None, Girl, Boy } captive = Captive::None;
+    // ... and which of the walk's battles it is (March::stage; below 0: none): where its road goes on to, once it is won.
+    int walkStage = -1;
 };
 inline constexpr int kFordPurse = 300;
 // The types a skirmish may buy: what a Conquest city trains (Conquest::trainable).
@@ -730,7 +732,7 @@ public:
     void orderClimb(int index);
     // Missile troops shoot at the spot; the rest march there, fighting
     // whoever they meet.
-    void orderAttackGround(const V3& at);
+    void orderAttackGround(const V3& at, bool powers = true);  // `powers`: fireballs and bottles too
     // The archers selected who have fire arrows left loose one each at the spot: the ground burns where they fall.
     void orderFireArrows(const V3& at, bool queue);
     bool selectionHasFireArrows() const;
@@ -853,7 +855,10 @@ public:
         float radius = 0;
         float inner = 0;
     };
+    bool oneKindPicked() const;
     std::vector<RangeRing> rangeRings() const;
+    // How far the heroes selected lead (sim::kLeadReach: the men who glow are those within it), round each of them.
+    std::vector<RangeRing> leadRings() const;
     // Where the selected catapults' boulders would come down and roll (sim::World::stonePath, the very steps the stone
     // takes): at the place the pointer is over while a ground attack is the next click (aimHover), else at the ground
     // each is ordered to shell. One for each engine in reach of its mark (a few at most).
@@ -1166,6 +1171,13 @@ public:
     float frostReach() const;  // how far about it the ground is white now: it grows to kBurstM before a burst
     bool decided() const { return decidedTick_ != UINT32_MAX; }
     bool over() const { return decided() && world_->tick() >= decidedTick_ + kLastBlowTicks; }
+    // The Long Walk is one walk: a battle won is not stopped (the owner, 2027-01-02: "after you take a castle, you can't regroup, see
+    // what's going on ... this should feel like one continuous walk"). The Darkness's men fall, the army is still the player's to
+    // order, and when half of it has gone up the road to walkOn() it has marched on: the next battle (battle_end.cpp).
+    bool stays() const { return stays_; }
+    bool stopped() const { return over() && !stays_; }
+    const V3& walkOn() const { return walkOn_; }
+    bool marchedOn() const { return marched_; }
     // What the results sheet says: how long, what each of the local side's squads did and lost, who fell.
     struct Result {
         int outcome = 0;
@@ -1221,6 +1233,7 @@ public:
     std::string endingLine() const;
     std::string endingResult() const;
     const sim::LullRule& lull() const { return lull_; }
+    bool mayWait() const;  // nobody fights, and that is the player's to choose: the Long Walk
     // The player's siege was called off (the lull or the limit): the walls are held. Called off with under a
     // kWithdrawShare of his host lost, it is a withdrawal (the results sheet's word), not a defeat; the walls are held all
     // the same. A host within kStrikeM of a door it has broken is forming up to go in (the lull holds: sim::LullRule).
@@ -1281,6 +1294,7 @@ public:
     };
     void stage(std::unordered_map<sim::EntityId, Staged> men) { staged_ = std::move(men); }
     // Water thrown up at a place, so much a call (a ship's bow).
+    void smoke(const V3& at, const V3& vel, float life, float size) { emit(Particle::Kind::Soot, at, vel, life, size); }
     void spray(const V3& at, const V3& vel, float life, float size) { emit(Particle::Kind::Spray, at, vel, life, size); }
     uint32_t deathTick(size_t index) const { return deathTick_[index]; }
     // When a soldier last struck or loosed, and was last hurt (UINT32_MAX: never).
@@ -1343,6 +1357,11 @@ private:
     V3 siegeCentre_{}, siegeOut_{};
     float siegeRadius_ = 0;
     int siegeDoors_ = 0;
+    void stayOn();
+    bool goneOn() const;
+    int walkStage_ = -1;
+    bool stays_ = false, marched_ = false, wayOn_ = false;  // (wayOn_: the last of walk_ is the road to the next place)
+    V3 walkOn_, walkCentre_, foeCame_;
     bool longWalk_ = false;  // one of the March's battles: its worn road (walk_), its army drawn up on it and waiting
     const sim::Continent::City* walkTown_ = nullptr;
     std::vector<sim::Polyline> walk_;

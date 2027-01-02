@@ -91,7 +91,24 @@ uniform vec4 uClimateRect;  // the field's corner, and 1 / its size
 // and 1, or below nought how far out from the town's heart it has already broken (a blessing: conquest_darkness.cpp).
 uniform vec4 uFrost[8];
 uniform int uFrostCount;
-float frostAt(vec2 p) {
+float thawNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)), dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453);
+    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+// How far the light must have come from the town's heart before the ground at d from it is free: no circle (the owner, 2027-01-02:
+// "the darkness is pushed back by the light, unevenly"). It runs out in tongues, some twice as quick as others, and leaves pockets
+// behind it that hold out a while.
+float thawAt(vec2 d, float far) {
+    vec2 way = d / max(far, 0.5);
+    float tongue = thawNoise(way * 2.3 + 11.0 + far * 0.012) * 0.6 + thawNoise(way * 5.5 + 3.0 - far * 0.02) * 0.4;
+    float pocket = thawNoise(d * 0.055 + 7.0) * 0.6 + thawNoise(d * 0.17) * 0.28 + thawNoise(d * 0.6) * 0.12;
+    return far * (0.55 + 0.8 * smoothstep(0.2, 0.8, tongue)) + 34.0 * smoothstep(0.42, 0.85, pocket) * min(far / 25.0, 1.0);
+}
+// (`hold`: metres more for what lies in shade. `edge`: how near the front is, below nought the dark side of it, in metres.)
+float frostHeld(vec2 p, float hold, out float edge) {
+    edge = 1e5;
     float f = 0.0;
     for (int i = 0; i < 8; ++i) {
         if (i >= uFrostCount) break;
@@ -101,10 +118,18 @@ float frostAt(vec2 p) {
         float far = sqrt(q), a = atan(d.y, d.x);
         float ragged = 0.07 * sin(a * 5.0 + r) + 0.05 * sin(a * 11.0 + 2.0 * r) + 0.03 * sin(a * 23.0);
         float here = 1.0 - smoothstep(0.66, 0.92, far / r + ragged);
-        if (uFrost[i].w < 0.0) here *= smoothstep(-uFrost[i].w - 1.0, -uFrost[i].w + 1.0, far);
+        if (uFrost[i].w < 0.0 && here > 0.0) {
+            float ahead = thawAt(d, far) + hold + uFrost[i].w;
+            edge = ahead / clamp(here * 2.0, 0.02, 1.0);  // (no gold where no frost lay)
+            here *= smoothstep(-2.5, 2.5, ahead);
+        }
         f = max(f, here);
     }
     return f;
+}
+float frostAt(vec2 p) {
+    float edge;
+    return frostHeld(p, 0.0, edge);
 }
 vec4 climateAt(vec2 p) {
     vec4 c = textureLod(uClimate, (p - uClimateRect.xy) * uClimateRect.zw, 0.0);
@@ -442,8 +467,16 @@ float plateEdge(vec2 p) {  // how far p is from the nearest edge between two pla
     return dot(0.5 * (va + vb), between / max(length(between), 1e-4));
 }
 vec3 frozenOver(vec3 c, vec3 world, float d) {
-    float f = frostAt(world.xy);
-    if (f <= 0.0) return c;
+    float front = 1e5, f = frostHeld(world.xy, 0.0, front);
+    if (front < 1e4 && front > -16.0) f = frostHeld(world.xy, 14.0 * (1.0 - shadowAt(world, vec3(0.0, 0.0, 1.0))), front);  // it clings in the shade of walls and houses
+    // The light comes on: gold along its edge, and the dark heaped up before it, rolling back.
+    float lit = front < 1e4 ? exp(-front * front / 9.0) : 0.0;
+    vec3 gold = (c * 1.5 + 0.05) * vec3(1.0, 0.70, 0.34) * lit * (0.6 + 0.4 * kNight);
+    if (front < 40.0 && front > 0.0) {
+        float roll = solidNoise(vec3(world.xy * 0.13 - uTime * vec2(0.35, 0.22), world.z * 0.2)) * 0.65 + solidNoise(vec3(world.xy * 0.4 + uTime * 0.5, world.z * 0.4)) * 0.35;
+        c *= 1.0 - 0.85 * smoothstep(0.3, 0.65, roll) * smoothstep(0.0, 5.0, front) * (1.0 - smoothstep(9.0, 30.0, front)) * f;
+    }
+    if (f <= 0.0) return c + gold;
     float near = 1.0 - smoothstep(70.0, 260.0, d), close = 1.0 - smoothstep(20.0, 75.0, d);
     float broad = solidNoise(world * vec3(0.17, 0.17, 0.12) + 3.0), mid = solidNoise(world * vec3(0.9, 0.9, 0.35));
     float small = near > 0.0 ? mix(0.5, solidNoise(world * vec3(4.7, 4.7, 1.9) + 7.0), near) : 0.5;
@@ -463,7 +496,7 @@ vec3 frozenOver(vec3 c, vec3 world, float d) {
     if (near > 0.0 && open > 0.4) crack = max(crack, 0.55 * near * smoothstep(0.4, 0.8, open) * (1.0 - smoothstep(wide * 0.2, wide * 0.6, plateEdge(q * 0.75 + 31.0) / 0.75)));
     float breath = 0.7 + 0.3 * sin(uTime * 0.9 + world.x * 0.11 + world.y * 0.07);
     c += vec3(0.05, 0.34, 0.62) * crack * breath * f * (0.22 + 0.95 * kNight) * mix(0.35, 1.0, near);
-    return c;
+    return c + gold;
 }
 vec3 throughAir(vec3 c, vec3 world, float share) {
     float d = distance(uEye, world);
@@ -1489,11 +1522,12 @@ void main() {
     vFog = uwFogFactor(fogFactor(distance(uEye, world)), distance(uEye, world));
     gl_Position = uViewProj * vec4(world, 1.0);
     bool order = (iParams.w > 1.5 && iParams.w < 2.5) || (iParams.w > 6.5 && iParams.w < 11.5);  // (rings, dots, arrows, a march's dashes, its crosses and badges)
-    if (iParams.w > 19.5 || order) {
+    bool blood = iParams.w < 0.5;  // (cut in two a side, where the land folds under it the fold came up through it in a ruler's line)
+    if (iParams.w > 19.5 || order || blood) {
         // The rings about a man picked out are read through the grass he stands in, as deep as if they lay half a metre
         // nearer; and what an order draws on the ground through the grass that stands before it, which hides more of the
         // ground the flatter one looks over it.
-        float through = order ? min(1.8, 0.3 * distance(uEye, world)) : 0.5;
+        float through = order ? min(1.8, 0.3 * distance(uEye, world)) : blood ? 0.3 : 0.5;
         vec4 nearer = uViewProj * vec4(world + normalize(uEye - world) * through, 1.0);
         gl_Position.z = nearer.z / nearer.w * gl_Position.w;
     }
@@ -1903,7 +1937,7 @@ void main() {
     } else {
         if (0.85 < px * 2.0 || dist > uCamDist * 2.0 + 200.0) { gl_Position = kCulled; return; }
         width = max(0.03, px * 1.4);
-        vec3 base = vec3(iPos.xy, footZ(iPos.xy));
+        vec3 base = iPos;  // (on the ground as the battle has it: Renderer::landedArrow)
         if (state > 3.5) {
             // Embedded in a tree or wall where it struck.
             tip = iPos + dir * 0.12;
@@ -1974,7 +2008,7 @@ void main() {
     float die = fract(iInfo.y);
     vSeed = die > 0.0 ? die * 2.5 : fract(sin(dot(iPos.xy, vec2(12.9898, 78.233))) * 43758.5453);
     float age = max(uGameSeconds - iInfo.x, 0.0);
-    vec3 base = vec3(iPos.xy, footZ(iPos.xy));
+    vec3 base = iPos;
     if (state < 0.5) {
         tail = iPos - d * kLength;
     } else if (state > 3.5) {
@@ -2245,7 +2279,7 @@ uniform float uGrounded; // 1: the mesh stands on the ground at its own z = 0: d
 uniform float uHouse;    // 1: the house mesh: shingles, framed plaster, a plank door (houseSurface)
 uniform vec4 uGlow[3];   // a building picked or pointed at: its middle and half widths on the ground (Renderer::TownPick)
 uniform float uGlowK[3]; // ... and how much it shines
-uniform float uRock;     // 1: boulders: bedding planes, cracks, grain, lichen (rockSurface)
+uniform float uRock;     // 1: the land's rocks: bedding planes, cracks, grain, lichen (rockSurface); 2: a boulder that flies and rolls (boulderSurface)
 // Courses of dressed blocks, staggered row by row, each its own tone and here and there one from another quarry. px:
 // the metres a pixel spans along each axis of the face, taken apart, so that on a wall seen at a grazing angle the
 // joints the eye still resolves (those running into the distance) hold while the others, a pixel thick or less, give
@@ -2342,6 +2376,74 @@ void rockSurface(inout vec3 albedo, inout vec3 n) {
     albedo = mix(mean, detail, fade);
     vec2 q = mix(side, vWorld.xy, up);
     n = normalize(n + (vec3(valueNoise2(q * 9.0 + 1.0), valueNoise2(q * 9.0 + 5.0), valueNoise2(q * 9.0 + 9.0)) - 0.5) * 0.5 * fade);
+}
+// A boulder that is thrown or rolls: weathered granite, its pattern fixed in the stone so that it turns with it. The height of its
+// surface (metres) bends the light: lumps, a coarse grain, pits, and cracks that wander round it.
+float stoneHash(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+}
+float stoneNoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec2 e = vec2(0.0, 1.0);
+    return mix(mix(mix(stoneHash(i), stoneHash(i + e.yxx), f.x), mix(stoneHash(i + e.xyx), stoneHash(i + e.yyx), f.x), f.y),
+               mix(mix(stoneHash(i + e.xxy), stoneHash(i + e.yxy), f.x), mix(stoneHash(i + e.xyy), stoneHash(i + e.yyy), f.x), f.y), f.z);
+}
+float boulderCrack(vec3 p) {
+    vec3 w = p + 0.16 * vec3(stoneNoise(p * 5.0), stoneNoise(p * 5.0 + 7.0), stoneNoise(p * 5.0 + 13.0));
+    float a = abs(stoneNoise(w * 2.6 + 3.0) - 0.5), b = abs(stoneNoise(w * 4.7 + 19.0) - 0.5);
+    return max(1.0 - smoothstep(0.0, 0.035, a), 0.6 * (1.0 - smoothstep(0.0, 0.03, b)) * smoothstep(0.45, 0.6, stoneNoise(p * 2.0 + 41.0)));
+}
+float boulderHeight(vec3 p) {
+    return 0.05 * stoneNoise(p * 5.0 + 2.0) + 0.022 * stoneNoise(p * 13.0 + 5.0) + 0.008 * stoneNoise(p * 37.0)
+         - 0.014 * smoothstep(0.62, 0.8, stoneNoise(p * 19.0 + 11.0)) - 0.022 * boulderCrack(p);
+}
+// stains: how bloody (x) and how muddy (y) it is. Gives how wet the surface shines.
+float boulderSurface(out vec3 albedo, inout vec3 n, float tone, vec2 stains) {
+    vec3 p = vObj * vScale, px = dFdx(p), py = dFdy(p), wx = dFdx(vWorld), wy = dFdy(vWorld);
+    float span = max(length(px), length(py)), fade = 1.0 - smoothstep(0.02, 0.12, span), fine = 1.0 - smoothstep(0.004, 0.02, span);
+    float h = boulderHeight(p), crack = boulderCrack(p);
+    vec3 r1 = cross(wy, n), r2 = cross(n, wx);
+    float det = dot(wx, r1);
+    vec3 slope = sign(det) * ((boulderHeight(p + px) - h) * r1 + (boulderHeight(p + py) - h) * r2);
+    n = normalize(abs(det) * n - slope * fade + n * 1e-9);
+    float broad = stoneNoise(p * 2.3 + 8.0), mid = stoneNoise(p * 9.0 + 1.0), grain = stoneNoise(p * 70.0);
+    albedo = mix(vec3(0.36, 0.355, 0.35), vec3(0.56, 0.54, 0.5), 0.6 * broad + 0.4 * mid);
+    albedo = mix(albedo, vec3(0.47, 0.39, 0.3), 0.55 * smoothstep(0.55, 0.8, stoneNoise(p * 3.4 + 23.0)));  // rust where water has stood
+    albedo *= mix(1.0, 0.72 + 0.56 * grain, fine);                                                            // the crystals
+    albedo = mix(albedo, vec3(0.42, 0.45, 0.33), 0.6 * smoothstep(0.62, 0.76, stoneNoise(p * 4.1 + 31.0) * 0.7 + mid * 0.3));  // lichen
+    albedo *= (1.0 - 0.6 * crack * fade) * (0.8 + 0.4 * smoothstep(0.02, 0.055, h)) * tone;
+    // Mud cakes in the hollows first; blood is smeared over the proud parts, and runs into the cracks.
+    float patchy = stoneNoise(p * 3.1 + 53.0) * 0.6 + stoneNoise(p * 11.0 + 3.0) * 0.4, low = 1.0 - smoothstep(0.02, 0.06, h);
+    float mud = smoothstep(0.0, 0.12, stains.y * 1.15 - (patchy * 0.85 + 0.15 - 0.2 * low)) * step(0.01, stains.y);
+    albedo = mix(albedo, vec3(0.17, 0.115, 0.07) * (0.75 + 0.5 * mid), mud * 0.92);
+    float smear = stoneNoise(vec3(p.x * 4.0, p.y * 4.0, p.z * 12.0) + 71.0) * 0.55 + stoneNoise(p * 15.0 + 9.0) * 0.45;
+    float blood = smoothstep(0.0, 0.1, stains.x * 1.1 - (smear * 0.95 + 0.08 - 0.15 * crack)) * step(0.01, stains.x);
+    albedo = mix(albedo, mix(vec3(0.3, 0.018, 0.012), vec3(0.13, 0.008, 0.008), mid), blood * 0.9);
+    return max(blood, mud * 0.35);
+}
+// A burnt trunk (meshes::charredTrunk, lying along its own x): charcoal split in scales across and along the grain, ash settled on
+// what faces up, and brown wood where the fire only licked it.
+float charHeight(vec3 m) {
+    vec3 w = m + 0.05 * vec3(stoneNoise(m * 7.0), stoneNoise(m * 7.0 + 5.0), stoneNoise(m * 7.0 + 9.0));
+    float grain = abs(stoneNoise(vec3(w.x * 3.2, w.yz * 13.0)) - 0.5), across = abs(stoneNoise(vec3(w.x * 11.0, w.yz * 5.0) + 17.0) - 0.5);
+    return 0.02 * stoneNoise(vec3(m.x * 4.0, m.yz * 9.0) + 3.0) + 0.005 * stoneNoise(vec3(m.x * 22.0, m.yz * 60.0)) - 0.016 * max(1.0 - smoothstep(0.0, 0.07, grain), 0.8 * (1.0 - smoothstep(0.0, 0.06, across)));
+}
+float charSurface(out vec3 albedo, inout vec3 n, float tone) {
+    vec3 m = vObj * vScale, px = dFdx(m), py = dFdy(m), wx = dFdx(vWorld), wy = dFdy(vWorld);
+    float span = max(length(px), length(py)), fade = 1.0 - smoothstep(0.012, 0.08, span), h = charHeight(m);
+    vec3 r1 = cross(wy, n), r2 = cross(n, wx), flat0 = n;
+    float det = dot(wx, r1);
+    n = normalize(abs(det) * n - sign(det) * ((charHeight(m + px) - h) * r1 + (charHeight(m + py) - h) * r2) * fade + n * 1e-9);
+    float broad = stoneNoise(vec3(m.x * 1.3, m.yz * 3.0) + 21.0), mid = stoneNoise(vec3(m.x * 6.0, m.yz * 15.0) + 4.0), deep = mix(0.6, smoothstep(-0.006, 0.016, h), fade);
+    albedo = mix(vec3(0.030, 0.029, 0.032), vec3(0.105, 0.098, 0.095), mid) * mix(0.35, 1.25, deep);
+    albedo = mix(albedo, vec3(0.20, 0.125, 0.07) * mix(0.5, 1.2, deep), 0.75 * smoothstep(0.62, 0.78, broad));
+    float ash = smoothstep(0.35, 0.95, flat0.z) * smoothstep(0.42, 0.7, stoneNoise(vec3(m.x * 2.4, m.yz * 5.0) + 33.0) * 0.6 + mid * 0.4);
+    albedo = mix(albedo, vec3(0.40, 0.385, 0.365) * mix(0.6, 1.1, deep), ash * 0.8);
+    albedo *= tone;
+    return (1.0 - ash) * deep * fade;
 }
 // A roof of tiles (every roof: the houses' shingles, the temple's, the sage's slates): staggered rows with rounded tips
 // that shade the row below, each tile its own tone, here and there a mossy one, the weather in broad patches. uv: metres
@@ -2600,6 +2702,19 @@ void main() {
         return;
     }
     if (uHouse > 0.5) houseSurface(albedo, n);
+    if (uRock > 2.5) {
+        float sheen = charSurface(albedo, n, vColor.r);
+        oColor = sceneryColor(albedo, n, vWorld, false);
+        oColor.rgb += sheen * 0.07 * pow(max(dot(n, normalize(kSun + normalize(uEye - vWorld))), 0.0), 14.0) * shadowAt(vWorld, n) * kDay;
+        return;
+    }
+    if (uRock > 1.5) {
+        float wet = boulderSurface(albedo, n, vColor.r, vColor.gb);
+        if (vColor.r > 1.4) albedo = vec3(1.5, 0.62, 0.28) * (0.5 + 0.5 * vColor.r * stoneNoise(vObj * 6.0));  // (out of the sky, afire)
+        oColor = sceneryColor(albedo, n, vWorld, false);
+        oColor.rgb += wet * 0.35 * pow(max(dot(n, normalize(kSun + normalize(uEye - vWorld))), 0.0), 40.0) * shadowAt(vWorld, n);
+        return;
+    }
     if (uRock > 0.5) rockSurface(albedo, n);
     bool cone = vCloth.x < -0.5 && vCloth.x > -1.5, drum = vCloth.x < -1.5;
     if (uMasonry > 2.5) {
@@ -4260,7 +4375,7 @@ void main() {
     float sea = seaWeight(vWorld.z), river = smoothstep(0.08, 0.4, speed) * (1.0 - sea);
     float energy = shoreEnergy(vWorld.z, speed > 0.12 ? speed : 0.0), clock = waveClock(p, energy);
     // How deep it is, and where it ends (shoreAt: the land beside it draws by the same rule). Well out from the shore the bed alone.
-    float depth = vWorld.z - groundZ(p), still = depth, grad = 1e-3;  // (no edge near)
+    float depth = vWorld.z - groundZ(p), still = depth, grad = 1e-3, down = depth;  // (no edge near; `down`: how deep the eye looks into it)
     bool shoal = depth < 0.9;
     if (!shoal) {
         vec2 c = floor(p / uCellSize);
@@ -4269,7 +4384,19 @@ void main() {
     if (shoal) {
         Shore s = shoreAt(p);
         s.depth += swash(p, energy, clock);
+        // The bed seen through here lies further on, and may be under water where this spot of the surface is not (a steep beach
+        // looked at from the land): then there is water before it all the same, or the bed would show bare.
+        vec3 look = uEye - vWorld;
+        if (s.depth < 0.45 && down > 0.03 && look.z > 0.0) {
+            vec2 on = look.xy / max(look.z, 0.12 * length(look.xy)), q = p;
+            for (int k = 0; k < 3; ++k) q = p - on * clamp(vWorld.z - groundZ(q), 0.0, 1.5);
+            Shore b = shoreAt(q);
+            b.depth += swash(q, energy, clock);
+            if (b.depth > s.depth) s = b, down = max(down, vWorld.z - groundZ(q));
+        }
         still = mix(s.still, max(depth, s.still), smoothstep(0.4, 0.9, s.still)), depth = still + s.depth - s.still, grad = s.grad;
+        // (Where a beach drops off steeply the edge's rule has it thin while the bed is a metre under: it is as thick as it is deep.)
+        down = max(still, down * smoothstep(0.02, 0.30, depth));
         if (depth <= 0.0) discard;
     }
     // Its waves: a river's drawn out along the current, a lake's and the sea's their own (seaChop, the far water's too).
@@ -4283,10 +4410,10 @@ void main() {
     vec3 n = normalize(vec3(-slope - rings.xy * 0.6, 1.0));
     vec3 v = normalize(uEye - vWorld);
     // What it is made of; and the blood in it: red where it is thin, dark where it is thick, and thick enough it hides the bed.
-    vec3 body = waterBody(still, sea, river);
+    vec3 body = waterBody(down, sea, river);
     if (sea > 0.0) body *= mix(1.0, (0.82 + 0.36 * valueNoise2(p / 210.0 + 4.0)) * (0.92 + 0.16 * valueNoise2(p / 47.0)), sea);  // (farSea's patches)
     body *= 1.0 + 0.5 * river * (run.z - 0.5) + 0.8 * br.y;  // (threads of silt in the stream; light through a crest)
-    float cover = waterCover(sea > 0.0 ? mix(still, max(still, 12.0), smoothstep(2.5, 7.0, still) * sea) : still, v.z, sea, river);
+    float cover = waterCover(sea > 0.0 ? mix(down, max(down, 12.0), smoothstep(2.5, 7.0, down) * sea) : down, v.z, sea, river);
     float blood = uWaterFx.y > 0.5 && inBox(p, uDyeBox) ? 1.0 - exp(-1.25 * bloodIn(p, dir, speed, uTime)) : 0.0;
     body = mix(body, mix(vec3(0.30, 0.030, 0.026), vec3(0.115, 0.006, 0.008), blood), min(blood * 1.25, 0.96));
     cover = max(cover, blood * 0.92);

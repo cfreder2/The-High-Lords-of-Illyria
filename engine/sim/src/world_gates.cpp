@@ -160,10 +160,26 @@ void World::setGateHp(size_t gate, int32_t hp) {
     if (gate >= gates_.size() || gates_[gate].broken()) return;
     if (hp <= 0) {
         const Gate& g = config_.region->gates()[gate];
-        damageGate(static_cast<int>(gate), gates_[gate].hp, (g.a + g.b) * Fixed::fromRatio(1, 2), g.out);
+        damageGate(static_cast<int>(gate), gates_[gate].hp * gates_[gate].strongPct / 100 + 1, (g.a + g.b) * Fixed::fromRatio(1, 2), g.out);
         return;
     }
     gates_[gate].hp = hp;
+}
+
+void World::strengthenGate(size_t gate, int32_t pct) {
+    if (gate < gates_.size()) gates_[gate].strongPct = std::max(1, pct);
+}
+
+void World::mendGate(size_t gate) {
+    if (gate >= gates_.size() || !config_.region) return;
+    GateState& g = gates_[gate];
+    if (g.broken()) {
+        g.mode = GateState::Mode::Shut;
+        g.since = tick_;
+        g.brokenTick = 0;
+        if (nav_) nav_->mendGate(gate);
+    }
+    g.hp = config_.region->gates()[gate].maxHp;
 }
 
 Vec3 World::gateAimPoint(int gate, const Vec3& from) const {
@@ -391,6 +407,7 @@ void World::blastGates(const Vec3& at, const Explosive& ex, ProjectileKind kind)
 void World::damageGate(int gate, int32_t amount, const Vec3& at, const Vec3& dir) {
     GateState& gs = gates_[static_cast<size_t>(gate)];
     if (gs.broken()) return;
+    if (gs.strongPct != 100) amount = std::max(1, amount * 100 / gs.strongPct);
     gs.hp = std::max(0, gs.hp - amount);
     ImpactEvent e{ImpactEvent::Kind::Gate, at, dir, kNoEntity, kNoEntity, gs.broken(), {}};
     e.gate = gate;

@@ -233,7 +233,6 @@ void Conquest::ensureWorld() {
     {
         std::vector<Obstacle> more = placeStones();
         for (const Obstacle& o : portStones()) more.push_back(o);
-        for (const Obstacle& o : wells()) more.push_back(o);
         std::vector<Deck> piers;
         for (const Port& p : ports_) piers.push_back(pierOf(p, *region_));
         region_ = std::make_shared<const Region>(region_->with(more, piers));
@@ -260,7 +259,7 @@ void Conquest::ensureWorld() {
             }
         }
     }
-    for (size_t i = 0; i < cities_.size(); ++i) holdGates(static_cast<int32_t>(i));
+    for (size_t i = 0; i < cities_.size(); ++i) holdGates(static_cast<int32_t>(i)), strengthen(static_cast<int32_t>(i), false);
     // And the wounds a saved game had given them.
     for (size_t k = 0; k + 1 < gateHp_.size(); k += 2) world_->setGateHp(static_cast<size_t>(gateHp_[k]), gateHp_[k + 1]);
     gateHp_.clear();
@@ -409,7 +408,7 @@ void Conquest::seat(Stack& s) {
     // Where a man may stand: on open ground (not in water, a house, a wall or a tree), inside the walls
     // if it is a garrison's, and clear of the others. His slot if it fits, else the nearest place that does.
     const auto fits = [&](const Vec3& p) {
-        if (!world_->standable(p)) return false;
+        if (!world_->roomAt(p, Fixed::fromRatio(1, 2))) return false;
         if (!walls.empty()) {
             bool inside = false;
             for (const Rampart* rp : walls) inside = inside || Gate::inside(*rp, p);
@@ -1006,6 +1005,12 @@ void Conquest::stepWorld() {
     commands_.insert(commands_.end(), playerCommands_.begin(), playerCommands_.end());
     playerCommands_.clear();
     if (beforeHook_) beforeHook_();
+    {
+        std::vector<Vec3> posts;
+        for (const LandBanner& b : landBanners_)
+            posts.push_back({Fixed::fromRaw((int64_t{b.x} << Fixed::kFracBits) / 1000) - region_->origin().x, Fixed::fromRaw((int64_t{b.y} << Fixed::kFracBits) / 1000) - region_->origin().y, Fixed::zero()});
+        world_->setPosts(std::move(posts));
+    }
     world_->step(commands_);
     if (stepHook_) stepHook_();
     for (Stack& s : stacks_)

@@ -825,24 +825,11 @@ bool delve(const Model& m, float beat, float rest, float side, float share, floa
     return true;
 }
 
-bool heave(const Model& m, float beat, float radius, float share, float* pose, float* ball) {
-    if (!m.handed) return false;
-    // Moments of it, for a man whose shoulders are a metre and a half up: the boulder's middle before him and up, his trunk
-    // forward (degrees), his hips down.
-    struct Moment {
-        float at, x, z, lean, sink;
-    };
-    static constexpr Moment kMoments[] = {{0, 0.62f, 0.16f, 62, 0.42f}, {0.22f, 0.60f, 0.20f, 60, 0.42f}, {0.48f, 0.44f, 1.12f, 8, 0.16f}, {0.70f, 0.02f, 2.06f, -10, 0.05f},
-                                          {0.88f, -0.12f, 2.02f, -17, 0.10f}, {1.0f, 0.40f, 1.98f, 12, 0.03f}, {1.4f, 0.62f, 1.05f, 30, 0.10f}};
-    constexpr int kLast = static_cast<int>(std::size(kMoments)) - 1;
-    int k1 = 0;
-    while (k1 + 1 < kLast && beat >= kMoments[k1 + 1].at) ++k1;
-    const Moment &a = kMoments[k1], &b = kMoments[k1 + 1];
-    float u = std::clamp((beat - a.at) / (b.at - a.at), 0.0f, 1.0f);
-    u = u * u * (3 - 2 * u);
-    const auto now = [&](float Moment::*of) { return a.*of + (b.*of - a.*of) * u; };
-    const float lean = now(&Moment::lean);
-
+namespace {
+// He stands with his feet `fore` and `aft` of him, bent forward by `lean` degrees and his hips `sink` down, his head turned by
+// `look`, and his wrists brought to `hands(h)` (right, left; `h`: his size), his elbows toward `bend`. In `made`.
+template <class Hands>
+std::vector<float>& stance(const Model& m, float lean, float sink, float look, float fore, float aft, const Hands& hands, float bend) {
     static thread_local std::vector<float> made;
     made.assign(static_cast<size_t>(m.bones) * kPoseFloats, 0.0f);
     float* own = made.data();
@@ -853,18 +840,16 @@ bool heave(const Model& m, float beat, float radius, float share, float* pose, f
             if (parts & bit(m.cuts[k].part)) about(own + k * kPoseFloats, t, at);
     };
     const float h = 0.5f * (m.cuts[m.rootOf[kUpperArmL]].joint[2] + m.cuts[m.rootOf[kUpperArmR]].joint[2]) / 1.5f;
-    const float sink = now(&Moment::sink) * h;
-    const P3 middle{{now(&Moment::x) * h + (beat < 0.7f ? 0.3f * radius : 0.0f), 0, std::max(now(&Moment::z) * h, radius * 0.9f)}};
     constexpr int kThigh[2] = {kThighR, kThighL}, kShin[2] = {kShinR, kShinL}, kUpper[2] = {kUpperArmR, kUpperArmL}, kFore[2] = {kForearmR, kForearmL};
     P3 stands[2];
-    for (int s = 0; s < 2; ++s) stands[s] = at3(m.limbs[s].ankle) + P3{{(s == 1 ? 0.10f : -0.12f) * h, (s == 1 ? 1.0f : -1.0f) * 0.12f * h, 0}};
-    for (int k = 0; k < m.bones; ++k) own[k * kPoseFloats + 3] -= (0.0030f * lean) * h, own[k * kPoseFloats + 11] -= sink;
+    for (int s = 0; s < 2; ++s) stands[s] = at3(m.limbs[s].ankle) + P3{{(s == 1 ? fore : aft) * h, (s == 1 ? 1.0f : -1.0f) * 0.12f * h, 0}};
+    for (int k = 0; k < m.bones; ++k) own[k * kPoseFloats + 3] -= (0.0030f * lean) * h, own[k * kPoseFloats + 11] -= sink * h;
     const P3 hips = mix(jointOf(kThighL), jointOf(kThighR), 0.5f);
     for (int k = 0; k < m.bones; ++k) {
         const float w = std::max(m.above[static_cast<size_t>(k)], m.cuts[k].part == kTrunk ? 0.18f : 0.0f);
         if (w > 0) about(own + k * kPoseFloats, turned(lean * w, 0, 0), hips);
     }
-    swing(limb(m, kHead), turned(-0.45f * lean, 0, 0), jointOf(kHead));
+    swing(limb(m, kHead), turned(look, 0, 0), jointOf(kHead));
     const auto reach = [&](int upper, int lower, int endBone, const float* end, const P3& to, const P3& bend) {
         const P3 root = jointOf(upper), knee = jointOf(lower), tip = posed(own, endBone, end);
         const float la = length(knee - root), lb = length(tip - knee);
@@ -890,13 +875,65 @@ bool heave(const Model& m, float beat, float radius, float share, float* pose, f
             }
         }
     }
-    // His palms to either side of it, a little under.
-    for (int s = 0; s < 2; ++s) {
-        const float out = s == 1 ? 1.0f : -1.0f;
-        reach(kUpper[s], kFore[s], m.rootOf[kFore[s]], m.limbs[s].wrist, middle + P3{{-0.25f * radius, out * 0.98f * radius, -0.45f * radius}}, P3{{-0.2f, out, beat > 0.6f ? 0.1f : -0.3f}});
-    }
+    P3 to[2];
+    hands(h, to);
+    for (int s = 0; s < 2; ++s) reach(kUpper[s], kFore[s], m.rootOf[kFore[s]], m.limbs[s].wrist, to[s], P3{{-0.2f, s == 1 ? 1.0f : -1.0f, bend}});
+    return made;
+}
+
+}  // namespace
+
+bool heave(const Model& m, float beat, float radius, float share, float* pose, float* ball) {
+    if (!m.handed) return false;
+    // Moments of it, for a man whose shoulders are a metre and a half up: the boulder's middle before him and up, his trunk
+    // forward (degrees), his hips down.
+    struct Moment {
+        float at, x, z, lean, sink;
+    };
+    static constexpr Moment kMoments[] = {{0, 0.62f, 0.16f, 62, 0.42f}, {0.22f, 0.60f, 0.20f, 60, 0.42f}, {0.48f, 0.44f, 1.12f, 8, 0.16f}, {0.70f, 0.02f, 2.06f, -10, 0.05f},
+                                          {0.88f, -0.12f, 2.02f, -17, 0.10f}, {1.0f, 0.40f, 1.98f, 12, 0.03f}, {1.4f, 0.62f, 1.05f, 30, 0.10f}};
+    constexpr int kLast = static_cast<int>(std::size(kMoments)) - 1;
+    int k1 = 0;
+    while (k1 + 1 < kLast && beat >= kMoments[k1 + 1].at) ++k1;
+    const Moment &a = kMoments[k1], &b = kMoments[k1 + 1];
+    float u = std::clamp((beat - a.at) / (b.at - a.at), 0.0f, 1.0f);
+    u = u * u * (3 - 2 * u);
+    const auto now = [&](float Moment::*of) { return a.*of + (b.*of - a.*of) * u; };
+    const float lean = now(&Moment::lean);
+
+    P3 middle;
+    const std::vector<float>& own = stance(m, lean, now(&Moment::sink), -0.45f * lean, 0.10f, -0.12f, [&](float h, P3* to) {
+        middle = P3{{now(&Moment::x) * h + (beat < 0.7f ? 0.3f * radius : 0.0f), 0, std::max(now(&Moment::z) * h, radius * 0.9f)}};
+        // His palms to either side of it, a little under.
+        for (int s = 0; s < 2; ++s) to[s] = middle + P3{{-0.25f * radius, (s == 1 ? 0.98f : -0.98f) * radius, -0.45f * radius}};
+    }, beat > 0.6f ? 0.1f : -0.3f);
     for (int k = 0; k < 3; ++k) ball[k] = middle.x[k];
-    for (size_t k = 0; k < made.size(); ++k) pose[k] += (own[k] - pose[k]) * share;
+    for (size_t k = 0; k < own.size(); ++k) pose[k] += (own[k] - pose[k]) * share;
+    return true;
+}
+
+bool haul(const Model& m, float beat, float share, float* pose, float* hand) {
+    if (!m.handed) return false;
+    // Hand over hand: each takes hold high, draws down to his belt and goes up again, quicker than it came; he leans back into
+    // it and his knees give.
+    const auto at = [&](int s) {
+        const float t = beat + (s == 1 ? 0.5f : 0.0f), u = t - std::floor(t);
+        const float d = u < 0.62f ? u / 0.62f : 1 - (u - 0.62f) / 0.38f;
+        return std::pair<float, bool>{d * d * (3 - 2 * d), u < 0.62f};
+    };
+    const float pull = std::sin(beat * 4 * 3.14159265f);
+    P3 top;
+    const std::vector<float>& own = stance(m, -9 - 5 * pull, 0.09f + 0.035f * pull, -16, 0.30f, -0.22f, [&](float h, P3* to) {
+        for (int s = 0; s < 2; ++s) {
+            const auto [down, holds] = at(s);
+            to[s] = P3{{(0.52f - 0.26f * down - (holds ? 0.0f : 0.07f)) * h, (s == 1 ? 0.05f : -0.05f) * h, (1.72f - 0.72f * down) * h}};
+            if (holds) top = to[s];
+        }
+        if (to[0].x[2] > to[1].x[2] && at(0).second) top = to[0];
+        else if (at(1).second) top = to[1];
+    }, -0.5f);
+    for (int k = 0; k < 3; ++k) hand[k] = top.x[k];
+    for (size_t k = 0; k < own.size(); ++k) pose[k] += (own[k] - pose[k]) * share;
     return true;
 }
 

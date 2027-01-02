@@ -14,7 +14,7 @@ Every lord begins with one hero, its lord, named for its capital (*Lord of Kings
 
 - is an army of one man, strength **3 + his level** (and a point for each battle artifact and blessing, never past 9);
 - rises a level with kills, in any fight: 3 kills for level 2, then 7, 12, 18, 25, 33, 42 and 52 for level 9. Each level is 13% more damage and 67 more hit points (chapter [](#hero-levels-in-battle));
-- **leads**: in a fight every soldier of his side within 30 m of him has the *hero leads* edge (+10% at strength 4, 2% more a point, +20% at 9), and the computer lords reckon the same for every army of the best hero's stack (chapter [](#edges)). You can see who is under his eye: a thin edge of gold light lies on each man, and the ring under him, when he is picked, glows gold. It is brighter for a hero of higher level, and goes out when the man walks away, breaks, or the hero falls;
+- **leads**: in a fight every soldier of his side within 30 m of him has the *hero leads* edge (+10% at strength 4, 2% more a point, +20% at 9), and the computer lords reckon the same for every army of the best hero's stack (chapter [](#edges)). Pick him alone and a ring of gold dots on the ground shows how far that is. You can see who is under his eye: a thin edge of gold light lies on each man, and the ring under him, when he is picked, glows gold. It is brighter for a hero of higher level, and goes out when the man walks away, breaks, or the hero falls;
 - carries any number of **artifacts**, which go where he goes and fall where he falls;
 - draws no upkeep;
 - **never breaks** in battle (chapter [](#morale)).

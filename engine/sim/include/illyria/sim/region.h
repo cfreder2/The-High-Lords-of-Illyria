@@ -237,6 +237,27 @@ public:
     // what becomes of the works.
     const std::vector<Work>& works() const { return works_; }
     const std::vector<Ditch>& ditches() const { return ditches_; }
+    // The castles' keeps and the villages' tower houses: four walls (walls()) with no way in, so nobody and nothing is in one.
+    struct KeepBlock {
+        Vec3 centre, axis;
+        Fixed half, top;
+        // How deep p is in it, or within `clear` of its face (not positive: clear of it), and the nearest way out.
+        Fixed depth(const Vec3& p, Fixed clear, Vec3& way) const {
+            const Vec3 d = (p - centre).flat();
+            const Fixed reach = half + clear, x = d.dot(axis), y = d.x * -axis.y + d.y * axis.x;
+            const Fixed dx = reach - abs(x), dy = reach - abs(y);
+            const Vec3 side{-axis.y, axis.x, Fixed::zero()};
+            way = dx < dy ? (x < Fixed::zero() ? -axis : axis) : (y < Fixed::zero() ? -side : side);
+            return min(dx, dy);
+        }
+    };
+    const std::vector<KeepBlock>& keeps() const { return keeps_; }
+    bool inKeep(const Vec3& p, Fixed clear) const {
+        Vec3 way;
+        for (const KeepBlock& k : keeps_)
+            if (abs(p.x - k.centre.x) < (k.half + clear) * 2 && abs(p.y - k.centre.y) < (k.half + clear) * 2 && k.depth(p, clear, way) > Fixed::zero()) return true;
+        return false;
+    }
     // In a ditch's cut here (off its causeways): horse and wheels cannot go, foot go slowly (NavGrid, World::walk).
     bool inDitch(Fixed x, Fixed y) const;
     // On a ditch's sides or its bank (dug earth: mud, never bare rock however steep).
@@ -365,6 +386,7 @@ private:
     std::vector<Gate> gates_;
     std::vector<Work> works_;
     std::vector<Ditch> ditches_;
+    std::vector<KeepBlock> keeps_;
     // The grids of decks, walls and ramparts (decksAt and the rest), built on
     // first use: 16 m cells over the ground, each with the indices whose boxes meet it.
     struct BoxGrid {

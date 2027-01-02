@@ -349,6 +349,8 @@ bool World::closeToShoot(Unit& u) {
     const Vec3 to = (foe->pos - u.pos).flat();
     const Fixed dist = to.length();
     if (dist <= reach * 19 / 20 || dist == Fixed::zero()) return false;
+    // (Only if he can come within a bowshot of him on his leash: else he went to the end of it and turned back, over and over.)
+    if ((foe->pos - u.postAt).flat().length() > reach * 9 / 10 + kPostLeash) return false;
     const Vec3 step = u.pos + to / dist * min(dist - reach * 9 / 10, u.stats.moveSpeed);
     if ((step - u.postAt).flat().lengthSq() > kPostLeash * kPostLeash || isWater(step.x, step.y) || !standable(step)) return false;
     walk(u, step);
@@ -427,7 +429,7 @@ int32_t World::recoveryGain(const Unit& u, int32_t friends, bool heroLeads, bool
 int32_t World::rallyTicks(const Unit& u) const {
     // (As updateMorale's census reckons it: world_morale.cpp.)
     constexpr int32_t kCensusTicks = 10, kCalmTicks = 2 * kTicksPerSecond;
-    constexpr Fixed kLeadReach = Fixed::fromInt(30), kCensusReach = Fixed::fromInt(15);
+    constexpr Fixed kCensusReach = Fixed::fromInt(15);
     if (!u.alive() || !u.routed) return 0;
     if (sideBroken(u.owner)) return -1;
     const Fixed safe = safeReach(u);

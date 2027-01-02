@@ -191,6 +191,23 @@ int main(int argc, char** argv) {
         const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         std::printf(" -> %s; most towns held by one side %d of 80; lords out %d; %.0f s\n", decided >= 0 ? "decided" : "undecided", lead, out, secs);
         if (decided >= 0) std::printf("    decided on day %d, winner side %d\n", decided, c.winner() - 1);
+        // What the towns became (docs/BUILDING_TREES.md): every branch standing at the end, and how many are the leader's.
+        {
+            uint8_t first = 0;
+            for (uint8_t s = 1; s < 8; ++s)
+                if (c.citiesOwned(s) > c.citiesOwned(first)) first = s;
+            std::printf("    trees (all, leader's):");
+            for (int t = 1; t < kTrades; ++t)
+                for (int b = 0; b <= branchesOf(static_cast<Trade>(t)); ++b)
+                    for (int step = b ? 1 : 0; step <= (b ? 2 : 0); ++step) {
+                        int all = 0, his = 0;
+                        for (const auto& city : c.cities())
+                            for (const auto& h : city.buildings)
+                                if (h.made && static_cast<int>(h.trade) == t && h.branch == b && h.step == step && city.owner < Conquest::kNeutral) ++all, his += city.owner == first;
+                        if (all) std::printf(" %s %d (%d);", b ? treeStep(static_cast<Trade>(t), b, step).name : tradeName(static_cast<Trade>(t)), all, his);
+                    }
+            std::printf("\n");
+        }
         std::printf("    lords fell on days:");
         for (int f : fell) f < 0 ? std::printf(" -") : std::printf(" %d", f);
         std::printf("\n");

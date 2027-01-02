@@ -579,7 +579,7 @@ void Renderer::drawMeshes(const std::vector<MeshBatch*>& batches, const Camera& 
         glUniform1f(mesh_.grounded, b->grounded ? 1.0f : 0.0f);
         glUniform1f(mesh_.house, b->house ? 1.0f : 0.0f);
         glUniform1f(mesh_.owned, b->owned ? 1.0f : 0.0f);
-        glUniform1f(mesh_.rock, b->rock ? 1.0f : 0.0f);
+        glUniform1f(mesh_.rock, b == &boulders_ ? 2.0f : b == &fallenTrunks_ ? 3.0f : b->rock ? 1.0f : 0.0f);
         glUniform1f(mesh_.lod, b->lod);
         glUniform1f(mesh_.flag, b->cloth ? 1.0f : 0.0f);
         glBindVertexArray(b->vao);
@@ -1529,40 +1529,20 @@ void Renderer::uploadSettlements(const Battle& battle) {
             houseCity.push_back(static_cast<uint32_t>(ci));
             const V3 at = local(hs.pos);
             shadeAt(at, 0, hx, hy, 0);
-            // Its door looks out of the long side the mesh's +x is turned to; `ridge` runs along the house.
-            const V3 door = hx > hy ? V3{0, 1, 0} : V3{1, 0, 0}, ridge = hx > hy ? V3{1, 0, 0} : V3{0, 1, 0};
-            const float deep = std::min(hx, hy), wide = std::max(hx, hy), facing = yawOf(door);
-            const uint32_t id = static_cast<uint32_t>(ci) * 7919u + static_cast<uint32_t>(hi) * 104729u;
-            const auto roll = [&](uint32_t n) { return hash01(id + n * 2654435761u); };
-            wornAt(at + door * (deep + 0.9f), 1.9f, roll(1));
-            if (roll(2) < 0.5f) prop(kWoodpile, at - door * deep + ridge * ((roll(3) - 0.5f) * (wide - 1.2f)), facing + 3.1415927f);
-            if (roll(4) < 0.55f) {
-                const float end = roll(5) < 0.5f ? -1.0f : 1.0f;
-                prop(kBarrel, at + door * (deep + 0.42f) + ridge * (end * wide * 0.72f), roll(6) * 6.283f);
-                if (roll(7) < 0.5f) prop(kBarrel, at + door * (deep + 0.45f) + ridge * (end * (wide * 0.72f - 0.8f)), roll(8) * 6.283f, {0.85f, 0.85f, 0.8f});
-            }
-            if (roll(9) < 0.4f) {  // a length of fence from a back corner, along the house's line
-                const float end = roll(10) < 0.5f ? -1.0f : 1.0f;
-                prop(kFence, at - door * deep + ridge * (end * (wide + 2.0f)), yawOf(ridge), {2.0f, 1, 1});
-            }
-            if (roll(11) < (c.walled ? 0.12f : 0.3f)) prop(kCart, at - door * (deep + 1.3f) + ridge * ((roll(12) - 0.5f) * wide), yawOf(ridge) + (roll(13) - 0.5f) * 0.5f);
+            wornAt(at + (hx > hy ? V3{0, 1, 0} : V3{1, 0, 0}) * (std::min(hx, hy) + 0.9f), 1.9f, hash01((static_cast<uint32_t>(ci) * 7919u + static_cast<uint32_t>(hi) * 104729u) + 2654435769u));
         }
-        if (!k.houses.empty()) {
-            // The well, between the keep and the first house and out of the straight way between them, the ground
-            // trodden round it; in a walled town, market stalls beside it.
-            const V3 from = local(k.keep), to = local(k.houses[0].pos);
-            V3 way{to.x - from.x, to.y - from.y, 0};
-            const float len = way.length(), keepHalf = static_cast<float>(k.keepHalf.toDouble());
-            const float reach = static_cast<float>(std::max(k.houses[0].halfX, k.houses[0].halfY).toDouble());
-            if (len > keepHalf * 1.42f + reach + 5.0f) {
-                way = way * (1.0f / len);
-                const V3 across{-way.y, way.x, 0};
-                sim::Vec3 stands;
-                if (!cont.wellOf(ci, stands)) continue;
-                const V3 well = local(stands);
-                prop(kWell, well, yawOf(way));
-                wornAt(well, 3.2f, hash01(static_cast<uint32_t>(ci) * 613u));
-                if (c.walled && len > keepHalf * 1.42f + reach + 9.0f) prop(kStall, well - across * 5.5f, yawOf(way) + 1.5707963f);
+        // The well, the stall, and what stands about the houses: where the land has them, every one solid (Continent::yardOf).
+        for (const sim::Continent::YardThing& t : cont.yardOf(ci)) {
+            using K = sim::Continent::YardThing::Kind;
+            const V3 at = local(t.pos);
+            const float yaw = yawOf(toV3(t.along)), size = static_cast<float>(t.size.toDouble());
+            switch (t.kind) {
+                case K::Well: prop(kWell, at, yaw), wornAt(at, 3.2f, hash01(static_cast<uint32_t>(ci) * 613u)); break;
+                case K::Woodpile: prop(kWoodpile, at, yaw); break;
+                case K::Cart: prop(kCart, at, yaw); break;
+                case K::Stall: prop(kStall, at, yaw); break;
+                case K::Fence: prop(kFence, at, yaw, {size, 1, 1}); break;
+                case K::Barrel: prop(kBarrel, at, yaw, {size, size, size}); break;
             }
         }
     }
@@ -1644,6 +1624,38 @@ void Renderer::uploadSettlements(const Battle& battle) {
     for (int kind = 0; kind < kYardKinds; ++kind) uploadMeshInstances(yard_[kind], yard[kind]);
 
     uploadFarForest(battle);
+}
+
+void Renderer::setTrims(const std::vector<Trim>& trims) {
+    std::vector<float> by[Trim::Count], going[6];
+    int kinds[6];
+    float ups[6];
+    size_t used = 0;
+    for (const Trim& t : trims) {
+        float q[4];
+        yawQuat(t.yaw - 1.5707963f, q);  // (the meshes look out along y)
+        // Cloth is let down from its pole; all else is put together a piece at a time.
+        size_t slot = used;
+        if (t.up < 1 && t.kind != Trim::Banner) {
+            for (slot = 0; slot < used && (kinds[slot] != t.kind || ups[slot] != t.up);) ++slot;
+            if (slot == used && used < 6) kinds[used] = t.kind, ups[used] = t.up, ++used;
+            if (slot < used) {
+                pushInstance(going[slot], t.at, q, {t.wide, 1, t.tall}, t.tint);
+                continue;
+            }
+        }
+        pushInstance(by[t.kind], t.at, q, {t.wide, 1, std::max(0.01f, t.tall * t.up)}, t.tint);
+    }
+    for (int k = 0; k < Trim::Count; ++k) uploadMeshInstances(trims_[k], by[k]);
+    for (size_t k = 0; k < 6; ++k) {
+        MeshBatch& b = trimsRising_[k];
+        if (k < used) {
+            const Mesh& whole = trimMeshes_[static_cast<size_t>(kinds[k])];
+            if (risingKind_[k] != kinds[k]) makeMeshBatch(b, whole, 0), risingKind_[k] = kinds[k];
+            b.vertices = static_cast<GLsizei>(static_cast<float>(whole.vertexCount() / 3) * ups[k]) * 3;
+        }
+        if (b.vao) uploadMeshInstances(b, going[k]);
+    }
 }
 
 // The continent's own trees, as cards, and the cover they make for the land to be shaded from.
@@ -1784,6 +1796,9 @@ bool Renderer::init(Battle& battle) {
     makeMeshBatch(yard_[kStall], meshes::stall(), 0);
     makeMeshBatch(yard_[kFence], meshes::fence(), 0);
     makeMeshBatch(yard_[kBarrel], meshes::barrel(), 0);
+    trimMeshes_ = {meshes::wallTargets(), meshes::wallTack(), meshes::wallForge(), meshes::wallWheels(), meshes::wallArms(), meshes::wallAwning(), meshes::wallBanner(), meshes::wallHoarding()};
+    for (int k = 0; k < Trim::Count; ++k) makeMeshBatch(trims_[k], trimMeshes_[static_cast<size_t>(k)], 0);
+    for (int& k : risingKind_) k = -1;
     for (MeshBatch* b : {&keeps_, &temples_, &sages_}) b->masonry = MeshBatch::Masonry::Building;
     for (MeshBatch* b : {&walls_, &towers_, &drums_, &keeps_, &stairs_, &houses_, &cityHouses_, &temples_, &sages_}) b->grounded = true;
     for (MeshBatch& b : yard_) b.masonry = MeshBatch::Masonry::Building, b.grounded = true;
@@ -1974,8 +1989,9 @@ void Renderer::uploadRemains(Battle& battle) {
             remainLooks_[slot] = restingLook(battle, r, slot);
         float arrow[kArrowFloats] = {0, 0, 0, 0, 0, 0, 0, 3};
         if (r.kind == sim::RemainKind::Arrow) {
-            const V3 pos = toV3(r.pos), dir = toV3(r.dir);
-            const float state = arrowState(battle, pos, dir);
+            V3 pos = toV3(r.pos);
+            const V3 dir = toV3(r.dir);
+            const float state = landedArrow(battle, pos, dir);
             const float a[kArrowFloats] = {pos.x, pos.y, pos.z, dir.x, dir.y, dir.z, r.tick * tickSeconds, state};
             std::copy(a, a + kArrowFloats, arrow);
         }
@@ -2103,6 +2119,8 @@ void Renderer::renderShadowMap(const Camera& camera, double timeSeconds, float g
     for (MeshBatch* b : {&walls_, &parapets_, &towers_, &drums_, &keeps_, &stairs_, &galleries_, &banners_, &cityHouses_, &ruins_, &temples_, &sages_, &bridges_, &gates_, &brokenGates_, &leavesLeft_, &leavesRight_, &poles_, &cloths_, &portBays_, &portPlanks_, &portShips_, &portCloth_, &portCrates_, &portBarrels_}) casters.push_back(b);
     for (MeshBatch* b : timberWorks()) casters.push_back(b);
     for (MeshBatch& b : yard_) casters.push_back(&b);
+    for (MeshBatch& b : trims_) casters.push_back(&b);
+    for (MeshBatch& b : trimsRising_) casters.push_back(&b);
     for (MeshBatch* b : casters) {
         if (b->count == 0) continue;
         glUniform1f(meshDepth_.sway, b->sway);
@@ -2382,7 +2400,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     moveScraps(battle, gameSeconds, sinceLastDraw);
     litByLords(battle, sinceLastDraw);
     ManPass pass{battle, decals, arrows, bars, boxes, gore, camRight, gameSeconds, sinceLastDraw, won};
-    if (showUnits_) pushChildren(pass);
+    if (showUnits_) pushChildren(pass), pushBones(pass);
     if (showUnits_) pushMounts(pass);  // (before the men: a mount falls from the pose it was last ridden in)
     for (size_t i = 0; i < (showUnits_ ? units.size() : 0); ++i) {
         const sim::Unit& u = units[i];
@@ -2434,7 +2452,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         const auto held = raised_.find(i);
         const V3 at = battle.unitPosition(i), pos = held != raised_.end() ? held->second : at + V3{0, 0, r + static_cast<float>(u.stats.height.toDouble()) * up};
         const float still[4] = {0, 0, 0, 1};
-        pushInstance(boulders, pos, still, {2 * r, 2 * r, 2 * r}, {1, 1, 1});
+        pushInstance(boulders, pos, still, {2 * r, 2 * r, 2 * r}, {1, 0, 0});
     }
     battle.forEachProjectile([&](const sim::Projectile& p, const V3& pos, const V3& vel) {
         const float* team = sideColor(p.owner);
@@ -2454,7 +2472,7 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
             case sim::ProjectileKind::Fireball:
                 if (p.body == sim::Projectile::Body::Giant) {  // a stone out of the sky, afire
                     const float identity[4] = {0, 0, 0, 1};
-                    pushInstance(boulders, pos, identity, {3.4f, 3.4f, 3.4f}, {1.6f, 0.7f, 0.35f});
+                    pushInstance(boulders, pos, identity, {3.4f, 3.4f, 3.4f}, {1.6f, 0, 0});
                 }
                 orbs.insert(orbs.end(), {pos.x, pos.y, pos.z, p.body == sim::Projectile::Body::Giant ? 4.5f : 0.9f});
                 break;
@@ -2474,7 +2492,8 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
                 const float r = p.body == sim::Projectile::Body::Giant ? 1.5f : static_cast<float>(sim::kStoneRadius.toDouble());
                 const float identity[4] = {0, 0, 0, 1};
                 const auto look = stoneLooks_.find(p.id);
-                pushInstance(boulders, pos + V3{0, 0, p.resting ? r * 0.82f : r}, look != stoneLooks_.end() ? look->second.q : identity, {2 * r, 2 * r, 2 * r}, {1, 1, 1});
+                pushInstance(boulders, pos + V3{0, 0, p.resting ? r * 0.82f : r}, look != stoneLooks_.end() ? look->second.q : identity, {2 * r, 2 * r, 2 * r},
+                             look != stoneLooks_.end() ? V3{1, look->second.blood, look->second.mud} : V3{1, 0, 0});
                 decals.insert(decals.end(), {pos.x, pos.y, battle.floorAt(pos), 0, r * 1.7f, 0, kDecalShadow, 0, 1, 0, 0});
                 break;
             }
@@ -2602,29 +2621,6 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
             pushInstance(spheres, g.at + face * 0.09f + V3{0, 0, 0.05f}, q, {0.12f, 0.12f, 0.09f}, kBoneColor * 0.9f);
             for (const float eye : {-0.042f, 0.042f}) pushInstance(spheres, g.at + face * 0.092f + V3{-face.y * eye, face.x * eye, 0.105f}, q, {0.05f, 0.05f, 0.05f}, V3{0.05f, 0.04f, 0.035f});
         }
-        if (g.bones) {
-            float q[4];
-            const V3 along{std::cos(turn), std::sin(turn), 0}, across{-along.y, along.x, 0};
-            yawQuat(turn, q);
-            pushPart(capsules, spheres, sim::RemainKind::Bone, g.at, q, {1, 1, 1}, 1);
-            pushInstance(spheres, g.at + along * 0.62f + V3{0, 0, 0.09f}, q, {0.21f, 0.17f, 0.18f}, kBoneColor);
-            for (int k = 0; k < 3; ++k) {  // his ribs
-                yawQuat(turn + 1.57f, q);
-                pushInstance(capsules, g.at + along * (0.12f + 0.12f * static_cast<float>(k)) + V3{0, 0, 0.07f}, q, {0.3f, 0.04f, 0.09f}, kBoneColor * 0.9f);
-            }
-            yawQuat(turn + 0.5f, q);
-            pushInstance(capsules, g.at - along * 0.4f + across * 0.1f + V3{0, 0, 0.04f}, q, {0.5f, 0.07f, 0.07f}, kBoneColor * 0.85f);
-            if (g.seed % 3u != 0) {  // his blade, standing where it was dropped, rusted
-                const float lean = 0.18f + 0.02f * static_cast<float>(g.seed % 11u), half = (1.5708f - lean) / 2;
-                float yaw[4];
-                yawQuat(side, yaw);
-                // (turned to `side`, then its point tipped down: the yaw and the pitch as one)
-                const float sp = std::sin(-half), cp = std::cos(-half);
-                const float blade[4] = {-yaw[2] * sp, yaw[3] * sp, yaw[2] * cp, yaw[3] * cp};
-                pushInstance(capsules, g.at + across * 0.55f + V3{0, 0, 0.42f}, blade, {0.95f, 0.055f, 0.03f}, V3{0.34f, 0.27f, 0.22f});
-                pushInstance(capsules, g.at + across * 0.55f + V3{std::cos(side) * 0.05f, std::sin(side) * 0.05f, 0.72f}, q, {0.26f, 0.05f, 0.05f}, V3{0.2f, 0.16f, 0.13f});
-            }
-        }
         if (g.light) {
             const float t = static_cast<float>(std::fmod(timeSeconds, 3600.0)) + turn * 9.0f;
             const float beat = 0.75f + 0.25f * std::sin(t * 1.7f);
@@ -2651,12 +2647,29 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
         }
     }
 
+    // The ropes men haul on, and the earth trodden about a raised pole.
+    for (const auto& [from, to] : ropes_) {
+        const V3 d = to - from, mid = (from + to) * 0.5f;
+        const float len = std::max(0.1f, d.length());
+        const V3 x = d * (1 / len), y = V3{0, 0, 1}.cross(x).normalized(), z = x.cross(y);
+        float q[4];
+        axesQuat(x, y, z, q);
+        pushInstance(spheres, mid, q, {len / 2, 0.014f, 0.014f}, {0.55f, 0.46f, 0.32f});
+    }
+    for (const auto& [at, big] : mounds_) {
+        const float q[4] = {0, 0, 0, 1};
+        pushInstance(spheres, at, q, {0.55f * big, 0.5f * big, 0.16f * big}, {0.19f, 0.135f, 0.09f});
+        pushInstance(spheres, at + V3{0.2f * big, -0.16f * big, 0}, q, {0.34f * big, 0.3f * big, 0.2f * big}, {0.23f, 0.16f, 0.105f});
+        pushInstance(spheres, at + V3{-0.22f * big, 0.14f * big, 0}, q, {0.3f * big, 0.34f * big, 0.18f * big}, {0.16f, 0.115f, 0.078f});
+    }
+
     // Where the player's soldiers are going, and what they are after.
     pushOrderMarks(battle, static_cast<float>(timeSeconds), decals);
-    pushRangeRings(battle, static_cast<float>(timeSeconds), decals);
+    const float dotNear = std::clamp(camera.distance() / 90.0f, 0.18f, 1.0f);
+    pushRangeRings(battle, static_cast<float>(timeSeconds), dotNear, decals);
+    pushLeadRings(battle, static_cast<float>(timeSeconds), dotNear, decals);
     pushRallyRing(battle, static_cast<float>(timeSeconds), decals);
     pushModeRing(battle, static_cast<float>(timeSeconds), decals);
-    pushTownPick(battle, townPick_, static_cast<float>(timeSeconds), decals);
     pushSatchelMarks(battle, static_cast<float>(timeSeconds), decals);
     pushStoneForecasts(battle, static_cast<float>(timeSeconds), decals);
     pushPathLines(battle, camera, static_cast<float>(timeSeconds), decals);
@@ -2848,6 +2861,8 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     // From high up, undergrowth and small rocks are sub-pixel: skip them (phones).
     std::vector<MeshBatch*> town{&walls_, &parapets_, &towers_, &drums_, &keeps_, &stairs_, &galleries_, &banners_, &cityHouses_, &ruins_, &temples_, &sages_, &bridges_, &gates_, &brokenGates_, &leavesLeft_, &leavesRight_, &poles_, &cloths_, &portBays_, &portPlanks_, &portShips_, &portCloth_, &portCrates_, &portBarrels_};
     for (MeshBatch& b : yard_) town.push_back(&b);
+    for (MeshBatch& b : trims_) town.push_back(&b);
+    for (MeshBatch& b : trimsRising_) town.push_back(&b);
     for (MeshBatch* b : timberWorks()) town.push_back(b);
     drawMeshes(town, camera, timeSeconds, gameSeconds);
     part_ = Part::Buildings;

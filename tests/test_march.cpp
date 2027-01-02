@@ -92,6 +92,7 @@ TEST(march_a_lost_battle_ends_it_and_six_won_finish_it) {
     const int purse = m.purse;
     m.settle(2, untouched(m));
     CHECK(m.lost && m.over() && !m.won() && m.stage == 1 && m.purse == purse);
+    CHECK(!fresh().retry());
     m.settle(1, untouched(m));  // (nothing is fought after the end)
     CHECK(m.lost && m.stage == 1);
     CHECK(m.reinforceCost(0) == 0 && m.reinforce(0) == 0);
@@ -108,7 +109,9 @@ TEST(march_a_lost_battle_ends_it_and_six_won_finish_it) {
     std::vector<CarriedSquad> none = untouched(e);
     for (CarriedSquad& c : none) c.men.clear();
     e.settle(1, none);
-    CHECK(e.lost && e.squads.empty() && e.gone.size() == 7);
+    CHECK(e.lost && e.last.gone.size() == 7 && e.gone.empty());
+    // ... and it is fought again by the army that came to it, every man of it.
+    CHECK(e.retry() && !e.over() && e.stage == 0 && e.squads.size() == 7 && e.men() == fresh().men() && !e.retry());
 }
 
 TEST(march_the_purse_fills_gaps_a_man_at_a_time_and_never_the_irreplaceable) {
@@ -429,4 +432,138 @@ TEST(march_the_pass_is_held_against_a_host_by_bringing_its_pillars_down) {
     CHECK(fell == of && of == 8);
     CHECK(powder - kegs() >= 6);
     CHECK(before - standing(Battle::kEnemy) >= 15);
+}
+
+TEST(march_an_army_that_waits_for_orders_is_not_called_off_the_field) {
+    // (The siege of the first town was lost at 1:00 by a player who was still looking about him.)
+    March m = March::begin({{UnitType::HeavyInfantry, 4}, {UnitType::Archers, 3}, {UnitType::Catapult, 1}}, false);
+    Battle b(5, m.scenario(), m.setup());
+    std::string line;
+    for (int i = 0; i < 1800 && b.outcome() == 0; ++i) {
+        b.advance(0.1);
+        if (line.empty()) line = b.endingLine();
+    }
+    std::printf("  %u s, outcome %d, \"%s\"\n", b.world().tick() / illyria::sim::kTicksPerSecond, b.outcome(), line.c_str());
+    CHECK(b.outcome() == 0 && !b.siegeCalledOff());
+    CHECK(line.empty());
+}
+
+TEST(march_engines_drawn_back_from_a_wall_stay_there_and_two_trains_sent_to_one_place_stand_still) {
+    March m = March::begin({{UnitType::HeavyInfantry, 4}, {UnitType::Archers, 3}, {UnitType::Catapult, 2}}, false);
+    Battle b(5, m.scenario(), m.setup());
+    std::vector<std::vector<illyria::sim::EntityId>> trains;
+    for (const auto& s : b.squads())
+        if (s.owner == Battle::kPlayer && s.type == UnitType::Catapult) trains.push_back(s.members);
+    CHECK(trains.size() == 2);
+    if (trains.size() != 2) return;
+    std::vector<illyria::sim::EntityId> all = trains[0];
+    all.insert(all.end(), trains[1].begin(), trains[1].end());
+    const auto at = [&](illyria::sim::EntityId id) { return toV3(b.world().findUnit(id)->pos); };
+    const auto run = [&](int tenths) { for (int i = 0; i < tenths; ++i) b.advance(0.1); };
+    run(20);
+    const int ring = b.capturePoint().stages().front().ring;
+    int gate = 0;
+    for (size_t i = 0; i < b.worldRegion().gates().size(); ++i)
+        if (b.worldRegion().gates()[i].ring == ring) gate = static_cast<int>(i);
+    b.select(all);
+    b.orderAtGate(gate);
+    for (int i = 0; i < 900 && !b.world().gates()[static_cast<size_t>(gate)].broken(); ++i) b.advance(0.1);
+    V3 middle;
+    for (const auto id : all) middle = middle + at(id) * (1.0f / static_cast<float>(all.size()));
+    V3 away = middle - toV3(b.worldRegion().gates()[static_cast<size_t>(gate)].a);
+    away.z = 0;
+    const V3 back = middle + away * (25 / away.length());
+    for (const auto& train : trains) b.select(train), b.orderMove(back);  // (each on the same spot)
+    run(350);
+    std::vector<V3> was;
+    for (const auto id : all) was.push_back(at(id));
+    std::vector<float> walked(all.size());
+    float drift = 0, most = 0;
+    std::vector<V3> last = was;
+    for (int i = 0; i < 400; ++i) {
+        b.advance(0.1);
+        for (size_t k = 0; k < all.size(); ++k) walked[k] += (at(all[k]) - last[k]).length(), last[k] = at(all[k]);
+    }
+    for (size_t k = 0; k < all.size(); ++k) drift = std::max(drift, (last[k] - was[k]).length()), most = std::max(most, walked[k]);
+    std::printf("  in 40 s the worst moved %.1f m, and rolled %.1f m to do it\n", static_cast<double>(drift), static_cast<double>(most));
+    CHECK(drift < 3);
+    CHECK(most < 4);
+}
+
+// The owner, 2027-01-02: "the enemy just sits behind the gate and I just shoot them with arrows", "why don't they just leave the
+// keep and attack me?" and, of his bowmen hitting them, "it says no fighting".
+TEST(march_a_garrison_shot_at_through_its_broken_gate_comes_out) {
+    March m = March::begin({{UnitType::HeavyInfantry, 4}, {UnitType::Archers, 4}, {UnitType::Catapult, 2}}, false);
+    Battle b(5, m.scenario(), m.setup());
+    std::vector<illyria::sim::EntityId> bows, engines;
+    for (const auto& s : b.squads()) {
+        if (s.owner != Battle::kPlayer) continue;
+        if (s.type == UnitType::Catapult) engines.insert(engines.end(), s.members.begin(), s.members.end());
+        if (s.type == UnitType::Archers) bows.insert(bows.end(), s.members.begin(), s.members.end());
+    }
+    const int ring = b.capturePoint().stages().front().ring;
+    size_t gate = 0;
+    for (size_t i = 0; i < b.worldRegion().gates().size(); ++i)
+        if (b.worldRegion().gates()[i].ring == ring) gate = i;
+    const auto& g = b.worldRegion().gates()[gate];
+    const V3 mid = (toV3(g.a) + toV3(g.b)) * 0.5f, out = toV3(g.out);
+    b.select(engines);
+    b.orderAtGate(static_cast<int>(gate));
+    for (int i = 0; i < 900 && !b.world().gates()[gate].broken(); ++i) b.advance(0.1);
+    CHECK(b.world().gates()[gate].broken());
+    b.select(bows);
+    b.orderMove(mid + out * 35);
+    size_t most = 0;
+    for (int i = 0; i < 1500 && b.outcome() == 0; ++i) {
+        b.advance(0.1);
+        size_t outside = 0;
+        for (const auto& u : b.world().units())
+            if (u.owner == Battle::kEnemy && u.alive()) {
+                const V3 d = toV3(u.pos) - mid;
+                outside += d.x * out.x + d.y * out.y > 5;
+            }
+        most = std::max(most, outside);
+    }
+    std::printf("  %zu of the garrison came out\n", most);
+    CHECK(most >= 8);
+}
+
+// The owner, 2027-01-02: "after you take a castle, you can't actually regroup, see what's going on ... you literally just walk out
+// and keep going".
+TEST(march_a_battle_won_goes_on_until_the_army_walks_up_the_road) {
+    March m = March::begin({{UnitType::HeavyInfantry, 6}, {UnitType::Pikemen, 4}, {UnitType::Archers, 4}, {UnitType::Catapult, 2}}, false);
+    Battle b(5, m.scenario(), m.setup());
+    const auto mine = [&](bool engines) {
+        std::vector<illyria::sim::EntityId> out;
+        for (const auto& u : b.world().units())
+            if (u.owner == Battle::kPlayer && u.alive() && (u.stats.type == static_cast<uint8_t>(UnitType::Catapult)) == engines) out.push_back(u.id);
+        return out;
+    };
+    const int ring = b.capturePoint().stages().front().ring;
+    size_t gate = 0;
+    for (size_t i = 0; i < b.worldRegion().gates().size(); ++i)
+        if (b.worldRegion().gates()[i].ring == ring) gate = i;
+    b.select(mine(true));
+    b.orderAtGate(static_cast<int>(gate));
+    for (int i = 0; i < 900 && !b.world().gates()[gate].broken(); ++i) b.advance(0.1);
+    const V3 pole = toV3(b.capturePoint().at());
+    for (int i = 0; i < 2400 && !b.stays(); ++i) {
+        if (i % 200 == 0) b.select(mine(false)), b.orderMove(pole);
+        b.advance(0.1);
+    }
+    CHECK(b.stays() && b.over() && !b.stopped() && b.outcome() == 1 && !b.marchedOn());
+    if (!b.stays()) return;
+    // The dark is purged, the clock runs, and for as long as they stay nothing calls them away.
+    const uint32_t won = b.world().tick();
+    for (int i = 0; i < 600; ++i) b.advance(0.1);
+    int foes = 0;
+    for (const auto& u : b.world().units()) foes += u.owner == Battle::kEnemy && u.alive();
+    CHECK(foes == 0 && b.world().tick() >= won + 1500 && !b.marchedOn() && b.outcome() == 1);
+    // Out of the castle and up the road.
+    b.select(mine(false));
+    b.orderMove(b.walkOn());
+    int took = 0;
+    for (; took < 3000 && !b.marchedOn(); ++took) b.advance(0.1);
+    std::printf("  up the road, %.0f m from the pole, in %d s\n", static_cast<double>((b.walkOn() - pole).length()), took / 10);
+    CHECK(b.marchedOn());
 }

@@ -62,6 +62,7 @@ set(ILLYRIA_APP_SOURCES
     hud.cpp
     hud_menu.cpp
     hud_war.cpp
+    hud_tree.cpp
     hud_horde.cpp
     hud_road.cpp
     hud_koth.cpp

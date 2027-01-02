@@ -159,6 +159,27 @@ void Renderer::trackStones(const Battle& battle, float dt) {
         const V3 v = toV3(p.vel);
         const float speed = std::sqrt(v.x * v.x + v.y * v.y);
         if (speed < 1e-3f) continue;
+        // It is stained by whom it strikes, and by the ground it rolls over: mud off wet land, a little earth off any; the
+        // shallows wash it.
+        const float across = p.body == sim::Projectile::Body::Giant ? 1.5f : radius;
+        const V3 at = toV3(p.pos);
+        const uint32_t tick = battle.world().tick();
+        const std::vector<sim::Unit>& units = battle.world().units();
+        for (size_t i = 0; i < units.size(); ++i) {
+            const V3 m = toV3(units[i].pos);
+            if (std::fabs(m.x - at.x) > across + 1.2f || std::fabs(m.y - at.y) > across + 1.2f || !units[i].stats.bleeds) continue;
+            const auto fresh = [&](uint32_t t) { return t != UINT32_MAX && t + 4 >= tick; };
+            if ((!fresh(battle.hitTick(i)) && !fresh(battle.deathTick(i))) || std::find(look.men.begin(), look.men.end(), i) != look.men.end()) continue;
+            look.men.push_back(static_cast<uint32_t>(i));
+            look.blood = std::min(1.0f, look.blood + (look.men.size() == 1 ? 0.5f : 0.16f));
+        }
+        if (p.landed && battle.inBattlefield(at.x, at.y)) {
+            const sim::Ground g = battle.region().cellGround(static_cast<int32_t>(at.x) / 4, static_cast<int32_t>(at.y) / 4);
+            const float rolled = speed * dt;
+            if (g == sim::Ground::Shallows || g == sim::Ground::DeepWater) look.blood = std::max(0.0f, look.blood - rolled * 0.12f), look.mud = std::max(0.0f, look.mud - rolled * 0.12f);
+            else if (g == sim::Ground::Swamp || g == sim::Ground::Mud) look.mud = std::min(1.0f, look.mud + rolled * 0.12f);
+            else if (g == sim::Ground::Plains || g == sim::Ground::Forest || g == sim::Ground::Road) look.mud = std::max(look.mud, std::min(0.45f, look.mud + rolled * 0.02f));
+        }
         // About the axis across its way (up x forward), top going forward: thrown, a slow tumble; on the ground (and
         // in its hops), as fast as it rolls.
         const float turn = (p.landed ? speed / (p.body == sim::Projectile::Body::Giant ? 1.5f : radius) : 2.2f) * dt;

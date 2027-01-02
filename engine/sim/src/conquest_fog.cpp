@@ -58,7 +58,7 @@ void Conquest::fogStep() {
         for (size_t c = 0; c < cities_.size(); ++c)
             if (cities_[c].owner == side) {
                 const Vec3& at = continent_.cities()[c].pos;
-                look(static_cast<int32_t>(at.x.raw >> Fixed::kFracBits), static_cast<int32_t>(at.y.raw >> Fixed::kFracBits), kSightPost);
+                look(static_cast<int32_t>(at.x.raw >> Fixed::kFracBits), static_cast<int32_t>(at.y.raw >> Fixed::kFracBits), sightFrom(static_cast<int32_t>(c)));
             }
         for (const LandBanner& b : landBanners_)
             if (b.owner == side && b.flying()) look(b.x / 1000, b.y / 1000, kSightBanner);

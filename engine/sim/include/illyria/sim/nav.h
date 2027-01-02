@@ -76,6 +76,7 @@ public:
     // `forGood` false: a gate its holder's men swing open for a while (World::updateGates); shutGate closes it again.
     void openGate(size_t gate, bool forGood = true);
     void shutGate(size_t gate);
+    void mendGate(size_t gate);  // new doors where a broken gate's were: its cells shut again
     // Bars (docs/GAME_DESIGN.md, "Outworks and timber"): a ditch's cut and a standing palisade or abatis bar horse and wheels
     // (kBarMounted) and slow foot (kBarSlow: three times the time); a watchtower's legs bar everyone (kBarAll); a barricade or a causeway's
     // barrier slows the planner only (kBarSlow): the work itself stops its foes, who hack it down.
@@ -138,6 +139,8 @@ private:
     Fixed speedAt(const Vec3& p, Gait gait) const;
 
     mutable const std::vector<int32_t>* shun_ = nullptr;  // findPathRound's, while it looks
+    std::vector<Region::KeepBlock> keeps_;  // the castles' keeps: nobody is in one
+    bool inKeep(const Vec3& p) const;
     const Terrain* terrain_ = nullptr;
     int32_t n_ = 0;
     int64_t cell_ = kCellSize;
@@ -152,6 +155,7 @@ private:
     std::vector<Fixed> height_;     // ground at the cell's centre
     // Per gate: the cells it closes, with whether each was open before.
     std::vector<std::vector<std::pair<int32_t, uint8_t>>> gateCells_;
+    std::vector<std::vector<std::pair<int32_t, uint8_t>>> gateBroken_;  // a gate broken for good: its cells, for new doors
     std::vector<std::vector<std::pair<int32_t, uint8_t>>> gateShut_;  // a gate swung open: its cells, to shut it again
     // Cells a route crosses elsewhere than at their middle, sorted by cell: a
     // gate passage's (down the passage's middle line, the cell's middle may be

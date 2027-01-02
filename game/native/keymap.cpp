@@ -23,7 +23,7 @@ const std::vector<KeyAction>& KeyMap::actions() {
 
         {"attack", "Attack mode", 29},         // Z
         {"force_march", "Force march", 25},    // V
-        {"halt", "Halt", 5},                   // B
+        {"stop", "Stop", 44},                  // Space (the owner, 2027-01-02: it stops the men; Esc pauses)
         {"hold", "Hold (Shift: hold fire)", 14},     // K
         {"scatter", "Scatter", 27},            // X
         {"special", "Special action", 23},     // T
@@ -37,8 +37,7 @@ const std::vector<KeyAction>& KeyMap::actions() {
 
         {"banner", "Raise a banner", 47},      // left bracket
 
-        {"pause", "Pause", 44},                // Space
-        {"pause_too", "Pause (second key)", 19},     // P
+        {"pause_game", "Pause without the menu", 19},  // P
         {"slower", "Slower", 45},              // minus
         {"faster", "Faster", 46},              // equals
         {"next_squad", "Next squad", 43},      // Tab

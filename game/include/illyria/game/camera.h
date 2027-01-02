@@ -44,6 +44,8 @@ public:
         heightFn_ = std::move(fn);
         focusZ_ = groundAt(tx_, ty_);
     }
+    // The roofs (Roofs::at): ground to the eye, which goes up over a house or a wall and never through it.
+    void setRoofFn(HeightFn fn) { roofFn_ = std::move(fn); }
     void setViewport(float width, float height) {
         width_ = width;
         height_ = height;
@@ -110,7 +112,7 @@ private:
     // Moves the target so the anchored ground point is back under its pixel.
     void holdAnchor();
 
-    HeightFn heightFn_;
+    HeightFn heightFn_, roofFn_;
     float minX_ = 0, minY_ = 0, maxX_ = 1024.0f, maxY_ = 1024.0f;
     float width_ = 1, height_ = 1;
     float tx_ = 0, ty_ = 0;

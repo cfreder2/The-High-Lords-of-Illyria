@@ -30,7 +30,6 @@ constexpr int32_t kOutnumberedShock = 10;
 // friendly hero (within his leadership reach), more for each friend near (up to 6).
 constexpr int32_t kCalmTicks = 2 * kTicksPerSecond;
 // (The gain itself: World::recoveryGain, world_tactics.cpp, which the rally countdown shares.)
-constexpr Fixed kLeadReach = Fixed::fromInt(30);
 // Veterans are steadier: each step of veterancy takes 3% off a shock, and
 // they recover a quarter faster per step.
 constexpr int32_t kFewShockPct = 60;  // what a shock is worth in a battle of few men (WorldConfig::fewMen)

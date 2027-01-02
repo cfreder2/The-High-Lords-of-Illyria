@@ -346,10 +346,12 @@ Mesh sphere() {
 
 Mesh boulder() {
     Builder b;
-    // A ball of twenty faces, each split in four twice over (320), every corner pushed out or in by the stone's own
-    // lumps and flats: round enough to roll, never a sphere. Faces are flat, each its own grey, darker in the hollows.
+    // A ball of twenty faces, each split in four three times over (1280), every corner pushed out or in by the stone's own lumps
+    // and worn flats, and its light taken from the shape itself: no facet is to be seen. Its surface (grain, cracks, pits, and
+    // the blood and mud it has rolled through) is the shader's, boulderSurface. Colour: red is the shade in its hollows; green
+    // and blue let the instance's stains through.
     static const V3 kLumps[] = {{0.3f, 0.2f, 0.93f}, {-0.8f, 0.3f, 0.52f}, {0.5f, -0.8f, 0.33f}, {-0.2f, -0.6f, -0.77f}, {0.9f, 0.4f, -0.17f}, {-0.5f, 0.8f, -0.33f}, {0.1f, 0.95f, 0.3f}};
-    static const float kSwell[] = {0.05f, -0.07f, 0.045f, -0.06f, 0.04f, -0.05f, 0.035f};
+    static const float kSwell[] = {0.05f, -0.075f, 0.045f, -0.065f, 0.045f, -0.055f, 0.04f};
     const auto shape = [](V3 n) {
         float r = 0.5f;
         for (int i = 0; i < 7; ++i) {
@@ -359,25 +361,19 @@ Mesh boulder() {
                 r += kSwell[i] * t * t * (3.0f - 2.0f * t);
             }
         }
-        r += 0.016f * std::sin(n.x * 9.1f + n.y * 5.3f) * std::cos(n.z * 7.7f + n.x * 3.1f) + 0.01f * std::sin(n.y * 17.0f + n.z * 13.0f);
+        r += 0.014f * std::sin(n.x * 9.1f + n.y * 5.3f) * std::cos(n.z * 7.7f + n.x * 3.1f) + 0.007f * std::sin(n.y * 17.0f + n.z * 13.0f) * std::cos(n.x * 15.0f);
         return n * r;
     };
-    int face = 0;
-    const auto put = [&](V3 a0, V3 b0, V3 c0) {
-        const V3 a = shape(a0), bb = shape(b0), c = shape(c0);
-        const V3 mid = (a + bb + c) * (1.0f / 3.0f);
-        // Granite: a cool grey, each face a little its own, a fleck of dark or pale here and there, shade in the hollows.
-        uint32_t h = static_cast<uint32_t>(++face) * 2654435761u;
-        h ^= h >> 15;
-        const float k = static_cast<float>(h & 0xff) / 255.0f, fleck = static_cast<float>((h >> 8) & 0xff) / 255.0f;
-        float shade = 0.84f + 0.2f * k + (mid.length() - 0.5f) * 2.2f;
-        if (fleck > 0.93f) shade *= 1.14f;
-        else if (fleck < 0.08f) shade *= 0.8f;
-        const V3 grey = fleck > 0.55f ? V3{0.6f, 0.585f, 0.56f} : V3{0.56f, 0.56f, 0.57f};
-        b.tri(a, bb, c, grey * shade);
+    const auto corner = [&](V3 n) {
+        const V3 u = n.cross(std::fabs(n.z) < 0.9f ? V3{0, 0, 1} : V3{1, 0, 0}).normalized(), v = n.cross(u), p = shape(n);
+        constexpr float kStep = 0.02f;
+        V3 m = (shape((n + u * kStep).normalized()) - shape((n - u * kStep).normalized())).cross(shape((n + v * kStep).normalized()) - shape((n - v * kStep).normalized())).normalized();
+        if (m.dot(n) < 0) m = m * -1.0f;
+        const float shade = std::clamp(1.0f + (p.length() - 0.5f) * 2.2f, 0.75f, 1.15f);
+        b.mesh.data.insert(b.mesh.data.end(), {p.x, p.y, p.z, m.x, m.y, m.z, shade, 1.0f, 1.0f});
     };
     const std::function<void(V3, V3, V3, int)> split = [&](V3 a, V3 bb, V3 c, int depth) {
-        if (depth == 0) return put(a, bb, c);
+        if (depth == 0) return corner(a), corner(bb), corner(c);
         const V3 ab = (a + bb).normalized(), bc = (bb + c).normalized(), ca = (c + a).normalized();
         split(a, ab, ca, depth - 1);
         split(ab, bb, bc, depth - 1);
@@ -389,7 +385,7 @@ Mesh boulder() {
     for (V3& p : v) p = p.normalized();
     static const int kFaces[20][3] = {{0, 11, 5}, {0, 5, 1}, {0, 1, 7}, {0, 7, 10}, {0, 10, 11}, {1, 5, 9}, {5, 11, 4}, {11, 10, 2}, {10, 7, 6}, {7, 1, 8},
                                       {3, 9, 4}, {3, 4, 2}, {3, 2, 6}, {3, 6, 8}, {3, 8, 9}, {4, 9, 5}, {2, 4, 11}, {6, 2, 10}, {8, 6, 7}, {9, 8, 1}};
-    for (const auto& f : kFaces) split(v[f[0]], v[f[1]], v[f[2]], 2);
+    for (const auto& f : kFaces) split(v[f[0]], v[f[1]], v[f[2]], 3);
     return b.mesh;
 }
 
@@ -982,6 +978,169 @@ Mesh fence() {
     return b.mesh;
 }
 
+namespace {
+// A round thing on the wall at (x, z): its face out along y.
+void roundel(Builder& b, float x, float z, float r, float out, V3 colour, int n = 14) {
+    const V3 c{x, out, z};
+    for (int i = 0; i < n; ++i) {
+        const float a0 = 6.2831853f * static_cast<float>(i) / static_cast<float>(n), a1 = 6.2831853f * static_cast<float>(i + 1) / static_cast<float>(n);
+        const V3 p0{x + r * std::cos(a0), out, z + r * std::sin(a0)}, p1{x + r * std::cos(a1), out, z + r * std::sin(a1)};
+        b.facing(c, p0, p1, c, {0, 1, 0}, colour);
+        b.facing(p0, p1, {p1.x, 0, p1.z}, {p0.x, 0, p0.z}, {p0.x + p1.x - 2 * x, 0, p0.z + p1.z - 2 * z}, colour * 0.6f);
+    }
+}
+void slab(Builder& b, V3 c, V3 h, V3 colour) { b.block(c, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, h, colour); }
+const V3 kStraw{0.74f, 0.62f, 0.34f};
+}  // namespace
+
+Mesh wallTargets() {
+    Builder b;
+    for (int k = -1; k <= 1; ++k) {
+        const float x = 1.15f * static_cast<float>(k), z = k ? 1.35f : 1.6f;
+        pole(b, {x - 0.45f, 0.06f, 0}, {x - 0.2f, 0.06f, z + 0.6f}, 0.035f, 5, kPlank * 0.8f);
+        pole(b, {x + 0.45f, 0.06f, 0}, {x + 0.2f, 0.06f, z + 0.6f}, 0.035f, 5, kPlank * 0.8f);
+        roundel(b, x, z, 0.5f, 0.16f, kStraw);
+        roundel(b, x, z, 0.4f, 0.17f, {0.8f, 0.76f, 0.66f});
+        roundel(b, x, z, 0.27f, 0.18f, {0.62f, 0.13f, 0.1f});
+        roundel(b, x, z, 0.12f, 0.19f, {0.86f, 0.68f, 0.2f});
+        for (int a = 0; a < 2 - (k & 1); ++a) {  // arrows left in it
+            const float ax = x + 0.12f * static_cast<float>(a * 2 - 1) + 0.05f * static_cast<float>(k), az = z + 0.1f - 0.17f * static_cast<float>(a);
+            pole(b, {ax, 0.18f, az}, {ax + 0.05f, 0.62f, az + 0.1f}, 0.012f, 4, kPlank * 1.1f);
+            slab(b, {ax + 0.045f, 0.57f, az + 0.09f}, {0.035f, 0.05f, 0.004f}, {0.85f, 0.83f, 0.78f});
+        }
+    }
+    return b.mesh;
+}
+
+Mesh wallTack() {
+    Builder b;
+    for (float x : {-1.0f, 0.55f}) {  // two stalls: a dark doorway, its lower leaf shut, the upper folded back on the wall
+        slab(b, {x, 0.02f, 1.15f}, {0.55f, 0.02f, 1.15f}, {0.06f, 0.05f, 0.045f});
+        slab(b, {x, 0.08f, 0.6f}, {0.52f, 0.04f, 0.6f}, kPlank);
+        for (float z : {0.2f, 1.0f}) slab(b, {x, 0.13f, z}, {0.5f, 0.015f, 0.05f}, kPlank * 0.7f);
+        slab(b, {x + 0.84f, 0.05f, 1.72f}, {0.26f, 0.04f, 0.5f}, kPlank * 0.92f);
+        slab(b, {x, 0.07f, 2.36f}, {0.64f, 0.07f, 0.07f}, kPlank * 0.65f);
+        for (float e : {-0.59f, 0.59f}) slab(b, {x + e, 0.07f, 1.15f}, {0.05f, 0.07f, 1.15f}, kPlank * 0.65f);
+    }
+    // The hay rack.
+    slab(b, {2.0f, 0.18f, 1.3f}, {0.38f, 0.16f, 0.2f}, kStraw);
+    for (float z : {1.02f, 1.56f}) slab(b, {2.0f, 0.34f, z}, {0.44f, 0.03f, 0.035f}, kPlank * 0.7f);
+    for (float e : {-0.4f, 0.4f}) b.block({2.0f + e, 0.17f, 0.88f}, {1, 0, 0}, V3{0, 0.8f, 0.6f}, V3{0, -0.6f, 0.8f}, {0.03f, 0.21f, 0.03f}, kPlank * 0.6f);
+    for (int i = 0; i < 5; ++i) pole(b, {1.62f + 0.19f * static_cast<float>(i), 0.12f, 1.0f}, {1.62f + 0.19f * static_cast<float>(i), 0.44f, 1.6f}, 0.02f, 4, kPlank * 0.7f);
+    return b.mesh;
+}
+
+Mesh wallForge() {
+    Builder b;
+    // The lean-to: a roof of boards on brackets off the wall, over the heads of whoever is under it.
+    for (float x : {-1.6f, 0.0f, 1.6f}) pole(b, {x, 0.03f, 1.95f}, {x, 1.25f, 2.48f}, 0.05f, 5, kPlank * 0.6f);
+    for (int i = 0; i < 8; ++i) {
+        const float x0 = -1.8f + 0.45f * static_cast<float>(i);
+        b.block({x0 + 0.22f, 0.75f, 2.72f}, {1, 0, 0}, V3{0, 0.94f, -0.34f}, V3{0, 0.34f, 0.94f}, {0.215f, 0.85f, 0.03f}, kPlank * (0.62f + 0.07f * static_cast<float>(i * 5 % 4)));
+    }
+    // The glow of the hearth in the wall, and the tools on their rail.
+    slab(b, {1.15f, 0.03f, 0.95f}, {0.42f, 0.03f, 0.36f}, {0.05f, 0.04f, 0.04f});
+    slab(b, {1.15f, 0.065f, 0.75f}, {0.34f, 0.01f, 0.13f}, {1.6f, 0.55f, 0.12f});
+    for (float e : {-0.5f, 0.5f}) slab(b, {1.15f + e, 0.08f, 0.9f}, {0.08f, 0.08f, 0.9f}, kStone * 0.8f);
+    slab(b, {1.15f, 0.08f, 1.4f}, {0.58f, 0.08f, 0.1f}, kStone * 0.85f);
+    slab(b, {-0.6f, 0.05f, 1.75f}, {1.0f, 0.04f, 0.035f}, kPlank * 0.7f);
+    for (int i = 0; i < 7; ++i) {
+        const float x = -1.45f + 0.28f * static_cast<float>(i), len = 0.45f + 0.13f * static_cast<float>(i * 3 % 4);
+        pole(b, {x, 0.1f, 1.74f}, {x, 0.1f, 1.74f - len}, 0.018f, 4, i % 2 ? kIron : kPlank * 0.9f);
+        slab(b, {x, 0.1f, 1.74f - len}, {i % 3 ? 0.07f : 0.11f, 0.04f, 0.05f}, kIron);
+    }
+    return b.mesh;
+}
+
+Mesh wallWheels() {
+    Builder b;
+    for (int k = 0; k < 2; ++k) {
+        const float x = -1.1f + 1.25f * static_cast<float>(k), r = k ? 0.52f : 0.66f;
+        constexpr int n = 14;
+        for (int i = 0; i < n; ++i) {
+            const float a0 = 6.2831853f * static_cast<float>(i) / n, a1 = 6.2831853f * static_cast<float>(i + 1) / n;
+            const auto at = [&](float a, float q) { return V3{x + q * std::cos(a), 0.34f - 0.22f * (r + q * std::sin(a)) / (2 * r), r + q * std::sin(a)}; };
+            pole(b, at(a0, r - 0.05f), at(a1, r - 0.05f), 0.055f, 5, kPlank * 0.75f);
+            if (i % 2 == 0) pole(b, at(a0, 0.05f), at(a0, r - 0.08f), 0.03f, 4, kPlank * 0.95f);
+        }
+        b.limb({x, 0.16f, r}, {x, 0.34f, r}, 0.1f, 0.08f, 7, kPlank * 0.6f);
+    }
+    for (int i = 0; i < 6; ++i) {  // planks and a beam, on end
+        const float x = 1.0f + 0.2f * static_cast<float>(i), tall = 2.0f + 0.25f * static_cast<float>(i * 5 % 4);
+        b.block({x, 0.2f, tall / 2}, {1, 0, 0}, V3{0, 0.99f, 0.1f}, V3{0, -0.1f, 0.99f}, {0.085f, 0.025f, tall / 2}, kPlank * (0.8f + 0.1f * static_cast<float>(i % 4)));
+    }
+    return b.mesh;
+}
+
+Mesh wallArms() {
+    Builder b;
+    slab(b, {0, 0.05f, 2.15f}, {1.7f, 0.04f, 0.05f}, kPlank * 0.6f);
+    slab(b, {0, 0.05f, 0.95f}, {1.7f, 0.04f, 0.05f}, kPlank * 0.6f);
+    for (int k = -1; k <= 1; ++k) {
+        const float x = 1.1f * static_cast<float>(k);
+        for (float s : {-1.0f, 1.0f}) {
+            pole(b, {x - 0.42f * s, 0.12f, 0.35f}, {x + 0.42f * s, 0.12f, 2.55f}, 0.022f, 5, kPlank);
+            b.limb({x + 0.42f * s, 0.12f, 2.53f}, {x + 0.5f * s, 0.12f, 2.82f}, 0.05f, 0.0f, 4, {0.6f, 0.61f, 0.63f});
+        }
+        roundel(b, x, 1.5f, 0.42f, 0.2f, {0.42f, 0.4f, 0.38f});
+        roundel(b, x, 1.5f, 0.36f, 0.215f, k ? V3{0.5f, 0.14f, 0.1f} : V3{0.75f, 0.7f, 0.58f});
+        roundel(b, x, 1.5f, 0.1f, 0.29f, {0.55f, 0.55f, 0.56f}, 9);
+    }
+    return b.mesh;
+}
+
+Mesh wallAwning() {
+    Builder b;
+    for (float x : {-0.96f, 0.0f, 0.96f}) pole(b, {x, 0, 2.0f}, {x, 1.66f, 2.47f}, 0.035f, 5, kPlank * 0.7f);
+    for (int i = 0; i < 12; ++i) {
+        const float x0 = -1 + static_cast<float>(i) / 6, x1 = x0 + 1.0f / 6;
+        const V3 c = i % 2 ? V3{0.84f, 0.78f, 0.64f} : V3{0.62f, 0.2f, 0.13f};
+        b.facing({x0, 0, 3.3f}, {x1, 0, 3.3f}, {x1, 1.7f, 2.5f}, {x0, 1.7f, 2.5f}, {0, 0.4f, 1}, c);
+        b.facing({x0, 0, 3.28f}, {x1, 0, 3.28f}, {x1, 1.69f, 2.48f}, {x0, 1.69f, 2.48f}, {0, -0.4f, -1}, c * 0.6f);
+        b.facing({x0, 1.7f, 2.5f}, {x1, 1.7f, 2.5f}, {x1, 1.7f, 2.24f}, {x0, 1.7f, 2.24f}, {0, 1, 0}, c * 0.92f);  // the valance
+        b.facing({x0, 1.69f, 2.5f}, {x1, 1.69f, 2.5f}, {x1, 1.69f, 2.24f}, {x0, 1.69f, 2.24f}, {0, -1, 0}, c * 0.6f);
+    }
+    return b.mesh;
+}
+
+Mesh wallBanner() {
+    // The cloth, a little way off the wall, with a pale border and a swallow tail; its pole across the top.
+    Builder b;
+    const V3 cloth{0.8f, 0.8f, 0.8f}, hem{0.45f, 0.45f, 0.45f};  // (the tint is the lord's colour)
+    constexpr float w = 0.9f;
+    for (int i = 0; i < 8; ++i) {
+        const float z0 = -0.86f * static_cast<float>(i) / 8, z1 = -0.86f * static_cast<float>(i + 1) / 8;
+        const float y0 = 0.16f + 0.07f * std::sin(static_cast<float>(i) * 1.1f), y1 = 0.16f + 0.07f * std::sin(static_cast<float>(i + 1) * 1.1f);
+        b.facing({-w, y0, z0}, {w, y0, z0}, {w, y1, z1}, {-w, y1, z1}, {0, 1, 0}, cloth * (0.92f + 0.08f * static_cast<float>(i % 2)));
+        for (float s : {-1.0f, 1.0f}) b.facing({s * w, y0 + 0.01f, z0}, {s * (w - 0.12f), y0 + 0.01f, z0}, {s * (w - 0.12f), y1 + 0.01f, z1}, {s * w, y1 + 0.01f, z1}, {0, 1, 0}, hem);
+    }
+    const float y = 0.16f + 0.07f * std::sin(8.8f);
+    for (float s : {-1.0f, 1.0f}) b.facing({0, y, -0.86f}, {s * w, y, -0.86f}, {s * w, y, -1.0f}, {0, y, -0.9f}, {0, 1, 0}, cloth * 0.9f);
+    pole(b, {-w - 0.15f, 0.14f, 0}, {w + 0.15f, 0.14f, 0}, 0.05f, 6, {0.4f, 0.35f, 0.3f});
+    return b.mesh;
+}
+
+Mesh wallHoarding() {
+    // Out over the wall's head on struts: a floor, a boarded front with slits, a pent roof.
+    Builder b;
+    const V3 oak = kPlank * 0.72f;
+    for (float x : {-0.9f, -0.45f, 0.0f, 0.45f, 0.9f}) b.block({x, 0.72f, -0.62f}, {1, 0, 0}, V3{0, 0.76f, 0.65f}, V3{0, -0.65f, 0.76f}, {0.012f, 0.95f, 0.07f}, oak * 0.65f);
+    slab(b, {0, 0.78f, 0}, {1, 0.78f, 0.06f}, oak * 0.8f);
+    for (int i = 0; i < 20; ++i) {
+        const float x = -0.95f + 0.1f * static_cast<float>(i), shade = 0.85f + 0.1f * static_cast<float>(i * 7 % 4);
+        if (i % 5 == 2) {
+            slab(b, {x, 1.5f, 0.42f}, {0.049f, 0.05f, 0.42f}, oak * shade);
+            slab(b, {x, 1.5f, 1.72f}, {0.049f, 0.05f, 0.24f}, oak * shade);
+            slab(b, {x, 1.45f, 1.15f}, {0.049f, 0.02f, 0.34f}, {0.05f, 0.045f, 0.04f});
+        } else slab(b, {x, 1.5f, 0.98f}, {0.049f, 0.05f, 0.98f}, oak * shade);
+    }
+    for (float x : {-1.0f, 1.0f}) slab(b, {x, 0.75f, 0.98f}, {0.008f, 0.75f, 0.98f}, oak * 0.9f);
+    b.facing({-1.03f, 0, 2.75f}, {1.03f, 0, 2.75f}, {1.03f, 1.8f, 1.9f}, {-1.03f, 1.8f, 1.9f}, {0, 0.4f, 1}, {0.34f, 0.3f, 0.27f});
+    b.facing({-1.03f, 0, 2.68f}, {1.03f, 0, 2.68f}, {1.03f, 1.8f, 1.83f}, {-1.03f, 1.8f, 1.83f}, {0, -0.4f, -1}, oak * 0.5f);
+    b.facing({-1.03f, 1.8f, 1.9f}, {1.03f, 1.8f, 1.9f}, {1.03f, 1.8f, 1.83f}, {-1.03f, 1.8f, 1.83f}, {0, 1, 0}, oak);
+    return b.mesh;
+}
+
 Mesh barrel() {
     Builder b;
     b.frustum(0, 0.3f, 0.45f, 0.38f, 9, kPlank * 0.95f);
@@ -1325,26 +1484,84 @@ Mesh log() {
     return b.mesh;
 }
 
+namespace {
+// A bough or a trunk in the round along a line, its skin lumpy and its light smooth; it ends in a broken point.
+void gnarled(Builder& b, const std::vector<V3>& line, const std::vector<float>& girth, int around, float rough, int salt) {
+    const size_t n = line.size();
+    std::vector<V3> ring(n * static_cast<size_t>(around)), out(ring.size());
+    V3 side{0, 1, 0};
+    for (size_t k = 0; k < n; ++k) {
+        const V3 on = (line[std::min(k + 1, n - 1)] - line[k > 0 ? k - 1 : 0]).normalized();
+        side = (side - on * side.dot(on)).normalized();
+        const V3 up = on.cross(side);
+        for (int a = 0; a < around; ++a) {
+            const float t = 2 * kPi * static_cast<float>(a) / static_cast<float>(around), x = static_cast<float>(k) * 0.9f + static_cast<float>(salt);
+            const float lump = 1 + rough * (std::sin(t * 3 + x) * 0.5f + std::sin(t * 5 - x * 1.7f + 2) * 0.3f + std::sin(t * 2 + x * 2.3f) * 0.4f);
+            const size_t v = k * static_cast<size_t>(around) + static_cast<size_t>(a);
+            out[v] = side * std::cos(t) + up * std::sin(t);
+            ring[v] = line[k] + out[v] * (girth[k] * lump);
+        }
+    }
+    const auto put = [&](size_t v) { b.mesh.data.insert(b.mesh.data.end(), {ring[v].x, ring[v].y, ring[v].z, out[v].x, out[v].y, out[v].z, 1, 1, 1}); };
+    for (size_t k = 0; k + 1 < n; ++k)
+        for (int a = 0; a < around; ++a) {
+            const size_t p = k * static_cast<size_t>(around), q = p + static_cast<size_t>(around), i0 = static_cast<size_t>(a), i1 = static_cast<size_t>((a + 1) % around);
+            put(p + i0), put(p + i1), put(q + i1), put(p + i0), put(q + i1), put(q + i0);
+        }
+}
+}  // namespace
+
 Mesh charredTrunk() {
     // Built in the metres of a ten metre tree a quarter of a metre thick at the foot, then brought to the unit the
-    // instances scale (the normals with it, so that the scaled trunk is lit as the built one).
+    // instances scale (the normals with it, so that the scaled trunk is lit as the built one). Its skin is the shader's
+    // (charSurface): charcoal cracked in scales, ash along the top, scorched wood where the fire only licked it.
     Builder b;
-    const V3 coal{0.045f, 0.04f, 0.038f}, ash{0.15f, 0.145f, 0.14f}, scorched{0.09f, 0.07f, 0.055f};
-    const V3 bend[4] = {{0, 0, 0.25f}, {3.4f, 0.07f, 0.23f}, {6.8f, -0.09f, 0.19f}, {9.0f, 0.06f, 0.15f}};
-    const float girth[4] = {0.25f, 0.21f, 0.15f, 0.07f};
-    for (int i = 0; i < 3; ++i) b.limb(bend[i], bend[i + 1], girth[i], girth[i + 1], 8, i == 1 ? scorched * 0.8f : coal);
-    b.limb(bend[3], {9.35f, 0.1f, 0.2f}, 0.07f, 0.0f, 5, ash * 0.7f);  // the splintered end
-    // Ash lying along its upper side.
-    b.limb({1.0f, 0.02f, 0.3f}, {3.0f, 0.06f, 0.28f}, 0.2f, 0.18f, 5, ash);
-    b.limb({4.6f, -0.03f, 0.26f}, {6.2f, -0.08f, 0.23f}, 0.17f, 0.14f, 5, ash * 0.85f);
-    // The stubs of its boughs, burnt short.
-    const float stubs[6][7] = {{2.1f, 0.5f, 0.95f, 2.45f, 0.07f, 0.03f, 1}, {3.5f, -0.65f, 0.7f, 3.9f, 0.065f, 0.03f, 0}, {4.9f, 0.2f, 1.05f, 5.25f, 0.06f, 0.025f, 1},
-                               {6.0f, -0.5f, 0.6f, 6.45f, 0.05f, 0.02f, 0}, {7.2f, 0.42f, 0.55f, 7.6f, 0.045f, 0.02f, 1}, {8.1f, -0.25f, 0.6f, 8.4f, 0.04f, 0.015f, 0}};
-    for (const auto& st : stubs) b.limb({st[0], 0, 0.2f}, {st[3], st[1], st[2]}, st[4], st[5], 5, st[6] > 0.5f ? coal * 1.3f : scorched);
-    // Its roots, torn up at the foot.
-    for (int i = 0; i < 5; ++i) {
-        const float a = static_cast<float>(i) * 1.2566f + 0.3f;
-        b.limb({0.1f, std::cos(a) * 0.12f, 0.25f + std::sin(a) * 0.12f}, {-0.45f, std::cos(a) * 0.55f, std::max(0.03f, 0.25f + std::sin(a) * 0.5f)}, 0.1f, 0.035f, 5, scorched * 1.2f);
+    const auto roll = [](int i, int salt) {
+        uint32_t v = static_cast<uint32_t>(i) * 0x9E3779B1u ^ static_cast<uint32_t>(salt) * 0x85EBCA77u;
+        v ^= v >> 15, v *= 0x2C1B3C6Du, v ^= v >> 12;
+        return static_cast<float>(v & 0xFFFF) / 65535.0f;
+    };
+    const auto middle = [](float x) { return V3{x, 0.16f * std::sin(x * 0.75f) + 0.05f * std::sin(x * 2.1f), 0.25f - 0.012f * x + 0.05f * std::sin(x * 1.1f + 1)}; };
+    const auto thick = [](float x) { return 0.235f * std::pow(std::max(0.0f, 1 - x / 9.6f), 0.75f) + 0.10f * std::exp(-x * 2.2f); };
+    std::vector<V3> line;
+    std::vector<float> girth;
+    for (int k = 0; k <= 34; ++k) {
+        const float x = -0.12f + 9.5f * static_cast<float>(k) / 34;
+        line.push_back(middle(x)), girth.push_back(k == 34 ? 0.0f : thick(std::max(x, 0.0f)));
+    }
+    gnarled(b, line, girth, 16, 0.09f, 3);
+    // Its boughs, each bending as it grew, forking, and burnt off at their ends; those beneath are crushed to the ground.
+    for (int i = 0; i < 15; ++i) {
+        const float x = 2.0f + 6.9f * (static_cast<float>(i) + 0.6f * roll(i, 1)) / 15, a = 2.4f * static_cast<float>(i) + 0.8f * roll(i, 2);
+        const float r = thick(x), reach = (0.6f + 1.0f * roll(i, 3)) * (1 - 0.055f * x), ahead = 0.55f + 0.5f * roll(i, 4);
+        const V3 away{0, std::cos(a), std::sin(a)};
+        const auto grow = [&](V3 from, V3 way, float length, float g, int salt, auto&& self, int fork) -> void {
+            std::vector<V3> l{from};
+            std::vector<float> w{g};
+            V3 d = way.normalized(), at = from;
+            for (int k = 1; k <= 6; ++k) {
+                d = (d + V3{0.22f * (roll(salt, k) - 0.35f), 0.5f * (roll(salt, k + 20) - 0.5f), 0.5f * (roll(salt, k + 40) - 0.42f)}).normalized();
+                at = at + d * (length / 6);
+                at.z = std::max(at.z, 0.02f);
+                l.push_back(at), w.push_back(k == 6 ? 0.0f : g * (1 - 0.13f * static_cast<float>(k)));
+                if (fork > 0 && (k == 2 || k == 4)) self(at, d + V3{0.2f, 1.5f * (roll(salt, k + 60) - 0.5f), 1.3f * (roll(salt, k + 80) - 0.4f)}, length * 0.5f, g * 0.5f, salt * 7 + k, self, fork - 1);
+            }
+            gnarled(b, l, w, fork > 0 ? 8 : 5, 0.12f, salt);
+        };
+        grow(middle(x) + away * (r * 0.5f), away + V3{ahead, 0, 0}, reach, std::min(0.085f, r * 0.5f), i + 100, grow, 1);
+    }
+    // Its roots, torn up at the foot: bent, tapering, some broken short.
+    for (int i = 0; i < 9; ++i) {
+        const float a = static_cast<float>(i) * 0.698f + 0.4f * roll(i, 9), out = 0.45f + 0.5f * roll(i, 10);
+        const V3 away{0, std::cos(a), std::sin(a)}, from = middle(0) + away * 0.13f;
+        std::vector<V3> l;
+        for (int k = 0; k <= 5; ++k) {
+            const float t = static_cast<float>(k) / 5;
+            V3 p = from + away * (out * t) + V3{-0.5f * t + 0.3f * t * t * roll(i, 11), 0.12f * std::sin(t * 4 + static_cast<float>(i)), -0.15f * t * t};
+            p.z = std::max(p.z, 0.02f);
+            l.push_back(p);
+        }
+        gnarled(b, l, {0.12f, 0.085f, 0.06f, 0.042f, 0.025f, 0.0f}, 7, 0.14f, i + 50);
     }
     for (size_t i = 0; i + 9 <= b.mesh.data.size(); i += 9) {
         float* v = &b.mesh.data[i];

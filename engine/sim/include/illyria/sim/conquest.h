@@ -20,6 +20,7 @@
 #include "illyria/sim/continent.h"
 #include "illyria/sim/edges.h"
 #include "illyria/sim/rng.h"
+#include "illyria/sim/town_trees.h"
 #include "illyria/sim/units.h"
 #include "illyria/sim/world.h"
 
@@ -75,6 +76,7 @@ struct Army {
     // Raised or refitted with the fire option (units.h fireOption): its riders carry a Molotov each, its archers
     // kFireArrows fire arrows. Paid for (Conquest::firePrice); a plain squad carries none.
     bool fire = false;
+    uint16_t drill = 0;                      // what it was taught where it was raised (town_trees.h, Drill)
     std::vector<Man> men;                    // every soldier it was raised with, the fallen among them
     bool seated = false;                     // its men are in the world (false: new, or aboard a boat)
     uint32_t bornDay = 0;
@@ -166,6 +168,25 @@ public:
         int32_t days, cost;
         int32_t left = -1;  // a levy of rare troops: armies still to raise, once each (-1: common, for ever)
     };
+    // A building of a town that is more than a house (docs/BUILDING_TREES.md, conquest_trees.cpp): its keep, its barracks, and
+    // the houses made into workshops. `house`: which of the town's (Continent::Castle::houses), or -1, the keep. At its fork
+    // (branch 0), or so many steps along one branch; and the work on hand, done by soldiers, as a banner is raised.
+    struct Building {
+        int32_t house = -1;
+        Trade trade = Trade::Keep;
+        uint8_t branch = 0, step = 0;
+        bool working = false;       // `trade` of a house yet (step 0, branch 0, made: false), or the next step of `next`
+        bool made = true;           // (a workshop: its conversion is done)
+        uint8_t next = 0;           // the branch the work on hand is a step of (0: the conversion)
+        int32_t work = 0;           // man-ticks done of it
+        int32_t paidTrade = 0, paidBranch = 0;  // gold spent on it, for what undoing it gives back (half)
+        int32_t rent = 0;           // what it paid a day as a house
+        bool spent = false;         // a Hall of the Fallen that has given its hero back
+        int32_t hands = 0;          // at it now (not saved: counted every think)
+    };
+    static constexpr int32_t kStepWork = 3 * kTicksPerDay;  // one man's, for a first step or a conversion; twice it for a second
+    static constexpr int32_t kHandsMost = 24;
+    static constexpr const char* kDear = "Not enough gold";  // (canBuild's last word: nothing else stands against it)
     struct CityState {
         uint8_t owner = kNeutral;
         int32_t defense = 4;  // 3 to 6, as in Warlords (capitals 6)
@@ -186,6 +207,7 @@ public:
         bool frozen = false;
         int32_t blessing = 0;
         uint32_t thawed = 0;
+        std::vector<Building> buildings;  // the keep first, then the barracks, then the workshops as they were made
     };
     // A conquest hex: who holds it and how firmly (0 to kClaimFull).
     struct Hex {
@@ -206,6 +228,35 @@ public:
     static constexpr int32_t kBannerPrice = 40;  // gold, paid when one is begun (to lend a hand at one costs nothing)
     static constexpr int32_t kBannerWork = kTicksPerDay / 2;
     static constexpr int32_t kSightBanner = 180, kLandRemembered = kTicksPerDay;  // metres it keeps in sight; how long land left behind stays on the map
+    // The buildings (conquest_trees.cpp). How many houses a town may make into workshops; whether a step may be begun (`why`, in
+    // words, if not); what it costs; where a building stands. `branch` 0: a house (by `house`) made into `to`.
+    int32_t workshopsMost(int32_t city) const;
+    bool canBuild(uint8_t side, int32_t city, int32_t house, Trade to, int32_t branch, std::string* why = nullptr) const;
+    int32_t buildPrice(int32_t city, int32_t house, Trade to, int32_t branch) const;
+    int32_t stepPrice(int32_t city, Trade trade, int32_t branch, int32_t step) const;
+    int32_t workNeeded(int32_t city, const Building& b) const;
+    bool canUnbuild(uint8_t side, int32_t city, int32_t house) const;
+    int32_t unbuildGold(int32_t city, int32_t house) const;
+    const Building* buildingAt(int32_t city, int32_t house) const;  // null: a plain house
+    struct Site3 {
+        int64_t x = 0, y = 0, hx = 0, hy = 0;  // mm on the continent: its middle, and half its sides
+        int64_t ux = 1000, uy = 0;             // ... along this way (thousandths)
+    };
+    Site3 siteOf(int32_t city, int32_t house) const;
+    // Which step of a branch stands in the town, 0 to 2, of whichever of its buildings has it.
+    int32_t stepAt(int32_t city, Trade t, uint8_t branch) const;
+    int32_t pays(int32_t city) const;       // gold a day, with its market
+    int32_t sightFrom(int32_t city) const;  // metres
+    int32_t hallOf(uint8_t side) const;     // the town with the lord's hall, built or building, or -1
+    uint16_t drillAt(int32_t city, UnitType t) const;
+    // A hero who fell, on his way back to his lord's hall.
+    struct Return {
+        uint8_t side = 0;
+        uint32_t day = 0;
+        int32_t rank = 0, kills = 0, blessings = 0;
+        std::string name;
+    };
+    const std::vector<Return>& returns() const { return returns_; }
     const std::vector<LandBanner>& landBanners() const { return landBanners_; }
     // Whether a side may raise one there, and if not why, for the player to read.
     bool canRaiseBanner(uint8_t side, int32_t x, int32_t y, std::string* why = nullptr) const;
@@ -478,13 +529,14 @@ public:
     // tick, in the order they were submitted, so the same Orders over the same saved game give the same game on
     // every machine (the test in tests/test_conquest_save.cpp). The calls below are what an Order does.
     struct Order {
-        enum class Kind : uint8_t { Move, Produce, VectorProduction, Disband, Embark, Land, Search, Hire, BuildBoat, Command, Fire, Refit, Bury, OpenTomb, RaiseBanner };
+        enum class Kind : uint8_t { Move, Produce, VectorProduction, Disband, Embark, Land, Search, Hire, BuildBoat, Command, Fire, Refit, Bury, OpenTomb, RaiseBanner, Build, Unbuild };
         Kind kind = Kind::Move;
         uint8_t side = 0;
         uint32_t tick = 0;     // the tick it takes effect at; 0: the next
         uint32_t stack = 0;    // the stack, if it concerns one
         // Move: the cell; Produce: city, option; VectorProduction: city, to; Disband: the army; BuildBoat: city; Hire: accept;
         // Fire: city, on (what it trains is raised with the fire option, or plain); Refit: the army (of `stack`, in a town of its own).
+        // Build: the town, and the house (-1: the keep) with what it is to be (buildCode); `dead` the men sent to do it. Unbuild: the town, the house.
         int32_t a = 0, b = 0;
         // Move: only these squads of the stack (empty: all of it); the rest stay, a stack of their own.
         std::vector<uint32_t> armies;
@@ -493,6 +545,7 @@ public:
         // to command, his men leave their march and stand to the orders they are given (Stack::commanded).
         sim::Command command;
     };
+    static constexpr int32_t buildCode(int32_t house, Trade to, int32_t branch) { return (house + 1) | static_cast<int32_t>(to) << 8 | branch << 12; }
     // Queues an Order for its tick (the next, if it names none). Nothing is applied until a step runs, paused or not.
     void submit(Order order);
 
@@ -794,7 +847,7 @@ public:
     // fire option, 10 before a fallen tree's pose), written byte for byte as the build of that layout wrote it, of what
     // that layout kept ("" for any other). For the tests of loading old saves: they are made from today's game, so a
     // new layout does not leave them reading a stale picture of the old one.
-    static constexpr uint32_t kSaveLayout = 23;
+    static constexpr uint32_t kSaveLayout = 24;
     std::string save(uint32_t layout = 0);
     static int32_t savedPlayer(const std::string& text);  // the faction a save is of, without loading it (-1: not a save)
     static std::unique_ptr<Conquest> load(const Continent& continent, const std::string& text, std::string* error = nullptr);
@@ -820,7 +873,7 @@ private:
     // the fire option's stores (a rider's bottle, an archer's fire arrows): those are bought again (refit).
     void resupply();
     // A soldier of the army as he is put in the world: his type's, with the fire option if his squad has it.
-    static UnitStats statsOf(const Army& a) { return unitStats(a.type, a.fire); }
+    static UnitStats statsOf(const Army& a) { return unitStats(a.type, a.fire, a.drill); }
     // Warlords' LOC: send what a city trains to another city of ours (-1 stops); at most four cities may send to one.
     bool vectorProduction(int32_t city, int32_t to);
     // Warlords' DISBAND: send an army home to stop paying for it (never a hero).
@@ -841,11 +894,27 @@ private:
     void initTerrain();
     void initCities();
     static std::vector<UnitType> rareStart(uint8_t faction);  // conquest_rare.cpp: the rare troops a realm begins with
+    void initTrees();  // conquest_trees.cpp: what each town begins with
+    void treesFromOptions(int32_t city);
+    static Option optionFor(UnitType t);  // conquest.cpp: its days and its price
+    bool build(uint8_t side, int32_t city, int32_t house, Trade to, int32_t branch);
+    void sendBuilders(const Order& o, int32_t house);
+    bool unbuild(uint8_t side, int32_t city, int32_t house);
+    void finish(int32_t city, Building& b);
+    void syncOptions(int32_t city);   // what it trains, after its buildings
+    void buildStep();                 // the hands at each work, every think
+    void treesNewDay();               // the watch made up, a hero come back
+    void watchOf(int32_t city, bool whole);
+    void dismissWatch(int32_t city);
+    void strengthen(int32_t city, bool mend);
+    void treesChangeHands(int32_t city, uint8_t side);
+    void hashTrees(StateHasher& h) const;
+    std::vector<Return> returns_;
+    Building* building(int32_t city, int32_t house);
     void initRare();  // conquest_rare.cpp: the realms' rare troops and the levies
     void initWarbands();  // conquest_ports.cpp: a landless war's lords, each landed at his people's port
     std::vector<Port> landings() const;  // the eight nations' ports, by faction: of the land alone, the same in every war
     static std::shared_ptr<const Region> land(const Continent& continent);  // conquest_world.cpp: the whole island's ground
-    std::vector<Obstacle> wells() const;
     std::vector<Obstacle> portStones() const;  // the crates and barrels on their shores, in the region's coordinates
     void startWarband(uint8_t side, uint8_t faction, int32_t cx, int32_t cy, const std::string& of);  // conquest.cpp
     void takeSeat(uint8_t side, int32_t city);  // conquest_capture.cpp: (a landless war) a town taken, and perhaps made his seat

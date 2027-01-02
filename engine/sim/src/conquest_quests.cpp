@@ -331,7 +331,7 @@ void Conquest::questsNewDay() {
             }
         }
         offers_[s].open = false;
-        if (!side.alive || citiesOwned(static_cast<uint8_t>(s)) <= heroes * 2 || rng_.nextBelow(heroes == 0 ? kHireOddsNone : kHireOdds) != 0) continue;
+        if (!side.alive || citiesOwned(static_cast<uint8_t>(s)) <= heroes * 2 || rng_.nextBelow((heroes == 0 ? kHireOddsNone : kHireOdds) / (hallOf(static_cast<uint8_t>(s)) >= 0 && stepAt(hallOf(static_cast<uint8_t>(s)), Trade::Keep, kHall) > 0 ? 2 : 1)) != 0) continue;
         std::vector<int32_t> owned;
         for (size_t i = 0; i < cities_.size(); ++i)
             if (cities_[i].owner == s) owned.push_back(static_cast<int32_t>(i));
@@ -364,7 +364,7 @@ bool Conquest::hire(uint8_t side, bool accept) {
     sides_[side].gold -= o.price;
     Stack* home = nullptr;
     for (Stack& st : stacks_)
-        if (st.owner == side && st.cx == c.cx && st.cy == c.cy && st.path.empty() && st.armies.size() < kMaxStack) home = &st;
+        if (st.owner == side && st.cx == c.cx && st.cy == c.cy && st.path.empty() && !st.garrison && st.armies.size() < kMaxStack) home = &st;
     if (!home) home = &newStack(side, c.cx, c.cy);
     Army hero = makeArmy(T::Hero, o.name);
     hero.rank = o.rank;  // (and the kills that earned it, so that the next level is as far off as for any other)

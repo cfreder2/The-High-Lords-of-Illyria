@@ -15,7 +15,7 @@ namespace {
 enum RoadDoes { kGo, kArmy, kGiveUp, kLeave };
 std::vector<int> roadButtons(const Json& st) {
     if (!st.find("stage")) return {kGo, kLeave};
-    if (st.flag("over")) return {kGo, kArmy, kLeave};
+    if (st.flag("over")) return st.flag("won") ? std::vector<int>{kGo, kArmy, kLeave} : std::vector<int>{kGo, kGiveUp};
     return st.flag("fighting") ? std::vector<int>{kGo, kArmy, kLeave} : std::vector<int>{kGo, kArmy, kGiveUp, kLeave};
 }
 
@@ -52,14 +52,15 @@ void Hud::roadAct(int what) {
     } else if (what == kArmy) {
         marchCamp();
     } else if (what == kGo) {
-        marchAct(kMarchGo);
+        if (!marchRetry()) marchAct(kMarchGo);
     } else if (what == kGiveUp) {
         if (sure_ != kRoadHit) {
             sure_ = kRoadHit;
-            error_ = "That ends this walk for good. Choose it again to give up.";
+            error_ = "That ends this walk for good. Press it again to be sure.";
             return;
         }
         marchAct(kMarchQuit);
+        if (st.flag("over")) roadPage_ = false;
     }
     sure_ = -1;
 }
@@ -87,7 +88,7 @@ void Hud::drawRoad(Overlay& o, float w, float h) {
     const std::vector<Json> stages = read(illyria_march_stages()).items;
     const int of = static_cast<int>(stages.size());
     o.shade(0, 0, w, 110, rgba(0x000000, 200), rgba(0x000000, 0));
-    const std::string head = won ? "The Long Walk Is Won" : over ? "The Long Walk Is Over" : "The Long Walk";
+    const std::string head = won ? "The Long Walk Is Won" : "The Long Walk";
     o.title((w - o.titleWidth(head, 34)) / 2, 22, head, rgba(0xDCD1BA), 34);
 
     // The places: on the land where they are, or (with a war's land behind) in a row.
@@ -175,7 +176,8 @@ void Hud::drawRoad(Overlay& o, float w, float h) {
     } else if (won) {
         one = "The frost demon is down, and the twins are themselves again. You are taking them home.";
     } else if (over) {
-        one = "Your army fell at " + stages[static_cast<size_t>(std::min(stage, of - 1))].string + ". The dark comes back over the road.";
+        one = "You lost the battle at " + stages[static_cast<size_t>(std::min(stage, of - 1))].string + ".";
+        two = "Retry fights it again, with the army you brought to it.";
     } else {
         const std::string place = st.str("next");
         one = (fighting ? "Being fought: " : "Next: ") + st.str("next") + ". " + (place == "Briarwick" ? "The girl is held there." : place == "Grathmaw" ? "The girl is safe. Now for her brother." : "Nobody knows what waits there.");
@@ -193,7 +195,7 @@ void Hud::drawRoad(Overlay& o, float w, float h) {
     float bx = px + pw - 28;
     for (size_t i = does.size(); i-- > 0;) {
         const int d = does[i];
-        const std::string label = d == kLeave ? "Back" : d == kArmy ? "The Army" : d == kGiveUp ? "Give Up" : !begun ? "Choose Your Army" : over ? "End The Walk" : fighting ? "Back To Battle" : "March On";
+        const std::string label = d == kLeave ? "Back" : d == kArmy ? "The Army" : d == kGiveUp ? (over ? "Quit" : "Give Up") : !begun ? "Choose Your Army" : won ? "The End" : over ? "Retry" : fighting ? "Back To Battle" : "March On";
         const float bw = d == kGo ? 200.0f : 120.0f;
         bx -= bw;
         pageButton(o, bx, py + ph - 46, bw, label, kRoadHit + d, roadRow_ == static_cast<int>(i));

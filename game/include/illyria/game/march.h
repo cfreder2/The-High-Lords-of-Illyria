@@ -3,7 +3,7 @@
 // The March, the menu's Long Walk (docs/GAME_DESIGN.md §3.7): six battles along one road against the Darkness, by one army. The army is bought
 // once. After each battle the men left alive go on to the next with their wounds half mended, their kills and their
 // rank; a squad with no man left is gone for good; a small purse fills gaps in the squads that can be filled. The
-// lord, the wizards and the dwarves cannot be replaced. Lose a battle and the march is over.
+// lord, the wizards and the dwarves cannot be replaced. Lose a battle and it is fought again with the army that came to it (retry), or the march is over.
 //
 // Each battle is an ordinary skirmish (Battle, SkirmishSetup): the March only says which map, which side of the walls,
 // how much gold the other side raises, and who stands in the player's army (SkirmishSetup::roster). Nothing here steps
@@ -74,6 +74,8 @@ struct March {
     SkirmishSetup setup() const;
     // A battle fought (1 won, 2 lost) and what is left of each squad (Battle::carried; matched by the squads' names).
     void settle(int outcome, const std::vector<CarriedSquad>& after);
+    // A lost battle fought again, by the army as it came to it (false: none was lost).
+    bool retry();
     // Recruits and stores are had in a town that has just been freed or held, and nowhere on the open road (the owner, 2027-01-01):
     // after Brackenford, Ashcombe and Briarwick. `suppliesAfter`: whether the camp after that battle is in one; `supplied`: this camp is.
     static bool suppliesAfter(int stage) { return stage >= 0 && stage + 1 < kBattles && !stageInfo(stage).road(); }

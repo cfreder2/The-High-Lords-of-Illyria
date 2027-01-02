@@ -29,11 +29,11 @@ TEST(keymap_no_two_actions_share_a_key_and_none_takes_one_the_game_keeps) {
 
 TEST(keymap_a_moved_key_does_its_work_and_the_action_it_displaced_takes_the_old_one) {
     KeyMap m;
-    const size_t halt = action("halt"), pause = action("pause");
+    const size_t halt = action("stop"), pause = action("pause_game");
     const int b = KeyMap::actions()[halt].key, space = KeyMap::actions()[pause].key;
     CHECK(m.bind(halt, space) == static_cast<int>(pause));
-    CHECK(m.meaning(space) == b);  // Space halts
-    CHECK(m.meaning(b) == space);  // and B pauses: nothing is left without a key
+    CHECK(m.meaning(space) == b);  // its key stops them
+    CHECK(m.meaning(b) == space);  // and theirs pauses: nothing is left without a key
     CHECK(m.bind(halt, kMouseKey + 4) == -1);
     CHECK(m.meaning(kMouseKey + 4) == b);
     CHECK(m.meaning(space) == 0);  // the key it left does nothing
@@ -44,10 +44,10 @@ TEST(keymap_a_moved_key_does_its_work_and_the_action_it_displaced_takes_the_old_
 
 TEST(keymap_and_the_control_settings_are_kept_and_nonsense_in_the_file_is_let_alone) {
     KeyMap m, back;
-    m.bind(action("halt"), 44);
+    m.bind(action("stop"), 5);
     ControlSettings c, cBack;
     c.wheel = ControlSettings::Zoom, c.zoomSpeed = 4, c.pauseAway = false;
-    std::istringstream lines(m.save() + c.save() + "key.halt=41\nkey.nothing=5\nzoom_speed_x=9\n");
+    std::istringstream lines(m.save() + c.save() + "key.stop=41\nkey.nothing=5\nzoom_speed_x=9\n");
     for (std::string l; std::getline(lines, l);) {
         const size_t eq = l.find('=');
         if (!back.load(l.substr(0, eq), l.substr(eq + 1))) cBack.load(l.substr(0, eq), l.substr(eq + 1));

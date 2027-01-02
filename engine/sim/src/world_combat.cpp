@@ -245,6 +245,7 @@ int32_t World::turnDegrees(const Unit& u) const {
     // (In closed ranks none is slower than the rank: it wheels together.)
     const int32_t own = static_cast<int32_t>((u.id * 2654435761u >> 16) % 3) - 1;
     deg += turnsSlowly(u) ? std::max(0, own) : own;
+    if (u.stats.nimble) deg *= 2;
     return std::clamp(deg, kLeastTurn, kMostTurn);
 }
 
@@ -585,9 +586,10 @@ void World::partingBlow(Unit& u) {
     landBlow(u, *enemy, dir, dist, dz);
 }
 
-bool World::pikeFinds(const Unit& pikeman, uint32_t missPct, Blow::Takes& takes) {
+bool World::pikeFinds(const Unit& pikeman, const Unit& rider, uint32_t missPct, Blow::Takes& takes) {
     const uint32_t miss = missPct - (veteranGrade(pikeman) >= 2 ? kVeteranMissLess : 0), luck = rng_.nextBelow(100);
     takes = luck < miss + kPikeHorsePct ? Blow::Takes::Mount : Blow::Takes::Rider;
+    if (rider.stats.barded && takes == Blow::Takes::Mount && luck >= miss && rng_.nextBelow(2) == 0) return false;  // (it slides off the horse's armour)
     return luck >= miss;
 }
 
@@ -628,7 +630,7 @@ void World::landBlow(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz
     // (Nor a man out of his order: his shield is where the press has left it. Heavy foot broken through die as light do.)
     // (A pike at a rider: past him, into his horse, or at himself. His shield is no cover to the horse.)
     Blow::Takes takes = Blow::Takes::ByWeapon;
-    if (m.bonusVsMountedPct > 0 && enemy.mountHp > 0 && !pikeFinds(u, kPikeMissPct, takes)) return;
+    if (m.bonusVsMountedPct > 0 && enemy.mountHp > 0 && !pikeFinds(u, enemy, kPikeMissPct, takes)) return;
     if (takes != Blow::Takes::Mount && shieldBlocks(enemy, dir, his == Footing::Ford || enemy.disorder > 0 ? kMeleeBlockScale / 2 : kMeleeBlockScale)) {
         impacts_.push_back({ImpactEvent::Kind::Blocked, at, dir, kNoEntity, enemy.id, false, {}, -1, m.damageType});
         return;
@@ -715,7 +717,7 @@ void World::charge(Unit& u, Unit& enemy, const Vec3& dir, Fixed dist, Fixed dz) 
     if (met) {
         enemy.meleeCooldown = attackTicks(enemy, pike.cooldownTicks);  // (his blow, as any other: seen, and spent)
         enemy.foe = u.id;
-        slidBy = !pikeFinds(enemy, kBracedMissPct, takes);
+        slidBy = !pikeFinds(enemy, u, kBracedMissPct, takes);
         grazed = !slidBy && rng_.nextBelow(100) < kBracedGrazePct;
     }
     if (met && !slidBy) {

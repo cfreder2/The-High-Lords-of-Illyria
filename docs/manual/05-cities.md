@@ -45,6 +45,39 @@ Where does it go? Into training (paid when an army is begun), into **upkeep** (p
 
 When you take a city from another lord, its treasury suffers: the loser gives up its chest's share for that city (its gold divided by the cities it held, this one among them), and half of that comes to you. You also **sack** it: four days of its own income, at once. Neutral towns have no chest to lose and nothing to sack. Take a lord's **seat**, the capital he began in, and his whole chest and his whole realm are yours ([](#seat)). A city that changes hands stops what it was training, and forgets where it was sending its armies.
 
+## Buildings {#buildings}
+
+Click a building in one of your towns and its **tree** stands over it. Each building is one decision: its tree forks, and **the way you take closes the others**. Point at a picture to read what it does; click it to pay and begin.
+
+![The keep's tree. The price is on each picture; a dark picture is closed, or waits for the one below it.](images/shots/town_tree.jpg)
+
+**Your soldiers do the work.** Select the men who are to build before you click, or idle men of the town are sent. They must stand by the building and not be fighting. One man takes three days over a first step and twice that over a second; twelve men take a quarter of a day.
+
+- A plain **house** pays its rent, and can become an archery range, stables, a smithy or a workshop. It then pays nothing. A town has one of each at most.
+- A **village** has room for one workshop, and for first steps only. A **walled town** has room for three, a **capital** for all. The barracks every town begins with does not count.
+- **Changing your mind** gives back half the gold: the small sign at the end of the building's name, pressed twice.
+- Whoever takes the town takes what you built in it.
+- The building shows what it is: targets on a range, a forge at a smithy, awnings round a market's keep, galleries on a stronghold, long banners on a Hall. You can read an enemy's town by looking at it.
+
+| Keep | First step | Second step |
+|---|---|---|
+| **Stronghold** | 60 gold: gate and walls half as strong again, and six men who guard the town for no pay | 120: six archers on the walls with them |
+| **Market town** | five days of the town's gold (a village about 50, a capital 250): half as much gold again | ten days of it: twice the gold |
+| **Hall of Lords** (one in your realm) | 80: heroes offer themselves twice as often, and the town lights more land | 150: your fallen hero comes back here after three days, once |
+
+| Workshop | Branch | First step | Second step |
+|---|---|---|---|
+| **Barracks**: light infantry | Muster | 40: squads in half the time | 80: two squads at once |
+| | Drill yard | 50: squads start as regulars | 100: as veterans |
+| **Archery range**, 50: archers | Fire | 60: every squad has fire arrows | 100: twice as many |
+| | Longbows | 60: they shoot a fifth further | 100: they draw a quarter faster |
+| **Stables**, 60: light cavalry | Raiders | 50: every rider has a Molotov | 90: two each |
+| | Lancers | 80: heavy cavalry | 120: armoured horses |
+| **Smithy**, 70: heavy infantry | Plate | 60: arrows hurt them a quarter less | 110: blows too |
+| | Pikes | 50: pikemen | 90: they turn to face a charge twice as fast |
+| **Workshop**, 40: all work in the town takes half the time | Engines | 90: catapults | 140: they load a third faster |
+| | Powder | 80: grenadiers | 120: twice the charges |
+
 ## Training armies {#training}
 
 A city trains **one army at a time**. Tap a kind in the panel to choose it. The price is paid at the next dawn, when the drill begins, and the army marches out when its days are done, into a stack of yours standing idle in the city (or a new one). It is then trained again, and paid for again, until you choose something else or **Stop training**. If you cannot pay at the dawn an army is due to begin, the city waits for the money.
@@ -72,7 +105,7 @@ Cities train **common troops** only, and slowly. In *Warlords* light infantry to
 
 **Fire is bought.** Archers and Light Cavalry are trained plain. Under each on the town's sheet is one line: **Fire arrows: 5 each, +60 gold** and **Molotovs: 1 each, +40 gold**. Click it and the squad is trained with them, paid with the squad at the dawn its drill begins (click again before that for a plain squad). A squad already standing in one of your towns has the same line under its name: click it and the squad is given fire there. A squad with fire that has spent some shows what it has left and the price to make it up: 5 gold a bottle, 1 gold a fire arrow. Nothing else makes it up. Upkeep is the plain squad's. What fire is for is in chapter [](#sieges).
 
-A **village** trains light infantry and nothing else. A **walled town** trains light infantry and one or two more kinds, by the land round it: in the hills dwarven grenadiers, heavy infantry or pikemen; in the woods archers, wolf riders or warriors; on the plains heavy infantry, light cavalry, pikemen or heavy cavalry. A **capital** trains light infantry and its realm's specialties, and goes on training them for whoever takes it:
+What a town trains, its buildings train, and you can add to them ([](#buildings)). As the war begins, a **village** trains light infantry and nothing else. A **walled town** trains light infantry and one or two more kinds, by the land round it: in the hills dwarven grenadiers, heavy infantry or pikemen; in the woods archers, wolf riders or warriors; on the plains heavy infantry, light cavalry, pikemen or heavy cavalry. A **capital** trains light infantry and its realm's specialties, and goes on training them for whoever takes it:
 
 | Capital | Trains |
 |---|---|
@@ -144,7 +177,7 @@ A city far behind the front can send what it trains to another of your cities. I
 
 ## Walls {#walls}
 
-A walled city's **walls** are real: the stone, the towers, the gate and the walk along the top that you see on the map are the ones its garrison fights on and its attackers must breach (chapter [](#sieges)). The number the panel shows beside *Walls* (a capital 6, a walled town 3 to 5, a village 1) is the old *Warlords* rating, which the computer lords still use to reckon whether an attack is worth making; it falls by one each time the city is taken, never below 1. It cannot be bought up: walls that change nothing a soldier can see were not worth the gold.
+A walled city's **walls** are real: the stone, the towers, the gate and the walk along the top that you see on the map are the ones its garrison fights on and its attackers must breach (chapter [](#sieges)). The number the panel shows beside *Walls* (a capital 6, a walled town 3 to 5, a village 1) is the old *Warlords* rating, which the computer lords still use to reckon whether an attack is worth making; it falls by one each time the city is taken, never below 1. Only the stones themselves can be made stronger: make the keep a **Stronghold** ([](#buildings)).
 
 ::: note "Not yet built"
 *Warlords* let a lord **raze** a city to the ground, and chose a new capital when the old one fell. Neither is in the game: a capital that falls stays a capital, and pays its 50 gold and drills at its double pace for its new lord; and the lord who lost it has lost his realm with it ([](#seat)).

@@ -17,7 +17,7 @@ As in *Myth*, every soldier is worth commanding on his own: you may move one man
 | Attack a squad (each man takes a foe of his own) | right-click any man of it (a red sword cursor) |
 | Kill that one man, whatever it costs | [[Z]] then click him; or [[Ctrl]] (or [[Cmd]]) + click |
 | Attack a friend (force attack) | [[Ctrl]] (or [[Cmd]]) + click him, or [[Z]] then click (or right-click) |
-| Shoot at, or march on, the ground | [[Z]], then click (a crosshair); or [[Ctrl]] + click the ground |
+| Shoot at, or march on, the ground: **one shot each** | [[Ctrl]] + click the ground. Fireballs and bottles are kept: to throw those, [[Z]], then click (a crosshair) |
 | Roll a boulder through a formation | [[Z]]: an amber ring (where the stone will come down) and a line of dots (how it will roll, fading where it slows) follow the pointer; click. It rolls through your own men too |
 | Batter an enemy gate | right-click anywhere on its doors (a target cursor), however long you hold the button |
 | Open or shut a gate of yours | click it (a gate cursor), or [[O]] |
@@ -32,7 +32,7 @@ As in *Myth*, every soldier is worth commanding on his own: you may move one man
 | Scatter | [[X]], or the keypad 0 |
 | No order at all | men with no order go to the help of friends fighting within 40 m (**support**); an hourglass on a card says that squad has no order and nothing to fight |
 | Where a march or an attack ends: Posted | they defend that ground: go out 20 m to meet a foe, help the squad beside them, and come back |
-| Halt (stop the march, and the queue) | [[B]] |
+| Stop (drop every order, and the queue) | [[Space]] |
 | Stance: Hold (stand fast, strike only what reaches them: two bodies coming at once are met together; again: back to Posted, or support) | [[K]] |
 | The next squad standing idle | [[J]] |
 | Send help to a call: the nearest squad with nothing in hand goes, horse by the flank (chapter [](#rules), Help, and answers) | [[.]] |
@@ -49,10 +49,14 @@ As in *Myth*, every soldier is worth commanding on his own: you may move one man
 | Take up a satchel (hyena-folk) | [[;]], then click a satchel lying on the ground: the nearest with empty hands goes and carries it |
 | Light and run (a satchel carrier) | [[']], then click the man: the fuse is lit (5 s) and he sprints at him. It goes off where he is |
 | Hold fire (again: at will) | [[Shift]] + [[K]]: they throw, shoot and lay only when ordered |
-| Cancel a mode | [[Esc]] (with no mode in hand: in the browser it lets the selection go; in the desktop app it pauses and opens the menu) |
-| Pause | [[Space]] or [[P]] (the desktop app: [[Esc]] pauses and opens the menu) |
+| Cancel a mode | [[Esc]] (with no mode in hand it pauses and opens the menu) |
+| Pause | [[Esc]] (and opens the menu) or [[P]] (without it) |
 
 The **⚔ Attack** button sits in the action row. One tap lights it red, and a line above it says what the next tap does: *Attack: tap a soldier (ours too), a gate, a wall, house or tree, or the ground*. Held, it turns gold for a force march. Either lasts one order. On a desktop the left button only selects: click one of your men to pick him (again, for all his kind in view), drag a box, shift-click to add or drop one, click the ground to let everyone go. The right button gives the orders (a click, or held and dragged for a facing line), the right button dragged at once turns the view (also with soldiers selected; [[Q]] and [[E]] turn it too), and the middle button dragged pans it. The cursor shows what a right click would do: a hand over your own men, a sword over an enemy (or over a friend with Ctrl), a target over a gate, wall, house or tree in attack mode, a crosshair over the ground in attack mode, a double chevron for a force march, and "not allowed" when nobody selected can strike what is under it.
+
+Click a squad's card to pick it, and double-click the card to go to where it stands.
+
+**Men up on a watchtower** are shot at by clicking the tower: with archers picked, the click goes to the foe on it nearest the pointer. Men with swords, axes or engines go for the tower itself, and so do fire arrows.
 
 ## Marching and facing {#move}
 
@@ -76,7 +80,7 @@ Several squads selected together keep their places beside each other, each squad
 
 ## Paths on the ground {#paths}
 
-Where selected men will walk is drawn on the ground, so you can see how they mean to get round walls, water and rocks. The line starts at the middle of the men and ends where they are going; it is the route the soldiers themselves will take, and it shortens as they walk. It shows while they are selected, and for a few seconds after an order, fading. Lines are shown for your own men only: a foe's route is never drawn, and a gate of a castle you cannot see is drawn as shut, so a line never tells what you cannot see.
+Where selected men will walk is drawn on the ground, so you can see how they mean to get round walls, water and rocks. The line starts at the middle of the men and ends where they are going; it is the route the soldiers themselves will take, and it shortens as they walk. It shows while they are selected, and only then. Lines are shown for your own men only: a foe's route is never drawn, and a gate of a castle you cannot see is drawn as shut, so a line never tells what you cannot see.
 
 How they will go is told by the **shape** of the line, not only its colour:
 
@@ -92,7 +96,7 @@ Men who go together are one line, however many, so an army is a handful of lines
 
 ## Queued orders {#queue}
 
-Hold [[Shift]] as you right-click and the order is **added to the end** of each selected man's queue, rather than replacing the one he is on. March here, then there, then attack that: right-click, [[Shift]] + right-click, [[Shift]] + right-click. Each begins when the one before is over: he has arrived, the gate would not let him through, the man he was hunting is dead, or the order could not be done at all (that one is passed over, and the next begins). A plain right-click replaces what he is doing and **clears the queue**; so does [[Space]] or [[B]] (Hold).
+Hold [[Shift]] as you right-click and the order is **added to the end** of each selected man's queue, rather than replacing the one he is on. March here, then there, then attack that: right-click, [[Shift]] + right-click, [[Shift]] + right-click. Each begins when the one before is over: he has arrived, the gate would not let him through, the man he was hunting is dead, or the order could not be done at all (that one is passed over, and the next begins). A plain right-click replaces what he is doing and **clears the queue**; so does [[Space]] or [[Space]] (Hold).
 
 - **A hunt that ends** (the man dies) does not turn into a fight with someone else when there are orders waiting: the next order is what he does.
 - **Shooting at the ground, a wall, a house or a tree** never ends of itself, so with orders behind it it lasts ten seconds, or until the gate it shoots at is broken.
@@ -106,7 +110,7 @@ Hold [[Shift]] as you right-click and the order is **added to the end** of each 
 Press [[`]] (the backtick) and the game says **PLANNING**. The battle keeps running, but the orders you give (a march, a facing drag, an attack, a formation, scatter, raid) are not sent: they are **held**, and drawn as dashed violet paths, each leg ending in its number, for every man who has any, selected or not. Press [[`]] again (**Send**) and every held order goes at once, in the one tick and in the order you gave it, exactly as if you had just given it then: a plain order replaces what the man is doing and a [[Shift]] one is added behind it. [[Backspace]] drops them all and leaves planning.
 
 - A plain order held for a man replaces the orders held for him before it, as it would on arrival.
-- [[B]] (Halt) is never held: it halts at once, and drops whatever was held for those men.
+- [[Space]] (Stop) is never held: it stops them at once, and drops whatever was held for those men.
 - [[Esc]] does what it always does (above); it neither sends nor drops what is held.
 - Held orders are forgotten if the battle or its world changes, and a man dead before the send is skipped.
 - Nothing is sent, and nobody else can see anything, until the send: planning is on your own screen only. In the Conquest a march beyond the men's reach (a stack's) is held too, and drawn as one violet line from its squad.
@@ -198,7 +202,7 @@ The hyena-folk are soldiers like any others until you let them loose. Sent somew
 
 ## Formations {#formations}
 
-Select two men or more and a row of **buttons** appears over the squad cards, one for each formation, drawn as it stands: nine men from above, the enemy up the screen. The one they are in is gold; rest the pointer on one to read its name and what it is for. Shift and 1 to 8 do the same (or the keypad's 1 to 8), 9 keeps the arrangement, and 0 scatters. A formation re-forms the selection where it stands. A line turned side on is a column: draw its facing along the road.
+Select two men or more and a row of **buttons** appears over the squad cards, one for each formation, with its key (the arrow is [[Shift]]), drawn as it stands: nine men from above, the enemy up the screen. The one they are in is gold; rest the pointer on one to read its name and what it is for. Shift and 1 to 8 do the same (or the keypad's 1 to 8), 9 keeps the arrangement, and 0 scatters. A formation re-forms the selection where it stands. A line turned side on is a column: draw its facing along the road.
 
 ::: grid
 ![1 Line](images/formations/line.svg)

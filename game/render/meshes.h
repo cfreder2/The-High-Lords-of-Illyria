@@ -26,7 +26,7 @@ namespace meshes {
 // Several shapes, so no field of rocks is a row of clones. (What grows: foliage.h.)
 std::vector<Mesh> rockVariants();   // blob, slab, shard, cluster
 Mesh stump();                       // a stump with its fallen top: base at origin, ~1 across
-// A catapult's boulder: a rough ball of granite about its own middle, radius about 0.5 (lumps and flats, no two faces alike).
+// A catapult's boulder: a rough ball of granite about its own middle, radius about 0.5 (lumps and worn flats; its surface is boulderSurface's). An instance's tint is its tone, its blood and its mud.
 Mesh boulder();
 // A powder keg standing on end about its own middle, 1 high and about 0.8 across: staves bulging between iron hoops.
 Mesh keg();
@@ -92,6 +92,16 @@ Mesh cart();
 Mesh stall();
 Mesh fence();
 Mesh barrel();
+// What a town's buildings wear (docs/BUILDING_TREES.md): against a wall at y = 0, out of it along +y, in metres; all of it flat
+// on the wall or over a man's head, for nobody walks into it.
+Mesh wallTargets();   // three archery targets
+Mesh wallTack();      // stable half doors, a hay rack
+Mesh wallForge();     // a smith's rack of tools under a lean-to roof
+Mesh wallWheels();    // wheels and planks leaning
+Mesh wallArms();      // shields and crossed spears
+Mesh wallAwning();    // a striped awning, x from -1 to 1
+Mesh wallBanner();    // a long cloth hung from z = 0 down to -1, white (tinted)
+Mesh wallHoarding();  // a timber gallery, x from -1 to 1
 // A fallen trunk along x from -1 to 1, radius 1 (scale: half length, girth, girth).
 Mesh log();
 // A tree burnt and fallen: a charred trunk lying along +x from its foot at the origin, one unit long and one unit of
