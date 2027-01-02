@@ -4909,7 +4909,7 @@ static const char* squadTip(illyria::sim::UnitType t) {
         case T::LightCavalry: return "fast, ride down archers and broken men";
         case T::HeavyCavalry: return "charge a flank or the rear, not the front";
         case T::WolfRiders: return "the fastest riders, lightly armed";
-        case T::Giants: return "slow, their blows throw men back";
+        case T::Giants: return "slow, their blows throw men back, and they hurl boulders at a crowd";
         case T::Minotaurs: return "heavy blows, hard to break";
         case T::Spiders: return "fast, hard to break";
         case T::Griffins:
@@ -4943,6 +4943,7 @@ static void endState(const Battle& b, std::string& s) {
     const bool siege = b.scenario() == Scenario::Siege || b.scenario() == Scenario::Capital;
     const std::string brief = b.mode() || b.borrowing() ? "" : siege ? (b.defending() ? "Hold the courtyard." : "Take the courtyard.")
                               : b.capturePoint().neutral() ? "Raise your flag on the isle, or rout the " + b.foeName() + "."
+                              : b.arena() == illyria::game::kPassArena ? "Hold the pass. Send men to the pillars, the rocks and the powder."
                                                            : "Rout the " + b.foeName() + ".";
     // (`ending`: the count of a battle nobody is fighting, or of its limit, in the battle's own words: Battle::endingLine.)
     std::snprintf(buf, sizeof buf, ",\"deploy\":%s,\"brief\":\"%s\",\"routed\":%d,\"pursuit\":%d,\"over\":%s,\"ending\":\"%s\"", b.deploying() ? "true" : "false", brief.c_str(),

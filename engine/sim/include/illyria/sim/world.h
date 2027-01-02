@@ -662,6 +662,10 @@ struct Unit {
     int32_t satchels = 0;
     int32_t layCooldown = 0;
     bool layOrdered = false;
+    // A giant's boulder (world_hurl.cpp): the ticks until it leaves his hands, 0 with none raised; where it is meant for; and
+    // the ticks before he looks for another.
+    int32_t hurl = 0, hurlCooldown = 0;
+    Vec3 hurlAt;
     // Missiles left of a store (RangedWeapon::ammo; unused when it is zero), whether he keeps them for orders alone
     // (Command::HoldFire), and whether the attack in hand is one direct shot (Command::Detonate).
     int32_t ammo = 0;
@@ -815,6 +819,7 @@ struct Trap {
     int32_t sprung = -1; // the tick it was set going (-1: it stands ready)
     int32_t loosed = 0;  // how many of its rocks, logs or kegs have gone
     bool fallen = false; // a column that has struck the ground
+    bool leans = false;  // a column out of true: whatever strikes it, it goes the way it leans (`dir`)
     bool ready() const { return sprung < 0; }
     // Where a man stands to work it: behind it.
     Vec3 lever() const;
@@ -824,6 +829,8 @@ struct Trap {
 };
 // A column takes this long to fall.
 inline constexpr int32_t kColumnFallTicks = 40;
+// A giant has a boulder up and away in this long.
+inline constexpr int32_t kHurlTicks = 2 * kTicksPerSecond;
 
 // A whirlwind (the sandbox's): it wanders the way it is sent and throws about whatever it passes over.
 struct Whirl {
@@ -1338,6 +1345,8 @@ public:
     // The holes blasts have dug (world_blast.cpp): in every height below, and a saved Conquest's. `cratersDug` changes
     // whenever they do. dugAt: how far they raise or lower the land there. craterSum: a hash of them (0: none).
     static constexpr size_t kCratersMost = 512;
+    static constexpr int32_t kStoneTaken = 1 << 28;  // a stone's age once a giant has taken it up: older than any lies
+    static constexpr uint32_t kStrayOneIn = 5;  // one satchel in so many that a blast reaches is flung clear (strew)
     const std::vector<Crater>& craters() const { return craters_; }
     uint32_t cratersDug() const { return cratersDug_; }
     Fixed dugAt(Fixed x, Fixed y) const;
@@ -2187,8 +2196,18 @@ private:
     bool returnFromFire(Unit& u);
     // A man turned back from a rout (Unit::rallyBack) goes back to his squad's place (true: he is walking).
     bool returnFromRout(Unit& u);
+    // The satchels lying in a heap where one goes off: most go up with it as one great blast, and now and then one is flung
+    // clear, to burst where it comes down (strew). Returns the blast they make together.
+    Explosive heapBlast(const Vec3& at, const Explosive& burst);
+    void strew(Projectile& p, const Vec3& from);
     // A satchel's blast shakes those it leaves standing near it (twice its reach), of every side.
     void blastShock(const Vec3& at, const Explosive& ex);
+    // A giant hurls boulders (world_hurl.cpp): one he takes up or wrenches from the earth, at a crowd of foes (hurlStep: true
+    // while he is at it). dropBoulder: struck down or off his feet with it raised.
+    bool hurlStep(Unit& u);
+    bool hurlMark(const Unit& u, Vec3& mark) const;
+    void throwBoulder(Unit& u, const Vec3& from, const Vec3& vel);
+    void dropBoulder(Unit& u);
     // Idle with satchels left and the enemy coming: lays one in their path (true).
     bool layInPath(Unit& u);
     // A Molotov thrower's shot at a satchel lying among the enemy, if he has
@@ -2593,6 +2612,17 @@ private:
                  DamageType cause = DamageType::Explosive, EntityId by = kNoEntity);
     // `blast`: a blast tore him (his blade and arrows fly too, and the pieces wound: Projectile::flung), and `by` whose it was.
     void spawnGibs(Unit& victim, const Vec3& from, Fixed strength, bool blast = false, EntityId by = kNoEntity);
+    // `dent`: where a boulder or a standing stone comes down at `blow` m/s, a shallow dish `wide` metres to its lip. `hollow`: the
+    // digging itself, for both: never in water, under a wall's or a house's foot, or deeper than the land is ever dug.
+    void dent(const Vec3& at, Fixed blow, Fixed wide);
+    void settleDents();
+    struct Dent {
+        Vec3 at;
+        Fixed wide, deep;
+        uint32_t due;
+    };
+    std::vector<Dent> dents_;  // pressed, and to show when due
+    void hollow(const Vec3& at, Fixed reach, Fixed depth);
     void dig(const Vec3& at, const Explosive& ex, ProjectileKind kind);
     void blastScenery(const Vec3& at, const Explosive& ex, ProjectileKind kind, EntityId by);
     void gridCrater(uint32_t k);

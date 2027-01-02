@@ -280,6 +280,7 @@ bool Renderer::bodyAt(size_t index, V3& at) const {
 
 void Renderer::beginSoldiers(const Camera& camera, size_t men) {
     spades_.clear();
+    raised_.clear();
     if (soldierMemory_.size() != men) soldierMemory_.resize(men);
     if (going_.size() != men) going_.resize(men);
     falling_ = 0;
@@ -347,6 +348,31 @@ void Renderer::delve(const Soldier& s, const ManView& v, const ManPass& pass, fl
     }
     // (His own arms are laid by.)
     skinned::carve(s.model, s.model.parts & ~(skinned::bit(skinned::kWeapon) | skinned::bit(skinned::kShield)), pose);
+}
+
+void Renderer::heave(const Soldier& s, const ManView& v, const ManPass& pass, float* pose, const V3& at, float facing) {
+    const int left = v.unit->hurl;
+    if (left <= 0 && !heaving_.count(v.index)) return;
+    Heaving& h = heaving_[v.index];
+    const float dt = std::clamp(pass.sinceLastDraw, 0.0f, 0.25f);
+    if (left > 0) {
+        h.beat = std::clamp(1 - (static_cast<float>(left) - pass.battle.alpha()) / static_cast<float>(sim::kHurlTicks), 0.0f, 1.0f);
+        h.share = std::min(1.0f, h.beat / 0.14f);
+    } else {
+        h.beat = std::max(h.beat, 0.95f) + dt;  // it is gone: his arms follow it down
+        h.share = std::clamp((1.55f - h.beat) / 0.3f, 0.0f, 1.0f);
+        if (h.share <= 0) {
+            heaving_.erase(v.index);
+            return;
+        }
+    }
+    float ball[3];
+    const float size = std::max(going_[v.index].own.size, 0.1f), r = static_cast<float>(sim::kStoneRadius.toDouble());
+    if (!skinned::heave(s.model, h.beat, r / size, h.share, pose, ball)) return;
+    const float c = std::cos(facing), n = std::sin(facing);
+    if (left > 0) raised_[v.index] = at + V3{c * ball[0] - n * ball[1], n * ball[0] + c * ball[1], ball[2]} * size;
+    // (His club is laid by.)
+    skinned::carve(s.model, s.model.parts & ~skinned::bit(skinned::kWeapon), pose);
 }
 
 float* Renderer::newRow(int bones) {
@@ -589,6 +615,7 @@ void Renderer::pushSoldier(const Soldier& of, const ManView& v, float yaw, float
             body.pos = {to.x, to.y, body.pos.z - under + pass.battle.heightAt(to.x, to.y) + 0.5f * std::sin(3.1416f * std::min(t * 1.4f, 1.0f)) - 0.8f * std::max(0.0f, t - 0.6f) / 0.4f};
         }
     if (v.alive && !thrown) delve(*s, v, pass, pose, body.pos, facing);
+    if (v.alive && !thrown && v.type == static_cast<int>(sim::UnitType::Giants)) heave(*s, v, pass, pose, body.pos, facing);
     if (frost) {
         // The frost demon is half as tall again as any other, and comes up out of the ground to it.
         const float up = std::min(1.0f, pass.battle.sinceRisen() / 1.1f), size = 0.15f + 1.35f * (1 - (1 - up) * (1 - up) * (1 - up));

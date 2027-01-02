@@ -55,7 +55,9 @@ struct Case {
         for (int i = 0; i < n; ++i) {
             Vec3 p = mid(d) + out(d) * Fixed::fromInt(metres) + Vec3{Fixed::fromInt(i * 3 - n), Fixed::zero(), Fixed::zero()};
             p.z = w->groundHeight(p.x, p.y);
-            w->spawnUnit(0, p, -out(d), unitStats(UnitType::Giants));
+            const EntityId id = w->spawnUnit(0, p, -out(d), unitStats(UnitType::Giants));
+            // (They throw no boulders: one that strikes a bowman off the wall leaves fewer to count there.)
+            const_cast<Unit*>(w->findUnit(id))->hurlCooldown = 1 << 20;
         }
     }
     // The garrison's grounded men of a role within `range` of a door (the one nearer that door than the other).

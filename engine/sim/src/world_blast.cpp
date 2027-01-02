@@ -20,6 +20,10 @@ constexpr Fixed kFireWide = r(1, 2), kFireDeep = r(3, 50);
 // The deepest the land is ever dug, blast upon blast, the highest lips are ever heaped, and the least hole worth the name.
 constexpr Fixed kDeepest = r(8, 5), kHighest = r(2, 5), kLeastWide = r(6, 5), kLeastDeep = r(2, 25);
 constexpr Fixed kSteepestHole = r(9, 25);  // depth for its width: its sides stay a slope a man can climb
+// What is heavy and comes down hard presses a dish into the earth: from this fast (m/s), so deep for its speed, and no more.
+constexpr Fixed kDentBlow = Fixed::fromInt(4), kDentDeep = r(1, 40), kDentMost = r(7, 20);
+// The dish is there once the stone that made it has gone on out of it, under its dust: it rolls as it was foretold to (stonePath).
+constexpr uint32_t kDentAfter = kTicksPerSecond / 2;
 constexpr int32_t kCellM = 8;
 
 // Of a blast's reach: the trees it throws down, the shrubs and logs it sweeps away.
@@ -90,7 +94,22 @@ void World::dig(const Vec3& at, const Explosive& ex, ProjectileKind kind) {
     if (abs(surfaceBelow(at.x, at.y, at.z) - ground) > r(1, 10)) return;
     const Fixed over = max(at.z - ground - Fixed::one(), Fixed::zero());
     if (over >= reach) return;
-    depth = depth * (Fixed::one() - over / reach);
+    hollow(at, reach, depth * (Fixed::one() - over / reach));
+}
+
+void World::dent(const Vec3& at, Fixed blow, Fixed wide) {
+    if (!config_.terrain || blow < kDentBlow) return;
+    if (abs(surfaceBelow(at.x, at.y, at.z + Fixed::one()) - groundHeight(at.x, at.y)) > r(1, 10)) return;  // (on a wall, a deck)
+    dents_.push_back({at, wide, min(blow * kDentDeep, kDentMost), tick_ + kDentAfter});
+}
+
+void World::settleDents() {
+    size_t k = 0;
+    for (; k < dents_.size() && dents_[k].due <= tick_; ++k) hollow(dents_[k].at, dents_[k].wide, dents_[k].deep);
+    dents_.erase(dents_.begin(), dents_.begin() + static_cast<std::ptrdiff_t>(k));
+}
+
+void World::hollow(const Vec3& at, Fixed reach, Fixed depth) {
     if (config_.region) {
         const Region& rg = *config_.region;
         // What is built, and standing rock, keeps its footing: the hole is the smaller beside it (its bowl is 0.58 of its reach).

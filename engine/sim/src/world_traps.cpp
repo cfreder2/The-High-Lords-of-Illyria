@@ -132,7 +132,7 @@ void World::jolt(const Vec3& at, Fixed radius, const Vec3& dir, bool traps, Enti
         if (!t.ready() || (t.pos - at).flat().lengthSq() >= reach * reach || abs(t.pos.z - at.z) > m(6)) continue;
         // A column goes the way it is struck; away from a blast.
         const Vec3 way = dir.flat() == Vec3{} ? flatUnit(t.pos - at, t.dir) : flatUnit(dir, t.dir);
-        springTrap(i, t.kind == Trap::Kind::Column ? &way : nullptr);
+        springTrap(i, t.kind == Trap::Kind::Column && !t.leans ? &way : nullptr);
     }
 }
 
@@ -214,6 +214,7 @@ void World::fellColumn(Trap& t) {
         Vec3 at = t.pos + t.dir * (t.height * k / 4);
         at.z = groundHeight(at.x, at.y);
         impacts_.push_back({ImpactEvent::Kind::Smash, at, up(Fixed::one()), kNoEntity, kNoEntity, false, m(3), -1, DamageType::Blunt});
+        dent(at, m(2 + 3 * k), r(5, 2));  // (its head comes down the hardest)
     }
     nearby(mid.x, mid.y, t.height / 2 + m(4), [&](uint32_t k) {
         Unit& u = units_[k];

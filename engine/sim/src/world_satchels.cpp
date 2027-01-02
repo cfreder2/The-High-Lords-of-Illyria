@@ -57,6 +57,21 @@ constexpr Fixed kShyReach = Fixed::fromInt(10);
 constexpr Fixed kShyCover = Fixed::fromInt(30);
 constexpr Fixed kShyBehind = Fixed::fromInt(6);
 constexpr Fixed kShyCaught = Fixed::fromRatio(3, 2);
+// Satchels lying this near one that goes off are a heap with it, so many at most in one blast; a flung one's speed out and up
+// (and up to as much again, and half as much again, by chance), and how long its match burns.
+constexpr Fixed kHeapReach = Fixed::fromRatio(3, 2);
+constexpr int32_t kHeapMost = 6;
+constexpr Fixed kStrayOut = Fixed::fromInt(4), kStrayUp = Fixed::fromInt(9);
+constexpr int32_t kStrayTicks = 5 * kTicksPerSecond;
+
+// `n` charges going up as one: a quarter wider and half again as hard for each beyond the first.
+Explosive together(Explosive e, int32_t n) {
+    e.radius = e.radius * (3 + n) / 4;
+    e.damage = e.damage * (1 + n) / 2;
+    e.impulse = e.impulse * (3 + n) / 4;
+    return e;
+}
+
 // What a satchel's blast takes from the morale of those left standing within twice its reach.
 constexpr int32_t kBlastShock = 150;
 
@@ -377,6 +392,35 @@ void World::blastShock(const Vec3& at, const Explosive& ex) {
     });
 }
 
+Explosive World::heapBlast(const Vec3& at, const Explosive& burst) {
+    int32_t n = 1;
+    for (Projectile& p : projectiles_) {
+        if (p.kind != ProjectileKind::Bomb || p.body == Projectile::Body::Keg || p.fuse < 0 || p.thrown || !p.resting || douses(p.pos)) continue;
+        if ((p.pos - at).lengthSq() >= kHeapReach * kHeapReach) continue;
+        if (rng_.nextBelow(kStrayOneIn) == 0) {
+            strew(p, at);
+        } else if (n < kHeapMost) {
+            ++n;
+            p.fuse = -1;  // gone up with it
+        }
+    }
+    return together(burst, n);
+}
+
+void World::strew(Projectile& p, const Vec3& from) {
+    // Up and away, mostly the way the blast throws it: two seconds or so in the air, its match lit, to burst on what it strikes.
+    const Fixed sx = rng_.nextSigned();
+    const Fixed sy = rng_.nextSigned();
+    const Fixed out = kStrayOut * (Fixed::one() + rng_.nextUnit());
+    const Fixed lift = kStrayUp * (Fixed::one() + rng_.nextUnit() / 2);
+    const Vec3 way = flatDir({}, flatDir(from, p.pos, {}) + Vec3{sx, sy, Fixed::zero()}, {Fixed::one(), Fixed::zero(), Fixed::zero()});
+    p.vel = way * out + up(lift);
+    p.pos.z += Fixed::fromRatio(1, 2);
+    p.resting = false;
+    p.thrown = true;
+    p.fuse = kStrayTicks;  // (or in the air, if it has come down nowhere by then)
+}
+
 void World::packBlast(Unit& u, bool setOff) {
     const int32_t n = u.satchels;
     u.satchels = 0;
@@ -384,10 +428,7 @@ void World::packBlast(Unit& u, bool setOff) {
     if (setOff) {
         // One blast for them all: a quarter wider and half again as hard for
         // each beyond the first (five: twice as wide, three times as hard).
-        Explosive big = u.stats.satchels.charge;
-        big.radius = big.radius * (3 + n) / 4;
-        big.damage = big.damage * (1 + n) / 2;
-        big.impulse = big.impulse * (3 + n) / 4;
+        const Explosive big = together(u.stats.satchels.charge, n);
         pendingExplosions_.push_back({u.pos + up(u.stats.height / 2), big, u.owner, ProjectileKind::Bomb, DamageType::Explosive});
         return;
     }

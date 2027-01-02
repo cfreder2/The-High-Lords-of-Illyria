@@ -86,7 +86,7 @@ Twelve-foot giants of the northern heights with clubs like tree trunks. A giant'
 
 **Conquest.** 2 giants. 2.4 m/s on open ground; a marsh slows them less than men. Rare: two march with the Highcrag lord, Highcrag holds a levy of one more, and some hill towns have a levy of two. Upkeep 4 a day.
 
-**On the field.** A giant is a battering ram on legs: 350 hit points, 45 a blow. He is big enough to be hit by everyone at once, and slow to turn: surround him and he dies. Use giants to break a line, or to wade a ford no one else can hold. They are tall enough to swat fliers out of the air.
+**On the field.** A giant is a battering ram on legs: 350 hit points, 45 a blow. He is big enough to be hit by everyone at once, and slow to turn: surround him and he dies. At a crowd farther off he **hurls a boulder**. Use giants to break a line, or to wade a ford no one else can hold. They are tall enough to swat fliers out of the air.
 :::
 
 ::: unit Minotaurs | minotaurs

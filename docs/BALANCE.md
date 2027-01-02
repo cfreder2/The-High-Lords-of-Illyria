@@ -2559,6 +2559,16 @@ The hard part is the middle: the field took 72 of 133 men in the worst walk. Fou
 
 The Peasant walks were played before the demon's last change (it stood idle once the garrison had given up, and now it hunts), the other six after it. At 300 gold Lord was lost both times. The demon alone, eight last battles at 450 and 300 gold: it fell in all eight, 10 to 69 seconds after it rose, and killed 1 to 25 men.
 
+**Kingsfall Pass in place of the open field (2027-01-01).** The foe's purse there is 130 in a hundred of 450 (190 men, each weaker: 55% of the health, 70% of the blow). Eight whole walks by plain orders, a bowman told off to each row of pillars and each rockslide:
+
+| Level | Gold | The pass won | Lost there, of about | Walks won |
+|---|---|---|---|---|
+| Peasant | 600 | 2 of 2 | 15 of 116 | 2 of 2 |
+| Soldier | 450 | 4 of 4 | 7 to 40 of 78 | 3 of 4 |
+| Lord | 425 | 2 of 2 | 24 and 28 of 72 | 1 of 2 |
+
+At 160 (about 250 men) the pass was lost once in four at Soldier and cost up to 54 of 78. Eight walks are few: they show it can be won and lost, no more.
+
 ## Pikes and horse; who turns how fast; how far men fly (2027-01-01)
 
 The owner: "the pikemen seem to really fuck up the horses. they also hit a tad early"; "it seemed the pikemen could turn in an instant"; "a pike up against a horse+rider will hit horse, will hit rider, will fail some % of the time"; "men really flying probably too far".

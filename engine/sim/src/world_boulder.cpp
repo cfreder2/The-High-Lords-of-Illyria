@@ -301,6 +301,7 @@ bool World::tellStone(Projectile& p, const StoneStep& step) {
         case StoneStep::Met::Rest: break;
         case StoneStep::Met::Bounce:
             impacts_.push_back({ImpactEvent::Kind::Bounce, step.at, p.vel, p.id, kNoEntity, false, step.blow});
+            if (p.body != Projectile::Body::Log) dent(step.at, step.blow, p.body == Projectile::Body::Giant ? r(13, 5) : r(3, 2));
             break;
         case StoneStep::Met::Water:
             impacts_.push_back({ImpactEvent::Kind::Splash, step.at, up(Fixed::one()), p.id, kNoEntity, false, step.blow});
@@ -338,6 +339,7 @@ bool World::landStone(Projectile& p, const Vec3& at, StoneFall how, int32_t what
                 strikeStructure(Structure::Wall, at, vel, full, false);
                 return false;
             }
+            if (step.met != StoneStep::Met::Water) dent(at, -vel.z, p.body == Projectile::Body::Giant ? Fixed::fromInt(3) : Fixed::fromInt(2));
             // (Its dust on the ground is the smash's own.)
             return step.met != StoneStep::Met::Water || !tellStone(p, step);
         }

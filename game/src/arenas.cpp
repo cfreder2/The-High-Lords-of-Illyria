@@ -18,13 +18,14 @@ using sim::Vec3;
 
 namespace {
 
-constexpr ArenaInfo kArenas[kArenaCount] = {
+constexpr ArenaInfo kArenas[kPassArena] = {
     {"pass", "Rockfall Pass", "A narrow pass under two ridges. Boulders are chocked on both brows: hold the heights, or run.", 78, 1},
     {"loggers", "Loggers' Hill", "A felled hill with stacked trunks round its crown. Whoever holds the top rolls them down.", 78, 4},
     {"mill", "The Powder Mill", "A ruined mill, its yard full of powder kegs. One spark and it all goes.", 66, 5},
     {"stones", "The Standing Stones", "Two rows of tall stones, each in reach of the next. Push the first.", 66, 2},
     {"bridge", "The Drowned Road", "Deep water, one bridge, two fords. Log piles and powder watch every crossing.", 84, 3},
     {"bowl", "The Giants' Bowl", "A wide hollow with great boulders set round its rim. Do not be at the bottom.", 84, 0},
+    {"kingsfall", "Kingsfall Pass", "An old road between two ridges, lined with the pillars of dead kings. Let them fall on your enemy.", 50, 1},
 };
 
 SiteGround::Shape disc(int32_t x, int32_t y, int32_t r, int32_t ragged = 0) {
@@ -72,6 +73,11 @@ void pieces(int arena, Fn&& put) {
         case 6:
             for (const Piece& p : {Piece{K::Giant, -44, 38, 4, -3, 1}, Piece{K::Giant, -56, 12, 5, -1, 1}, Piece{K::Giant, -56, -12, 5, 1, 1}, Piece{K::Giant, -44, -38, 4, 3, 1}, Piece{K::Rocks, 0, 58, 0, -1, 6}}) put(p);
             break;
+        case kPassArena:
+            // (All of it goes down on the road or east along it, away from those who hold the pass's west end.)
+            for (const Piece& p : {Piece{K::Rocks, -26, 38, 0, -1, 9}, Piece{K::Giant, -6, 39, 0, -1, 1}, Piece{K::Rocks, 12, 39, 0, -1, 9}, Piece{K::Giant, 30, 39, 0, -1, 1}, Piece{K::Rocks, 46, 37, 0, -1, 9}, Piece{K::Kegs, -52, 17, 5, -1, 5}}) put(p);
+            for (int32_t k = 0; k < 8; ++k) put({K::Column, -30 + k * 10, 6, 1, 0, 12});
+            break;
         default: break;
     }
 }
@@ -82,13 +88,15 @@ void kegs(int arena, Fn&& put) {
         for (const Keg& k : {Keg{-6, 2}, {-5, 3}, {-7, 4}, {-13, 9}, {-12, 10}, {-18, -4}, {-19, -5}, {-17, -6}, {-9, -13}, {-10, -14}, {-26, 6}, {-24, 14}, {-2, 17}, {-3, 18}, {-4, 24}}) put(k);
     if (arena == 5)
         for (const Keg& k : {Keg{-19, -5}, {-20, -6}, {-19, 6}, {-22, 48}, {-21, -49}}) put(k);
+    if (arena == kPassArena)
+        for (const Keg& k : {Keg{-15, 7}, {-5, 7}, {5, 7}, {15, 7}, {25, 7}, {35, 7}, {36, 8}, {46, 7}, {47, 6}}) put(k);
 }
 
 Fixed m(int64_t v) { return Fixed::fromInt(v); }
 
 }  // namespace
 
-const ArenaInfo& arenaInfo(int arena) { return kArenas[std::clamp(arena, 1, kArenaCount) - 1]; }
+const ArenaInfo& arenaInfo(int arena) { return kArenas[std::clamp(arena, 1, kPassArena) - 1]; }
 
 int arenaByKey(const std::string& key) {
     for (int i = 0; i < kArenaCount; ++i)
@@ -111,7 +119,11 @@ Vec3 arenaCentre(const sim::Continent& c, int arena) {
     // King of the Hill's open places (kothSites; the first of them is the Ford's own ground), one to an arena.
     const std::vector<KothSite> sites = kothSites(c);
     Vec3 p = c.field();
-    if (sites.size() > 1) p = sites[1 + static_cast<size_t>(arena - 1) % (sites.size() - 1)].centre;
+    if (arena == kPassArena && sites.size() > 1) {
+        // (The Long Walk's pass is a long one, and the Ford's river runs too near the field: the nearest of them to it.)
+        const auto away = [&](const KothSite& k) { return (Vec3{k.centre.x, k.centre.y, {}} - Vec3{c.field().x, c.field().y, {}}).lengthSq(); };
+        p = std::min_element(sites.begin() + 1, sites.end(), [&](const KothSite& a, const KothSite& b) { return away(a) < away(b); })->centre;
+    } else if (sites.size() > 1) p = sites[1 + static_cast<size_t>(arena - 1) % (sites.size() - 1)].centre;
     return {p.x, p.y, c.heightAt(p.x, p.y)};
 }
 
@@ -183,6 +195,20 @@ SiteGround arenaGround(int arena) {
             for (const auto& [x, y, r] : {std::array<int32_t, 3>{-8, 6, 160}, {-14, -12, 110}, {4, 18, 90}}) g.stones.push_back({O::Boulder, x, y, r, r + 30});
             g.clears.push_back({0, 0, 66});
             break;
+        case kPassArena:
+            // The ridges of the first, a little nearer; the old road straight through between them, and a knoll by it at the west
+            // end with a rack of powder on it. The south side is the north's image in a mirror: what falls, falls east on both.
+            g.images = {{}, {1000, 0, 0, -1000}};
+            g.radius = 200;
+            g.rises.push_back({oval(4, 52, 70, 34, 10), 1500, 34, false});
+            g.rises.push_back({disc(-55, 18, 13), 320, 40, false});
+            g.patches.push_back({oval(0, 31, 44, 6, 40), Ground::Rock});
+            g.patches.push_back({oval(10, 76, 40, 9, 30), Ground::Forest});
+            g.patches.push_back({oval(0, 0, 190, 4, 15), Ground::Road});
+            for (const auto& [x, y, r] : {std::array<int32_t, 3>{-36, 16, 120}, {14, 18, 150}, {64, 14, 100}}) g.stones.push_back({O::Boulder, x, y, r, r + 20});
+            for (int32_t d = 136; d <= 196; d += 20)
+                for (int32_t y : {12, 36}) g.clears.push_back({d, y, 18});
+            break;
         default: break;
     }
     // Nothing grows where a piece stands or on the first of its way; and the hosts' own ground is open.
@@ -197,17 +223,20 @@ SiteGround arenaGround(int arena) {
 
 void arenaPieces(int arena, sim::World& w, const Vec3& mid) {
     for (int half : {1, -1}) {
+        // (The pass's second half is a mirror's, not a half turn's: east stays east.)
+        const int hx = arena == kPassArena ? 1 : half;
         pieces(arena, [&](const Piece& p) {
             Trap t;
             t.kind = p.kind;
-            t.pos = {mid.x + m(half * p.x), mid.y + m(half * p.y), Fixed::zero()};
-            t.dir = {m(half * p.dx), m(half * p.dy), Fixed::zero()};
+            t.pos = {mid.x + m(hx * p.x), mid.y + m(half * p.y), Fixed::zero()};
+            t.dir = {m(hx * p.dx), m(half * p.dy), Fixed::zero()};
+            t.leans = arena == kPassArena;  // (so a rockslide from the side does not break the row)
             if (p.kind == Trap::Kind::Column) t.height = m(p.n);
             else t.count = p.n;
             w.placeTrap(t);
         });
         kegs(arena, [&](const Keg& k) {
-            const Vec3 at{mid.x + m(half * k.x), mid.y + m(half * k.y), Fixed::zero()};
+            const Vec3 at{mid.x + m(hx * k.x), mid.y + m(half * k.y), Fixed::zero()};
             w.placeKeg({at.x, at.y, w.groundHeight(at.x, at.y)});
         });
     }

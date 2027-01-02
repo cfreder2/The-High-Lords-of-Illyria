@@ -536,6 +536,13 @@ private:
         float load = 0;
     };
     std::vector<Spade> spades_;
+    // Giants with boulders (sim::Unit::hurl): each from his stoop until his arms are down, and where his boulder was last drawn.
+    struct Heaving {
+        float beat = 0, share = 0;
+    };
+    std::unordered_map<size_t, Heaving> heaving_;
+    std::unordered_map<size_t, V3> raised_;
+    void heave(const Soldier& s, const ManView& v, const ManPass& pass, float* pose, const V3& at, float facing);
     static float laidShare(float dug) { return std::clamp((dug - 0.5f) / 0.22f, 0.0f, 1.0f); }
     // The pose he was last drawn alive in: his clip's, borne his own way.
     void poseOf(const Soldier& s, size_t index, float* out);

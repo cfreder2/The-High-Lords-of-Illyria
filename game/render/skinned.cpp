@@ -825,6 +825,81 @@ bool delve(const Model& m, float beat, float rest, float side, float share, floa
     return true;
 }
 
+bool heave(const Model& m, float beat, float radius, float share, float* pose, float* ball) {
+    if (!m.handed) return false;
+    // Moments of it, for a man whose shoulders are a metre and a half up: the boulder's middle before him and up, his trunk
+    // forward (degrees), his hips down.
+    struct Moment {
+        float at, x, z, lean, sink;
+    };
+    static constexpr Moment kMoments[] = {{0, 0.62f, 0.16f, 62, 0.42f}, {0.22f, 0.60f, 0.20f, 60, 0.42f}, {0.48f, 0.44f, 1.12f, 8, 0.16f}, {0.70f, 0.02f, 2.06f, -10, 0.05f},
+                                          {0.88f, -0.12f, 2.02f, -17, 0.10f}, {1.0f, 0.40f, 1.98f, 12, 0.03f}, {1.4f, 0.62f, 1.05f, 30, 0.10f}};
+    constexpr int kLast = static_cast<int>(std::size(kMoments)) - 1;
+    int k1 = 0;
+    while (k1 + 1 < kLast && beat >= kMoments[k1 + 1].at) ++k1;
+    const Moment &a = kMoments[k1], &b = kMoments[k1 + 1];
+    float u = std::clamp((beat - a.at) / (b.at - a.at), 0.0f, 1.0f);
+    u = u * u * (3 - 2 * u);
+    const auto now = [&](float Moment::*of) { return a.*of + (b.*of - a.*of) * u; };
+    const float lean = now(&Moment::lean);
+
+    static thread_local std::vector<float> made;
+    made.assign(static_cast<size_t>(m.bones) * kPoseFloats, 0.0f);
+    float* own = made.data();
+    for (int k = 0; k < m.bones; ++k) own[k * kPoseFloats] = own[k * kPoseFloats + 5] = own[k * kPoseFloats + 10] = 1;
+    const auto jointOf = [&](int part) { return posed(own, m.rootOf[part], m.cuts[m.rootOf[part]].joint); };
+    const auto swing = [&](uint32_t parts, const Turn& t, const P3& at) {
+        for (int k = 0; k < m.bones; ++k)
+            if (parts & bit(m.cuts[k].part)) about(own + k * kPoseFloats, t, at);
+    };
+    const float h = 0.5f * (m.cuts[m.rootOf[kUpperArmL]].joint[2] + m.cuts[m.rootOf[kUpperArmR]].joint[2]) / 1.5f;
+    const float sink = now(&Moment::sink) * h;
+    const P3 middle{{now(&Moment::x) * h + (beat < 0.7f ? 0.3f * radius : 0.0f), 0, std::max(now(&Moment::z) * h, radius * 0.9f)}};
+    constexpr int kThigh[2] = {kThighR, kThighL}, kShin[2] = {kShinR, kShinL}, kUpper[2] = {kUpperArmR, kUpperArmL}, kFore[2] = {kForearmR, kForearmL};
+    P3 stands[2];
+    for (int s = 0; s < 2; ++s) stands[s] = at3(m.limbs[s].ankle) + P3{{(s == 1 ? 0.10f : -0.12f) * h, (s == 1 ? 1.0f : -1.0f) * 0.12f * h, 0}};
+    for (int k = 0; k < m.bones; ++k) own[k * kPoseFloats + 3] -= (0.0030f * lean) * h, own[k * kPoseFloats + 11] -= sink;
+    const P3 hips = mix(jointOf(kThighL), jointOf(kThighR), 0.5f);
+    for (int k = 0; k < m.bones; ++k) {
+        const float w = std::max(m.above[static_cast<size_t>(k)], m.cuts[k].part == kTrunk ? 0.18f : 0.0f);
+        if (w > 0) about(own + k * kPoseFloats, turned(lean * w, 0, 0), hips);
+    }
+    swing(limb(m, kHead), turned(-0.45f * lean, 0, 0), jointOf(kHead));
+    const auto reach = [&](int upper, int lower, int endBone, const float* end, const P3& to, const P3& bend) {
+        const P3 root = jointOf(upper), knee = jointOf(lower), tip = posed(own, endBone, end);
+        const float la = length(knee - root), lb = length(tip - knee);
+        P3 way = to - root;
+        const float d = std::clamp(length(way), std::fabs(la - lb) + 0.02f * la, (la + lb) * 0.995f);
+        way = unit(way);
+        const float x = (d * d + la * la - lb * lb) / (2 * d), y = std::sqrt(std::max(0.0f, la * la - x * x));
+        const P3 joint = root + way * x + unit(bend - way * dot(bend, way)) * y;
+        swing(limb(m, upper), least(knee - root, joint - root), root);
+        swing(limb(m, lower), least(posed(own, endBone, end) - joint, root + way * d - joint), joint);
+    };
+    for (int s = 0; s < 2; ++s) {
+        const float out = s == 1 ? 1.0f : -1.0f;
+        const int shin = m.rootOf[kShin[s]], foot = shin + 1;
+        reach(kThigh[s], kShin[s], shin, m.limbs[s].ankle, stands[s], P3{{1, out * 0.4f, 0}});
+        const P3 now3 = posed(own, shin, m.limbs[s].ankle);
+        const Turn level = turned(0, 0, out * 14.0f);
+        for (int k = foot; k < foot + 2; ++k) {
+            const P3 at = now3 - turnedBy(level, at3(m.limbs[s].ankle));
+            for (int i = 0; i < 3; ++i) {
+                for (int j = 0; j < 3; ++j) own[k * kPoseFloats + i * 4 + j] = level.r[i][j];
+                own[k * kPoseFloats + i * 4 + 3] = at.x[i];
+            }
+        }
+    }
+    // His palms to either side of it, a little under.
+    for (int s = 0; s < 2; ++s) {
+        const float out = s == 1 ? 1.0f : -1.0f;
+        reach(kUpper[s], kFore[s], m.rootOf[kFore[s]], m.limbs[s].wrist, middle + P3{{-0.25f * radius, out * 0.98f * radius, -0.45f * radius}}, P3{{-0.2f, out, beat > 0.6f ? 0.1f : -0.3f}});
+    }
+    for (int k = 0; k < 3; ++k) ball[k] = middle.x[k];
+    for (size_t k = 0; k < made.size(); ++k) pose[k] += (own[k] - pose[k]) * share;
+    return true;
+}
+
 int lodFor(float pixels) { return pixels >= 170 ? 0 : pixels >= 70 ? 1 : pixels >= 16 ? 2 : kCrowd; }
 
 }  // namespace illyria::game::skinned

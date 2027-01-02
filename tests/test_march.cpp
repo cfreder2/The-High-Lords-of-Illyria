@@ -2,9 +2,11 @@
 // battle to the next (the living, their wounds half mended, their kills and rank), what does not (a squad wiped out),
 // the purse and what it can and cannot buy, the save, and the roster seated in a real Battle by the one setup code.
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 
+#include "illyria/game/arena.h"
 #include "illyria/game/darkness.h"
 #include "illyria/game/march.h"
 #include "illyria/sim/conquest.h"
@@ -389,4 +391,42 @@ TEST(march_every_battle_opens_with_the_army_close_on_a_worn_road_and_standing_st
         b.advance(0.2);
         CHECK(!b.world().findUnit(b.squads()[0].members.front())->waiting);
     }
+}
+
+TEST(march_the_pass_is_held_against_a_host_by_bringing_its_pillars_down) {
+    // Battle three: a host more than twice the walk's own comes down an old road lined with pillars. Nothing goes off by
+    // itself; the first of a row pushed, the whole row falls east down the road, one on the next, and lights the powder by it.
+    March m = March::begin({{UnitType::HeavyInfantry, 4}, {UnitType::Pikemen, 2}, {UnitType::Archers, 4}}, false);
+    m.stage = 2;
+    Battle b(11, m.scenario(), m.setup());
+    CHECK(b.arena() == illyria::game::kPassArena);
+    illyria::sim::World& w = b.mutableWorld();
+    const auto standing = [&](illyria::sim::PlayerId side) {
+        int n = 0;
+        for (const auto& u : w.units()) n += u.owner == side && u.alive();
+        return n;
+    };
+    const auto kegs = [&] {
+        int n = 0;
+        for (const auto& p : w.projectiles()) n += Battle::isKeg(p);
+        return n;
+    };
+    const int host = standing(Battle::kEnemy), ours = standing(Battle::kPlayer), powder = kegs();
+    size_t first = 0;
+    float west = 1e9f;
+    for (size_t i = 0; i < w.traps().size(); ++i)
+        if (const auto& t = w.traps()[i]; t.kind == illyria::sim::Trap::Kind::Column && toV3(t.pos).x < west) west = toV3(t.pos).x, first = i;
+    const float row = toV3(w.traps()[first].pos).y;
+    for (int i = 0; i < 600 && std::none_of(w.units().begin(), w.units().end(), [&](const auto& u) { return u.owner == Battle::kEnemy && u.alive() && toV3(u.pos).x < west + 15; }); ++i) b.advance(0.1);
+    const int before = standing(Battle::kEnemy);
+    w.springTrap(first, nullptr);
+    for (int i = 0; i < 200; ++i) b.advance(0.1);
+    int fell = 0, of = 0;
+    for (const auto& t : w.traps())
+        if (t.kind == illyria::sim::Trap::Kind::Column && std::fabs(toV3(t.pos).y - row) < 1) ++of, fell += t.fallen;
+    std::printf("  %d against %d; one row pushed: %d of %d pillars down, %d of %d kegs gone, %d of the host dead in 20 s\n", ours, host, fell, of, powder - kegs(), powder, before - standing(Battle::kEnemy));
+    CHECK(host > ours * 2);
+    CHECK(fell == of && of == 8);
+    CHECK(powder - kegs() >= 6);
+    CHECK(before - standing(Battle::kEnemy) >= 15);
 }

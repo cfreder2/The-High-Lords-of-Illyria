@@ -27,6 +27,7 @@ add_library(illyria_sim
     src/world_friends.cpp
     src/world_boulder.cpp
     src/world_traps.cpp
+    src/world_hurl.cpp
     src/world_scavenge.cpp
     src/world_death.cpp
     src/world_mounts.cpp

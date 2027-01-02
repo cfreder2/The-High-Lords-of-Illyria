@@ -76,7 +76,7 @@ TEST(laid_satchels_wait_for_a_spark_and_chain) {
         explosions += n;
     }
     std::printf("  %d blasts over %.2f s; %d left lying\n", explosions, (last - first) / static_cast<double>(kTicksPerSecond), laidSatchels(w));
-    CHECK(explosions == 4);
+    CHECK(explosions >= 3 && explosions <= 4);  // (four, or two that were thrown together go as one)
     CHECK(last > first);  // a chain, not one blast
     CHECK(laidSatchels(w) == 1);
 }
@@ -149,6 +149,38 @@ TEST(a_grenadier_killed_by_a_blast_goes_up_with_all_his_satchels) {
     CHECK(blastBig == charge().radius * (3 + n) / 4);
     CHECK(blastHurt > 0 && blastSpilled == 0);
     CHECK(blowBig == Fixed::zero() && blowSpilled == n && blowHurt == 0);
+}
+
+TEST(a_heap_of_spilled_satchels_goes_up_as_one_and_strays_fly_off) {
+    // A dead dwarf's satchels lie in a ring about him, and something sets one off: one great blast, not five small ones; and
+    // over many such heaps some satchels are flung clear, to burst well away from it.
+    int strays = 0;
+    Fixed farthest, biggest;
+    for (uint64_t seed = 1; seed <= 24; ++seed) {
+        WorldConfig c;
+        c.seed = seed;
+        World w(c);
+        const Vec3 ring[] = {{Fixed::fromRatio(3, 5), {}, {}}, {-Fixed::fromRatio(3, 5), {}, {}}, {{}, Fixed::fromRatio(3, 5), {}}, {{}, -Fixed::fromRatio(3, 5), {}}};
+        for (const Vec3& at : ring) w.placeSatchel(0, at, charge());
+        w.placeSatchel(0, {}, charge(), 5);
+        int blasts = 0;
+        for (int i = 0; i < 8 * kTicksPerSecond; ++i) {
+            w.step({});
+            for (const ImpactEvent& e : w.impacts()) {
+                if (e.kind != ImpactEvent::Kind::Explosion) continue;
+                ++blasts;
+                biggest = max(biggest, e.radius);
+                const Fixed off = e.pos.flat().length();
+                strays += off > m(6);
+                farthest = max(farthest, off);
+            }
+        }
+        CHECK(blasts >= 1 && blasts <= 5 && laidSatchels(w) == 0);
+    }
+    std::printf("  24 heaps of five: the greatest blast %.1f m, %d flung clear, the farthest %.1f m off\n", biggest.toDouble(), strays, farthest.toDouble());
+    CHECK(biggest == charge().radius * 8 / 4);
+    CHECK(strays >= 6 && strays <= 48);
+    CHECK(farthest > m(8) && farthest < m(40));
 }
 
 TEST(grenadiers_lay_satchels_in_the_enemys_path) {

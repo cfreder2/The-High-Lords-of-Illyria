@@ -774,6 +774,8 @@ public:
     void aiKeepSprings(sim::PlayerId side);  // ... and, after the side's orders, he is left to it
     // The arena this is fought on (arena.h; 0: none).
     int arena() const { return arena_; }
+    static constexpr int32_t kPassHpPct = 55, kPassHarmPct = 70;  // its men against any others of their kind
+    static constexpr float kPassHostM = 150.0f;  // the pass: its foe's front rank, from the middle
     void setArena(int arena) { arena_ = arena; }
     // Where each soldier's picture was last drawn (the renderer's): per unit,
     // its bottom-left and top-right corners in the world (6 floats; NaN when

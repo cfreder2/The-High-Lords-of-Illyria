@@ -640,6 +640,7 @@ void World::step(std::span<const Command> commands) {
     drown();
     updateTraps();
     updateProjectiles();
+    settleDents();
     stepMounts();
     updateFires();
     driftAfloat();
@@ -1800,6 +1801,7 @@ void World::updateUnit(Unit& u) {
         u.airborne = true;
         return;
     }
+    if (u.hurl > 0 && (!u.alive() || u.down > 0)) dropBoulder(u);
     if (!u.alive()) {
         // Cut down in a melee this very tick, before his turn came: the blow he was about to strike (world_combat.cpp).
         if (std::find(felled_.begin(), felled_.end(), u.id) != felled_.end()) partingBlow(u);
@@ -1876,7 +1878,9 @@ void World::updateUnit(Unit& u) {
         return;
     }
 
-    if (const int gate = gateToHack(u); gate >= 0) {
+    if (hurlStep(u)) {
+        // A giant with a boulder over his head (world_hurl.cpp).
+    } else if (const int gate = gateToHack(u); gate >= 0) {
         // At a shut gate on the way in: hack at the timbers.
         hackGate(u, gate);
     } else if (u.engaging && engageStep(u)) {
@@ -3340,7 +3344,9 @@ void World::updateProjectiles() {
 
     size_t keep = 0;
     for (size_t i = 0; i < projectiles_.size(); ++i) {
-        if (!removed[i]) projectiles_[keep++] = projectiles_[i];
+        // (A satchel gone up with the heap it lay in, heapBlast, is gone too.)
+        const bool spent = removed[i] || (projectiles_[i].kind == ProjectileKind::Bomb && projectiles_[i].fuse < 0);
+        if (!spent) projectiles_[keep++] = projectiles_[i];
     }
     projectiles_.resize(keep);
     projectiles_.insert(projectiles_.end(), spawned_.begin(), spawned_.end());
@@ -3371,6 +3377,7 @@ void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, Proj
     const ImpactEvent::Kind event = kind == ProjectileKind::Stone ? ImpactEvent::Kind::Smash
                                     : steam                       ? ImpactEvent::Kind::Steam
                                                                   : ImpactEvent::Kind::Explosion;
+    if (kind == ProjectileKind::Bomb) ex = heapBlast(at, ex);
     impacts_.push_back({event, at, up(Fixed::one()), kNoEntity, kNoEntity, false, ex.radius, -1, cause});
     blastGates(at, ex, kind);
     blastWorks(at, ex, kind);
@@ -3444,10 +3451,15 @@ void World::explode(const Vec3& at, const Explosive& burst, PlayerId owner, Proj
     // Satchels nearby (laid, burning or flying) are thrown and set off a
     // moment later, or sooner: chain reactions. (A Molotov's fire does it too: world_fire.cpp.)
     for (Projectile& p : projectiles_) {
-        if (p.kind != ProjectileKind::Bomb || p.fuse < 0) continue;  // (going off already)
+        if (p.kind != ProjectileKind::Bomb || p.fuse < 0 || p.thrown) continue;  // (going off already, or flung and to burst where it falls)
         if (p.resting && douses(p.pos)) continue;  // (lying in water: dead)
         const Fixed d = (p.pos - at).length();
         if (d >= ex.radius) continue;
+        // (Now and then one is thrown clear instead, and goes off wherever it comes down.)
+        if (kind == ProjectileKind::Bomb && p.body != Projectile::Body::Keg && p.resting && rng_.nextBelow(kStrayOneIn) == 0) {
+            strew(p, at);
+            continue;
+        }
         const Fixed v = ex.impulse * (Fixed::one() - d / ex.radius);
         p.vel += awayFrom(p.pos) * v + up(v * kLiftFraction);
         p.resting = false;
@@ -3709,6 +3721,11 @@ uint64_t World::checksum() const {
         }
         if (u.stats.ranged.ammo > 0) h.addI64(u.ammo);
         if (u.waiting) h.addU64(0xA3A17);
+        if (u.hurl != 0 || u.hurlCooldown != 0) {
+            h.addI64(u.hurl);
+            h.addI64(u.hurlCooldown);
+            hashVec(h, u.hurlAt);
+        }
         if (u.holdFire || u.detonate || u.torch) h.addU64(static_cast<uint64_t>(u.holdFire) | (static_cast<uint64_t>(u.detonate) << 1) | (static_cast<uint64_t>(u.torch) << 2));
         if (u.menacedBy != kNoEntity) h.addU64(u.menacedBy);
         if (u.guard != kNoEntity) {

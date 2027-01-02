@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "illyria/game/arena.h"
 #include "illyria/game/battle.h"
 #include "illyria/game/march.h"
 #include "illyria/sim/region.h"
@@ -401,6 +402,38 @@ void holdOrders(Battle& b, int second) {
 // Ford, by the bridges (bridgeOrders); the defence, everyone held.
 void marchOrders(Battle& b, int second) {
     if (b.defending()) return holdOrders(b, second);
+    if (b.arena() == kPassArena) {  // the pass: everyone holds its west end, and a man goes to whatever has foes under it
+        holdOrders(b, second);
+        if (second == 1 && std::getenv("PASS_NO_PIECES") == nullptr) {
+            // A bowman to every lever (of the pillars, to the first of each row): he works it himself once the foe is under it.
+            std::vector<sim::EntityId> sent;
+            for (const sim::Trap& t : b.world().traps()) {
+                if (t.kind == sim::Trap::Kind::Column && toV3(t.pos).x > 512.0f - 28.0f) continue;
+                const V3 at = toV3(t.lever());
+                sim::EntityId who = sim::kNoEntity;
+                float best = 1e9f;
+                for (const sim::Unit& u : b.world().units())
+                    if (const float d = (toV3(u.pos) - at).length(); u.owner == Battle::kPlayer && u.alive() && u.stats.type == static_cast<uint8_t>(sim::UnitType::Archers) && d < best && std::find(sent.begin(), sent.end(), u.id) == sent.end()) best = d, who = u.id;
+                if (who == sim::kNoEntity) break;
+                sent.push_back(who);
+                b.select({who});
+                b.orderMove(at);
+            }
+            b.select({});
+        }
+        if (std::getenv("MARCH_BINS") != nullptr && second % 10 == 0) {
+            int foes = 0, mine = 0;
+            float front = 1e9f;
+            for (const sim::Unit& u : b.world().units())
+                if (u.alive()) (u.owner == Battle::kPlayer ? mine : foes)++, front = u.owner == Battle::kPlayer ? front : std::min(front, toV3(u.pos).x - 512.0f);
+            std::printf("    %3d s: %d against %d, their first man at %.0f; worked:", second, mine, foes, static_cast<double>(front));
+            for (const sim::Trap& t : b.world().traps()) std::printf("%c", t.ready() ? '.' : trapName(t.kind)[0]);
+            int kegs = 0;
+            for (const sim::Projectile& k : b.world().projectiles()) kegs += Battle::isKeg(k);
+            std::printf(" kegs %d holes %zu\n", kegs, b.world().craters().size());
+        }
+        return;
+    }
     const CapturePoint& cp = b.capturePoint();
     if (cp.active() && !cp.neutral()) return plan3Orders(b, second);
     if (cp.active()) return bridgeOrders(b, second);

@@ -239,7 +239,7 @@ Battle::Battle(uint64_t seed, Scenario scenario, const SkirmishSetup& setup) : s
     nameSeed_ = seed;
     longWalk_ = setup.dark && !setup.roster.empty(), walkTown_ = town;
     if (scenario_ == Scenario::Field && setup.arena > 0) {
-        arena_ = std::clamp(setup.arena, 1, kArenaCount);
+        arena_ = std::clamp(setup.arena, 1, kPassArena);
         const sim::SiteGround ground = arenaGround(arena_);
         build(seed, arenaCentre(*continent_, arena_), 0, nullptr, &ground);
         arenaPieces(arena_, *ownWorld_, {sim::Fixed::fromInt(static_cast<int64_t>(kWorldSize) / 2), sim::Fixed::fromInt(static_cast<int64_t>(kWorldSize) / 2), {}});
@@ -579,6 +579,22 @@ std::vector<Buy> buyArmy(int budget, bool engines, int every, int most, sim::Fir
     return army;
 }
 
+// The host that comes down Kingsfall Pass: all on foot, the corrupted and the dead by turns, no rider to run ahead of it. Two
+// giants walk in it.
+std::vector<Buy> passArmy(int budget) {
+    static const UnitType order[] = {UnitType::LightInfantry, UnitType::Undead, UnitType::LightInfantry, UnitType::LightInfantry, UnitType::LightInfantry, UnitType::HeavyInfantry, UnitType::LightInfantry, UnitType::Archers, UnitType::LightInfantry, UnitType::LightInfantry};
+    std::vector<Buy> army;
+    int left = budget;
+    for (size_t k = 0, n = 0; left >= darkPrice(UnitType::LightInfantry) && n < 60; ++k, ++n) {
+        UnitType t = order[k % std::size(order)];
+        if (darkPrice(t) > left) t = UnitType::LightInfantry;
+        left -= darkPrice(t);
+        army.push_back({t, 1});
+    }
+    army.insert(army.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(army.size(), 7)), {UnitType::Giants, 2});
+    return army;
+}
+
 std::vector<Buy> darkArmy(int budget, bool engines, int every, int most) {
     // (The dead have no price of their own: a squad costs what the same strength of corrupted foot does.)
     // Beasts go with them, corrupted as they are: one squad in five or so, each at its own price.
@@ -602,6 +618,11 @@ std::vector<Buy> darkArmy(int budget, bool engines, int every, int most) {
 sim::UnitStats Battle::fielded(sim::PlayerId owner, UnitType type, bool fire) const {
     sim::UnitStats s = sim::unitStats(type, fire);
     if (owner == darkSide() && darkMan(owner, type)) s.moraleShockPct = 0;  // (there is no fear left in them: conquest_world.cpp)
+    if (arena_ == kPassArena && owner == kEnemy && type != UnitType::Giants) {  // a multitude, starved and ill armed: no one of them a match for a soldier
+        s.maxHp = s.maxHp * kPassHpPct / 100;
+        s.melee.damage = s.melee.damage * kPassHarmPct / 100;
+        s.ranged.damage = s.ranged.damage * kPassHarmPct / 100;
+    }
     return s;
 }
 
@@ -634,7 +655,7 @@ void Battle::muster(sim::PlayerId owner, const std::vector<Buy>& army, V3 anchor
     // behind them out of the walls' bowshot until the engines have done their work (World::escortSpot calls up their guard).
     // An army that marched here (the Long Walk's) stands close, as one body: squads are six men now, and at the old 28 m from one to
     // the next a host was strewn over a quarter of a mile, in the houses and over the river (the owner, 2027-01-01).
-    const bool close = roster != nullptr && owner == kPlayer;
+    const bool close = (roster != nullptr && owner == kPlayer) || arena_ == kPassArena;
     const float kSlotM = close ? 13.0f : 28.0f, kRowM = close ? 11.0f : 24.0f, kLook = close ? 5.0f : 10.0f;
     std::vector<V3> taken;
     constexpr int kAcross = 5;
@@ -743,7 +764,10 @@ void Battle::setUpField(const SkirmishSetup& setup) {
     // (An arena's hosts form up beyond its set pieces.)
     const float cx = kWorldSize / 2, cy = kWorldSize / 2, half = arena_ > 0 ? arenaInfo(arena_).halfGapM : kFieldGapM / 2;
     muster(kPlayer, playerBuys(setup, true), {cx - half, cy, 0}, {1, 0, 0}, true, false, &setup.roster, true);
-    muster(kEnemy, foeBuys(setup, false, kFieldEngines, setup.hard ? kOpenHardPursePct : 100), {cx + half, cy, 0}, {-1, 0, 0}, false, false, nullptr, true);
+    // (The pass's host stands close and far back, a column down the road with its tail out of sight.)
+    const int passPurse = (setup.foePurse > 0 ? setup.foePurse : kDefaultBudget) * (setup.easy ? kEasyPursePct : 100) / 100;
+    const std::vector<Buy> foes = arena_ == kPassArena ? passArmy(passPurse) : foeBuys(setup, false, kFieldEngines, setup.hard ? kOpenHardPursePct : 100);
+    muster(kEnemy, foes, {cx + (arena_ == kPassArena ? kPassHostM : half), cy, 0}, {-1, 0, 0}, false, false, nullptr, true);
     foeName_ = darkFoe_ ? "Darkness" : "other host";
 }
 
@@ -1771,7 +1795,7 @@ void Battle::runEnemyAi() {
         return goal;
     };
     if (finale_.emptied) return;  // (nobody is left to command: the frost demon hunts of itself, stepFinale)
-    if (!world_->traps().empty()) aiSpring(kEnemy);
+    if (!world_->traps().empty() && arena_ != kPassArena) aiSpring(kEnemy);  // (the pass is laid for those who hold it)
     if (aiBreakOff()) return;  // a siege it has lost: it marches off, and the day is the keepers'
     // A town it besieges, once a way in is open and nobody holds the ground: its foot go to the pole (battle_capture.h).
     const bool toPole = capture_.active() && !capture_.neutral() && capture_.attacker() == kEnemy && capture_.defendersIn() == 0 && [&] {
@@ -1782,6 +1806,7 @@ void Battle::runEnemyAi() {
     }();
     V3 anyEngines, anyDoor;
     const bool siege = aiSiege(kEnemy, {}, anyEngines, anyDoor);
+    constexpr float kPassNearM = 28.0f;  // the pass's host: a foe this near is fought, and until then it marches
     constexpr float kEasyNearM = 60.0f;  // Easy: a foe this near a squad is fought at once, however early
     // Normal and Hard, in the open: the host is commanded as one (battle_field_ai.cpp). It shoots first while shooting
     // pays, rides at bowmen nobody guards, and goes in together on one end of the foe's line.
@@ -1867,6 +1892,18 @@ void Battle::runEnemyAi() {
             continue;
         }
         if (aiIsle(q)) continue;  // Oakhaven Ford: the isle, the bridges and the banks (battle_isle.cpp)
+        // The pass: the host comes straight on down the road, all of it, and fights what it meets.
+        // (By the nearest man, not the nearest squad's middle: a squad with a man on either brow has its middle in the road.)
+        if (arena_ == kPassArena) {
+            float near = 1e9f;
+            V3 man = goal;
+            for (const sim::Unit& u : world_->units())
+                if (u.alive() && u.owner == kPlayer && !u.routed)
+                    if (const float d = (toV3(u.pos) - c).length(); d < near) near = d, man = toV3(u.pos);
+            if (near > kPassNearM) aiSteer(q, {man.x < c.x - 12.0f ? std::max(c.x - 30.0f, man.x) : man.x, kWorldSize / 2 + std::clamp(c.y - kWorldSize / 2, -9.0f, 9.0f), 0});
+            else aiFight(q, man, c, 1e4f);
+            continue;
+        }
         if (!s.garrison && aiFieldSquad(q, field)) continue;
         // Healers behind the nearest friend, the hyena-folk let loose (aiRaid), the rest as every computer seat plays: one code
         // path.

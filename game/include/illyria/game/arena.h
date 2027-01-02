@@ -20,8 +20,10 @@ struct ArenaInfo {
     float halfGapM;    // each host's front rank, from the middle
     int mood;          // the sky it is fought under (Renderer::setMood; game/render/sky_moods.h). Cosmetic
 };
-inline constexpr int kArenaCount = 6;
-const ArenaInfo& arenaInfo(int arena);     // 1 .. kArenaCount
+inline constexpr int kArenaCount = 6;  // those a skirmish may choose
+// The Long Walk's own, for its battle on the road (march.cpp): a pass held against a host far too great for the field.
+inline constexpr int kPassArena = 7;
+const ArenaInfo& arenaInfo(int arena);     // 1 .. kArenaCount, or kPassArena
 int arenaByKey(const std::string& key);    // 0: no such
 sim::Vec3 arenaCentre(const sim::Continent& c, int arena);
 sim::SiteGround arenaGround(int arena);

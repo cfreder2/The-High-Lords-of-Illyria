@@ -1,6 +1,8 @@
 // The March's book between battles (march.h): who is left, what they have done, the purse, and the next battle.
 #include "illyria/game/march.h"
 
+#include "illyria/game/arena.h"
+
 #include <algorithm>
 #include <cstdlib>
 
@@ -10,14 +12,14 @@ using sim::UnitType;
 
 const March::Stage& March::stageInfo(int stage) {
     // THE LONG WALK'S TUNING, all of it (with kPursePct, kHealShare and the two k...Battles in march.h). One real road across
-    // the island from west to east, in the order its places lie: two towns, the open field and the Ford between, a third town,
+    // the island from west to east, in the order its places lie: two towns, the pass and the Ford between, a third town,
     // and the castle at its end. The Darkness holds all of it. `foePct` is the purse the battle's odds are reckoned from, in
     // parts of a hundred of the army's cost (in a siege the keepers raise two thirds of it and the besiegers half as much
     // again, 175 parts before a place with outworks: Battle::kSiegeOddsPct, kFortifiedOddsPct); `siegeSeconds` the time the
     // player has to take a town. To try a curve without a build: ILLYRIA_MARCH_PCT (docs/PLAYTEST.md).
     static const Stage kStages[kBattles] = {{"Brackenford", Scenario::Siege, false, 34, 8 * 60, "Brackenford"},
                                             {"Ashcombe", Scenario::Siege, true, 40, 0, "Ashcombe"},
-                                            {"The Open Field", Scenario::Field, false, 28, 0, ""},
+                                            {"Kingsfall Pass", Scenario::Field, false, 130, 0, ""},
                                             {"The Ford", Scenario::Ford, false, 24, 0, ""},
                                             {"Briarwick", Scenario::Siege, false, 28, 8 * 60, "Briarwick"},
                                             {"Grathmaw", Scenario::Capital, false, 34, 13 * 60, "Grathmaw"}};
@@ -75,6 +77,7 @@ SkirmishSetup March::setup() const {
     // (The twins: the girl is held at Briarwick, and her brother in the keep of Grathmaw.)
     s.captive = stage == kBattles - 1 ? SkirmishSetup::Captive::Boy : stage == kBattles - 2 ? SkirmishSetup::Captive::Girl : SkirmishSetup::Captive::None;
     s.town = st.town;
+    if (st.scenario == Scenario::Field) s.arena = kPassArena;  // (held against a host far too great for the field: arenas.cpp)
     s.dark = true;
     for (const Squad& q : squads) {
         CarriedSquad c{q.name, q.type, q.full, {}, q.fire};

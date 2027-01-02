@@ -166,6 +166,10 @@ constexpr float kThrown = 0.70f;  // of a stroke: the earth leaves the blade
 // and throws to his left (`side` 1) or his right (-1), both hands on it and his feet where they were. `rest`: 0 at work ..
 // 1 standing by, leaning on it. Laid over `pose` by `share`. False, and nothing done, if he has not a man's bones.
 bool delve(const Model& model, float beat, float rest, float side, float share, float* pose, Spade& spade);
+// A giant and his boulder, `radius` across its half: `beat` 0 stooped to it on the ground before him .. 0.7 over his head .. 1
+// as it leaves him .. 1.4 his arms come down after it. Both hands on it, his feet where they were. Laid over `pose` by
+// `share`; `ball` is its middle in his own axes. False, and nothing done, if he has not a man's bones.
+bool heave(const Model& model, float beat, float radius, float share, float* pose, float* ball);
 // Where in his clip a man is who favours one leg, `share` of the way through its loop (0 .. 1).
 float limping(float share, float uneven);
 

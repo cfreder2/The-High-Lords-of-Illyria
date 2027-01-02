@@ -29,7 +29,7 @@ Everything is played against the computer, on one device. Horde and King of the 
 
 The Lich Eric has taken the twins, a boy and a girl. The girl is held at Briarwick and the boy at Grathmaw. You have come to bring them both home. Finding the boy is not the end of it: when the twins meet, something else rises where they stood.
 
-The Darkness holds all of it. You see the land you must cross, never who waits on it: every place not yet won is a question mark. Buy an army with your gold, as for a skirmish; a lord and a magus walk with it. Then, in this order: you **storm Brackenford**, **hold Ashcombe** when they come to take it back, and fight in the **open field** and at **the Ford**; you **storm Briarwick**, and last the castle of **Grathmaw**. A town you storm must be taken in its time (eight minutes, thirteen for the castle; the clock is beside the map), or the battle is lost.
+The Darkness holds all of it. You see the land you must cross, never who waits on it: every place not yet won is a question mark. Buy an army with your gold, as for a skirmish; a lord and a magus walk with it. Then, in this order: you **storm Brackenford**, **hold Ashcombe** when they come to take it back, hold **Kingsfall Pass** against a host, and fight at **the Ford**; you **storm Briarwick**, and last the castle of **Grathmaw**. A town you storm must be taken in its time (eight minutes, thirteen for the castle; the clock is beside the map), or the battle is lost.
 
 Your army stands close together on the **long road**, the worn track that runs from the shore to each gate, and **stands still until you give an order**. Each squad waits for its first one; its bowmen still shoot what comes in their reach, and a squad the enemy reaches fights. The clock runs from the first moment.
 
@@ -37,6 +37,7 @@ Each battle begins in the dark, and the Darkness's towns stand in frost. Win, an
 
 - **The living go on.** After each battle the men left alive are your army for the next. Their wounds are half mended. They keep their kills and their rank: a soldier is a regular at 2 kills, a veteran at 5 and elite at 10, and living through two battles makes a regular, four a veteran. A rank is a few percent in a blow and a steadier man.
 - **The dead do not come back.** A squad with no man left is gone for the rest of the march.
+- **Kingsfall Pass**, the third battle, is a stand. A host more than twice your number comes down an old road between two ridges. Do not meet it in the open. Hold the near end and right-click what stands about you with a few men: a **pillar**, and the whole row falls down the road on whoever is on it; the **rocks** and the great **boulders** on the ridges; the **powder**. Two giants come with the host, and they throw boulders.
 - **Three towns have recruits and stores:** Brackenford, Ashcombe and Briarwick, marked with a crate on the map. Between them your army is what it is.
 - **Three levels:** Peasant has 600 gold, Soldier 450, Lord 425. The enemy is the same size for all three.
 - **The purse.** Each battle won pays a little gold. In a town it fills the gaps in a squad with recruits (**Fill what the purse can** spends it on the most worn squads first). It never buys a new squad, and it is never enough to replace everything.

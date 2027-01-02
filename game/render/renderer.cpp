@@ -2425,6 +2425,17 @@ void Renderer::draw(Battle& battle, const Camera& camera, double timeSeconds) {
     endMen(battle, camera, bigDecalData_);
     uploadFire(battle, camera, gameSeconds, decals);  // renderer_fire.cpp: the fire's map, its ground, its light on the men
 
+    // A giant's boulder (world_hurl.cpp), from the ground before him up over his head, until it is thrown.
+    for (size_t i = 0; i < battle.world().units().size(); ++i) {
+        const sim::Unit& u = battle.world().units()[i];
+        if (u.hurl <= 0 || !u.alive()) continue;
+        // (In his hands where he is drawn as himself; over his head where he is one of a crowd.)
+        const float r = static_cast<float>(sim::kStoneRadius.toDouble()), up = std::clamp((1.0f - static_cast<float>(u.hurl) / static_cast<float>(sim::kHurlTicks)) / 0.7f, 0.0f, 1.0f);
+        const auto held = raised_.find(i);
+        const V3 at = battle.unitPosition(i), pos = held != raised_.end() ? held->second : at + V3{0, 0, r + static_cast<float>(u.stats.height.toDouble()) * up};
+        const float still[4] = {0, 0, 0, 1};
+        pushInstance(boulders, pos, still, {2 * r, 2 * r, 2 * r}, {1, 1, 1});
+    }
     battle.forEachProjectile([&](const sim::Projectile& p, const V3& pos, const V3& vel) {
         const float* team = sideColor(p.owner);
         const float least = (pos - eye).length() * 4.5f / soldierPx_;  // (metres to a few pixels: never lost sight of)

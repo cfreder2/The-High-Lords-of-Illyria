@@ -200,7 +200,10 @@ TEST(the_forecast_of_a_boulders_roll_is_the_throw) {
             if (p.kind == ProjectileKind::Stone && p.resting) rest = p.pos, rested = true;
     }
     CHECK(smashed && rested);
-    const StonePath path = w.stonePath(*w.findUnit(cat), smash);
+    // (Foretold on the ground as it was: the stone has dented it since.)
+    World before = world(field(Ground::Plains, 0, 0, 4));
+    const EntityId same = before.spawnUnit(0, w.findUnit(cat)->pos, kEast, unitStats(UnitType::Catapult));
+    const StonePath path = before.stonePath(*before.findUnit(same), smash);
     CHECK(path.roll.size() > 30);
     const double off = (path.roll.back().pos - rest).flat().length().toDouble(), went = (rest - smash).flat().length().toDouble();
     std::printf("  thrown: came down and rolled %.1f m; the forecast's end is %.2f m from where it lay\n", went, off);
@@ -223,4 +226,44 @@ TEST(a_boulder_is_the_same_on_every_run_and_the_checksum_sees_it_roll) {
     CHECK(run(true, 40) != run(false, 40));
     CHECK(run(true, 39) != run(true, 40));  // (rolling: the state moves every tick)
     CHECK(shell(9, 2).sum == shell(9, 2).sum);
+}
+
+TEST(a_giant_hurls_a_boulder_at_a_crowd) {
+    // A crowd 30 m off: he wrenches a boulder from the earth, raises it where all can see, and throws it among them. One
+    // lying by he takes up instead. No throw at one man, at his own side, or told to hold his fire.
+    const auto run = [](bool lying, bool crowd, bool hold) {
+        World w = world(field(Ground::Plains, 0, 0, 0));
+        const EntityId g = w.spawnUnit(1, {m(100), m(kMidY), m(0)}, kEast, unitStats(UnitType::Giants));
+        UnitStats man = unitStats(UnitType::HeavyInfantry);
+        man.moveSpeed = Fixed::zero();
+        man.aggroRange = Fixed::zero();
+        if (lying) {
+            w.launchStone(1, {m(102), m(kMidY), m(1)}, {});
+            for (int i = 0; i < 2 * kTicksPerSecond; ++i) w.step({});
+        }
+        int men = 0;
+        for (int x = 0; x < (crowd ? 4 : 1); ++x)
+            for (int y = 0; y < (crowd ? 3 : 1); ++y, ++men) w.spawnUnit(0, {m(130 + x), m(kMidY + y), m(0)}, -kEast, man);
+        const size_t holes = w.craters().size();
+        if (hold) {
+            const Command c{1, g, Command::Type::HoldFire, {m(1), {}, {}}};
+            w.step(std::span(&c, 1));
+        }
+        int raised = 0, smashes = 0;
+        for (int i = 0; i < 9 * kTicksPerSecond; ++i) {
+            w.step({});
+            raised += w.findUnit(g)->hurl > 0;
+            for (const ImpactEvent& e : w.impacts()) smashes += e.kind == ImpactEvent::Kind::Smash;
+        }
+        int dead = 0;
+        for (const Unit& u : w.units()) dead += u.owner == 0 && !u.alive();
+        std::printf("  %s, %d men: raised %.1f s, %d smash, %d dead, %zu holes\n", lying ? "a boulder by him" : "none by him", men, raised / static_cast<double>(kTicksPerSecond), smashes, dead,
+                    w.craters().size() - holes);
+        return std::pair{raised, dead};
+    };
+    for (const bool lying : {false, true}) {
+        const auto [raised, dead] = run(lying, true, false);
+        CHECK(raised >= kHurlTicks - 2 && dead >= 1);
+    }
+    CHECK(run(false, false, false).first == 0);
 }
